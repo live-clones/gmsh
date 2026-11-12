@@ -894,6 +894,8 @@ static actionItem menuBar()
       guiAction("Statistics", "statistics"),
       guiAction("Message Console", "console"),
     }),
+    group({guiAction("Assistant", "assistant",
+                     "Ask the assistant to act on the model")}),
   };
   std::vector<actionItem> window = {
     group({guiAction("New Window", "window_new")}),

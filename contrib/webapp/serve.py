@@ -18,7 +18,9 @@
 # The source is the files of the programs of the tree (C++, the parser of the
 # .geo language, CMake, Python, .geo, the documentation), not its hidden files
 # (.git), and searched outside its build directories and the repositories it
-# holds; none outside it, symbolic links followed. They are given only to the
+# holds; none outside it, symbolic links followed (the rules and the bounds of
+# sourceTree in src/common/Assistant.cpp, which reads it for the assistant of
+# the desktop interface). They are given only to the
 # pages of this machine (the host of the request is this machine: not a page
 # of another site whose name was made to point here). Nothing else is done: no
 # file written, no command run.
@@ -194,6 +196,13 @@ class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map,
                       '.mjs': 'text/javascript', '.wasm': 'application/wasm'}
     source = None
+
+    def end_headers(self):
+        # the pages and their modules checked again at each load (as they are
+        # changed by a build, which a browser would not see otherwise)
+        if not self.path.startswith('/source/'):
+            self.send_header('Cache-Control', 'no-cache')
+        super().end_headers()
 
     def do_GET(self):
         url = urlsplit(self.path)

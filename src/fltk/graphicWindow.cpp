@@ -70,6 +70,7 @@
 #include "OS.h"
 #include "onelabUtils.h"
 #include "selectionDriver.h"
+#include "assistantWindow.h"
 #include "Actions.h"
 
 #if defined(HAVE_MESH)
@@ -808,6 +809,9 @@ const std::map<std::string, fltkAction> &menuBarActions()
 #endif
     {"statistics", call(statistics_cb)},
     {"console", call(show_hide_message_cb)},
+#if defined(HAVE_LIBCURL)
+    {"assistant", {[](int) { showAssistant(); }}},
+#endif
     {"window_new", call(file_window_cb, (void *)"new")},
     {"window_copy", call(file_window_cb, (void *)"copy")},
     {"minimize", call(window_cb, (void *)"minimize")},

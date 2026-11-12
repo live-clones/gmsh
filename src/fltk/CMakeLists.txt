@@ -24,6 +24,7 @@ set(SRC
     manipWindow.cpp
     contextWindow.cpp
     editorWindow.cpp
+    assistantWindow.cpp
     onelabContextWindow.cpp
     onelabGroup.cpp
     helpWindow.cpp

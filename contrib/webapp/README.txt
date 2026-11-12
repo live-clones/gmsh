@@ -64,4 +64,8 @@ files of a model, for the page, the worker and run_models.mjs.
 manifest.webmanifest and
 the icons (made from contrib/mobile/utils/gmsh_mobile_1024x1024.png, the icon
 of the mobile app) let a phone or a tablet install the pages on its home
-screen, where they open without the bars of the browser.
+screen, where they open without the bars of the browser. assistant.mjs sends
+the requests of the assistant (see src/common/Assistant.h: Gmsh keeps its
+conversation and runs its tools) to the provider of its models, with the
+user's key, which stays in the page, as the desktop interface sends them with
+libcurl (src/fltk/assistantWindow.cpp).

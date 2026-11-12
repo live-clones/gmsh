@@ -568,15 +568,11 @@ function setStatus(text, error = false) {
 // the messages of Gmsh and GetDP, the errors also in the status bar
 const lines = [];
 let lastError = '';
-// the errors and warnings while a tool of the assistant runs (see
-// assistantTools), null otherwise
-let collected = null;
 function log(t) {
   // without the colours of the terminal
   t = t.replace(/\x1b\[[0-9;]*m/g, '');
   const kind = /^Error|^\*\*\*/.test(t) ? 'error' : /^Warning/.test(t) ? 'warning' : '';
   if(kind === 'error') lastError = t;
-  if(kind && collected) collected.push(t);
   else if(busyLabel) busyLine = t.replace(/^Info *: */, '');
   lines.push([t, kind]);
   if(lines.length > 2000) lines.shift();
@@ -2162,171 +2158,42 @@ async function addShape(shape) {
   setStatus(text, !!errors);
 }
 
-// The tools of the assistant (see assistant.mjs): what it may do on the model,
-// as the user does it in the page, each with the errors and warnings it gave
-// (messages)
-async function collecting(act) {
-  collected = [];
-  try {
-    const result = await act();
-    // (an error of a command given again when it is not added)
-    const messages = [...new Set(collected.map((t) => t.replace(/ \(not added to the script\)$/, '')))];
-    return messages.length ? {...result, messages} : result;
-  }
-  finally {
-    collected = null;
-  }
-}
-const busyResult = {error: 'The page is busy (a model is checked or computed): try again later'};
-// the model as the assistant sees it (the end of its script if it is long)
-function modelState() {
-  const f = gmsh.model.getFileName(), s = scriptFile();
-  let script = s ? new TextDecoder().decode(FS.readFile(s)) : '';
-  if(script.length > 20000) script = '...\n' + script.slice(-20000);
-  const entities = gmsh.model.getEntities(), count = [0, 0, 0, 0];
-  for(const [dim] of entities) count[dim]++;
-  let boundingBox = null;
-  if(entities.length) {
-    try { boundingBox = gmsh.model.getBoundingBox(-1, -1).map((v) => Number(v.toPrecision(6))); }
-    catch(e) {}
-  }
-  const n = (o) => gmsh.option.getNumber('Mesh.' + o);
-  const built = gmsh.option.getString('General.BuildOptions');
-  return {
-    file: f.slice(f.lastIndexOf('/') + 1), script,
-    entities: {points: count[0], curves: count[1], surfaces: count[2], volumes: count[3]},
-    boundingBox,
-    physicalGroups: gmsh.model.getPhysicalGroups().map(
-      ([dim, tag]) => ({dim, tag, name: gmsh.model.getPhysicalName(dim, tag)})),
-    mesh: {nodes: n('NbNodes'), triangles: n('NbTriangles'), quadrangles: n('NbQuadrangles'),
-           tetrahedra: n('NbTetrahedra'), hexahedra: n('NbHexahedra')},
-    kernels: ['Built-in'].concat(/OpenCASCADE/.test(built) ? ['OpenCASCADE'] : [],
-                                 /DiscreteCAD/.test(built) ? ['Discrete'] : []),
-  };
-}
-const noArguments = {type: 'object', properties: {}, required: [], additionalProperties: false};
-const assistantTools = [
-  {
-    name: 'get_model_state',
-    description: 'The model open in the page: its file, its script (the end of it if ' +
-      'it is long), its numbers of entities by dimension, its bounding box, physical ' +
-      'groups and mesh, and the geometry kernels Gmsh has here.',
-    parameters: noArguments,
-    run: () => modelState(),
+// The assistant (see assistant.mjs): Gmsh runs its tools on the model (see
+// Assistant.h); the page prepares the model for them (a new one for commands
+// if none is open), shows it once they changed it, and reads the source of
+// Gmsh for it when serve.py serves the page
+let assistantWasEmpty = null;
+const assistantPage = {
+  async prepare(call) {
+    if(busy) return 'The page is busy (a model is checked or computed): try again later';
+    if(call.name === 'add_geo' && !modelDir) await newModel();
+    if(assistantWasEmpty === null) assistantWasEmpty = isEmpty();
+    lastError = '';
+    return '';
   },
-  {
-    name: 'add_geo',
-    description: 'Add commands of the .geo language to the script of the model (of a ' +
-      'new model if none is open), read together: {added: true}, or {added: false} with ' +
-      'the error messages, and nothing added.',
-    parameters: {type: 'object', additionalProperties: false, required: ['commands'],
-                 properties: {commands: {type: 'string', description: 'One or more ' +
-                   'commands of the .geo language, separated by new lines'}}},
-    run: ({commands}) => collecting(async () => {
-      if(busy) return busyResult;
-      if(/\b(SystemCall|Exit)\b/.test(commands))
-        return {added: false, error: 'SystemCall and Exit are not for the assistant'};
-      if(!modelDir) await newModel();
-      const wasEmpty = isEmpty();
-      lastError = '';
-      const errors = Module.ccall('gmshWebAddGeo', 'number', ['string'], [commands]);
-      showModelName();
-      showAll();
-      fitIfWasEmpty(wasEmpty);
-      setStatus(errors ? 'The assistant\'s commands were not added' :
-                `The assistant added commands to ${$('model').textContent}`, !!errors);
-      return {added: !errors};
-    }),
+  changed() {
+    showModelName();
+    showAll();
+    fitIfWasEmpty(assistantWasEmpty);
+    assistantWasEmpty = null;
+    setStatus(lastError ? lastError.replace(/^Error *: */, '') :
+              `The assistant changed ${$('model').textContent}`, !!lastError);
   },
-  {
-    name: 'undo_last',
-    description: 'Remove the last command added to the script of the model, and read ' +
-      'the script again.',
-    parameters: noArguments,
-    run: () => collecting(async () => {
-      if(busy) return busyResult;
-      if(!scriptFile()) return {error: 'The model has no script'};
-      await runItem(findItem('script_remove_last'));
-      return {done: true};
-    }),
+  async run(name, args) {
+    const what = {search_source: 'search', read_source: 'read'}[name];
+    if(!what) return {error: 'No tool ' + name};
+    const query = new URLSearchParams();
+    for(const [k, v] of Object.entries(args))
+      if(v !== null && v !== undefined) query.set(k, v);
+    return (await fetch('/source/' + what + '?' + query)).json();
   },
-  {
-    name: 'mesh',
-    description: 'Mesh the model up to a dimension (1: the curves, 2: the surfaces, ' +
-      '3: the volumes): the numbers of nodes and elements.',
-    parameters: {type: 'object', additionalProperties: false, required: ['dimension'],
-                 properties: {dimension: {type: 'integer', enum: [1, 2, 3]}}},
-    run: ({dimension}) => collecting(async () => {
-      if(busy) return busyResult;
-      lastError = '';
-      try { gmsh.model.mesh.generate(dimension); }
-      catch(e) { lastError = lastError || e.message; }
-      draw();
-      const mesh = modelState().mesh;
-      setStatus(`The assistant meshed ${$('model').textContent}: ${mesh.nodes} nodes` +
-                (lastError ? ', with errors' : ''), !!lastError);
-      return {mesh};
-    }),
-  },
-];
-// the source of Gmsh, read only, when the page is served by serve.py (not
-// by a plain web server): its tools are given to the assistant then
-async function fromSource(what, args) {
-  const query = new URLSearchParams();
-  for(const [k, v] of Object.entries(args))
-    if(v !== null && v !== undefined) query.set(k, v);
-  return (await fetch('/source/' + what + '?' + query)).json();
-}
-const sourceInstructions = `You have read-only access to the local source \
-code of Gmsh with search_source and read_source.
-- Before concluding that a feature of Gmsh does not exist or is not \
-supported, look for its implementation in the source.
-- For complex features, notably the geometry kernels and the boolean \
-operations, prefer examining the source.
-- Do not assume that this version of Gmsh is exactly the official one.
-- Use the source to find the actual syntax of commands before trying them \
-(the .geo language is read by src/parser/Gmsh.y; its examples are the .geo \
-files). The Gmsh of the page may have been built without parts of that \
-source: the kernels of get_model_state are those it has.`;
-const sourceTools = [
-  {
-    name: 'search_source',
-    description: 'Search the source of Gmsh (C++, the parser of the .geo language, ' +
-      'CMake, Python, .geo files, the documentation) for a text: the files, the numbers ' +
-      'and the text of the lines that have it, Gmsh itself (src, api) first.',
-    parameters: {type: 'object', additionalProperties: false,
-                 required: ['query', 'path', 'max_results'],
-                 properties: {
-                   query: {type: 'string', description: 'The text searched, as it is ' +
-                     '(not a regular expression); case-insensitive if it has no capitals'},
-                   path: {type: ['string', 'null'], description: 'A directory or a file ' +
-                     'to search in, relative to the root of the source (e.g. src/parser), ' +
-                     'or null for all of it'},
-                   max_results: {type: ['integer', 'null'], description: 'The most lines ' +
-                     'given (50 if null, at most 200)'}}},
-    instructions: sourceInstructions,
-    run: (args) => fromSource('search', args),
-  },
-  {
-    name: 'read_source',
-    description: 'Read lines of a file of the source of Gmsh, numbered, at most 400 ' +
-      'at once (its total_lines say how many it has), or the entries of a directory.',
-    parameters: {type: 'object', additionalProperties: false,
-                 required: ['path', 'start_line', 'end_line'],
-                 properties: {
-                   path: {type: 'string', description: 'The file or directory, relative ' +
-                     'to the root of the source (e.g. src/parser/Gmsh.y, or "" for the root)'},
-                   start_line: {type: ['integer', 'null'], description: 'The first line ' +
-                     '(1 if null)'},
-                   end_line: {type: ['integer', 'null'], description: 'The last line ' +
-                     '(start_line + 199 if null)'}}},
-    run: (args) => fromSource('read', args),
-  },
-];
+};
+// (the tools of the source given when serve.py, not a plain web server,
+// serves the page)
 fetch('/source/info').then((r) => r.json()).then((info) => {
-  if(info.root) assistantTools.push(...sourceTools);
+  if(info.root) Module.ccall('gmshWebAssistantSource', null, [], []);
 }).catch(() => {});
-installAssistant(assistantTools, () => showKeyDialog());
+installAssistant(Module, assistantPage, () => showKeyDialog());
 
 // the mesh partitioned, into the number of parts the form of the module asks
 let partitions = '4';
@@ -2353,6 +2220,10 @@ const registry = JSON.parse(Module.ccall('gmshWebActions', 'string', [], []));
 const showKeyDialog = installKeyDialog(setStatus);
 const pageActions = {
   'model_new': {run: newModel},
+  'assistant': {run: () => {
+    showTab('assistantTab');
+    $('assistantInput').focus();
+  }},
   'assistant_key': {run: () => showKeyDialog()},
   'script_reload': {run: reloadScript},
   'script_edit': {run: editScript},

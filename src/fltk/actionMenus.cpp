@@ -47,6 +47,7 @@
 #include "Options.h"
 #include "Context.h"
 #include "selectionDriver.h"
+#include "assistantWindow.h"
 #include "sceneTool.h"
 #include "Actions.h"
 
@@ -295,6 +296,9 @@ static const std::map<std::string, fltkAction> &listedFltkActions()
     {"options_geometry", {[](int) { geometry_options_cb(nullptr, nullptr); }}},
     {"options_mesh", {[](int) { mesh_options_cb(nullptr, nullptr); }}},
     {"options_views", {[](int) { view_options_cb(nullptr, (void *)-1); }}},
+#if defined(HAVE_LIBCURL)
+    {"assistant_key", {[](int) { showAssistantKey(); }}},
+#endif
     // the menu of a view
     {"view_options",
      {[](int view) { view_options_cb(nullptr, (void *)(intptr_t)view); }}},

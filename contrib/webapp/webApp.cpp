@@ -32,6 +32,7 @@
 #include <emscripten.h>
 #include "GmshConfig.h"
 #include "Actions.h"
+#include "Assistant.h"
 #include "ScriptStyles.h"
 #include "Context.h"
 #include "ColorContrast.h"
@@ -645,16 +646,101 @@ EMSCRIPTEN_KEEPALIVE int gmshWebAddShape(const char *shape, const char *values)
   return added ? 0 : 1;
 }
 
-// Add commands of the .geo language (those of the assistant, see
-// assistant.mjs) to the script of the current model, as one command, as a
-// shape is added: returns 1 if they were not added (with errors)
-EMSCRIPTEN_KEEPALIVE int gmshWebAddGeo(const char *text)
+// The assistant (see Assistant.h): Gmsh keeps its conversation and runs its
+// tools, the page sends its requests with the user's key, which Gmsh never
+// gets (see assistant.mjs). What the page is to show, and the calls of tools
+// of an answer, in JSON: {"shown": [{"kind", "text", "code"}], "calls": [{"id",
+// "name", "arguments", "here", "modifies"}], "more", "changes"}
+static std::vector<assistantCall> _assistantCalls;
+static std::string assistantJson(const std::vector<assistantShown> &shown,
+                                 const std::string &rest = "")
 {
-  Msg::NoThrow noThrow;
-  bool added = scriptAddGeo(text, GModel::current()->getFileName());
-  GModel::current()->setSelection(0);
-  SetBoundingBox();
-  return added ? 0 : 1;
+  std::string json = "{\"shown\":[";
+  for(std::size_t i = 0; i < shown.size(); i++)
+    json += std::string(i ? "," : "") + "{\"kind\":" +
+            JsonString(shown[i].kind) + ",\"text\":" +
+            JsonString(shown[i].text) + ",\"code\":" +
+            JsonString(shown[i].code) + "}";
+  return json + "]" + rest + "}";
+}
+
+// the source of Gmsh, read by the page (see serve.py)
+EMSCRIPTEN_KEEPALIVE void gmshWebAssistantSource()
+{
+  assistantSetSource("", false);
+}
+
+EMSCRIPTEN_KEEPALIVE void gmshWebAssistantClear()
+{
+  _assistantCalls.clear();
+  assistantClear();
+}
+
+EMSCRIPTEN_KEEPALIVE const char *gmshWebAssistantAsk(const char *text)
+{
+  static std::string json;
+  std::vector<assistantShown> shown;
+  assistantAsk(text, shown);
+  json = assistantJson(shown);
+  return json.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE const char *gmshWebAssistantRequest(const char *provider,
+                                                         const char *model)
+{
+  static std::string body;
+  body = assistantRequest(provider, model);
+  return body.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE const char *gmshWebAssistantAnswer(int status,
+                                                        const char *body)
+{
+  static std::string json;
+  std::vector<assistantShown> shown;
+  bool more = assistantAnswer(status, body, shown, _assistantCalls);
+  std::string calls;
+  for(auto &c : _assistantCalls)
+    calls += std::string(calls.size() ? "," : "") + "{\"id\":" +
+             JsonString(c.id) + ",\"name\":" + JsonString(c.name) +
+             ",\"arguments\":" + JsonString(c.arguments) +
+             ",\"here\":" + (c.here ? "true" : "false") +
+             ",\"modifies\":" + (c.modifies ? "true" : "false") + "}";
+  json = assistantJson(shown, ",\"calls\":[" + calls + "],\"more\":" +
+                                (more ? "true" : "false"));
+  return json.c_str();
+}
+
+// a call of the last answer run here (refused: why not, if it is not),
+// or run by the page (its result, a JSON object)
+static assistantCall *assistantFindCall(const char *id)
+{
+  for(auto &c : _assistantCalls)
+    if(c.id == id) return &c;
+  return nullptr;
+}
+
+EMSCRIPTEN_KEEPALIVE const char *gmshWebAssistantRun(const char *id,
+                                                     const char *refused)
+{
+  static std::string json;
+  std::vector<assistantShown> shown;
+  assistantCall *c = assistantFindCall(id);
+  if(c) assistantRun(*c, shown, refused);
+  json = assistantJson(shown, ",\"changes\":" +
+                                std::to_string(c ? c->changes : 0));
+  return json.c_str();
+}
+
+EMSCRIPTEN_KEEPALIVE const char *gmshWebAssistantOutput(const char *id,
+                                                        const char *result)
+{
+  static std::string json;
+  std::vector<assistantShown> shown;
+  if(assistantCall *c = assistantFindCall(id))
+    assistantOutput(*c, result, shown);
+  json = assistantJson(shown);
+  return json.c_str();
 }
 
 // what the view of index i holds, over all its steps: 1 if scalars, 2 if

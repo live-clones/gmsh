@@ -104,38 +104,22 @@ export function installKeyDialog(setStatus) {
   };
 }
 
-// What the model is told of its job (the tools say what each does)
-const instructions = `You are the assistant of the web app of Gmsh, the finite \
-element mesh generator, working for its user on the model open in the page. \
-You act on the model only through your tools.
-- Geometry, physical groups, meshing constraints and options are commands of \
-Gmsh's .geo language, added to the script of the model with add_geo. The \
-commands of one call are read together: if they have an error, none of them \
-is added and the errors are returned; correct them and call again.
-- Call get_model_state before changing a model you have not seen, and after \
-changes whose tags you need: it gives the script, the entities, the physical \
-groups, the mesh, and the geometry kernels Gmsh has here. The last \
-SetFactory of the script applies: if OpenCASCADE is not available, set \
-SetFactory("Built-in") first and build with points, lines, curve loops, \
-surfaces and extrusions.
-- Never use SystemCall or Exit.
-- Answer in the language of the user, briefly: say what you changed in the \
-model, and what failed.`;
-
 // The panel of the assistant (see #assistantTab in onelab.html): the
-// conversation, and the tools of the page, [{name, description, parameters
-// (a JSON schema), instructions (what the model is told of them besides, if
-// anything), run(arguments): a result, an object}], those added to it later
-// given from the next request on; keyDialog shows the dialog of the key
-export function installAssistant(tools, keyDialog) {
+// conversation, which Gmsh keeps, with its tools (see Assistant.h), lib its
+// module; the page sends the requests, with the key, which Gmsh never gets.
+// page: {prepare(call): before a call that may change the model, why it is
+// refused ('' if it is not), changed(changes): after such calls, run(name,
+// arguments): a call the page runs itself (the source of Gmsh), its result}.
+// keyDialog shows the dialog of the key
+export function installAssistant(lib, page, keyDialog) {
   const $ = (id) => document.getElementById(id);
   const list = $('assistantMessages'), input = $('assistantInput'),
         send = $('assistantSend');
-  // the conversation, as the provider has it (the items of its answers
-  // given back as they are), and the request under way
-  let history = [], controller = null;
-  // a message of the conversation (kind: user, assistant, tool, note or
-  // error), its text never read as HTML
+  const gmsh = (name, types, args) => JSON.parse(lib.ccall(name, 'string', types, args));
+  // the request under way
+  let controller = null;
+  // a message of the conversation (kind: user, assistant, tool, tool failed,
+  // note or error), its text never read as HTML
   const show = (kind, text, code = '') => {
     const d = document.createElement('div');
     d.className = 'msg ' + kind;
@@ -148,81 +132,64 @@ export function installAssistant(tools, keyDialog) {
     list.append(d);
     list.scrollTop = list.scrollHeight;
   };
-  // an answer of the model to the conversation so far
+  const shown = (r) => { for(const m of r.shown) show(m.kind, m.text, m.code); };
+  // an answer of the model to the conversation so far: {status, body}
   async function respond(signal) {
-    const schemas = tools.map(({name, description, parameters}) =>
-      ({type: 'function', name, description, parameters, strict: true}));
-    const guidance = [instructions, ...tools.map((t) => t.instructions).filter(Boolean)];
-    const r = await fetch(providers[provider].responses, {
-      method: 'POST', signal,
-      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + key},
-      body: JSON.stringify({model, instructions: guidance.join('\n'), input: history,
-                            tools: schemas}),
-    });
-    let body = null;
-    try { body = await r.json(); } catch(e) {}
-    if(!r.ok) throw new Error(failure(provider, r, body));
-    return body;
+    const body = lib.ccall('gmshWebAssistantRequest', 'string', ['string', 'string'],
+                           [provider, model]);
+    let r;
+    try {
+      r = await fetch(providers[provider].responses, {
+        method: 'POST', signal, body,
+        headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + key},
+      });
+    }
+    catch(e) {
+      if(e.name === 'AbortError') throw e;
+      throw new Error(`No answer from ${providers[provider].name} (network?)`);
+    }
+    return {status: r.status, body: await r.text()};
   }
-  // what a tool did, as the conversation shows it (its commands, or its
-  // arguments given)
-  const told = (call, args, result) => {
-    const failed = result.error || result.added === false;
-    const what = call.name.replace(/_/g, ' ') + (failed ? ': ' + (result.error || 'not added') : '');
-    show(failed ? 'tool failed' : 'tool', what, args.commands ||
-         Object.entries(args).filter(([k, v]) => v !== null && v !== '')
-           .map(([k, v]) => k + ': ' + v).join('\n'));
-  };
   async function ask(text) {
     if(!key || !model) {
       keyDialog();
       return;
     }
-    show('user', text);
-    history.push({role: 'user', content: text});
+    shown(gmsh('gmshWebAssistantAsk', ['string'], [text]));
     controller = new AbortController();
+    const signal = controller.signal;
     send.textContent = 'Stop';
     try {
-      // (the rounds of tools, a bound for a model that would not stop)
-      for(let round = 0; round < 30; round++) {
-        const answer = await respond(controller.signal);
-        const output = answer.output || [];
-        history.push(...output);
-        for(const item of output) {
-          if(item.type !== 'message') continue;
-          for(const c of item.content || []) {
-            if(c.type === 'output_text') show('assistant', c.text);
-            else if(c.type === 'refusal') show('error', c.refusal);
+      for(;;) {
+        const {status, body} = await respond(signal);
+        const answer = gmsh('gmshWebAssistantAnswer', ['number', 'string'], [status, body]);
+        shown(answer);
+        let modified = false, changes = 0;
+        for(const call of answer.calls) {
+          if(call.here) {
+            const refused = call.modifies ? await page.prepare(call) : '';
+            const r = gmsh('gmshWebAssistantRun', ['string', 'string'], [call.id, refused]);
+            if(call.modifies && !refused) {
+              modified = true;
+              changes |= r.changes;
+            }
+            shown(r);
+            continue;
           }
+          let result;
+          try { result = await page.run(call.name, JSON.parse(call.arguments)); }
+          catch(e) { result = {error: e.message}; }
+          shown(gmsh('gmshWebAssistantOutput', ['string', 'string'],
+                     [call.id, JSON.stringify(result)]));
         }
-        const calls = output.filter((item) => item.type === 'function_call');
-        if(!calls.length) {
-          if(answer.status === 'incomplete')
-            show('error', 'Answer cut short' + (answer.incomplete_details ?
-              ' (' + answer.incomplete_details.reason + ')' : ''));
-          break;
-        }
-        for(const call of calls) {
-          const tool = tools.find((t) => t.name === call.name);
-          let args = {}, result;
-          try {
-            args = JSON.parse(call.arguments || '{}');
-            result = tool ? await tool.run(args) : {error: 'No tool ' + call.name};
-          }
-          catch(e) {
-            result = {error: e.message};
-          }
-          told(call, args, result);
-          history.push({type: 'function_call_output', call_id: call.call_id,
-                        output: JSON.stringify(result)});
-        }
-        if(round === 29) show('error', 'Stopped after 30 rounds of tools');
+        if(modified) page.changed(changes);
+        if(!answer.more || signal.aborted) break;
       }
     }
     catch(e) {
-      show(e.name === 'AbortError' ? 'note' : 'error',
-           e.name === 'AbortError' ? 'Stopped' : e.message);
+      if(e.name !== 'AbortError') show('error', e.message);
     }
+    if(signal.aborted) show('note', 'Stopped');
     controller = null;
     send.textContent = 'Send';
   }
@@ -245,7 +212,7 @@ export function installAssistant(tools, keyDialog) {
   });
   $('assistantNew').addEventListener('click', () => {
     if(controller) controller.abort();
-    history = [];
+    lib.ccall('gmshWebAssistantClear', null, [], []);
     list.replaceChildren();
   });
   $('assistantKey').addEventListener('click', () => keyDialog());
