@@ -509,14 +509,13 @@ std::string scriptFeatureText(const scriptFeature &feature)
     // (the optional values at the end left out when empty)
     std::size_t last = feature.fields.size();
     while(last > 1 && trim(feature.fields[last - 1].second).empty()) last--;
-    // (a semicolon only after an assignment, as the interfaces write them)
     if(feature.kind == "import") {
       std::string file = trim(feature.fields[0].second);
       if(file.empty() || file.front() != '"') file = "\"" + file + "\"";
       s << "ShapeFromFile(" << file;
       for(std::size_t i = 1; i < last; i++)
         s << ", " << trim(feature.fields[i].second);
-      s << ")";
+      s << ");";
     }
     else {
       const std::string list = trim(feature.fields[0].second);
@@ -524,13 +523,12 @@ std::string scriptFeatureText(const scriptFeature &feature)
         << "}{ ";
       for(std::size_t i = 1; i < std::max<std::size_t>(last, 2); i++)
         s << (i > 1 ? ", " : "") << trim(feature.fields[i].second);
-      s << " }";
+      s << " };";
     }
-    if(!feature.assigned.empty()) s << ";";
   }
   else if(feature.kind == "heal") {
     const std::string list = trim(feature.fields[0].second);
-    s << "HealShapes{ " << list << (list.empty() ? "" : " ") << "}";
+    s << "HealShapes{ " << list << (list.empty() ? "" : " ") << "};";
   }
   else if(feature.kind == "factory") {
     std::string factory = trim(feature.fields[0].second);

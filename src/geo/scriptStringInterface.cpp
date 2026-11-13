@@ -1859,7 +1859,7 @@ static std::string transformText(const std::string &head,
   if(duplicata) s += "Duplicata { ";
   s += dimTags2String(l);
   if(duplicata) s += "}";
-  return s + "\n}";
+  return s + "\n};";
 }
 
 void scriptTranslate(const std::string &fileName,
@@ -1963,7 +1963,7 @@ void scriptExtrude(const std::string &fileName,
     s += "Layers {" + layers + "}; ";
     if(recombineMesh) s += "Recombine;";
   }
-  scriptAdd(s + "\n}", fileName, [=] {
+  scriptAdd(s + "\n};", fileName, [=] {
     std::vector<apiArg> a = {aDimTags(l), aNum(tx), aNum(ty), aNum(tz)};
     for(auto &b : layerArgs(extrudeMesh, layers, recombineMesh)) a.push_back(b);
     return std::vector<apiCall>{call("model/" + kernel() + "/extrude", a)};
@@ -1985,7 +1985,7 @@ void scriptProtude(const std::string &fileName,
     s += "Layers{" + layers + "}; ";
     if(recombineMesh) s += "Recombine;";
   }
-  scriptAdd(s + "\n}", fileName, [=] {
+  scriptAdd(s + "\n};", fileName, [=] {
     std::vector<apiArg> a = {aDimTags(l), aNum(px), aNum(py), aNum(pz),
                              aNum(ax),    aNum(ay), aNum(az), aNum(angle)};
     for(auto &b : layerArgs(extrudeMesh, layers, recombineMesh)) a.push_back(b);
@@ -2001,7 +2001,7 @@ void scriptAddPipe(const std::string &fileName,
   std::string s = occFactory() + "Wire(" + std::to_string(wire) +
                   ") = " + vector2String(l2) + ";\nExtrude { " +
                   dimTags2String(l) + "} Using Wire {" + std::to_string(wire) +
-                  "}\n";
+                  "};\n";
   scriptAdd(s, fileName, [=] {
     return std::vector<apiCall>{
       call("model/occ/addWire", {aInts(l2), aInt(wire), aBool(false, true)},
@@ -2035,7 +2035,7 @@ void scriptBoolean(const std::string &fileName, const std::string &op,
   if(deleteObject) s += "Delete; ";
   s += "}{ " + dimTags2String(tool);
   if(deleteTool) s += "Delete; ";
-  s += "}";
+  s += "};";
   std::string f = (op == "BooleanUnion")        ? "fuse" :
                   (op == "BooleanIntersection") ? "intersect" :
                   (op == "BooleanDifference")   ? "cut" :
@@ -2055,7 +2055,7 @@ void scriptFillet(const std::string &fileName, const std::vector<int> &regions,
 {
   scriptAdd((discreteFactory() ? "" : occFactory()) + "Fillet " +
               vector2String(regions) +
-              vector2String(edges) + "{" + radius + "}",
+              vector2String(edges) + "{" + radius + "};",
             fileName, [=] {
               return std::vector<apiCall>{call(
                 "model/occ/fillet",
@@ -2067,12 +2067,12 @@ void scriptFillet(const std::string &fileName, const std::vector<int> &regions,
 void scriptImportTriangulations(const std::string &fileName,
                                 const std::string &meshFile)
 {
-  scriptAdd("ShapeFromFile(\"" + meshFile + "\")", fileName);
+  scriptAdd("ShapeFromFile(\"" + meshFile + "\");", fileName);
 }
 
 void scriptHealShapes(const std::string &fileName)
 {
-  scriptAdd("HealShapes{ }", fileName);
+  scriptAdd("HealShapes{ };", fileName);
 }
 
 void scriptClassifySurfaces(const std::string &fileName,
@@ -2080,7 +2080,7 @@ void scriptClassifySurfaces(const std::string &fileName,
                             const std::string &curveAngle)
 {
   scriptAdd("ClassifySurfaces{ }{ " + angle +
-              (curveAngle.empty() ? "" : ", " + curveAngle) + " }",
+              (curveAngle.empty() ? "" : ", " + curveAngle) + " };",
             fileName);
 }
 
@@ -2089,7 +2089,7 @@ void scriptRecognizeShapes(const std::string &fileName,
                            const std::string &tolerance)
 {
   scriptAdd("RecognizeShapes{ }{ " + angle +
-              (tolerance.empty() ? "" : ", " + tolerance) + " }",
+              (tolerance.empty() ? "" : ", " + tolerance) + " };",
             fileName);
 }
 
@@ -2106,7 +2106,7 @@ void scriptDeleteEntities(const std::string &fileName,
                           bool recursive)
 {
   std::string s = std::string(recursive ? "Recursive " : "") + "Delete {\n  " +
-                  dimTags2String(l) + "\n}";
+                  dimTags2String(l) + "\n};";
   scriptAdd(s, fileName, [=] {
     return std::vector<apiCall>{
       call("model/" + kernel() + "/remove",
@@ -2132,7 +2132,7 @@ void scriptSetVisibility(int mode, const std::vector<std::pair<int, int> > &l,
                          const std::string &fileName)
 {
   scriptAdd(std::string(mode ? "Show" : "Hide") + " {\n  " + dimTags2String(l) +
-              "\n}",
+              "\n};",
             fileName, [=] {
               return std::vector<apiCall>{
                 call("model/setVisibility",

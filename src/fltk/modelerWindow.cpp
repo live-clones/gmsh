@@ -17,6 +17,7 @@
 #include <FL/Fl_Text_Buffer.H>
 #include <FL/Fl_Text_Display.H>
 #include <FL/Fl_Tile.H>
+#include <FL/fl_draw.H>
 #include "FlGui.h"
 #include "drawContext.h"
 #include "editorWindow.h"
@@ -35,6 +36,9 @@
 #include "StringUtils.h"
 #include "scriptFeatures.h"
 #include "scriptStringInterface.h"
+#if defined(HAVE_DISCRETECAD)
+#include "DiscreteCADModeler.h"
+#endif
 
 // the script of the current model: its .geo file, if it is one
 static std::string scriptFile()
@@ -97,6 +101,35 @@ static const char *emptyField(const scriptFeature &f, const std::string &name)
   if(name == "Tolerance")
     return "Empty: Geometry.DiscreteTolerance times the size of the shapes";
   return nullptr;
+}
+
+// what a step of the import of triangulations did, as the discrete CAD
+// modeler reported it: the reports of the steps of the script, as last read,
+// are the last ones made (empty if there is none)
+static std::string stepReport(const std::vector<scriptFeature> &features,
+                              int index)
+{
+#if defined(HAVE_DISCRETECAD)
+  auto step = [](const scriptFeature &f) {
+    return !f.suppressed && (f.kind == "import" || f.kind == "heal" ||
+                             f.kind == "classify" || f.kind == "recognize");
+  };
+  if(index < 0 || index >= (int)features.size() || !step(features[index]))
+    return "";
+  int n = 0, k = 0;
+  for(int i = 0; i < (int)features.size(); i++) {
+    if(!step(features[i])) continue;
+    if(i < index) k++;
+    n++;
+  }
+  DiscreteCAD_Internals *d = GModel::current()->getDiscreteCADInternals();
+  if(!d) return "";
+  const std::vector<std::string> &r = d->getReports();
+  const int i = (int)r.size() - n + k;
+  return i >= 0 ? r[i] : "";
+#else
+  return "";
+#endif
 }
 
 // the default values of a primitive, without its angles (the discrete CAD
@@ -315,6 +348,18 @@ private:
         _inputs.push_back({f.first, in});
         y += BH + WB / 2;
       }
+      // (what a step of the import of triangulations did)
+      const std::string report = stepReport(_features, _open);
+      if(report.size()) {
+        fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
+        int rw = w, rh = 0;
+        fl_measure(report.c_str(), rw, rh);
+        Fl_Box *b = new Fl_Box(x, y + WB / 2, w, rh + WB);
+        b->copy_label(report.c_str());
+        b->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE |
+                 FL_ALIGN_WRAP);
+        b->tooltip("What the step did, when the script was last read");
+      }
     }
     else {
       Fl_Box *b = new Fl_Box(x, y, w, BH,
@@ -425,7 +470,7 @@ public:
     // script, in a tile
     int th = height - y - WB;
     Fl_Tile *tile = new Fl_Tile(WB, y, width - 2 * WB, th);
-    int hh = th * 30 / 100, fh = th * 30 / 100;
+    int hh = th * 25 / 100, fh = th * 37 / 100;
     _history = new Fl_Hold_Browser(WB, y, width - 2 * WB, hh);
     _history->callback(_history_cb, this);
     _history->tooltip("The history of the model: its features, as its script "
