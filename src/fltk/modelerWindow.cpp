@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <string>
@@ -32,6 +33,9 @@
 #include "GmshMessage.h"
 #include "OS.h"
 #include "OpenFile.h"
+#include "PView.h"
+#include "PViewDataList.h"
+#include "PViewOptions.h"
 #include "ScriptStyles.h"
 #include "StringUtils.h"
 #include "scriptFeatures.h"
@@ -108,16 +112,16 @@ static const char *emptyField(const scriptFeature &f, const std::string &name)
 // what a step of the import of triangulations did, as the discrete CAD
 // modeler reported it: the reports of the steps of the script, as last read,
 // are the last ones made (empty if there is none)
-static std::string stepReport(const std::vector<scriptFeature> &features,
-                              int index)
-{
 #if defined(HAVE_DISCRETECAD)
+static const DiscreteCAD_Internals::Report *
+stepReport(const std::vector<scriptFeature> &features, int index)
+{
   auto step = [](const scriptFeature &f) {
     return !f.suppressed && (f.kind == "import" || f.kind == "heal" ||
                              f.kind == "classify" || f.kind == "recognize");
   };
   if(index < 0 || index >= (int)features.size() || !step(features[index]))
-    return "";
+    return nullptr;
   int n = 0, k = 0;
   for(int i = 0; i < (int)features.size(); i++) {
     if(!step(features[i])) continue;
@@ -125,14 +129,45 @@ static std::string stepReport(const std::vector<scriptFeature> &features,
     n++;
   }
   DiscreteCAD_Internals *d = GModel::current()->getDiscreteCADInternals();
-  if(!d) return "";
-  const std::vector<std::string> &r = d->getReports();
+  if(!d) return nullptr;
+  const std::vector<DiscreteCAD_Internals::Report> &r = d->getReports();
   const int i = (int)r.size() - n + k;
-  return i >= 0 ? r[i] : "";
-#else
-  return "";
-#endif
+  return i >= 0 ? &r[i] : nullptr;
 }
+
+// a view of the things an item of a report shows: its points, lines or
+// triangles, colored by their values (a constant value in red)
+static PView *reportView(const std::string &name,
+                         const DiscreteCAD_Internals::ReportItem &item)
+{
+  DiscreteCAD_Internals *d = GModel::current()->getDiscreteCADInternals();
+  if(!d) return nullptr;
+  const std::vector<std::array<double, 3> > &x = d->getNodes();
+  PViewDataList *data = new PViewDataList();
+  const int type = item.dim == 0 ? TYPE_PNT : item.dim == 1 ? TYPE_LIN : TYPE_TRI;
+  const std::size_t nn = item.dim + 1;
+  for(std::size_t e = 0; e < item.values.size(); e++) {
+    std::vector<double> *l = data->incrementList(1, type);
+    for(int k = 0; k < 3; k++)
+      for(std::size_t m = 0; m < nn; m++) l->push_back(x[item.nodes[nn * e + m]][k]);
+    for(std::size_t m = 0; m < nn; m++) l->push_back(item.values[e]);
+  }
+  data->setName(name);
+  data->setFileName(name + ".pos");
+  data->finalize();
+  PView *v = new PView(data);
+  PViewOptions *o = v->getOptions();
+  o->rangeType = PViewOptions::Custom;
+  o->customMin = 0.;
+  o->customMax = 1.;
+  o->showScale = 0;
+  o->pointSize = 8.;
+  o->pointType = 1;
+  o->lineWidth = 4.;
+  o->lineType = 1;
+  return v;
+}
+#endif
 
 // the default values of a primitive, without its angles (the discrete CAD
 // modeler makes whole solids)
@@ -166,6 +201,18 @@ private:
   int _open = -1;
   // the number of features last shown (-1 before the first time)
   int _count = -1;
+  // the script last shown, and the views of the items of its reports, by
+  // their names (removed when the script changes)
+  std::string _shownScript;
+  std::map<std::string, PView *> _views;
+  void _removeViews()
+  {
+    for(auto &v : _views) {
+      auto it = std::find(PView::list.begin(), PView::list.end(), v.second);
+      if(it != PView::list.end()) delete v.second;
+    }
+    _views.clear();
+  }
   // the inputs of the fields of the feature chosen, by name
   std::vector<std::pair<std::string, Fl_Widget *> > _inputs;
 
@@ -258,6 +305,37 @@ private:
     m->_showFields();
     m->_mark();
   }
+#if defined(HAVE_DISCRETECAD)
+  // the check buttons of the items of the report shown, their views' names
+  // and their indices in the report
+  std::vector<std::pair<Fl_Widget *, std::pair<std::string, std::size_t> > >
+    _items;
+  static void _item_cb(Fl_Widget *w, void *data)
+  {
+    modelerWindow *m = (modelerWindow *)data;
+    for(auto &it : m->_items) {
+      if(it.first != w) continue;
+      const std::string &name = it.second.first;
+      auto v = m->_views.find(name);
+      if(((Fl_Check_Button *)w)->value()) {
+        const DiscreteCAD_Internals::Report *r =
+          stepReport(m->_features, m->_open);
+        if(v == m->_views.end() && r && it.second.second < r->items.size()) {
+          PView *view = reportView(name, r->items[it.second.second]);
+          if(view) m->_views[name] = view;
+        }
+      }
+      else if(v != m->_views.end()) {
+        auto l = std::find(PView::list.begin(), PView::list.end(), v->second);
+        if(l != PView::list.end()) delete v->second;
+        m->_views.erase(v);
+      }
+      FlGui::instance()->updateViews(true);
+      drawContext::global()->draw();
+      return;
+    }
+  }
+#endif
   static void _field_cb(Fl_Widget *w, void *data)
   {
     modelerWindow *m = (modelerWindow *)data;
@@ -350,18 +428,34 @@ private:
         _inputs.push_back({f.first, in});
         y += BH + WB / 2;
       }
-      // (what a step of the import of triangulations did)
-      const std::string report = stepReport(_features, _open);
-      if(report.size()) {
+#if defined(HAVE_DISCRETECAD)
+      // (what a step of the import of triangulations did, and the things it
+      // found or changed, each shown in a view when checked)
+      const DiscreteCAD_Internals::Report *report = stepReport(_features, _open);
+      if(report) {
         fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
         int rw = w, rh = 0;
-        fl_measure(report.c_str(), rw, rh);
+        fl_measure(report->text.c_str(), rw, rh);
         Fl_Box *b = new Fl_Box(x, y + WB / 2, w, rh + WB);
-        b->copy_label(report.c_str());
+        b->copy_label(report->text.c_str());
         b->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE |
                  FL_ALIGN_WRAP);
         b->tooltip("What the step did, when the script was last read");
+        y += rh + 2 * WB;
+        _items.clear();
+        for(std::size_t i = 0; i < report->items.size(); i++) {
+          const DiscreteCAD_Internals::ReportItem &item = report->items[i];
+          const std::string name = _features[_open].label + ": " + item.label;
+          Fl_Check_Button *c = new Fl_Check_Button(x, y, w, BH);
+          c->copy_label(item.label.c_str());
+          c->tooltip("Show them in a view");
+          c->value(_views.count(name) ? 1 : 0);
+          c->callback(_item_cb, this);
+          _items.push_back({c, {name, i}});
+          y += BH;
+        }
       }
+#endif
     }
     else {
       Fl_Box *b = new Fl_Box(x, y, w, BH,
@@ -472,7 +566,7 @@ public:
     // script, in a tile
     int th = height - y - WB;
     Fl_Tile *tile = new Fl_Tile(WB, y, width - 2 * WB, th);
-    int hh = th * 25 / 100, fh = th * 37 / 100;
+    int hh = th * 20 / 100, fh = th * 48 / 100;
     _history = new Fl_Hold_Browser(WB, y, width - 2 * WB, hh);
     _history->callback(_history_cb, this);
     _history->tooltip("The history of the model: its features, as its script "
@@ -546,6 +640,12 @@ public:
     std::string script = f.size() ? readScript(f) : "";
     _features = scriptFeatures(script);
     if(_open >= (int)_features.size()) _open = -1;
+    // (the views of the reports of another script, or of another reading of
+    // it, removed)
+    if(script != _shownScript) {
+      _removeViews();
+      _shownScript = script;
+    }
     // (a command added to the script, by the tools of the window or by the
     // operations on the entities chosen in the graphic window: chosen)
     if(_count >= 0 && (int)_features.size() > _count)
