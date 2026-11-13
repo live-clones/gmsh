@@ -119,6 +119,10 @@ public:
   classificationEditor *classify;
   // the tool windows, docked while the main window has a dock
   const std::vector<paletteWindow *> &toolWindows() const { return _tools; }
+  // a window made a tool window, named for General.FloatingTools, docked or
+  // not as the option says (once: the windows made with the GUI, and those
+  // made later, as the assistant)
+  void addToolWindow(paletteWindow *p, const std::string &name);
   // the ones kept on the desktop, from and to General.FloatingTools: the
   // open ones move when the option changes
   void applyFloatingTools();

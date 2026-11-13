@@ -549,14 +549,8 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
     {onelabContext->win, "onelab"},
     {classify->window, "reclassify"},
     {partition->win, "partition"}};
-  for(auto &t : tools) {
-    if(!t.first) continue;
-    paletteWindow *p = (paletteWindow *)t.first;
-    p->dockable(true);
-    p->name(t.second);
-    _tools.push_back(p);
-  }
-  applyFloatingTools();
+  for(auto &t : tools)
+    if(t.first) addToolWindow((paletteWindow *)t.first, t.second);
   // what docked tools skip while hidden, refreshed when shown again
   ((paletteWindow *)visibility->win)
     ->whenRevealed(
@@ -1200,6 +1194,15 @@ void FlGui::setProgress(const std::string &msg, double val, double min,
       FlGui::instance()->graph[i]->getProgress()->maximum(max);
   }
   setStatus(msg);
+}
+
+void FlGui::addToolWindow(paletteWindow *p, const std::string &name)
+{
+  if(std::find(_tools.begin(), _tools.end(), p) != _tools.end()) return;
+  p->dockable(true);
+  p->name(name);
+  _tools.push_back(p);
+  applyFloatingTools();
 }
 
 void FlGui::applyFloatingTools()

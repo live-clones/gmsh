@@ -73,9 +73,9 @@ StringXString GeneralOptions_String[] = {
     "Tool windows kept on the desktop instead of in the dock on the right of "
     "the main window, by name: options, plugins, fields, visibility, clipping, "
     "manipulator, statistics, highorder, elementary, physical, transform, "
-    "mesh, onelab, reclassify, partition (a tool is also dragged in and out of "
-    "the dock, Shift held when it is dropped keeping it out, and Dock/Undock "
-    "Tool Windows moves them all)" },
+    "mesh, onelab, reclassify, partition, assistant (a tool is also dragged in "
+    "and out of the dock, Shift held when it is dropped keeping it out, and "
+    "Dock/Undock Tool Windows moves them all)" },
   { F|S, "FltkTheme" , opt_general_gui_theme , "gmsh" ,
     "FLTK user interface theme: gmsh (the font of the desktop, a neutral "
     "palette, buttons highlighted under the pointer, no dashed focus "

@@ -35,6 +35,7 @@
 #include "drawContext.h"
 #include "fileDialogs.h"
 #include "onelabGroup.h"
+#include "paletteWindow.h"
 #include "windowPlacement.h"
 #include "assistantWindow.h"
 #include "Actions.h"
@@ -379,10 +380,11 @@ public:
 };
 
 // The window of the assistant: the conversation, the message typed, the
-// source of Gmsh given to it
+// source of Gmsh given to it; a tool window, docked in the main window (see
+// toolDock.h)
 class assistantWindow {
 private:
-  Fl_Double_Window *_win;
+  paletteWindow *_win;
   Fl_Text_Display *_display;
   Fl_Text_Buffer *_text, *_style;
   messageInput *_input;
@@ -518,9 +520,11 @@ public:
   {
     int width = 40 * FL_NORMAL_SIZE, height = 44 * FL_NORMAL_SIZE;
     int ih = 4 * FL_NORMAL_SIZE, lw = 5 * FL_NORMAL_SIZE;
-    int bottom = ih + BH + 3 * WB;
+    int bottom = ih + 2 * BH + 4 * WB;
     Fl_Group::current(nullptr);
-    _win = new Fl_Double_Window(width, height, "Assistant");
+    _win = new paletteWindow(width, height,
+                             CTX::instance()->nonModalWindows ? true : false,
+                             "Assistant");
     _win->box(GMSH_WINDOW_BOX);
     _win->callback(_close_cb, this);
     _text = new Fl_Text_Buffer();
@@ -535,9 +539,10 @@ public:
     _input->callback(_send_cb, this);
     _input->when(FL_WHEN_NEVER);
     y += ih + WB;
-    // (the row of the source and the buttons: the field of the source takes
-    // what the width of the window adds)
-    int bw = 6 * FL_NORMAL_SIZE, sw = width - lw - 3 * bw - 6 * WB - BH;
+    // (the rows of the source and of the buttons, narrow enough for the dock:
+    // the field of the source and the space before Send take what the width
+    // of the window adds)
+    int bw = 6 * FL_NORMAL_SIZE, sw = width - lw - BH - 3 * WB;
     Fl_Group *row = new Fl_Group(0, y, width, BH);
     _source = new Fl_Input(WB + lw, y, sw, BH, "Source");
     _source->tooltip("The source of Gmsh the assistant reads (none if empty)");
@@ -546,22 +551,29 @@ public:
     Fl_Button *browse = new Fl_Button(WB + lw + sw + WB, y, BH, BH, "...");
     browse->tooltip("Choose the folder of the source of Gmsh");
     browse->callback(_browse_cb, this);
-    int x = width - 3 * bw - 3 * WB;
-    Fl_Button *fresh = new Fl_Button(x, y, bw, BH, "New");
-    fresh->tooltip("A new conversation");
-    fresh->callback(_new_cb, this);
-    Fl_Button *k = new Fl_Button(x + bw + WB, y, bw, BH, "Key...");
-    k->tooltip("The key of the provider of the models, and the model");
-    k->callback(_key_cb, this);
-    _send = new Fl_Button(x + 2 * bw + 2 * WB, y, bw, BH, "Send");
-    _send->callback(_send_cb, this);
     row->resizable(_source);
     row->end();
+    y += BH + WB;
+    Fl_Group *buttons = new Fl_Group(0, y, width, BH);
+    Fl_Button *fresh = new Fl_Button(WB, y, bw, BH, "New");
+    fresh->tooltip("A new conversation");
+    fresh->callback(_new_cb, this);
+    Fl_Button *k = new Fl_Button(WB + bw + WB, y, bw, BH, "Key...");
+    k->tooltip("The key of the provider of the models, and the model");
+    k->callback(_key_cb, this);
+    Fl_Box *space = new Fl_Box(WB + 2 * bw + 2 * WB, y, width - 3 * bw - 4 * WB, BH);
+    _send = new Fl_Button(width - bw - WB, y, bw, BH, "Send");
+    _send->callback(_send_cb, this);
+    buttons->resizable(space);
+    buttons->end();
     _win->resizable(_display);
-    _win->size_range(width / 2, height / 2);
+    _win->sizeRange(TW, bottom + 8 * FL_NORMAL_SIZE);
     _win->end();
+    // (the first time on the desktop: in the middle of the screen)
+    centerWindow(_win);
     colors();
   }
+  paletteWindow *win() const { return _win; }
   // the colors of the kinds of messages, those of the light or dark scheme
   void colors()
   {
@@ -610,7 +622,6 @@ public:
   void show()
   {
     _source->value(assistantSource().c_str());
-    if(!_win->shown()) centerWindow(_win);
     _win->show();
     _input->take_focus();
   }
@@ -624,6 +635,8 @@ void showAssistant()
     a = new assistantWindow();
   else
     a->colors();
+  // (made after the GUI, and kept when a new GUI is made)
+  FlGui::instance()->addToolWindow(a->win(), "assistant");
   a->show();
 }
 
