@@ -271,10 +271,9 @@ namespace {
       f.fields = {{"Surfaces", trim(list)}};
       return;
     }
-    if(command == "ClassifySurfaces" || command == "RecognizeShapes") {
-      // ClassifySurfaces{ surfaces }{ angle[, curveAngle] } and
-      // RecognizeShapes{ shapes }{ angle[, tolerance] } (all of them if
-      // empty)
+    if(command == "ClassifySurfaces") {
+      // ClassifySurfaces{ surfaces }{ angle[, curveAngle[, tolerance]] } (all
+      // the triangulations as read if empty)
       std::string list, values;
       std::size_t after;
       if(j >= s.size() || s[j] != '{' || !bracketed(s, j, list, after)) return;
@@ -283,16 +282,28 @@ namespace {
          skipSpaces(s, after) != s.size())
         return;
       const std::vector<std::string> v = split(values, ',');
-      if(v.empty() || v.size() > 2) return;
-      const bool classify = command == "ClassifySurfaces";
-      f.kind = classify ? "classify" : "recognize";
+      if(v.empty() || v.size() > 3) return;
+      f.kind = "classify";
       f.name = command;
       f.assigned = assigned;
-      f.label = classify ? "Classify" : "Recognize";
-      f.fields = {{classify ? "Surfaces" : "Shapes", trim(list)},
+      f.label = "Classify";
+      f.fields = {{"Surfaces", trim(list)},
                   {"Angle", v[0]},
-                  {classify ? "Curve angle" : "Tolerance",
-                   v.size() > 1 ? v[1] : ""}};
+                  {"Curve angle", v.size() > 1 ? v[1] : ""},
+                  {"Tolerance", v.size() > 2 ? v[2] : ""}};
+      return;
+    }
+    if(command == "RecognizeShapes") {
+      // RecognizeShapes{ shapes } (all of them if empty)
+      std::string list;
+      std::size_t after;
+      if(j >= s.size() || s[j] != '{' || !bracketed(s, j, list, after) ||
+         skipSpaces(s, after) != s.size())
+        return;
+      f.kind = "recognize";
+      f.name = command;
+      f.label = "Recognize";
+      f.fields = {{"Shapes", trim(list)}};
       return;
     }
     if(command == "Fillet") {
@@ -404,10 +415,9 @@ std::vector<scriptFeature> scriptFeatures(const std::string &script)
           commandStart = d;
         }
       }
-      if(booleanLabel(command) || command == "ClassifySurfaces" ||
-         command == "RecognizeShapes")
+      if(booleanLabel(command) || command == "ClassifySurfaces")
         groups = 2;
-      else if(command == "HealShapes")
+      else if(command == "HealShapes" || command == "RecognizeShapes")
         groups = 1;
       else if(command == "ShapeFromFile")
         parenthesized = true;
@@ -504,17 +514,24 @@ std::string scriptFeatureText(const scriptFeature &feature)
       << trim(feature.fields[1].second) << "}{"
       << trim(feature.fields[2].second) << "};";
   }
-  else if(feature.kind == "import" || feature.kind == "classify" ||
-          feature.kind == "recognize") {
-    // (the optional values at the end left out when empty)
+  else if(feature.kind == "import" || feature.kind == "classify") {
+    // (the optional values at the end left out when empty, those before a
+    // value given written with their defaults)
     std::size_t last = feature.fields.size();
     while(last > 1 && trim(feature.fields[last - 1].second).empty()) last--;
+    auto value = [&](std::size_t i) {
+      const std::string v = trim(feature.fields[i].second);
+      if(!v.empty()) return v;
+      const std::string &name = feature.fields[i].first;
+      return std::string(name == "Angle"         ? "40 * Pi / 180" :
+                         name == "Curve angle"   ? "Pi" :
+                                                   "-1");
+    };
     if(feature.kind == "import") {
       std::string file = trim(feature.fields[0].second);
       if(file.empty() || file.front() != '"') file = "\"" + file + "\"";
       s << "ShapeFromFile(" << file;
-      for(std::size_t i = 1; i < last; i++)
-        s << ", " << trim(feature.fields[i].second);
+      for(std::size_t i = 1; i < last; i++) s << ", " << value(i);
       s << ");";
     }
     else {
@@ -522,13 +539,13 @@ std::string scriptFeatureText(const scriptFeature &feature)
       s << feature.name << "{ " << list << (list.empty() ? "" : " ")
         << "}{ ";
       for(std::size_t i = 1; i < std::max<std::size_t>(last, 2); i++)
-        s << (i > 1 ? ", " : "") << trim(feature.fields[i].second);
+        s << (i > 1 ? ", " : "") << value(i);
       s << " };";
     }
   }
-  else if(feature.kind == "heal") {
+  else if(feature.kind == "heal" || feature.kind == "recognize") {
     const std::string list = trim(feature.fields[0].second);
-    s << "HealShapes{ " << list << (list.empty() ? "" : " ") << "};";
+    s << feature.name << "{ " << list << (list.empty() ? "" : " ") << "};";
   }
   else if(feature.kind == "factory") {
     std::string factory = trim(feature.fields[0].second);

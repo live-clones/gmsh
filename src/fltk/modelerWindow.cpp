@@ -77,14 +77,14 @@ static std::string summary(const scriptFeature &f)
   if(f.kind == "import" && f.fields.size() > 1) return "angle " + v["Angle"];
   if(f.kind == "heal")
     return v["Surfaces"].empty() ? "all the triangulations" : v["Surfaces"];
-  if(f.kind == "classify" || f.kind == "recognize") {
+  if(f.kind == "classify") {
     std::string s = "angle " + v["Angle"];
-    if(f.kind == "classify" && v["Curve angle"].size())
-      s += ", curves " + v["Curve angle"];
-    if(f.kind == "recognize" && v["Tolerance"].size())
-      s += ", tolerance " + v["Tolerance"];
+    if(v["Curve angle"].size()) s += ", curves " + v["Curve angle"];
+    if(v["Tolerance"].size()) s += ", tolerance " + v["Tolerance"];
     return s;
   }
+  if(f.kind == "recognize")
+    return v["Shapes"].empty() ? "all the shapes" : v["Shapes"];
   return "";
 }
 
@@ -99,7 +99,9 @@ static const char *emptyField(const scriptFeature &f, const std::string &name)
   if(name == "Curve angle")
     return "Empty: Pi, the curves not split where they turn";
   if(name == "Tolerance")
-    return "Empty: Geometry.DiscreteTolerance times the size of the shapes";
+    return "Empty: Geometry.DiscreteTolerance times the size of the "
+           "triangulations (planes, spheres, cylinders, cones and tori "
+           "within it split smooth surfaces into faces)";
   return nullptr;
 }
 
@@ -238,14 +240,14 @@ private:
   {
     modelerWindow *m = theModeler;
     m->_discreteFactory();
-    scriptClassifySurfaces(scriptFile(), "40 * Pi / 180", "");
+    scriptClassifySurfaces(scriptFile(), "40 * Pi / 180", "", "");
     m->_added();
   }
   static void _recognize_cb(Fl_Widget *w, void *data)
   {
     modelerWindow *m = theModeler;
     m->_discreteFactory();
-    scriptRecognizeShapes(scriptFile(), "40 * Pi / 180", "");
+    scriptRecognizeShapes(scriptFile());
     m->_added();
   }
   static void _history_cb(Fl_Widget *w, void *data)
@@ -430,11 +432,11 @@ public:
         "Remove the degenerate and duplicated triangles of the "
         "triangulations, and orient them"},
        {"Classify", _classify_cb, nullptr,
-        "Split the triangulations into surfaces where their normals turn, "
+        "Split the triangulations into faces where their normals turn and "
+        "where they leave a plane, a sphere, a cylinder, a cone or a torus, "
         "with their curves and the volumes they bound"},
        {"Recognize", _recognize_cb, nullptr,
-        "Recognize the planes, spheres, cylinders, cones and tori of the "
-        "shapes"},
+        "Make the faces on planes, spheres, cylinders, cones and tori exact"},
        {nullptr, nullptr, nullptr, nullptr}},
       {{"Union", _tool_cb, "boolean_union", nullptr},
        {"Cut", _tool_cb, "boolean_difference", nullptr},

@@ -2077,20 +2077,19 @@ void scriptHealShapes(const std::string &fileName)
 
 void scriptClassifySurfaces(const std::string &fileName,
                             const std::string &angle,
-                            const std::string &curveAngle)
+                            const std::string &curveAngle,
+                            const std::string &tolerance)
 {
-  scriptAdd("ClassifySurfaces{ }{ " + angle +
-              (curveAngle.empty() ? "" : ", " + curveAngle) + " };",
-            fileName);
+  std::string values = angle;
+  if(curveAngle.size() || tolerance.size())
+    values += ", " + (curveAngle.size() ? curveAngle : std::string("Pi"));
+  if(tolerance.size()) values += ", " + tolerance;
+  scriptAdd("ClassifySurfaces{ }{ " + values + " };", fileName);
 }
 
-void scriptRecognizeShapes(const std::string &fileName,
-                           const std::string &angle,
-                           const std::string &tolerance)
+void scriptRecognizeShapes(const std::string &fileName)
 {
-  scriptAdd("RecognizeShapes{ }{ " + angle +
-              (tolerance.empty() ? "" : ", " + tolerance) + " };",
-            fileName);
+  scriptAdd("RecognizeShapes{ };", fileName);
 }
 
 void scriptCoherence(const std::string &fileName)

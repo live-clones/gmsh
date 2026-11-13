@@ -138,19 +138,19 @@ bool scriptAddGeo(const std::string &text, const std::string &fileName);
 // the steps of the import of triangulations in the discrete CAD modeler: the
 // triangulations of a mesh file as read (its path relative to the script),
 // healed, classified (surfaces split where the normals turn by more than
-// angle, curves where they turn by more than curveAngle, if not empty) and
-// their analytic surfaces recognized (within tolerance, if not empty), all
-// the triangulations or shapes of the model; the programs written next to the
+// angle and into their pieces on analytic surfaces within tolerance, curves
+// split where they turn by more than curveAngle; the last two left out if
+// empty) and their analytic surfaces made exact (recognized), all the
+// triangulations or shapes of the model; the programs written next to the
 // script do not get them
 void scriptImportTriangulations(const std::string &fileName,
                                 const std::string &meshFile);
 void scriptHealShapes(const std::string &fileName);
 void scriptClassifySurfaces(const std::string &fileName,
                             const std::string &angle,
-                            const std::string &curveAngle);
-void scriptRecognizeShapes(const std::string &fileName,
-                           const std::string &angle,
-                           const std::string &tolerance);
+                            const std::string &curveAngle,
+                            const std::string &tolerance);
+void scriptRecognizeShapes(const std::string &fileName);
 void scriptAddWedge(const std::string &fileName, const std::string &x,
                     const std::string &y, const std::string &z,
                     const std::string &dx, const std::string &dy,
