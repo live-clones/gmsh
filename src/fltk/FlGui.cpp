@@ -1040,6 +1040,8 @@ void FlGui::resetVisibility()
   if(visibility->win->shown()) visibility_cb(nullptr, nullptr);
   if(help->options->shown()) help_options_cb(nullptr, nullptr);
   updateStatistics(false);
+  // (the commands added to the script by the operations)
+  updateModeler();
 }
 
 void FlGui::updateStatistics(bool qualities)

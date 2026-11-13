@@ -129,6 +129,8 @@ private:
   // and the one chosen (-1 for none)
   std::vector<int> _shown;
   int _open = -1;
+  // the number of features last shown (-1 before the first time)
+  int _count = -1;
   // the inputs of the fields of the feature chosen, by name
   std::vector<std::pair<std::string, Fl_Widget *> > _inputs;
 
@@ -147,7 +149,7 @@ private:
         factory = ft.label.substr(ft.label.find(' ') + 1);
     if(factory != "Discrete") scriptSetFactory("Discrete", f);
   }
-  // the model drawn again, and the feature just added chosen
+  // the model drawn again, and the feature just added chosen (see update())
   void _added()
   {
     if(!scriptLastCommandAdded()) return;
@@ -155,8 +157,6 @@ private:
     GModel::current()->setSelection(0);
     SetBoundingBox();
     drawContext::global()->draw();
-    std::string f = scriptFile();
-    _open = (int)scriptFeatures(f.size() ? readScript(f) : "").size() - 1;
     update();
   }
   // a tool of the registry (booleans, fillets: on the entities chosen in the
@@ -499,6 +499,11 @@ public:
     std::string script = f.size() ? readScript(f) : "";
     _features = scriptFeatures(script);
     if(_open >= (int)_features.size()) _open = -1;
+    // (a command added to the script, by the tools of the window or by the
+    // operations on the entities chosen in the graphic window: chosen)
+    if(_count >= 0 && (int)_features.size() > _count)
+      _open = (int)_features.size() - 1;
+    _count = (int)_features.size();
     // the history
     _history->clear();
     _shown.clear();
@@ -533,7 +538,8 @@ public:
     update();
     _win->show();
   }
-  bool shown() const { return _win->shown(); }
+  // (docked or on the desktop)
+  bool shown() { return _win->isOpen(); }
 };
 
 void showModeler()
