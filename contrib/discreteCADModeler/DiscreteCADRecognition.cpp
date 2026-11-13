@@ -297,6 +297,484 @@ void DiscreteCADAnalyticSurface::normal(const double x[3], double n[3]) const
   }
 }
 
+void DiscreteCADAnalyticSurface::hessian(const double x[3],
+                                         double m[3][3]) const
+{
+  double d[3];
+  for(int k = 0; k < 3; k++) d[k] = x[k] - o[k];
+  const double h = dot(d, axis);
+  double e[3];
+  for(int k = 0; k < 3; k++) e[k] = d[k] - h * axis[k];
+  const double rho = norm(e);
+  const bool radial = normalize(e);
+  for(int i = 0; i < 3; i++)
+    for(int j = 0; j < 3; j++) m[i][j] = 0.;
+  // (the second derivatives of rho: the projection around the axis over rho)
+  auto around = [&](int i, int j) {
+    return ((i == j) - axis[i] * axis[j] - e[i] * e[j]) / rho;
+  };
+  switch(type) {
+  case SPHERE: {
+    const double r = norm(d);
+    if(!(r > 0.)) break;
+    for(int i = 0; i < 3; i++)
+      for(int j = 0; j < 3; j++)
+        m[i][j] = ((i == j) - d[i] * d[j] / (r * r)) / r;
+  } break;
+  case CYLINDER:
+  case CONE: {
+    if(!radial) break;
+    const double f = type == CONE ? std::cos(r1) : 1.;
+    for(int i = 0; i < 3; i++)
+      for(int j = 0; j < 3; j++) m[i][j] = f * around(i, j);
+  } break;
+  case TORUS: {
+    // (of the distance to the center circle, minus r2)
+    const double l = std::hypot(rho - r1, h);
+    if(!radial || !(l > 0.)) break;
+    double n[3];
+    for(int k = 0; k < 3; k++) n[k] = ((rho - r1) * e[k] + h * axis[k]) / l;
+    for(int i = 0; i < 3; i++)
+      for(int j = 0; j < 3; j++)
+        m[i][j] = (e[i] * e[j] + (rho - r1) * around(i, j) +
+                   axis[i] * axis[j] - n[i] * n[j]) /
+                  l;
+  } break;
+  default: break;
+  }
+}
+
+bool intersectSurfaces(const std::vector<const DiscreteCADAnalyticSurface *> &s,
+                       const double p[3], const double *t, double x[3])
+{
+  const int ns = (int)s.size(), m = ns + (t ? 1 : 0);
+  if(ns < 2 || m > 3) return false;
+  // (the size of the coordinates, for their rounding errors)
+  double size = 0.;
+  for(int k = 0; k < 3; k++) {
+    x[k] = p[k];
+    size = std::max(size, std::abs(p[k]));
+  }
+  for(const DiscreteCADAnalyticSurface *a : s) {
+    double d[3];
+    for(int k = 0; k < 3; k++) d[k] = p[k] - a->o[k];
+    size = std::max(size, norm(d) + a->r1 + a->r2);
+  }
+  for(int iter = 0; iter < 50; iter++) {
+    // the residuals and their gradients (the unit normals), and the step of
+    // least norm that cancels them linearly
+    double g[3][3];
+    std::vector<double> r(m), jjt(m * m);
+    for(int i = 0; i < ns; i++) {
+      r[i] = s[i]->distance(x);
+      s[i]->normal(x, g[i]);
+    }
+    if(t) {
+      r[ns] = 0.;
+      for(int k = 0; k < 3; k++) {
+        r[ns] += t[k] * (x[k] - p[k]);
+        g[ns][k] = t[k];
+      }
+    }
+    for(int i = 0; i < m; i++)
+      for(int j = 0; j < m; j++) jjt[i * m + j] = dot(g[i], g[j]);
+    if(!solve(m, jjt, r)) return false;
+    double step = 0.;
+    for(int k = 0; k < 3; k++) {
+      double dx = 0.;
+      for(int i = 0; i < m; i++) dx -= g[i][k] * r[i];
+      x[k] += dx;
+      step = std::max(step, std::abs(dx));
+    }
+    if(!std::isfinite(step)) return false;
+    if(step <= 1.e-13 * size) return true;
+  }
+  return false;
+}
+
+bool isIntersectionNear(
+  const std::vector<const DiscreteCADAnalyticSurface *> &s, const double p[3],
+  const double x[3])
+{
+  const int ns = (int)s.size();
+  if(ns < 2 || ns > 3) return false;
+  double n[3][3], c[3];
+  for(int i = 0; i < ns; i++) s[i]->normal(x, n[i]);
+  cross(n[0], n[1], c);
+  const double sine = ns == 2 ? norm(c) : std::abs(dot(c, n[2]));
+  if(sine < std::sin(pi / 180.)) return false;
+  // (the largest curvature of the surfaces at x, bounded by the norm of the
+  // second derivatives of their distances)
+  double curvature = 0.;
+  for(int i = 0; i < ns; i++) {
+    double m[3][3], f = 0.;
+    s[i]->hessian(x, m);
+    for(int j = 0; j < 3; j++)
+      for(int k = 0; k < 3; k++) f += m[j][k] * m[j][k];
+    curvature = std::max(curvature, std::sqrt(f));
+  }
+  double d[3];
+  for(int k = 0; k < 3; k++) d[k] = x[k] - p[k];
+  return norm(d) * curvature <= 0.1 * sine;
+}
+
+void intersectionCurve(const DiscreteCADAnalyticSurface &a,
+                       const DiscreteCADAnalyticSurface &b, const double x[3],
+                       const double t[3], double tangent[3],
+                       double curvature[3])
+{
+  double na[3], nb[3];
+  a.normal(x, na);
+  b.normal(x, nb);
+  cross(na, nb, tangent);
+  for(int k = 0; k < 3; k++) curvature[k] = 0.;
+  if(!normalize(tangent)) return;
+  if(dot(tangent, t) < 0.)
+    for(int k = 0; k < 3; k++) tangent[k] = -tangent[k];
+  // the curvature vector c of a curve on a surface of signed distance f:
+  // c . grad(f) = -tangent . hessian(f) tangent; c . tangent = 0
+  auto normalCurvature = [&](const DiscreteCADAnalyticSurface &s) {
+    double m[3][3], f = 0.;
+    s.hessian(x, m);
+    for(int i = 0; i < 3; i++)
+      for(int j = 0; j < 3; j++) f += tangent[i] * m[i][j] * tangent[j];
+    return f;
+  };
+  const double ka = normalCurvature(a), kb = normalCurvature(b);
+  double u[3], v[3];
+  cross(nb, tangent, u);
+  cross(tangent, na, v);
+  const double det = dot(na, u);
+  if(det == 0.) return;
+  for(int k = 0; k < 3; k++) curvature[k] = -(ka * u[k] + kb * v[k]) / det;
+}
+
+namespace {
+  // the conformal coordinate of the angle a around the section of a torus,
+  // ds = r2 da / (r1 + r2 cos(a)), continuous for all a, and its inverse
+  double conformalCoordinate(double r1, double r2, double a)
+  {
+    const double c = std::sqrt(r1 * r1 - r2 * r2);
+    const double k = std::sqrt((r1 - r2) / (r1 + r2));
+    // (the angle brought into [-pi, pi) first: at pi, tan(pi / 2) is a large
+    // positive number with the period counted once more)
+    const double m = std::floor((a + pi) / (2. * pi));
+    return 2. * r2 / c * std::atan(k * std::tan((a - 2. * pi * m) / 2.)) +
+           2. * pi * r2 / c * m;
+  }
+  double conformalAngle(double r1, double r2, double s)
+  {
+    const double c = std::sqrt(r1 * r1 - r2 * r2);
+    const double k = std::sqrt((r1 - r2) / (r1 + r2));
+    const double period = 2. * pi * r2 / c;
+    const double m = std::round(s / period);
+    const double s0 = s - m * period;
+    return 2. * std::atan(std::tan(s0 * c / (2. * r2)) / k) + 2. * pi * m;
+  }
+  // the angle a + 2 k pi nearest to the reference
+  double near(double a, double reference)
+  {
+    return a + 2. * pi * std::round((reference - a) / (2. * pi));
+  }
+  // the derivatives (_u, _v, _uu, _vv, _uv) of the polar coordinates of
+  // (u, v): of rho, of log(rho) and of the angle (0 at the origin)
+  void polarDerivatives(double u, double v, double rho[5], double logRho[5],
+                        double angle[5])
+  {
+    const double r2 = u * u + v * v;
+    if(!(r2 > 0.)) {
+      for(int i = 0; i < 5; i++) rho[i] = logRho[i] = angle[i] = 0.;
+      return;
+    }
+    const double r = std::sqrt(r2), r3 = r2 * r, r4 = r2 * r2;
+    const double values[3][5] = {
+      {u / r, v / r, v * v / r3, u * u / r3, -u * v / r3},
+      {u / r2, v / r2, (v * v - u * u) / r4, (u * u - v * v) / r4,
+       -2. * u * v / r4},
+      {-v / r2, u / r2, 2. * u * v / r4, -2. * u * v / r4,
+       (v * v - u * u) / r4}};
+    for(int i = 0; i < 5; i++) {
+      rho[i] = values[0][i];
+      logRho[i] = values[1][i];
+      angle[i] = values[2][i];
+    }
+  }
+  // the derivatives d (as in DiscreteCADAnalyticMap::derivatives) of x(a, b)
+  // for a and b functions of (u, v), from those of x with respect to (a, b)
+  // (dx: x_a, x_b, x_aa, x_bb, x_ab) and those of a and b (da, db: _u, _v,
+  // _uu, _vv, _uv)
+  void chainRule(const double dx[5][3], const double da[5], const double db[5],
+                 double d[5][3])
+  {
+    for(int k = 0; k < 3; k++) {
+      d[0][k] = dx[0][k] * da[0] + dx[1][k] * db[0];
+      d[1][k] = dx[0][k] * da[1] + dx[1][k] * db[1];
+      d[2][k] = dx[2][k] * da[0] * da[0] + 2. * dx[4][k] * da[0] * db[0] +
+                dx[3][k] * db[0] * db[0] + dx[0][k] * da[2] + dx[1][k] * db[2];
+      d[3][k] = dx[2][k] * da[1] * da[1] + 2. * dx[4][k] * da[1] * db[1] +
+                dx[3][k] * db[1] * db[1] + dx[0][k] * da[3] + dx[1][k] * db[3];
+      d[4][k] = dx[2][k] * da[0] * da[1] +
+                dx[4][k] * (da[0] * db[1] + da[1] * db[0]) +
+                dx[3][k] * db[0] * db[1] + dx[0][k] * da[4] + dx[1][k] * db[4];
+    }
+  }
+} // namespace
+
+void DiscreteCADAnalyticMap::point(double u, double v, double x[3]) const
+{
+  const double *o = surface.o, *a = surface.axis;
+  switch(kind) {
+  case PLANE:
+    for(int k = 0; k < 3; k++) x[k] = o[k] + u * e0[k] + v * e1[k];
+    break;
+  case DEVELOPED:
+  case DISK:
+    if(surface.type == DiscreteCADAnalyticSurface::CYLINDER) {
+      const double r = surface.r1, t = u / r;
+      for(int k = 0; k < 3; k++)
+        x[k] = o[k] + r * std::cos(t) * e0[k] + r * std::sin(t) * e1[k] +
+               v * a[k];
+    }
+    else {
+      // a cone: the distance to the apex and the angle around the axis
+      const double sinHalf = std::sin(surface.r1), cosHalf = std::cos(surface.r1);
+      double s, t;
+      if(kind == DISK) {
+        s = scale * std::hypot(u, v);
+        t = std::atan2(v, u);
+      }
+      else {
+        s = std::hypot(u, v);
+        t = near(std::atan2(v, u), reference) / sinHalf;
+      }
+      for(int k = 0; k < 3; k++)
+        x[k] = o[k] + s * (sinHalf * (std::cos(t) * e0[k] + std::sin(t) * e1[k]) +
+                           cosHalf * a[k]);
+    }
+    break;
+  case STEREOGRAPHIC: {
+    const double w = u * u + v * v;
+    for(int k = 0; k < 3; k++)
+      x[k] = o[k] + surface.r1 * (2. * u * e0[k] + 2. * v * e1[k] +
+                                  scale * (1. - w) * d[k]) /
+                      (1. + w);
+  } break;
+  case ANNULUS: {
+    const double rho = std::hypot(u, v), t = std::atan2(v, u);
+    const double phi =
+      conformalAngle(surface.r1, surface.r2, lowest + std::log(rho) / scale);
+    const double radial = surface.r1 + surface.r2 * std::cos(phi);
+    for(int k = 0; k < 3; k++)
+      x[k] = o[k] + radial * (std::cos(t) * e0[k] + std::sin(t) * e1[k]) +
+             surface.r2 * std::sin(phi) * a[k];
+  } break;
+  default:
+    for(int k = 0; k < 3; k++) x[k] = 0.;
+  }
+}
+
+void DiscreteCADAnalyticMap::parameters(const double x[3], const double *guess,
+                                        double uv[2]) const
+{
+  const double *o = surface.o, *a = surface.axis;
+  double p[3];
+  for(int k = 0; k < 3; k++) p[k] = x[k] - o[k];
+  const double c0 = dot(p, e0), c1 = dot(p, e1), c2 = dot(p, a);
+  const double t = std::atan2(c1, c0), rho = std::hypot(c0, c1);
+  switch(kind) {
+  case PLANE:
+    uv[0] = c0;
+    uv[1] = c1;
+    break;
+  case DEVELOPED:
+  case DISK:
+    if(surface.type == DiscreteCADAnalyticSurface::CYLINDER) {
+      const double r = surface.r1;
+      const double ref = guess ? guess[0] / r : reference;
+      uv[0] = r * near(t, ref);
+      uv[1] = c2;
+    }
+    else {
+      // the point of the generatrix in the plane of the axis and x nearest
+      // to it
+      const double sinHalf = std::sin(surface.r1), cosHalf = std::cos(surface.r1);
+      const double s = std::max(0., rho * sinHalf + c2 * cosHalf);
+      if(kind == DISK) {
+        uv[0] = s / scale * std::cos(t);
+        uv[1] = s / scale * std::sin(t);
+      }
+      else {
+        // (the angle t + 2 k pi whose developed angle is nearest to the
+        // reference, among those within half a turn of the reference of
+        // point: beyond, a developed sector wider than half a turn wraps onto
+        // itself, and the developed point is that of another angle)
+        const double ref =
+          guess ? near(std::atan2(guess[1], guess[0]), reference) : reference;
+        double phi = near(t, ref / sinHalf) * sinHalf;
+        while(phi > reference + pi) phi -= 2. * pi * sinHalf;
+        while(phi < reference - pi) phi += 2. * pi * sinHalf;
+        uv[0] = s * std::cos(phi);
+        uv[1] = s * std::sin(phi);
+      }
+    }
+    break;
+  case STEREOGRAPHIC: {
+    double q[3] = {p[0], p[1], p[2]};
+    normalize(q);
+    const double den = 1. + scale * dot(q, d);
+    uv[0] = dot(q, e0) / den;
+    uv[1] = dot(q, e1) / den;
+  } break;
+  case ANNULUS: {
+    double phi = std::atan2(c2, rho - surface.r1);
+    phi = cut + std::fmod(std::fmod(phi - cut, 2. * pi) + 2. * pi, 2. * pi);
+    const double r =
+      std::exp(scale * (conformalCoordinate(surface.r1, surface.r2, phi) - lowest));
+    uv[0] = r * std::cos(t);
+    uv[1] = r * std::sin(t);
+  } break;
+  default: uv[0] = uv[1] = 0.;
+  }
+}
+
+void DiscreteCADAnalyticMap::derivatives(double u, double v,
+                                         double der[5][3]) const
+{
+  const double *a = surface.axis;
+  for(int i = 0; i < 5; i++)
+    for(int k = 0; k < 3; k++) der[i][k] = 0.;
+  double dRho[5], dLogRho[5], dAngle[5];
+  polarDerivatives(u, v, dRho, dLogRho, dAngle);
+  switch(kind) {
+  case PLANE:
+    for(int k = 0; k < 3; k++) {
+      der[0][k] = e0[k];
+      der[1][k] = e1[k];
+    }
+    break;
+  case DEVELOPED:
+  case DISK:
+    if(surface.type == DiscreteCADAnalyticSurface::CYLINDER) {
+      const double r = surface.r1, t = u / r;
+      const double co = std::cos(t), si = std::sin(t);
+      for(int k = 0; k < 3; k++) {
+        der[0][k] = -si * e0[k] + co * e1[k];
+        der[1][k] = a[k];
+        der[2][k] = -(co * e0[k] + si * e1[k]) / r;
+      }
+    }
+    else if(kind == DISK) {
+      // o + scale (sinHalf (u e0 + v e1) + cosHalf rho a) (at the apex, the
+      // limit of the centered differences)
+      const double sinHalf = std::sin(surface.r1);
+      const double cosHalf = std::cos(surface.r1);
+      for(int k = 0; k < 3; k++) {
+        der[0][k] = scale * (sinHalf * e0[k] + cosHalf * dRho[0] * a[k]);
+        der[1][k] = scale * (sinHalf * e1[k] + cosHalf * dRho[1] * a[k]);
+        for(int i = 2; i < 5; i++)
+          der[i][k] = scale * cosHalf * dRho[i] * a[k];
+      }
+    }
+    else {
+      // o + s (sinHalf c(t) + cosHalf a) for c(t) = cos(t) e0 + sin(t) e1,
+      // the distance s = rho to the apex and the angle t = angle / sinHalf
+      const double sinHalf = std::sin(surface.r1);
+      const double cosHalf = std::cos(surface.r1);
+      const double s = std::hypot(u, v),
+                   t = near(std::atan2(v, u), reference) / sinHalf;
+      const double co = std::cos(t), si = std::sin(t);
+      double dx[5][3], dt[5];
+      for(int k = 0; k < 3; k++) {
+        const double c = co * e0[k] + si * e1[k], dc = -si * e0[k] + co * e1[k];
+        dx[0][k] = sinHalf * c + cosHalf * a[k];
+        dx[1][k] = s * sinHalf * dc;
+        dx[2][k] = 0.;
+        dx[3][k] = -s * sinHalf * c;
+        dx[4][k] = sinHalf * dc;
+      }
+      for(int i = 0; i < 5; i++) dt[i] = dAngle[i] / sinHalf;
+      chainRule(dx, dRho, dt, der);
+    }
+    break;
+  case STEREOGRAPHIC: {
+    // r1 f for f = n / q, n = 2 u e0 + 2 v e1 + scale (1 - w) d, q = 1 + w
+    // and w = u^2 + v^2: from the derivatives of n = f q
+    const double w = u * u + v * v, q = 1. + w, r = surface.r1;
+    for(int k = 0; k < 3; k++) {
+      const double f =
+        (2. * u * e0[k] + 2. * v * e1[k] + scale * (1. - w) * d[k]) / q;
+      const double fu = (2. * e0[k] - 2. * scale * u * d[k] - 2. * u * f) / q;
+      const double fv = (2. * e1[k] - 2. * scale * v * d[k] - 2. * v * f) / q;
+      der[0][k] = r * fu;
+      der[1][k] = r * fv;
+      der[2][k] = r * (-2. * scale * d[k] - 4. * u * fu - 2. * f) / q;
+      der[3][k] = r * (-2. * scale * d[k] - 4. * v * fv - 2. * f) / q;
+      der[4][k] = r * (-2. * v * fu - 2. * u * fv) / q;
+    }
+  } break;
+  case ANNULUS: {
+    // o + (r1 + r2 cos(phi)) c(t) + r2 sin(phi) a for c(t) = cos(t) e0 +
+    // sin(t) e1, the angle t around the axis and the angle phi around the
+    // section, whose conformal coordinate s = lowest + log(rho) / scale
+    // (dphi / ds = (r1 + r2 cos(phi)) / r2)
+    const double r1 = surface.r1, r2 = surface.r2;
+    const double t = std::atan2(v, u), co = std::cos(t), si = std::sin(t);
+    const double phi =
+      conformalAngle(r1, r2, lowest + std::log(std::hypot(u, v)) / scale);
+    const double cp = std::cos(phi), sp = std::sin(phi);
+    const double radial = r1 + r2 * cp;
+    double dx[5][3], ds[5], dPhi[5];
+    for(int k = 0; k < 3; k++) {
+      const double c = co * e0[k] + si * e1[k], dc = -si * e0[k] + co * e1[k];
+      dx[0][k] = -r2 * sp * c + r2 * cp * a[k];
+      dx[1][k] = radial * dc;
+      dx[2][k] = -r2 * cp * c - r2 * sp * a[k];
+      dx[3][k] = -radial * c;
+      dx[4][k] = -r2 * sp * dc;
+    }
+    const double phiS = radial / r2, phiSS = -sp * phiS;
+    for(int i = 0; i < 5; i++) ds[i] = dLogRho[i] / scale;
+    dPhi[0] = phiS * ds[0];
+    dPhi[1] = phiS * ds[1];
+    dPhi[2] = phiSS * ds[0] * ds[0] + phiS * ds[2];
+    dPhi[3] = phiSS * ds[1] * ds[1] + phiS * ds[3];
+    dPhi[4] = phiSS * ds[0] * ds[1] + phiS * ds[4];
+    chainRule(dx, dPhi, dAngle, der);
+  } break;
+  default: break;
+  }
+}
+
+void DiscreteCADAnalyticMap::setReference(
+  const std::vector<std::array<std::array<double, 2>, 3> > &uv)
+{
+  if(kind != DEVELOPED || uv.empty()) return;
+  if(surface.type == DiscreteCADAnalyticSurface::CYLINDER) {
+    double lo = 1e300, hi = -1e300;
+    for(auto &t : uv)
+      for(auto &p : t) {
+        lo = std::min(lo, p[0]);
+        hi = std::max(hi, p[0]);
+      }
+    reference = (lo + hi) / 2. / surface.r1;
+  }
+  else {
+    // (the plane cut half a turn from the reference, in the middle of the
+    // widest angle without corners, out of the developed sector)
+    std::vector<double> a;
+    for(auto &t : uv)
+      for(auto &p : t) a.push_back(std::atan2(p[1], p[0]));
+    std::sort(a.begin(), a.end());
+    double gap = a.front() + 2. * pi - a.back(), cut = a.back() + gap / 2.;
+    for(std::size_t i = 1; i < a.size(); i++)
+      if(a[i] - a[i - 1] > gap) {
+        gap = a[i] - a[i - 1];
+        cut = a[i - 1] + gap / 2.;
+      }
+    reference = cut - pi;
+  }
+}
+
 DiscreteCADAnalyticSurface
 recognizeSurface(const std::vector<std::array<double, 3> > &x,
                  const std::vector<std::array<int, 3> > &triangles,
@@ -991,6 +1469,28 @@ void segmentSurface(const std::vector<std::array<double, 3> > &x,
     for(int t : region) piece[t] = (int)surfaces.size();
     surfaces.push_back(s);
   }
+  // the components of the free triangles left, fitted as a whole: a small
+  // face meeting others tangentially whose seed rings spill over them before
+  // holding enough nodes (a quarter cone at a corner of a chamfer, seeded at
+  // its end)
+  {
+    std::vector<char> seen(nt, 0);
+    for(std::size_t t0 = 0; t0 < nt; t0++) {
+      if(piece[t0] >= 0 || seen[t0]) continue;
+      std::vector<int> component = {(int)t0};
+      seen[t0] = 1;
+      for(std::size_t j = 0; j < component.size(); j++)
+        for(int u : neighbors[component[j]])
+          if(piece[u] < 0 && !seen[u]) {
+            seen[u] = 1;
+            component.push_back(u);
+          }
+      const Analytic s = fit(component, tau);
+      if(s.type == Analytic::NONE) continue;
+      for(int t : component) piece[t] = (int)surfaces.size();
+      surfaces.push_back(s);
+    }
+  }
   if(surfaces.empty()) return;
 
   // the pieces optimized together (variational shape approximation, with
@@ -1158,15 +1658,23 @@ void analyticParameters(const DiscreteCADAnalyticSurface &s,
                         const std::vector<std::array<int, 3> > &triangles,
                         double tolerance,
                         std::vector<std::array<std::array<double, 2>, 3> > &uv,
-                        std::vector<int> &half, int &apex)
+                        std::vector<int> &half, int &apex,
+                        std::vector<DiscreteCADAnalyticMap> &maps)
 {
   typedef DiscreteCADAnalyticSurface Analytic;
+  typedef DiscreteCADAnalyticMap Map;
   const std::size_t n = x.size(), nt = triangles.size();
   uv.assign(nt, std::array<std::array<double, 2>, 3>());
   half.assign(nt, 0);
   apex = -1;
   double e0[3], e1[3];
   frame(s.axis, e0, e1);
+  maps.assign(1, Map());
+  maps[0].surface = s;
+  for(int k = 0; k < 3; k++) {
+    maps[0].e0[k] = e0[k];
+    maps[0].e1[k] = e1[k];
+  }
   // the coordinates of the nodes in the frame (e0, e1, axis) from the origin
   // of the surface, and their angle around the axis
   std::vector<std::array<double, 3> > c(n);
@@ -1323,6 +1831,7 @@ void analyticParameters(const DiscreteCADAnalyticSurface &s,
 
   switch(s.type) {
   case Analytic::PLANE:
+    maps[0].kind = Map::PLANE;
     for(std::size_t t = 0; t < nt; t++)
       for(int k = 0; k < 3; k++) {
         const std::array<double, 3> &p = c[triangles[t][k]];
@@ -1330,6 +1839,7 @@ void analyticParameters(const DiscreteCADAnalyticSurface &s,
       }
     break;
   case Analytic::CYLINDER: {
+    maps[0].kind = Map::DEVELOPED;
     const std::vector<std::array<double, 3> > angle = aroundAxis();
     for(std::size_t t = 0; t < nt; t++)
       for(int k = 0; k < 3; k++)
@@ -1349,6 +1859,8 @@ void analyticParameters(const DiscreteCADAnalyticSurface &s,
     }
     if(nearest > tolerance) apex = -1;
     const double sinHalf = std::sin(s.r1);
+    maps[0].kind = apex >= 0 ? Map::DISK : Map::DEVELOPED;
+    maps[0].scale = smax;
     std::vector<std::array<double, 3> > angle;
     if(apex < 0) angle = aroundAxis();
     for(std::size_t t = 0; t < nt; t++) {
@@ -1392,6 +1904,19 @@ void analyticParameters(const DiscreteCADAnalyticSurface &s,
     double f0[3], f1[3];
     frame(d, f0, f1);
     bool split = false;
+    {
+      const Map whole = maps[0];
+      maps.assign(2, whole);
+    }
+    for(int h = 0; h < 2; h++) {
+      maps[h].kind = Map::STEREOGRAPHIC;
+      maps[h].scale = h ? -1. : 1.;
+      for(int k = 0; k < 3; k++) {
+        maps[h].d[k] = d[k];
+        maps[h].e0[k] = f0[k];
+        maps[h].e1[k] = f1[k];
+      }
+    }
     std::vector<std::array<double, 3> > q(n);
     for(std::size_t i = 0; i < n; i++) {
       for(int k = 0; k < 3; k++) q[i][k] = (x[i][k] - s.o[k]) / s.r1;
@@ -1476,8 +2001,9 @@ void analyticParameters(const DiscreteCADAnalyticSurface &s,
     const double r1 = s.r1, r2 = s.r2, cc = std::sqrt(r1 * r1 - r2 * r2);
     const double ratio = std::sqrt((r1 - r2) / (r1 + r2));
     auto conformal = [&](double a) {
-      return 2. * r2 / cc * std::atan(ratio * std::tan(a / 2.)) +
-             2. * pi * r2 / cc * std::floor((a + pi) / (2. * pi));
+      const double m = std::floor((a + pi) / (2. * pi));
+      return 2. * r2 / cc * std::atan(ratio * std::tan((a - 2. * pi * m) / 2.)) +
+             2. * pi * r2 / cc * m;
     };
     // phi after the cut, its conformal coordinate, and its range in each half
     std::vector<std::array<double, 3> > sc(nt);
@@ -1495,6 +2021,17 @@ void analyticParameters(const DiscreteCADAnalyticSurface &s,
     }
     // the parameters exp(lambda (s - smin)) (cos(theta), sin(theta)), the
     // range of the radius limited to a factor 4
+    {
+      const Map whole = maps[0];
+      maps.assign(2, whole);
+    }
+    for(int h = 0; h < 2; h++) {
+      const double range = smax[h] - smin[h], maxRange = std::log(4.);
+      maps[h].kind = Map::ANNULUS;
+      maps[h].scale = range > maxRange ? maxRange / range : 1.;
+      maps[h].lowest = smin[h];
+      maps[h].cut = cut[h];
+    }
     for(std::size_t t = 0; t < nt; t++) {
       const int h = half[t];
       const double range = smax[h] - smin[h], maxRange = std::log(4.);

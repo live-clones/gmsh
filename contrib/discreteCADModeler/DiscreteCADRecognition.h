@@ -35,6 +35,62 @@ struct DiscreteCADAnalyticSurface {
   // point of the surface nearest to x
   double distance(const double x[3]) const;
   void normal(const double x[3], double n[3]) const;
+  // the second derivatives m of the signed distance at x (the derivatives of
+  // the normal)
+  void hessian(const double x[3], double m[3][3]) const;
+};
+
+// the point x where the analytic surfaces s (two or three) meet near p, on the
+// plane through p normal to the unit vector t if t is not null (with two
+// surfaces): Newton steps of least norm from p; false if they do not converge
+bool intersectSurfaces(const std::vector<const DiscreteCADAnalyticSurface *> &s,
+                       const double p[3], const double *t, double x[3]);
+
+// whether x, where the analytic surfaces s (two or three) meet, is their
+// intersection near p: they meet at x at more than a degree (the intersection
+// of surfaces fitted to a triangulation of tangent surfaces is not defined),
+// and x is closer to p than a tenth of the distance at which their curvatures
+// can make them meet again
+bool isIntersectionNear(
+  const std::vector<const DiscreteCADAnalyticSurface *> &s, const double p[3],
+  const double x[3]);
+
+// the unit tangent (along t) and the curvature vector at x of the
+// intersection of the analytic surfaces a and b
+void intersectionCurve(const DiscreteCADAnalyticSurface &a,
+                       const DiscreteCADAnalyticSurface &b, const double x[3],
+                       const double t[3], double tangent[3],
+                       double curvature[3]);
+
+// the map from the parameters of an analytic surface (see
+// analyticParameters) to its points, and back: the coordinates in a plane of
+// axes e0, e1; the developed cylinder or cone (around the axis of the
+// surface, e0 and e1 at the angle 0 and pi / 2), the angle of a point taken
+// around reference (in the developed plane for a cone); the disk of a cone
+// with its apex, of radius scale; the stereographic projection of a sphere
+// from -scale d (scale = 1 or -1), e0 and e1 orthogonal to d; the conformal
+// map of a torus onto an annulus, the angle around its section taken from
+// cut, the radius exp(scale (s - lowest)) for the conformal coordinate s
+struct DiscreteCADAnalyticMap {
+  enum Kind { NONE, PLANE, DEVELOPED, DISK, STEREOGRAPHIC, ANNULUS };
+  Kind kind;
+  DiscreteCADAnalyticSurface surface;
+  double e0[3], e1[3], d[3], scale, lowest, cut, reference;
+  DiscreteCADAnalyticMap()
+    : kind(NONE), scale(1.), lowest(0.), cut(0.), reference(0.)
+  {
+    for(int k = 0; k < 3; k++) e0[k] = e1[k] = d[k] = 0.;
+  }
+  // the point at the parameters (u, v), and the parameters of the point of
+  // the surface nearest to x (near guess, if not null)
+  void point(double u, double v, double x[3]) const;
+  void parameters(const double x[3], const double *guess, double uv[2]) const;
+  // the derivatives of the point at the parameters (u, v): der[0] = dx/du,
+  // der[1] = dx/dv, der[2] = d2x/du2, der[3] = d2x/dv2, der[4] = d2x/dudv
+  void derivatives(double u, double v, double der[5][3]) const;
+  // the reference of the angles from the parameters of the corners of the
+  // triangles of a surface
+  void setReference(const std::vector<std::array<std::array<double, 2>, 3> > &uv);
 };
 
 // the simplest analytic surface (a plane, a sphere, a cylinder, a cone or a
@@ -97,11 +153,13 @@ void segmentSurface(const std::vector<std::array<double, 3> > &x,
 // if it goes beyond 120 degrees from its center; the conformal map of a torus
 // onto an annulus, or of its two halves on each side of its equatorial plane
 // if it goes around its section
+// (the maps of the halves in maps)
 void analyticParameters(const DiscreteCADAnalyticSurface &s,
                         const std::vector<std::array<double, 3> > &x,
                         const std::vector<std::array<int, 3> > &triangles,
                         double tolerance,
                         std::vector<std::array<std::array<double, 2>, 3> > &uv,
-                        std::vector<int> &half, int &apex);
+                        std::vector<int> &half, int &apex,
+                        std::vector<DiscreteCADAnalyticMap> &maps);
 
 #endif

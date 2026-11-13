@@ -166,6 +166,222 @@ namespace {
     for(auto &t : triangles) std::swap(t[1], t[2]);
   }
 
+  // the triangles of the simple polygon p oriented as o (the sign of the
+  // cross products at its convex corners), cut off one at a time at the
+  // corner whose triangle is the best shaped of those without other corners
+  // in them; none if there is no such corner
+  std::vector<std::array<int, 3> > triangulatePolygon(const std::vector<SPoint2> &p,
+                                                       double o)
+  {
+    auto area = [&](int i, int j, int k) {
+      return o * ((p[j].x() - p[i].x()) * (p[k].y() - p[i].y()) -
+                  (p[j].y() - p[i].y()) * (p[k].x() - p[i].x()));
+    };
+    std::vector<int> left(p.size());
+    for(std::size_t i = 0; i < p.size(); i++) left[i] = (int)i;
+    std::vector<std::array<int, 3> > triangles;
+    while(left.size() > 2) {
+      const std::size_t m = left.size();
+      std::size_t best = m;
+      double quality = 1.e-9;
+      for(std::size_t i = 0; i < m; i++) {
+        const int a = left[(i + m - 1) % m], b = left[i], c = left[(i + 1) % m];
+        const double s =
+          p[a].distance(p[b]) + p[b].distance(p[c]) + p[c].distance(p[a]);
+        const double q = area(a, b, c) / (s * s);
+        if(!(q > quality)) continue;
+        bool empty = true;
+        for(std::size_t j = 0; j < m && empty; j++) {
+          const int d = left[j];
+          if(d != a && d != b && d != c)
+            empty = !(area(a, b, d) >= 0. && area(b, c, d) >= 0. &&
+                      area(c, a, d) >= 0.);
+        }
+        if(!empty) continue;
+        best = i;
+        quality = q;
+      }
+      if(best == m) return {};
+      triangles.push_back(
+        {left[(best + m - 1) % m], left[best], left[(best + 1) % m]});
+      left.erase(left.begin() + best);
+    }
+    return triangles;
+  }
+
+  // the chart of an analytic surface (the parameters uv of its points xyz,
+  // those of map with v times flip; node: the node of each point) fitted to
+  // the curves on the intersection of analytic surfaces (segments: their
+  // surfaces, by the nodes of the segments of their polylines), so that it
+  // contains them (bounded by their chords, it leaves out their arcs that
+  // bulge out of it, whose closest points are then on the chords): its
+  // edges on the boundary along them replaced by points of the curves (in
+  // the planes normal to the edge, enough for the arcs between them to be
+  // within 1e-3 times its length of their chords) and the apices of the
+  // triangles on the chords enclosing the arcs that bulge out (tangent at
+  // their ends to the parabola through their ends and middle, a quarter
+  // higher for arcs of varying curvature), the triangle along the edge by
+  // the fan from its opposite corner, if all of it keeps its orientation,
+  // else, for an arc out of the triangle, the triangle kept and the polygon
+  // between the chord and the arc triangulated (the opposite corner nearly
+  // on the line of the edge, a sliver of the triangulation: the fan folds
+  // over; an arc into such a triangle, out of it through another edge, is
+  // in the chart and left); the parameters of the ends of the edges those
+  // of their points. The numbers of edges fitted and left as chords
+  std::pair<int, int> fitChartToCurves(
+    const DiscreteCADAnalyticMap &map, double flip,
+    const std::map<std::pair<int, int>,
+                   std::vector<const DiscreteCADAnalyticSurface *> > &segments,
+    const std::vector<int> &node, std::vector<SPoint2> &uv,
+    std::vector<SPoint3> &xyz, std::vector<int> &triangles)
+  {
+    auto parameters = [&](const SPoint3 &x, double u, double v) {
+      const double p[3] = {x.x(), x.y(), x.z()}, guess[2] = {u, flip * v};
+      double q[2];
+      map.parameters(p, guess, q);
+      return SPoint2(q[0], flip * q[1]);
+    };
+    // the point x of the curve of the surfaces s in the plane normal to ab
+    // through a + f (b - a)
+    auto onCurve = [](const std::vector<const DiscreteCADAnalyticSurface *> &s,
+                      const SPoint3 &a, const SPoint3 &b, double f,
+                      SPoint3 &x) {
+      double p[3], t[3], y[3];
+      for(int k = 0; k < 3; k++) {
+        p[k] = a[k] + f * (b[k] - a[k]);
+        t[k] = b[k] - a[k];
+      }
+      normalize(t);
+      if(!intersectSurfaces(s, p, t, y)) return false;
+      x = SPoint3(y[0], y[1], y[2]);
+      return true;
+    };
+    auto cross = [](const SPoint2 &a, const SPoint2 &b, const SPoint2 &c) {
+      return (b.x() - a.x()) * (c.y() - a.y()) -
+             (b.y() - a.y()) * (c.x() - a.x());
+    };
+    std::map<std::pair<int, int>, int> uses;
+    for(std::size_t i = 0; i < triangles.size(); i++)
+      uses[std::minmax(triangles[i], triangles[i - i % 3 + (i + 1) % 3])]++;
+    std::map<std::pair<int, int>,
+             const std::vector<const DiscreteCADAnalyticSurface *> *>
+      along;
+    for(auto &e : uses) {
+      if(e.second != 1) continue;
+      auto s =
+        segments.find(std::minmax(node[e.first.first], node[e.first.second]));
+      if(s != segments.end()) along[e.first] = &s->second;
+    }
+    std::pair<int, int> fitted(0, 0);
+    for(std::size_t t = 0; t < triangles.size() / 3; t++) {
+      for(int k = 0; k < 3; k++) {
+        const int a = triangles[3 * t + k], b = triangles[3 * t + (k + 1) % 3],
+                  c = triangles[3 * t + (k + 2) % 3];
+        auto e = along.find(std::minmax(a, b));
+        if(e == along.end()) continue;
+        const std::vector<const DiscreteCADAnalyticSurface *> &s = *e->second;
+        along.erase(e);
+        uv[a] = parameters(xyz[a], uv[a].x(), uv[a].y());
+        uv[b] = parameters(xyz[b], uv[b].x(), uv[b].y());
+        const double l = xyz[a].distance(xyz[b]);
+        SPoint3 m;
+        if(!onCurve(s, xyz[a], xyz[b], 0.5, m)) {
+          fitted.second++;
+          continue;
+        }
+        const SPoint3 middle(0.5 * (xyz[a].x() + xyz[b].x()),
+                             0.5 * (xyz[a].y() + xyz[b].y()),
+                             0.5 * (xyz[a].z() + xyz[b].z()));
+        const double sagitta = m.distance(middle);
+        if(!(sagitta > 1.e-9 * l)) continue;
+        const int n = std::min(
+          16, (int)std::ceil(std::sqrt(sagitta / (1.e-3 * l)) - 1.e-9));
+        std::vector<SPoint3> x(n + 1);
+        std::vector<SPoint2> p(n + 1);
+        x[0] = xyz[a];
+        p[0] = uv[a];
+        x[n] = xyz[b];
+        p[n] = uv[b];
+        bool found = true;
+        for(int i = 1; i < n && found; i++) {
+          const double f = (double)i / n;
+          found = onCurve(s, xyz[a], xyz[b], f, x[i]);
+          p[i] = parameters(x[i], (1. - f) * uv[a].x() + f * uv[b].x(),
+                            (1. - f) * uv[a].y() + f * uv[b].y());
+        }
+        // (the side out of the chart, to the right of ab if the triangle is
+        // positively oriented)
+        const double o = cross(uv[a], uv[b], uv[c]) > 0. ? 1. : -1.;
+        std::vector<SPoint2> fanUV(1, p[0]);
+        std::vector<SPoint3> fanXYZ(1, x[0]);
+        for(int i = 0; i < n && found; i++) {
+          if(i) {
+            fanUV.push_back(p[i]);
+            fanXYZ.push_back(x[i]);
+          }
+          SPoint3 y;
+          found = onCurve(s, x[i], x[i + 1], 0.5, y);
+          if(!found) break;
+          const double mu = 0.5 * (p[i].x() + p[i + 1].x());
+          const double mv = 0.5 * (p[i].y() + p[i + 1].y());
+          const SPoint2 q = parameters(y, mu, mv);
+          const double eu = p[i + 1].x() - p[i].x();
+          const double ev = p[i + 1].y() - p[i].y();
+          const double du = q.x() - mu, dv = q.y() - mv;
+          const double ee = eu * eu + ev * ev;
+          if(!(ee > 0.) || o * (eu * dv - ev * du) >= 0.) continue;
+          // (the bulge normal to the chord)
+          const double h = 2.5 * (du * eu + dv * ev) / ee;
+          const SPoint2 apex(mu + 2.5 * du - h * eu, mv + 2.5 * dv - h * ev);
+          double z[3];
+          map.point(apex.x(), flip * apex.y(), z);
+          fanUV.push_back(apex);
+          fanXYZ.push_back(SPoint3(z[0], z[1], z[2]));
+        }
+        fanUV.push_back(p[n]);
+        fanXYZ.push_back(x[n]);
+        bool fan = found;
+        for(std::size_t i = 0; i + 1 < fanUV.size() && fan; i++)
+          fan = o * cross(fanUV[i], fanUV[i + 1], uv[c]) >
+                1.e-9 * fanUV[i].distance(fanUV[i + 1]) *
+                  fanUV[i].distance(uv[c]);
+        std::vector<std::array<int, 3> > out;
+        if(found && !fan) {
+          bool outside = true;
+          for(std::size_t i = 1; i + 1 < fanUV.size() && outside; i++)
+            outside = o * cross(uv[a], uv[b], fanUV[i]) < 0.;
+          if(outside) out = triangulatePolygon(fanUV, o);
+        }
+        if(!fan && out.empty()) {
+          fitted.second++;
+          continue;
+        }
+        std::vector<int> points(1, a);
+        for(std::size_t i = 1; i + 1 < fanUV.size(); i++) {
+          points.push_back((int)uv.size());
+          uv.push_back(fanUV[i]);
+          xyz.push_back(fanXYZ[i]);
+        }
+        points.push_back(b);
+        fitted.first++;
+        if(!fan) {
+          for(auto &tr : out)
+            for(int i : tr) triangles.push_back(points[i]);
+          continue;
+        }
+        triangles[3 * t + (k + 1) % 3] = points[1];
+        for(std::size_t i = 1; i + 1 < points.size(); i++) {
+          triangles.push_back(points[i]);
+          triangles.push_back(points[i + 1]);
+          triangles.push_back(c);
+        }
+        // (the edges of the triangle again, its edge ca maybe along a curve)
+        k = -1;
+      }
+    }
+    return fitted;
+  }
+
   // a temporary model, current while it exists (the numbering of the nodes
   // and elements of the current one is left alone); creating it hides the
   // others
@@ -410,6 +626,14 @@ bool DiscreteCAD_Internals::addSphere(int &tag, double xc, double yc,
   Volume volume;
   volume.surfaces.push_back(_addSurface({a, b}, north));
   volume.surfaces.push_back(_addSurface({-b, -a}, south));
+  for(int h = 0; h < 2; h++) {
+    DiscreteCADAnalyticSurface &a = _surfaces[volume.surfaces[h]].analytic.surface;
+    a.type = DiscreteCADAnalyticSurface::SPHERE;
+    a.o[0] = xc;
+    a.o[1] = yc;
+    a.o[2] = zc;
+    a.r1 = radius;
+  }
   // the stereographic projections from the opposite poles, on the unit disk
   for(int h = 0; h < 2; h++)
     _setUV(volume.surfaces[h], [&](int n) {
@@ -487,6 +711,16 @@ void DiscreteCAD_Internals::_setUV(
 void DiscreteCAD_Internals::_planarUV(int surface, const double o[3],
                                       const double eu[3], const double ev[3])
 {
+  // (its plane through one of its nodes, o being only the origin of its
+  // parameters)
+  DiscreteCADAnalyticSurface &a = _surfaces[surface].analytic.surface;
+  a.type = DiscreteCADAnalyticSurface::PLANE;
+  for(int k = 0; k < 3; k++)
+    a.o[k] = _nodes[_surfaces[surface].triangles[0][0]][k];
+  a.axis[0] = eu[1] * ev[2] - eu[2] * ev[1];
+  a.axis[1] = eu[2] * ev[0] - eu[0] * ev[2];
+  a.axis[2] = eu[0] * ev[1] - eu[1] * ev[0];
+  normalize(a.axis);
   _setUV(surface, [&](int n) {
     const std::array<double, 3> &x = _nodes[n];
     const double d[3] = {x[0] - o[0], x[1] - o[1], x[2] - o[2]};
@@ -611,6 +845,19 @@ bool DiscreteCAD_Internals::addCone(int &tag, double x, double y, double z,
   Volume volume;
   const int lateral = _addSurface(loop, triangles);
   volume.surfaces.push_back(lateral);
+  {
+    DiscreteCADAnalyticSurface &a = _surfaces[lateral].analytic.surface;
+    a.type = r1 == r2 ? DiscreteCADAnalyticSurface::CYLINDER :
+                        DiscreteCADAnalyticSurface::CONE;
+    // (a cone from its apex, its axis towards its points)
+    const double w = r1 == r2 ? 0. : -r1 * h / (r2 - r1);
+    const double s = r2 >= r1 ? 1. : -1.;
+    for(int k = 0; k < 3; k++) {
+      a.o[k] = f.o[k] + w * f.e[2][k];
+      a.axis[k] = (r1 == r2 ? 1. : s) * f.e[2][k];
+    }
+    a.r1 = r1 == r2 ? r1 : std::atan(std::abs(r2 - r1) / h);
+  }
   // with an apex, a disk: the parameters (r / rmax) (cos(theta), sin(theta)),
   // the apex at the center as an embedded vertex
   if(apex) {
@@ -784,6 +1031,14 @@ bool DiscreteCAD_Internals::addTorus(int &tag, double x, double y, double z,
       equator[hp][0], equator[hp][1], -equator[(hp + 1) % 2][1],
       -equator[(hp + 1) % 2][0]};
     const int half = _addSurface(loops, triangles);
+    DiscreteCADAnalyticSurface &a = _surfaces[half].analytic.surface;
+    a.type = DiscreteCADAnalyticSurface::TORUS;
+    for(int k = 0; k < 3; k++) {
+      a.o[k] = f.o[k];
+      a.axis[k] = f.e[2][k];
+    }
+    a.r1 = r1;
+    a.r2 = r2;
     std::map<int, std::array<double, 2> > uv;
     for(int i = 0; i < nt; i++)
       for(int j = hp * np / 2; j <= (hp + 1) * np / 2; j++) {
@@ -836,7 +1091,8 @@ bool DiscreteCAD_Internals::booleanOperation(
   const std::vector<std::pair<int, int> > &toolDimTags,
   std::vector<std::pair<int, int> > &outDimTags,
   std::vector<std::vector<std::pair<int, int> > > &outDimTagsMap, int tag,
-  bool removeObject, bool removeTool)
+  bool removeObject, bool removeTool, double merge,
+  const std::map<int, int> *alias)
 {
   outDimTags.clear();
   outDimTagsMap.clear();
@@ -947,8 +1203,8 @@ bool DiscreteCAD_Internals::booleanOperation(
       lo[k] = std::min(lo[k], rxyz[3 * v + k]);
       hi[k] = std::max(hi[k], rxyz[3 * v + k]);
     }
-  const double merge =
-    1.e-12 * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) +
+  const double close =
+    merge * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) +
                        (hi[1] - lo[1]) * (hi[1] - lo[1]) +
                        (hi[2] - lo[2]) * (hi[2] - lo[2]));
   std::map<int, int> merged;
@@ -964,7 +1220,7 @@ bool DiscreteCAD_Internals::booleanOperation(
       if(a == b) continue;
       const std::array<double, 3> &x = _nodes[a], &y = _nodes[b];
       if(std::abs(x[0] - y[0]) + std::abs(x[1] - y[1]) +
-           std::abs(x[2] - y[2]) > merge)
+           std::abs(x[2] - y[2]) > close)
         continue;
       if(a > b) std::swap(a, b);
       merged[b] = a;
@@ -1089,7 +1345,13 @@ bool DiscreteCAD_Internals::booleanOperation(
   // curves of the surfaces (between triangles coming from two triangles of a
   // surface across one of them)
   std::vector<int> label(nt), surfaceOf;
-  for(std::size_t i = 0; i < nt; i++) label[i] = origins[birth[i]].surface;
+  for(std::size_t i = 0; i < nt; i++) {
+    label[i] = origins[birth[i]].surface;
+    if(alias) {
+      auto it = alias->find(label[i]);
+      if(it != alias->end()) label[i] = it->second;
+    }
+  }
   std::set<std::pair<int, int> > inputCreases, creases;
   std::set<int> inputSurfaces;
   for(auto &o : origins) inputSurfaces.insert(o.surface);
@@ -1123,6 +1385,10 @@ bool DiscreteCAD_Internals::booleanOperation(
     }
   }
   _addTopology(triangles, label, uv, hasUV, creases, pi, surfaceOf);
+  // (the exact geometry of the surfaces they come from)
+  for(std::size_t i = 0; i < nt; i++)
+    _surfaces[surfaceOf[i]].analytic =
+      _surfaces[origins[birth[i]].surface].analytic;
 
   // the operands removed before the volumes are created (one of them can
   // take the tag of an operand)
@@ -1951,6 +2217,8 @@ bool DiscreteCAD_Internals::addTriangulation(
   std::vector<char> hasUV(nt, 0);
   std::vector<int> apexes;
   int recognized[6] = {0, 0, 0, 0, 0, 0};
+  std::vector<DiscreteCADAnalyticMap> maps;
+  std::vector<int> mapOf(nt, -1);
   double precision;
   {
     std::set<int> used;
@@ -2035,15 +2303,18 @@ bool DiscreteCAD_Internals::addTriangulation(
                    a.axis[0], a.axis[1], a.axis[2], a.r1, a.r2, deviation);
         std::vector<std::array<std::array<double, 2>, 3> > luv;
         std::vector<int> half;
+        std::vector<DiscreteCADAnalyticMap> halves;
         int apex;
-        analyticParameters(a, px, pt, tolerance, luv, half, apex);
+        analyticParameters(a, px, pt, tolerance, luv, half, apex, halves);
         const int first = next++, second = next++;
         for(std::size_t j = 0; j < which.size(); j++) {
           const std::size_t i = which[j];
           uv[i] = luv[j];
           hasUV[i] = 1;
           label[i] = half[j] ? second : first;
+          mapOf[i] = (int)maps.size() + (half[j] && halves.size() > 1 ? 1 : 0);
         }
+        maps.insert(maps.end(), halves.begin(), halves.end());
         if(apex >= 0) apexes.push_back(pglobal[apex]);
       }
     }
@@ -2153,6 +2424,8 @@ bool DiscreteCAD_Internals::addTriangulation(
   // the surfaces, curves and vertices, and the volumes
   std::vector<int> surfaceOf;
   _addTopology(tri, label, uv, hasUV, sharp, curveAngle, surfaceOf);
+  for(std::size_t i = 0; i < nt; i++)
+    if(mapOf[i] >= 0) _surfaces[surfaceOf[i]].analytic = maps[mapOf[i]];
   std::vector<std::vector<std::vector<int> > > cells = _cells(tri, surfaceOf);
   // (the apexes of the cones inside their surfaces)
   for(int a : apexes) {
@@ -2304,10 +2577,98 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
   // numbering of the mesh of the model
   const std::size_t maxVertex = model->getMaxVertexNumber();
   const std::size_t maxElement = model->getMaxElementNumber();
+
+  // the exact geometry of the curves along which two analytic surfaces meet
+  // at an angle: their intersection, the nodes of their polylines moved onto
+  // it; and the vertices moved onto the intersection of the analytic surfaces
+  // around them (of three of them, or else two, meeting at the largest angle)
+  std::map<int, std::set<int> > surfacesOfCurve, surfacesOfVertex;
+  for(auto &it : _surfaces)
+    for(int c : it.second.curves) {
+      const Curve &cv = _curves[std::abs(c)];
+      surfacesOfCurve[std::abs(c)].insert(it.first);
+      surfacesOfVertex[cv.v0].insert(it.first);
+      surfacesOfVertex[cv.v1].insert(it.first);
+    }
+  auto analytic = [&](int surface) -> const DiscreteCADAnalyticSurface * {
+    const DiscreteCADAnalyticMap &m = _surfaces[surface].analytic;
+    return m.kind == DiscreteCADAnalyticMap::NONE ? nullptr : &m.surface;
+  };
+  std::map<int, std::array<double, 3> > exact;
+  for(auto &it : _vertices) {
+    std::vector<const DiscreteCADAnalyticSurface *> s;
+    for(int f : surfacesOfVertex[it.first])
+      if(analytic(f)) s.push_back(analytic(f));
+    const double *p = _nodes[it.second.node].data();
+    // (the sets of three, then two, surfaces by decreasing angle at p)
+    std::vector<std::array<double, 3> > n(s.size());
+    for(std::size_t i = 0; i < s.size(); i++) s[i]->normal(p, n[i].data());
+    using Set = std::pair<std::pair<int, double>, std::vector<std::size_t> >;
+    std::vector<Set> sets;
+    for(std::size_t i = 0; i < s.size(); i++)
+      for(std::size_t j = i + 1; j < s.size(); j++) {
+        const std::array<double, 3> &a = n[i], &b = n[j];
+        const double c[3] = {a[1] * b[2] - a[2] * b[1],
+                             a[2] * b[0] - a[0] * b[2],
+                             a[0] * b[1] - a[1] * b[0]};
+        sets.push_back(
+          {{2, std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2])}, {i, j}});
+        for(std::size_t k = j + 1; k < s.size(); k++)
+          sets.push_back({{3, std::abs(c[0] * n[k][0] + c[1] * n[k][1] +
+                                       c[2] * n[k][2])},
+                          {i, j, k}});
+      }
+    std::sort(sets.begin(), sets.end(),
+              [](const Set &a, const Set &b) { return a.first > b.first; });
+    for(auto &set : sets) {
+      std::vector<const DiscreteCADAnalyticSurface *> ss;
+      for(std::size_t i : set.second) ss.push_back(s[i]);
+      std::array<double, 3> x;
+      if(intersectSurfaces(ss, p, nullptr, x.data()) &&
+         isIntersectionNear(ss, p, x.data())) {
+        exact[it.second.node] = x;
+        break;
+      }
+    }
+  }
+  auto position = [&](int n) -> const std::array<double, 3> & {
+    auto it = exact.find(n);
+    return it == exact.end() ? _nodes[n] : it->second;
+  };
+  std::map<int, std::array<const DiscreteCADAnalyticSurface *, 2> >
+    intersections;
+  for(auto &it : _curves) {
+    const std::set<int> &f = surfacesOfCurve[it.first];
+    if(f.size() != 2) continue;
+    const std::vector<const DiscreteCADAnalyticSurface *> s = {
+      analytic(*f.begin()), analytic(*f.rbegin())};
+    if(!s[0] || !s[1]) continue;
+    // (the nodes in the planes normal to the polyline through them)
+    const std::vector<int> &nodes = it.second.nodes;
+    std::vector<std::array<double, 3> > x(nodes.size());
+    bool found = nodes.size() >= 2;
+    for(std::size_t i = 0; i < nodes.size() && found; i++) {
+      const std::array<double, 3> &p = position(nodes[i]),
+                                  &a = position(nodes[i ? i - 1 : i]),
+                                  &b = position(
+                                    nodes[i + 1 < nodes.size() ? i + 1 : i]);
+      double t[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      normalize(t);
+      found = intersectSurfaces(s, p.data(), t, x[i].data()) &&
+              isIntersectionNear(s, p.data(), x[i].data());
+    }
+    if(!found) continue;
+    for(std::size_t i = 1; i + 1 < nodes.size(); i++) exact[nodes[i]] = x[i];
+    intersections[it.first] = {{s[0], s[1]}};
+  }
+  Msg::Debug("Discrete CAD: %lu of %lu curves on the intersection of two "
+             "analytic surfaces, %lu nodes moved onto intersections",
+             intersections.size(), _curves.size(), exact.size());
+
   std::vector<MVertex *> mesh(_nodes.size(), nullptr);
   auto node = [&](int n, GEntity *e) {
     if(!mesh[n]) {
-      const std::array<double, 3> &x = _nodes[n];
+      const std::array<double, 3> &x = position(n);
       mesh[n] = new MVertex(x[0], x[1], x[2], e);
       e->mesh_vertices.push_back(mesh[n]);
     }
@@ -2322,7 +2683,7 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
   std::vector<GEntity *> created;
   for(auto &it : _vertices) {
     if(taken(0, it.first)) continue;
-    const std::array<double, 3> &x = _nodes[it.second.node];
+    const std::array<double, 3> &x = position(it.second.node);
     discreteVertex *gv =
       new discreteVertex(model, it.first, x[0], x[1], x[2], false);
     gv->setNativeType(GEntity::DiscreteCADModel);
@@ -2340,6 +2701,23 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
     const std::vector<int> &n = it.second.nodes;
     for(std::size_t i = 0; i + 1 < n.size(); i++)
       ge->lines.push_back(new MLine(node(n[i], ge), node(n[i + 1], ge)));
+    auto in = intersections.find(it.first);
+    if(in != intersections.end()) {
+      const DiscreteCADAnalyticSurface a = *in->second[0], b = *in->second[1];
+      ge->setExactGeometry([a, b](const SPoint3 &p, const SVector3 &t,
+                                  SPoint3 &x, SVector3 &tangent,
+                                  SVector3 &curvature) {
+        const double pp[3] = {p.x(), p.y(), p.z()};
+        const double tt[3] = {t.x(), t.y(), t.z()};
+        double xx[3], tx[3], kx[3];
+        if(!intersectSurfaces({&a, &b}, pp, tt, xx)) return false;
+        intersectionCurve(a, b, xx, tt, tx, kx);
+        x = SPoint3(xx[0], xx[1], xx[2]);
+        tangent = SVector3(tx[0], tx[1], tx[2]);
+        curvature = SVector3(kx[0], kx[1], kx[2]);
+        return true;
+      });
+    }
     created.push_back(ge);
   }
   for(auto &it : _surfaces) {
@@ -2383,8 +2761,18 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
   }
   for(GEntity *e : created) _synchronized.push_back({e->dim(), e->tag()});
   model->createGeometryOfDiscreteEntities(_synchronized);
+  std::map<std::pair<int, int>,
+           std::vector<const DiscreteCADAnalyticSurface *> >
+    segments;
+  for(auto &it : intersections) {
+    const std::vector<int> &n = _curves[it.first].nodes;
+    for(std::size_t i = 0; i + 1 < n.size(); i++)
+      segments[std::minmax(n[i], n[i + 1])] = {it.second[0], it.second[1]};
+  }
+  std::pair<int, int> fitted(0, 0);
   // the parametrizations given with the surfaces, positively oriented (the
-  // nodes of a seam twice, with their parameters on each side)
+  // nodes of a seam twice, with their parameters on each side), those of the
+  // analytic surfaces fitted to the curves on intersections
   for(GEntity *e : created) {
     if(e->dim() != 2) continue;
     discreteFace *gf = static_cast<discreteFace *>(e);
@@ -2393,7 +2781,7 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
     std::map<std::pair<int, std::array<double, 2> >, int> local;
     std::vector<SPoint2> uv;
     std::vector<SPoint3> xyz;
-    std::vector<int> triangles;
+    std::vector<int> triangles, nodeOf;
     double area = 0.;
     for(std::size_t i = 0; i < sf.triangles.size(); i++) {
       for(int k = 0; k < 3; k++) {
@@ -2402,8 +2790,10 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
         auto it = local.find({n, p});
         if(it == local.end()) {
           it = local.insert({{n, p}, (int)uv.size()}).first;
+          const std::array<double, 3> &x = position(n);
           uv.push_back(SPoint2(p[0], p[1]));
-          xyz.push_back(SPoint3(_nodes[n][0], _nodes[n][1], _nodes[n][2]));
+          xyz.push_back(SPoint3(x[0], x[1], x[2]));
+          nodeOf.push_back(n);
         }
         triangles.push_back(it->second);
       }
@@ -2413,7 +2803,43 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
     }
     const double flip = area < 0. ? -1. : 1.;
     for(SPoint2 &p : uv) p = SPoint2(p.x(), flip * p.y());
+    DiscreteCADAnalyticMap map = sf.analytic;
+    if(map.kind != DiscreteCADAnalyticMap::NONE) {
+      map.setReference(sf.uv);
+      const std::pair<int, int> f =
+        fitChartToCurves(map, flip, segments, nodeOf, uv, xyz, triangles);
+      fitted.first += f.first;
+      fitted.second += f.second;
+    }
     gf->setParametrization(uv, xyz, triangles);
+    // the exact geometry of an analytic surface
+    if(map.kind != DiscreteCADAnalyticMap::NONE) {
+      gf->setExactGeometry(
+        [map, flip](double u, double v) {
+          double x[3];
+          map.point(u, flip * v, x);
+          return SPoint3(x[0], x[1], x[2]);
+        },
+        [map, flip](double u, double v, SVector3 d[5]) {
+          double der[5][3];
+          map.derivatives(u, flip * v, der);
+          for(int i = 0; i < 5; i++) {
+            // (the derivatives once in v change sign with it)
+            const double f = (i == 1 || i == 4) ? flip : 1.;
+            d[i] = SVector3(f * der[i][0], f * der[i][1], f * der[i][2]);
+          }
+        },
+        [map, flip](const SPoint3 &p, const double *guess) {
+          const double x[3] = {p.x(), p.y(), p.z()};
+          double g[2], uv[2];
+          if(guess) {
+            g[0] = guess[0];
+            g[1] = flip * guess[1];
+          }
+          map.parameters(x, guess ? g : nullptr, uv);
+          return SPoint2(uv[0], flip * uv[1]);
+        });
+    }
     // the parameters of its curves on it, from the triangles along them (the
     // two sides of the seam given)
     std::map<std::pair<int, int>, std::size_t> triangleOf;
@@ -2505,6 +2931,9 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
       gf->edgeLoops.push_back(loop);
     }
   }
+  Msg::Debug("Discrete CAD: %d edges of the parametrizations fitted to the "
+             "curves on intersections, %d left as chords",
+             fitted.first, fitted.second);
   for(GEntity *e : created) e->deleteMesh();
   model->resetMaxVertexNumber(maxVertex);
   model->resetMaxElementNumber(maxElement);
