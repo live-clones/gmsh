@@ -71,6 +71,7 @@
 #include "onelabUtils.h"
 #include "selectionDriver.h"
 #include "assistantWindow.h"
+#include "modelerWindow.h"
 #include "Actions.h"
 
 #if defined(HAVE_MESH)
@@ -812,6 +813,7 @@ const std::map<std::string, fltkAction> &menuBarActions()
 #if defined(HAVE_LIBCURL)
     {"assistant", {[](int) { showAssistant(); }}},
 #endif
+    {"discrete_modeler", {[](int) { showModeler(); }}},
     {"window_new", call(file_window_cb, (void *)"new")},
     {"window_copy", call(file_window_cb, (void *)"copy")},
     {"minimize", call(window_cb, (void *)"minimize")},

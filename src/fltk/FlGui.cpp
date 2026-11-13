@@ -20,6 +20,7 @@
 #include <FL/Fl_Copy_Surface.H>
 #include <FL/Fl_Image.H>
 #include "FlGui.h"
+#include "modelerWindow.h"
 #include "sceneTool.h"
 #include "gmshScheme.h"
 #include "desktop.h"
@@ -1449,6 +1450,7 @@ void FlGui::rebuildTree()
   // this GUI may have been destroyed by the events the rebuild processed
   if(_instance != this) return;
   if(onelabContext) onelabContext->rebuild();
+  updateModeler();
 }
 
 void FlGui::toggleModule(const std::string &name)

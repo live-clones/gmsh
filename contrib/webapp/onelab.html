@@ -231,6 +231,68 @@
   #side .viewOptions, #panel { margin-left: 16px; border-left: 2px solid var(--line2); }
   #panel .name { font-weight: bold; margin: 2px 0 0 8px; }
   #panel[hidden], #statusbar button[hidden] { display: none; }
+  /* the modeler: its tools (solids, booleans, fillets) as buttons with icons,
+     the history of the model read from its script, and the script, live */
+  :root { --accent: #2f6fde; --accent-soft: rgba(47, 111, 222, .12); }
+  :root[data-theme="dark"] { --accent: #6ea4ff; --accent-soft: rgba(110, 164, 255, .16); }
+  #modelerTab .group { margin: 2px 0 8px; }
+  #modelerTab .head { display: flex; align-items: center; gap: 6px; margin: 10px 0 4px;
+                      font-size: 11px; font-weight: 600; letter-spacing: .06em;
+                      text-transform: uppercase; color: var(--muted); }
+  #modelerTab .head .gap { flex: 1; }
+  #modelerTab .head button { text-transform: none; letter-spacing: 0; font-weight: normal; }
+  #modelerTools { display: flex; flex-wrap: wrap; gap: 4px; }
+  #modelerTools .sep { flex: 0 0 1px; align-self: stretch; margin: 2px 2px;
+                       background: var(--line); }
+  #modelerTools button { display: grid; justify-items: center; gap: 1px; width: 54px;
+                         padding: 5px 0 3px; border: 1px solid var(--line); border-radius: 8px;
+                         background: var(--bg); color: var(--fg); cursor: pointer;
+                         font-size: 11px; line-height: 1.2; }
+  #modelerTools button:hover { border-color: var(--accent); background: var(--accent-soft); }
+  #modelerTools button.on { border-color: var(--accent); color: var(--accent);
+                            background: var(--accent-soft); }
+  #modelerTools svg { width: 22px; height: 22px; }
+  #modelerKernel { display: flex; align-items: center; gap: 6px; margin: 6px 0 0;
+                   font-size: 12px; color: var(--muted); }
+  #modelerKernel .chip { padding: 1px 7px; border-radius: 10px; background: var(--accent-soft);
+                         color: var(--accent); font-weight: 600; }
+  #modelerTab #panel { margin: 6px 0 0; padding: 4px 0 2px; border: 1px solid var(--line);
+                       border-left: 3px solid var(--accent); border-radius: 6px; }
+  #modelerHistory { display: grid; gap: 1px; }
+  #modelerHistory .empty { color: var(--faint); font-size: 13px; padding: 4px 6px; }
+  .feature { border-radius: 6px; }
+  .feature.open { background: var(--out-bg); }
+  .feature .line { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto;
+                   align-items: center; gap: 6px; padding: 3px 4px; cursor: pointer;
+                   border-radius: 6px; }
+  .feature .line:hover { background: var(--menu-hover); }
+  .feature .line svg { width: 16px; height: 16px; color: var(--accent); }
+  .feature .text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .feature .text b { font-weight: 600; }
+  .feature .text span { color: var(--muted); font-size: 12px; margin-left: 6px; }
+  .feature.script .text { font: 12px ui-monospace, Menlo, Consolas, monospace;
+                          color: var(--muted); }
+  .feature.script .line svg { color: var(--faint); }
+  .feature.off .text b, .feature.off .text { color: var(--faint); text-decoration: line-through; }
+  .feature .line button { border: none; background: none; color: var(--faint); padding: 2px;
+                          border-radius: 4px; cursor: pointer; display: grid;
+                          visibility: hidden; }
+  .feature .line:hover button, .feature.off .line button.toggle { visibility: visible; }
+  .feature .line button:hover { color: var(--fg); background: var(--line2); }
+  .feature .line button svg { color: inherit; width: 14px; height: 14px; }
+  .feature .fields { padding: 2px 4px 6px 24px; }
+  .feature .fields .row { margin-left: 0; }
+  #modelerScript { margin: 0; max-height: 38vh; overflow: auto; padding: 6px 8px;
+                   border: 1px solid var(--line); border-radius: 6px; background: var(--out-bg);
+                   font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; tab-size: 4;
+                   white-space: pre; }
+  #modelerScript mark { background: var(--accent-soft); color: inherit;
+                        box-shadow: inset 2px 0 var(--accent); border-radius: 2px; }
+  #modelerScript .B { color: var(--code-comment); }
+  #modelerScript .C { color: var(--code-string); }
+  #modelerScript .D { color: var(--code-number); }
+  #modelerScript .E { color: var(--code-word); font-weight: bold; }
+  #modelerScript .F { color: var(--code-option); }
   /* the script of the model, edited */
   #scriptDialog { width: min(800px, 94vw); height: min(700px, 85vh); box-sizing: border-box;
                   color: var(--fg); background: var(--bg); border: 1px solid var(--border);
@@ -428,6 +490,7 @@
 </form></dialog>
 <div id="side">
   <div id="tabs"><button data-tab="modelTab" class="on">Model</button><button
+    data-tab="modelerTab">Modeler</button><button
     data-tab="optionsTab">Options</button><button
     data-tab="clipTab">Clipping</button><button
     data-tab="visTab">Visibility</button><button
@@ -442,6 +505,17 @@
         id="viewList"></div></details>
     </details>
     <div id="params"></div>
+  </div>
+  <div id="modelerTab" hidden>
+    <div class="group"><div id="modelerTools"></div>
+      <div id="modelerKernel"></div></div>
+    <div id="modelerForm"></div>
+    <div class="head"><span>History</span><span id="modelerCount"></span><span
+      class="gap"></span></div>
+    <div id="modelerHistory"></div>
+    <div class="head"><span>Script</span><span class="gap"></span><button
+      id="modelerEdit" title="Edit the script">Edit...</button></div>
+    <pre id="modelerScript"></pre>
   </div>
   <div id="optionsTab" hidden></div>
   <div id="clipTab" hidden>
@@ -1108,6 +1182,7 @@ function showAll() {
   readOptions();
   readClipping();
   readVisibility();
+  showModeler();
   draw();
 }
 async function run(action) {
@@ -1989,9 +2064,9 @@ function scriptFile() {
   return /\.geo$/i.test(f) && FS.analyzePath(f).exists ? f : '';
 }
 // an empty .geo file, with the OpenCASCADE kernel, as a new model
-async function newModel() {
+async function newModel(factory = 'OpenCASCADE') {
   const geo = `// Gmsh project created on ${new Date().toString()}\n` +
-    'SetFactory("OpenCASCADE");\n';
+    `SetFactory("${factory}");\n`;
   await openFiles([['untitled.geo', new TextEncoder().encode(geo)]]);
   $('moduleGeometry').open = true;
 }
@@ -2125,10 +2200,10 @@ function saveScript() {
   else setStatus('No script to save: open a .geo model, or make a new one');
 }
 // the form of a shape
-function startShape(shape) {
+function startShape(shape, host = $('moduleGeometry')) {
   if(tool === Tool.Operation) stopOperation();
   const {label, fields} = shapes[shape];
-  showPanel($('moduleGeometry'), label,
+  showPanel(host, label,
             fields.map(([name, value]) => ({name, kind: 'text', value})),
             (name, value) => { fields.find((f) => f[0] === name)[1] = value; },
             () => addShape(shape),
@@ -2219,7 +2294,8 @@ const registry = JSON.parse(Module.ccall('gmshWebActions', 'string', [], []));
 // it has it now (always if not said)
 const showKeyDialog = installKeyDialog(setStatus);
 const pageActions = {
-  'model_new': {run: newModel},
+  'model_new': {run: () => newModel()},
+  'modeler': {run: () => showTab('modelerTab')},
   'assistant': {run: () => {
     showTab('assistantTab');
     $('assistantInput').focus();
@@ -2411,7 +2487,7 @@ moduleButtons('Mesh');
 // in the status bar, and its buttons to end the selection, take back the last
 // pick and stop (e, u and q, as in the graphical interface)
 let operationChanges = 0, operationName = '';
-function startOperation(item) {
+function startOperation(item, host = $('module' + moduleOf(item))) {
   const name = item.name;
   if(busy) return;
   if(!modelDir) {
@@ -2426,7 +2502,7 @@ function startOperation(item) {
     $('statusbar').querySelector(`[data-act=${a}]`).classList.remove('on');
   const fields = JSON.parse(json);
   // (titled by its path in the module: "Boolean › Union")
-  showPanel($('module' + moduleOf(item)), item.path.split(' › ').slice(1).join(' › '), fields,
+  showPanel(host, item.path.split(' › ').slice(1).join(' › '), fields,
             (n, v) => {
               Module.ccall('gmshWebOperationValue', null, ['string', 'string'], [n, v]);
               toolStatus();
@@ -2458,6 +2534,225 @@ function operationDone(name) {
   // the clients told of a new physical group, as the graphical interface does
   if(name.startsWith('physical_')) run('check').then(toolStatus);
 }
+
+// The modeler: the tools of the discrete CAD modeler (solids, booleans,
+// fillets), their forms and what they pick in the scene as in the modules
+// (startShape(), startOperation()); the history of the model, read from its
+// script (see scriptFeatures.h, through gmshWebFeatures()), each feature
+// with its fields to change, suppressed or removed, the script written again
+// and read again (gmshWebFeatureEdit()); and the script, live, the feature
+// under the mouse marked in it
+const modelerIcon = {
+  add_box: '<path d="M4 7.5l7-3.5 7 3.5v7.5l-7 3.5-7-3.5z"/><path d="M4 7.5l7 3.5 7-3.5M11 11v7.5"/>',
+  add_sphere: '<circle cx="11" cy="11" r="7"/><ellipse cx="11" cy="11" rx="7" ry="2.6"/>',
+  add_cylinder: '<ellipse cx="11" cy="5.5" rx="6" ry="2.2"/><path d="M5 5.5v11c0 1.2 2.7 2.2 6 2.2s6-1 6-2.2v-11"/>',
+  add_cone: '<path d="M11 3.5L5 16.5M11 3.5l6 13"/><ellipse cx="11" cy="16.5" rx="6" ry="2.2"/>',
+  add_torus: '<ellipse cx="11" cy="11" rx="8" ry="5"/><ellipse cx="11" cy="10.4" rx="3.4" ry="1.6"/>',
+  boolean_union: '<circle cx="8.5" cy="11" r="5.2"/><circle cx="13.5" cy="11" r="5.2"/><path d="M11 6.6v8.8" stroke-dasharray="1.4 1.6"/>',
+  boolean_difference: '<path d="M11 6.5a5.2 5.2 0 1 0 0 9 5.2 5.2 0 0 1 0-9z"/><circle cx="13.5" cy="11" r="5.2" stroke-dasharray="1.4 1.6"/>',
+  boolean_intersection: '<circle cx="8.5" cy="11" r="5.2" stroke-dasharray="1.4 1.6"/><circle cx="13.5" cy="11" r="5.2" stroke-dasharray="1.4 1.6"/><path d="M11 6.6a5.2 5.2 0 0 1 0 8.8 5.2 5.2 0 0 1 0-8.8z" fill="currentColor" fill-opacity=".25"/>',
+  fillet: '<path d="M4.5 4v8.5a5.5 5.5 0 0 0 5.5 5.5H18"/><path d="M4.5 18h3M4.5 15.5v2.5" stroke-dasharray="1.2 1.4"/>',
+  BooleanUnion: '', BooleanDifference: '', BooleanIntersection: '',
+  factory: '<path d="M4 18V9l4 3V9l4 3V5h6v13z"/>',
+  text: '<path d="M5 7h12M5 11h12M5 15h8"/>',
+};
+modelerIcon.BooleanUnion = modelerIcon.boolean_union;
+modelerIcon.BooleanDifference = modelerIcon.boolean_difference;
+modelerIcon.BooleanIntersection = modelerIcon.boolean_intersection;
+modelerIcon.BooleanFragments = modelerIcon.boolean_union;
+const iconSvg = (paths, size = 22) =>
+  `<svg viewBox="0 0 22 22" width="${size}" height="${size}" fill="none" stroke="currentColor"` +
+  ` stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">${paths}</svg>`;
+const modelerTools = [
+  ['add_box', 'Box'], ['add_sphere', 'Sphere'], ['add_cylinder', 'Cylinder'],
+  ['add_cone', 'Cone'], ['add_torus', 'Torus'], '',
+  ['boolean_union', 'Union'], ['boolean_difference', 'Cut'],
+  ['boolean_intersection', 'Common'], '', ['fillet', 'Fillet']];
+for(const t of modelerTools) {
+  if(!t) {
+    $('modelerTools').appendChild(Object.assign(document.createElement('span'),
+                                                {className: 'sep'}));
+    continue;
+  }
+  const [name, label] = t;
+  const b = document.createElement('button');
+  b.innerHTML = iconSvg(modelerIcon[name]) + `<span>${label}</span>`;
+  b.dataset.name = name;
+  const item = findItem(name);
+  b.title = name.startsWith('add_') ? `Add a ${label.toLowerCase()}` : (item && item.help) || label;
+  b.addEventListener('click', () => modelerTool(name));
+  $('modelerTools').appendChild(b);
+}
+// a tool: a new model of the discrete CAD modeler if there is none
+async function modelerTool(name) {
+  if(busy) return;
+  if(!modelDir) await newModel(hasDiscreteCAD ? 'Discrete' : 'OpenCASCADE');
+  for(const b of $('modelerTools').querySelectorAll('button'))
+    b.classList.toggle('on', b.dataset.name === name);
+  if(name.startsWith('add_')) startShape(name, $('modelerForm'));
+  else startOperation(findItem(name), $('modelerForm'));
+}
+// (the discrete CAD modeler, if this build has it)
+const hasDiscreteCAD = !!findItem('kernel_discrete');
+let modelerOpen = -1, modelerMarked = -1, modelerFeatures = [];
+// a feature changed: the script written again and read again
+async function modelerEdit(op, index, field = '', value = '') {
+  const f = scriptFile();
+  if(!f || busy) return;
+  if(!Module.ccall('gmshWebFeatureEdit', 'number',
+                   ['string', 'string', 'number', 'string', 'string'],
+                   [f, op, index, field, value])) return;
+  if(op === 'remove') modelerOpen = -1;
+  await reloadScript();
+}
+// what a feature shows after its label: its size, its radius, its operands
+function modelerSummary(f) {
+  const v = Object.fromEntries(f.fields);
+  if(f.kind === 'shape') {
+    if(f.name === 'add_box') return `${v['Size X']} × ${v['Size Y']} × ${v['Size Z']}`;
+    if(f.name === 'add_cone') return `r ${v['Radius 1']} → ${v['Radius 2']}`;
+    if(f.name === 'add_torus') return `r ${v['Radius 1']}, ${v['Radius 2']}`;
+    if(v.Radius !== undefined) return `r ${v.Radius}`;
+    return '';
+  }
+  if(f.kind === 'boolean') return `${v.Object} · ${v.Tool}`;
+  if(f.kind === 'fillet') return `r ${v.Radius} · Curve{${v.Curves}}`;
+  return '';
+}
+function showModeler() {
+  if($('modelerTab').hidden) return;
+  const file = scriptFile();
+  modelerFeatures = file ?
+    JSON.parse(Module.ccall('gmshWebFeatures', 'string', ['string'], [file])) : [];
+  // the kernel of the commands to come: that of the last factory set
+  const factories = modelerFeatures.filter((f) => f.kind === 'factory' && !f.suppressed);
+  const kernel = factories.length ?
+    factories[factories.length - 1].label.replace(/^Factory /, '') : 'Built-in';
+  const k = $('modelerKernel');
+  k.textContent = '';
+  if(file) {
+    k.append('Kernel ', Object.assign(document.createElement('span'),
+                                      {className: 'chip', textContent: kernel}));
+    if(hasDiscreteCAD && kernel !== 'Discrete') {
+      const b = Object.assign(document.createElement('button'),
+                              {textContent: 'Use Discrete',
+                               title: 'Make the next shapes and operations with the discrete CAD modeler'});
+      b.addEventListener('click', () => runItem(findItem('kernel_discrete')));
+      k.append(b);
+    }
+  }
+  else k.textContent = 'A tool starts a new model' +
+    (hasDiscreteCAD ? ' of the discrete CAD modeler' : '');
+  // the history
+  const h = $('modelerHistory');
+  h.textContent = '';
+  const shown = modelerFeatures.map((f, i) => [f, i]).filter(([f]) => f.kind !== 'factory');
+  $('modelerCount').textContent = shown.length ? `(${shown.length})` : '';
+  if(!shown.length) {
+    h.appendChild(Object.assign(document.createElement('div'), {
+      className: 'empty',
+      textContent: file ? 'Nothing yet: add a solid with the tools above' : 'No model'}));
+  }
+  for(const [f, i] of shown) {
+    const row = document.createElement('div');
+    row.className = 'feature' + (f.kind === 'text' ? ' script' : '') +
+      (f.suppressed ? ' off' : '') + (i === modelerOpen ? ' open' : '');
+    const line = document.createElement('div');
+    line.className = 'line';
+    const editable = f.kind !== 'text';
+    line.innerHTML = iconSvg(modelerIcon[f.name] || modelerIcon[f.kind] || modelerIcon.text, 16);
+    const text = document.createElement('div');
+    text.className = 'text';
+    if(editable) {
+      text.append(Object.assign(document.createElement('b'), {textContent: f.label}));
+      const sum = modelerSummary(f);
+      if(sum) text.append(Object.assign(document.createElement('span'), {textContent: sum}));
+    }
+    else text.textContent = f.label;
+    text.title = f.label;
+    line.appendChild(text);
+    const toggle = Object.assign(document.createElement('button'), {
+      className: 'toggle',
+      title: f.suppressed ? 'Restore it' : 'Suppress it (its lines commented out)',
+      innerHTML: iconSvg(f.suppressed ?
+        '<path d="M2 11s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><path d="M4 18L18 4"/>' :
+        '<path d="M2 11s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="11" cy="11" r="2.6"/>', 14)});
+    toggle.addEventListener('click', (e) => {
+      e.stopPropagation();
+      modelerEdit(f.suppressed ? 'restore' : 'suppress', i);
+    });
+    const remove = Object.assign(document.createElement('button'), {
+      title: 'Remove it from the script',
+      innerHTML: iconSvg('<path d="M5 6.5h12M9 6.5V4.5h4v2M6.5 6.5l.8 11h7.4l.8-11"/>', 14)});
+    remove.addEventListener('click', (e) => {
+      e.stopPropagation();
+      modelerEdit('remove', i);
+    });
+    line.append(toggle, remove);
+    line.addEventListener('click', () => {
+      modelerOpen = modelerOpen === i ? -1 : i;
+      showModeler();
+    });
+    line.addEventListener('mouseenter', () => markFeature(i));
+    line.addEventListener('mouseleave', () => markFeature(modelerOpen));
+    row.appendChild(line);
+    if(i === modelerOpen && editable) {
+      const fields = document.createElement('div');
+      fields.className = 'fields';
+      for(const [name, value] of f.fields) {
+        const check = name.startsWith('Delete ');
+        const el = document.createElement('input');
+        el.type = check ? 'checkbox' : 'text';
+        el.spellcheck = false;
+        if(check) el.checked = value === '1';
+        else el.value = value;
+        el.addEventListener('change', () =>
+          modelerEdit('set', i, name, check ? (el.checked ? '1' : '0') : el.value));
+        fields.appendChild(optionRow(name, el));
+      }
+      row.appendChild(fields);
+    }
+    h.appendChild(row);
+  }
+  modelerMarked = -2;
+  markFeature(modelerOpen);
+}
+// the script in its colors, the feature at index marked (none if -1)
+function markFeature(index) {
+  if(index === modelerMarked) return;
+  modelerMarked = index;
+  const file = scriptFile(), pre = $('modelerScript');
+  if(!file) {
+    pre.textContent = '';
+    return;
+  }
+  const text = FS.readFile(file, {encoding: 'utf8'});
+  const styles = Module.ccall('gmshWebScriptStyles', 'string', ['string', 'string'],
+                              [file, text]);
+  const f = modelerFeatures[index];
+  const [b, e] = f ? [f.begin, f.end] : [-1, -1];
+  const escape = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const html = [];
+  for(let i = 0; i < text.length;) {
+    // (the runs of a style, cut where the mark starts and ends)
+    let j = i + 1;
+    while(j < text.length && styles[j] === styles[i] && j !== b && j !== e) j++;
+    const t = escape(text.slice(i, j));
+    if(i === b) html.push('<mark>');
+    html.push(styles[i] === 'A' ? t : `<span class="${styles[i]}">${t}</span>`);
+    if(j === e) html.push('</mark>');
+    i = j;
+  }
+  pre.innerHTML = html.join('');
+  const m = pre.querySelector('mark');
+  if(m) {
+    // (the marked lines in view)
+    const top = m.offsetTop - pre.offsetTop;
+    if(top < pre.scrollTop || top + m.offsetHeight > pre.scrollTop + pre.clientHeight)
+      pre.scrollTop = Math.max(0, top - pre.clientHeight / 3);
+  }
+}
+$('modelerEdit').addEventListener('click', () => editScript());
 
 // a file of the in-memory filesystem, downloaded, then removed unless kept
 function download(path, keep = false) {
@@ -2671,6 +2966,7 @@ function showTab(id) {
   // the model may have changed size
   if(id === 'clipTab') readClipping();
   if(id === 'visTab') readVisibility();
+  if(id === 'modelerTab') showModeler();
 }
 for(const b of document.querySelectorAll('#tabs button'))
   b.addEventListener('click', () => showTab(b.dataset.tab));

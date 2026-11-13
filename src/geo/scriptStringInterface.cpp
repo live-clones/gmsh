@@ -2064,6 +2064,35 @@ void scriptFillet(const std::string &fileName, const std::vector<int> &regions,
             });
 }
 
+void scriptImportTriangulations(const std::string &fileName,
+                                const std::string &meshFile)
+{
+  scriptAdd("ShapeFromFile(\"" + meshFile + "\")", fileName);
+}
+
+void scriptHealShapes(const std::string &fileName)
+{
+  scriptAdd("HealShapes{ }", fileName);
+}
+
+void scriptClassifySurfaces(const std::string &fileName,
+                            const std::string &angle,
+                            const std::string &curveAngle)
+{
+  scriptAdd("ClassifySurfaces{ }{ " + angle +
+              (curveAngle.empty() ? "" : ", " + curveAngle) + " }",
+            fileName);
+}
+
+void scriptRecognizeShapes(const std::string &fileName,
+                           const std::string &angle,
+                           const std::string &tolerance)
+{
+  scriptAdd("RecognizeShapes{ }{ " + angle +
+              (tolerance.empty() ? "" : ", " + tolerance) + " }",
+            fileName);
+}
+
 void scriptCoherence(const std::string &fileName)
 {
   scriptAdd("Coherence;", fileName, [] {

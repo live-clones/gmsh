@@ -32,6 +32,7 @@ set(SRC
   ExtrudeParams.cpp
   Geo.cpp GeoInterpolation.cpp
   scriptStringInterface.cpp
+  scriptFeatures.cpp
   findLinks.cpp
   SOrientedBoundingBox.cpp
   GeomMeshMatcher.cpp

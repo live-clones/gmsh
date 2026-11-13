@@ -27,6 +27,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <iterator>
 #include <map>
 #include <sstream>
 #include <emscripten.h>
@@ -34,6 +35,7 @@
 #include "Actions.h"
 #include "Assistant.h"
 #include "ScriptStyles.h"
+#include "scriptFeatures.h"
 #include "Context.h"
 #include "ColorContrast.h"
 #include "GmshDefines.h"
@@ -644,6 +646,68 @@ EMSCRIPTEN_KEEPALIVE int gmshWebAddShape(const char *shape, const char *values)
   GModel::current()->setSelection(0);
   SetBoundingBox();
   return added ? 0 : 1;
+}
+
+// The history of the model, for the modeler of the page: the features of its
+// script (see scriptFeatures.h), as JSON [{kind, name, label, suppressed,
+// tag, begin, end, fields: [[name, value], ...]}], begin and end in UTF-16
+// units (those of the strings of the page)
+EMSCRIPTEN_KEEPALIVE const char *gmshWebFeatures(const char *fileName)
+{
+  Msg::NoThrow noThrow;
+  static std::string json;
+  std::ifstream in(fileName, std::ios::binary);
+  const std::string script((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+  // (the UTF-16 unit of each byte)
+  std::vector<std::size_t> unit(script.size() + 1, 0);
+  for(std::size_t i = 0, u = 0; i <= script.size(); i++) {
+    unit[i] = u;
+    if(i == script.size()) break;
+    const unsigned char b = (unsigned char)script[i];
+    if((b & 0xC0) != 0x80) u += b >= 0xF0 ? 2 : 1;
+  }
+  json = "[";
+  for(auto &f : scriptFeatures(script)) {
+    json += std::string(json.size() > 1 ? "," : "") +
+            "{\"kind\":" + JsonString(f.kind) +
+            ",\"name\":" + JsonString(f.name) +
+            ",\"label\":" + JsonString(f.label) +
+            ",\"suppressed\":" + (f.suppressed ? "true" : "false") +
+            ",\"tag\":" + JsonString(f.tag) +
+            ",\"begin\":" + std::to_string(unit[f.begin]) +
+            ",\"end\":" + std::to_string(unit[f.end]) + ",\"fields\":[";
+    for(std::size_t i = 0; i < f.fields.size(); i++)
+      json += std::string(i ? "," : "") + "[" + JsonString(f.fields[i].first) +
+              "," + JsonString(f.fields[i].second) + "]";
+    json += "]}";
+  }
+  json += "]";
+  return json.c_str();
+}
+
+// A feature of the history changed in the script of the model: "set" (the
+// field to the value), "suppress", "restore" or "remove": returns 1 if the
+// script was written again (the page then reads it again)
+EMSCRIPTEN_KEEPALIVE int gmshWebFeatureEdit(const char *fileName, const char *op,
+                                            int index, const char *field,
+                                            const char *value)
+{
+  Msg::NoThrow noThrow;
+  std::ifstream in(fileName, std::ios::binary);
+  const std::string script((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+  in.close();
+  const std::string o = op;
+  std::string out = script;
+  if(o == "set") out = scriptSetFeatureField(script, index, field, value);
+  else if(o == "suppress") out = scriptSuppressFeature(script, index, true);
+  else if(o == "restore") out = scriptSuppressFeature(script, index, false);
+  else if(o == "remove") out = scriptRemoveFeature(script, index);
+  if(out == script) return 0;
+  std::ofstream f(fileName, std::ios::binary);
+  f << out;
+  return 1;
 }
 
 // The assistant (see Assistant.h): Gmsh keeps its conversation and runs its

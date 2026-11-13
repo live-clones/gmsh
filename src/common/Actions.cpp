@@ -900,7 +900,12 @@ static actionItem menuBar()
       guiAction("Message Console", "console"),
     }),
     group({guiAction("Assistant", "assistant",
-                     "Ask the assistant to act on the model")}),
+                     "Ask the assistant to act on the model"),
+           guiAction("Discrete Modeler", "discrete_modeler",
+                     "Build the model with the discrete CAD modeler: "
+                     "primitives, triangulations loaded, healed, classified "
+                     "and recognized, booleans and fillets, with its history "
+                     "and its script")}),
   };
   std::vector<actionItem> window = {
     group({guiAction("New Window", "window_new")}),
