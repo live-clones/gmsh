@@ -80,7 +80,8 @@ static std::string summary(const scriptFeature &f)
   if(f.kind == "fillet") return "r " + v["Radius"] + " . Curve{" + v["Curves"] + "}";
   if(f.kind == "import" && f.fields.size() > 1) return "angle " + v["Angle"];
   if(f.kind == "heal")
-    return v["Surfaces"].empty() ? "all the triangulations" : v["Surfaces"];
+    return (v["Surfaces"].empty() ? "all the triangulations" : v["Surfaces"]) +
+           (v["Tolerance"].empty() ? "" : ", tolerance " + v["Tolerance"]);
   if(f.kind == "classify") {
     std::string s = "angle " + v["Angle"];
     if(v["Curve angle"].size()) s += ", curves " + v["Curve angle"];
@@ -102,6 +103,9 @@ static const char *emptyField(const scriptFeature &f, const std::string &name)
   if(name == "Shapes") return "Empty: all the shapes";
   if(name == "Curve angle")
     return "Empty: Pi, the curves not split where they turn";
+  if(name == "Tolerance" && f.kind == "heal")
+    return "Empty: proposed from the distances between the free edges, "
+           "between the cracks and the gaps between parts (see the report)";
   if(name == "Tolerance")
     return "Empty: Geometry.DiscreteTolerance times the size of the "
            "triangulations (planes, spheres, cylinders, cones and tori "

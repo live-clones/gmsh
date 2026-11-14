@@ -259,16 +259,21 @@ namespace {
       return;
     }
     if(command == "HealShapes") {
-      // HealShapes{ surfaces } (all the triangulations as read if empty)
-      std::string list;
+      // HealShapes{ surfaces }[{ tolerance }] (all the triangulations as read
+      // if empty; the tolerance proposed if none)
+      std::string list, tolerance;
       std::size_t after;
-      if(j >= s.size() || s[j] != '{' || !bracketed(s, j, list, after) ||
-         skipSpaces(s, after) != s.size())
-        return;
+      if(j >= s.size() || s[j] != '{' || !bracketed(s, j, list, after)) return;
+      std::size_t k = skipSpaces(s, after);
+      if(k < s.size() && s[k] == '{') {
+        if(!bracketed(s, k, tolerance, after)) return;
+        k = skipSpaces(s, after);
+      }
+      if(k != s.size()) return;
       f.kind = "heal";
       f.name = command;
       f.label = "Heal";
-      f.fields = {{"Surfaces", trim(list)}};
+      f.fields = {{"Surfaces", trim(list)}, {"Tolerance", trim(tolerance)}};
       return;
     }
     if(command == "ClassifySurfaces") {
@@ -417,7 +422,9 @@ std::vector<scriptFeature> scriptFeatures(const std::string &script)
       }
       if(booleanLabel(command) || command == "ClassifySurfaces")
         groups = 2;
-      else if(command == "HealShapes" || command == "RecognizeShapes")
+      else if(command == "HealShapes")
+        groups = 2;
+      else if(command == "RecognizeShapes")
         groups = 1;
       else if(command == "ShapeFromFile")
         parenthesized = true;
@@ -455,7 +462,15 @@ std::vector<scriptFeature> scriptFeatures(const std::string &script)
           depth++;
         else if(c == ')' || c == '}' || c == ']') {
           depth--;
-          if((c == '}' && !depth && groups && ++closed == groups) ||
+          // (or by a group after which no other one follows: the last ones
+          // can be optional)
+          std::size_t following = j + 1;
+          while(following < n &&
+                (script[following] == ' ' || script[following] == '\t'))
+            following++;
+          if((c == '}' && !depth && groups &&
+              (++closed == groups ||
+               (following < n && script[following] == ';'))) ||
              (c == ')' && !depth && parenthesized && j > commandStart)) {
             // (its semicolon, if it has one)
             std::size_t k = j + 1;
@@ -545,7 +560,10 @@ std::string scriptFeatureText(const scriptFeature &feature)
   }
   else if(feature.kind == "heal" || feature.kind == "recognize") {
     const std::string list = trim(feature.fields[0].second);
-    s << feature.name << "{ " << list << (list.empty() ? "" : " ") << "};";
+    s << feature.name << "{ " << list << (list.empty() ? "" : " ") << "}";
+    if(feature.fields.size() > 1 && !trim(feature.fields[1].second).empty())
+      s << "{ " << trim(feature.fields[1].second) << " }";
+    s << ";";
   }
   else if(feature.kind == "factory") {
     std::string factory = trim(feature.fields[0].second);
