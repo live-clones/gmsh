@@ -2077,13 +2077,10 @@ void scriptHealShapes(const std::string &fileName)
 
 void scriptClassifySurfaces(const std::string &fileName,
                             const std::string &angle,
-                            const std::string &curveAngle,
-                            const std::string &tolerance)
+                            const std::string &curveAngle)
 {
   std::string values = angle;
-  if(curveAngle.size() || tolerance.size())
-    values += ", " + (curveAngle.size() ? curveAngle : std::string("Pi"));
-  if(tolerance.size()) values += ", " + tolerance;
+  if(curveAngle.size()) values += ", " + curveAngle;
   scriptAdd("ClassifySurfaces{ }{ " + values + " };", fileName);
 }
 

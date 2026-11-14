@@ -277,8 +277,8 @@ namespace {
       return;
     }
     if(command == "ClassifySurfaces") {
-      // ClassifySurfaces{ surfaces }{ angle[, curveAngle[, tolerance]] } (all
-      // the triangulations as read if empty)
+      // ClassifySurfaces{ surfaces }{ angle[, curveAngle] } (all the
+      // triangulations as read if empty)
       std::string list, values;
       std::size_t after;
       if(j >= s.size() || s[j] != '{' || !bracketed(s, j, list, after)) return;
@@ -287,28 +287,33 @@ namespace {
          skipSpaces(s, after) != s.size())
         return;
       const std::vector<std::string> v = split(values, ',');
-      if(v.empty() || v.size() > 3) return;
+      if(v.empty() || v.size() > 2) return;
       f.kind = "classify";
       f.name = command;
       f.assigned = assigned;
       f.label = "Classify";
       f.fields = {{"Surfaces", trim(list)},
                   {"Angle", v[0]},
-                  {"Curve angle", v.size() > 1 ? v[1] : ""},
-                  {"Tolerance", v.size() > 2 ? v[2] : ""}};
+                  {"Curve angle", v.size() > 1 ? v[1] : ""}};
       return;
     }
     if(command == "RecognizeShapes") {
-      // RecognizeShapes{ shapes } (all of them if empty)
-      std::string list;
+      // RecognizeShapes{ shapes }[{ tolerance }] (all the classified surfaces
+      // if empty; Geometry.DiscreteTolerance times their size if no
+      // tolerance)
+      std::string list, tolerance;
       std::size_t after;
-      if(j >= s.size() || s[j] != '{' || !bracketed(s, j, list, after) ||
-         skipSpaces(s, after) != s.size())
-        return;
+      if(j >= s.size() || s[j] != '{' || !bracketed(s, j, list, after)) return;
+      std::size_t k = skipSpaces(s, after);
+      if(k < s.size() && s[k] == '{') {
+        if(!bracketed(s, k, tolerance, after)) return;
+        k = skipSpaces(s, after);
+      }
+      if(k != s.size()) return;
       f.kind = "recognize";
       f.name = command;
       f.label = "Recognize";
-      f.fields = {{"Shapes", trim(list)}};
+      f.fields = {{"Shapes", trim(list)}, {"Tolerance", trim(tolerance)}};
       return;
     }
     if(command == "Fillet") {
@@ -422,10 +427,8 @@ std::vector<scriptFeature> scriptFeatures(const std::string &script)
       }
       if(booleanLabel(command) || command == "ClassifySurfaces")
         groups = 2;
-      else if(command == "HealShapes")
+      else if(command == "HealShapes" || command == "RecognizeShapes")
         groups = 2;
-      else if(command == "RecognizeShapes")
-        groups = 1;
       else if(command == "ShapeFromFile")
         parenthesized = true;
       else if(command == "Fillet") groups = 3;
