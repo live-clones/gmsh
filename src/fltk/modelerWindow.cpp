@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <map>
 #include <string>
@@ -139,6 +140,22 @@ stepReport(const std::vector<scriptFeature> &features, int index)
   return i >= 0 ? &r[i] : nullptr;
 }
 
+// the options of the views of the reports: their values from 0 (blue) to 1
+// (red), the points and the lines large
+static PView *colored(PView *v)
+{
+  PViewOptions *o = v->getOptions();
+  o->rangeType = PViewOptions::Custom;
+  o->customMin = 0.;
+  o->customMax = 1.;
+  o->showScale = 0;
+  o->pointSize = 8.;
+  o->pointType = 1;
+  o->lineWidth = 4.;
+  o->lineType = 1;
+  return v;
+}
+
 // a view of the things an item of a report shows: its points, lines or
 // triangles, colored by their values (a constant value in red)
 static PView *reportView(const std::string &name,
@@ -159,18 +176,297 @@ static PView *reportView(const std::string &name,
   data->setName(name);
   data->setFileName(name + ".pos");
   data->finalize();
-  PView *v = new PView(data);
-  PViewOptions *o = v->getOptions();
-  o->rangeType = PViewOptions::Custom;
-  o->customMin = 0.;
-  o->customMax = 1.;
-  o->showScale = 0;
-  o->pointSize = 8.;
-  o->pointType = 1;
-  o->lineWidth = 4.;
-  o->lineType = 1;
-  return v;
+  return colored(new PView(data));
 }
+
+// the views of the zipping of heal within a tolerance: the item of its
+// report each one shows, the things done within it or not, their dimension
+// and their color
+struct zipShown {
+  const char *label;
+  std::size_t item;
+  bool done;
+  int dim;
+  double value;
+};
+static const zipShown zipViews[6] = {
+  {"Free edges zipped", 0, true, 1, 0.},
+  {"Free edges left open", 0, false, 1, 1.},
+  {"Nodes merged into others", 1, true, 0, 0.3},
+  {"Nodes inserted into free edges (T-junctions)", 2, true, 0, 0.6},
+  {"Merges and insertions refused (non-manifold)", 3, true, 1, 0.8},
+  {"Pieces closed by the zipping", 4, true, 2, 0.45}};
+
+static PViewDataList *zipData(const DiscreteCAD_Internals::Zip &zip, int kind,
+                              double tolerance, const std::string &name)
+{
+  DiscreteCAD_Internals *d = GModel::current()->getDiscreteCADInternals();
+  PViewDataList *data = new PViewDataList();
+  const zipShown &z = zipViews[kind];
+  if(d && z.item < zip.items.size()) {
+    const std::vector<std::array<double, 3> > &x = d->getNodes();
+    const DiscreteCAD_Internals::ReportItem &item = zip.items[z.item];
+    const int type = z.dim == 0 ? TYPE_PNT : z.dim == 1 ? TYPE_LIN : TYPE_TRI;
+    // (the nodes merged: the first ones of their lines)
+    const std::size_t nn = item.dim + 1, m = z.dim + 1;
+    for(std::size_t e = 0; e < item.values.size(); e++) {
+      if((item.values[e] <= tolerance) != z.done) continue;
+      std::vector<double> *l = data->incrementList(1, type);
+      for(int k = 0; k < 3; k++)
+        for(std::size_t j = 0; j < m; j++) l->push_back(x[item.nodes[nn * e + j]][k]);
+      for(std::size_t j = 0; j < m; j++) l->push_back(z.value);
+    }
+  }
+  data->setName(name);
+  data->setFileName(name + ".pos");
+  data->finalize();
+  return data;
+}
+
+// the number, its thousands apart
+static std::string grouped(long n)
+{
+  const std::string s = std::to_string(n < 0 ? -n : n);
+  std::string g = n < 0 ? "-" : "";
+  for(std::size_t i = 0; i < s.size(); i++) {
+    if(i && (s.size() - i) % 3 == 0) g += ' ';
+    g += s[i];
+  }
+  return g;
+}
+
+static std::string counted(long n, const char *one, const char *many)
+{
+  return grouped(n) + " " + (n == 1 ? one : many);
+}
+
+// the last event of the zipping within a tolerance (0: before the first)
+static std::size_t zipState(const std::vector<double> &levels, double tolerance)
+{
+  auto it = std::upper_bound(levels.begin(), levels.end(), tolerance);
+  return it == levels.begin() ? 0 : it - levels.begin() - 1;
+}
+
+// what the zipping within a tolerance does, in words
+static std::string zipText(const DiscreteCAD_Internals::Zip &zip,
+                           double tolerance)
+{
+  const std::size_t k = zipState(zip.levels, tolerance);
+  char t[64];
+  snprintf(t, sizeof(t), "%.3g", tolerance);
+  return std::string("Within ") + t + ": " +
+         counted(zip.merged[k], "node", "nodes") + " merged, " +
+         grouped(zip.inserted[k]) + " inserted into free edges, " +
+         grouped(zip.refused[k]) + " refused; " +
+         counted(zip.free[k], "free edge", "free edges") + " left of " +
+         grouped(zip.free[0]) + "; " +
+         counted(zip.closed[k], "closed piece", "closed pieces") + " (" +
+         grouped(zip.closed[0]) + " before), " + grouped(zip.open[k]) + " open";
+}
+
+// The ruler of the tolerance of the zipping of heal, on a logarithmic scale:
+// the free edges left and the closed pieces as the zipping goes, the nodes
+// of the free edges by their distance to the nearest other free edge (the
+// distances the tolerance is proposed from: between the cracks and the gaps
+// between parts), the tolerance at the cursor (dragged, or moved by the
+// arrows; Home: the one proposed, marked)
+class zipRuler : public Fl_Widget {
+private:
+  double _lo, _hi, _tolerance, _proposed;
+  int _first;
+  std::vector<int> _counts, _free, _closed;
+  std::vector<double> _levels;
+  bool _dragged = false;
+  int _left() const { return x() + 8; }
+  int _right() const { return x() + w() - 8; }
+  int _px(double t) const
+  {
+    const double l = std::log10(std::max(t, 1e-300));
+    return _left() + (int)std::lround((l - _lo) / (_hi - _lo) * (_right() - _left()));
+  }
+  double _at(int px) const
+  {
+    const double f = (double)(px - _left()) / std::max(1, _right() - _left());
+    return std::pow(10., _lo + std::max(0., std::min(1., f)) * (_hi - _lo));
+  }
+  void _set(double t)
+  {
+    t = std::max(std::pow(10., _lo), std::min(std::pow(10., _hi), t));
+    if(t == _tolerance) return;
+    _tolerance = t;
+    redraw();
+    do_callback();
+  }
+
+public:
+  zipRuler(int x, int y, int w, int h, const DiscreteCAD_Internals::Zip &zip,
+           double tolerance)
+    : Fl_Widget(x, y, w, h), _proposed(zip.proposed), _first(zip.first),
+      _counts(zip.counts), _free(zip.free), _closed(zip.closed),
+      _levels(zip.levels)
+  {
+    // (from the first half decade of the distances, or the first level, to
+    // the largest level, or the last half decade)
+    double lo = 1e300, hi = -1e300;
+    if(_counts.size()) {
+      lo = 0.5 * _first;
+      hi = 0.5 * (_first + (int)_counts.size());
+    }
+    else
+      for(double l : _levels)
+        if(l > 0.) {
+          lo = std::log10(l);
+          break;
+        }
+    if(zip.reach > 0.) hi = std::log10(zip.reach);
+    if(!(hi > lo)) {
+      lo = -9.;
+      hi = 0.;
+    }
+    _lo = std::floor(2. * lo) / 2.;
+    _hi = std::ceil(2. * hi) / 2.;
+    _tolerance = std::max(std::pow(10., _lo), std::min(std::pow(10., _hi), tolerance));
+    box(FL_DOWN_BOX);
+    color(FL_BACKGROUND2_COLOR);
+  }
+  double value() const { return _tolerance; }
+  // (the cursor dragged, not released yet)
+  bool dragged() const { return _dragged; }
+  int handle(int event)
+  {
+    switch(event) {
+    case FL_PUSH:
+    case FL_DRAG: {
+      if(event == FL_PUSH) take_focus();
+      _dragged = true;
+      // (the proposed one within a few pixels)
+      const int px = Fl::event_x();
+      _set(_proposed > 0. && std::abs(px - _px(_proposed)) <= 4 ? _proposed : _at(px));
+      return 1;
+    }
+    case FL_RELEASE:
+      _dragged = false;
+      do_callback();
+      return 1;
+    case FL_FOCUS:
+    case FL_UNFOCUS: redraw(); return 1;
+    case FL_KEYBOARD:
+      if(Fl::event_key() == FL_Left || Fl::event_key() == FL_Right) {
+        _set(_tolerance * std::pow(10., Fl::event_key() == FL_Left ? -0.05 : 0.05));
+        return 1;
+      }
+      if(Fl::event_key() == FL_Home && _proposed > 0.) {
+        _set(_proposed);
+        return 1;
+      }
+      break;
+    }
+    return Fl_Widget::handle(event);
+  }
+  void draw()
+  {
+    draw_box();
+    fl_push_clip(x() + 2, y() + 2, w() - 4, h() - 4);
+    const int fs = FL_NORMAL_SIZE - 2;
+    fl_font(FL_HELVETICA, fs);
+    const int left = _left(), right = _right();
+    const int top = y() + fs + 8, bottom = y() + h() - fs - 8;
+    const int bh = (bottom - top) / 3;
+    const Fl_Color ink = FL_FOREGROUND_COLOR;
+    const Fl_Color faint = fl_color_average(ink, color(), 0.15);
+    const Fl_Color muted = fl_color_average(ink, color(), 0.45);
+    const std::size_t k = zipState(_levels, _tolerance);
+    // (the decades, and the bands)
+    fl_color(faint);
+    for(double d = std::ceil(_lo); d <= _hi; d += 1.) {
+      const int px = _px(std::pow(10., d));
+      fl_line(px, top, px, bottom);
+    }
+    for(int b = 0; b <= 3; b++) fl_line(left, top + b * bh, right, top + b * bh);
+    // (the free edges left and the closed pieces, from their fewest to their
+    // most, as the tolerance grows)
+    auto curve = [&](const std::vector<int> &v, int b, const std::string &label) {
+      fl_color(muted);
+      fl_draw(label.c_str(), left + 3, top + b * bh + fs + 1);
+      if(v.empty()) return;
+      const int lo = *std::min_element(v.begin(), v.end());
+      const int hi = std::max(lo + 1, *std::max_element(v.begin(), v.end()));
+      const int y0 = top + b * bh + fs + 6, y1 = top + (b + 1) * bh - 4;
+      fl_color(ink);
+      fl_line_style(FL_SOLID, 2);
+      fl_begin_line();
+      for(int px = left; px <= right; px++) {
+        const double f = (double)(v[zipState(_levels, _at(px))] - lo) / (hi - lo);
+        fl_vertex(px, y1 - f * (y1 - y0));
+      }
+      fl_end_line();
+      fl_line_style(0);
+    };
+    curve(_free, 0, "free edges left: " + grouped(_free.empty() ? 0 : _free[k]));
+    curve(_closed, 1,
+          "closed pieces: " + grouped(_closed.empty() ? 0 : _closed[k]));
+    // (the nodes of free edges by their distance to the nearest other free
+    // edge, by half decades, on a logarithmic scale)
+    fl_color(muted);
+    fl_draw("nodes of free edges by the distance to the nearest other (log)",
+            left + 3, top + 2 * bh + fs + 1);
+    int most = 1;
+    for(int c : _counts) most = std::max(most, c);
+    const int y0 = top + 2 * bh + fs + 6, y1 = bottom - 1;
+    for(std::size_t i = 0; i < _counts.size(); i++) {
+      if(!_counts[i]) continue;
+      const int a = _px(std::pow(10., 0.5 * (_first + (int)i)));
+      const int b = std::min(right, _px(std::pow(10., 0.5 * (_first + (int)i + 1))));
+      if(a >= right) break;
+      const int hh = std::max(
+        1, (int)std::lround(std::log10(1. + _counts[i]) / std::log10(1. + most) *
+                            (y1 - y0)));
+      fl_rectf(a + 1, y1 - hh, std::max(1, b - a - 2), hh);
+    }
+    // (the decades, written below)
+    fl_color(muted);
+    int last = -1000;
+    for(double d = std::ceil(_lo); d <= _hi; d += 1.) {
+      char s[16];
+      if(d == 0.)
+        snprintf(s, sizeof(s), "1");
+      else
+        snprintf(s, sizeof(s), "1e%d", (int)d);
+      const int px = _px(std::pow(10., d)), tw = (int)fl_width(s);
+      if(px - tw / 2 < last + 6) continue;
+      fl_draw(s, std::max(left, std::min(right - tw, px - tw / 2)), bottom + fs + 3);
+      last = px + tw / 2;
+    }
+    // (the proposed tolerance, marked above)
+    char s[64];
+    snprintf(s, sizeof(s), "%.3g", _tolerance);
+    std::string cursor = s;
+    if(_proposed > 0.) {
+      const int pp = _px(_proposed);
+      fl_color(ink);
+      fl_polygon(pp - 4, top - 6, pp + 4, top - 6, pp, top);
+      if(_px(_tolerance) == pp)
+        cursor += " (proposed)";
+      else {
+        const int tw = (int)fl_width("proposed");
+        if(std::abs(_px(_tolerance) - pp) > tw + (int)fl_width(s))
+          fl_draw("proposed", std::max(left, std::min(right - tw, pp - tw / 2)),
+                  y() + fs + 1);
+      }
+    }
+    // (the cursor, its tolerance above)
+    const int pc = _px(_tolerance);
+    fl_color(Fl::focus() == this ? FL_SELECTION_COLOR :
+                                   fl_color_average(FL_SELECTION_COLOR, ink, 0.8));
+    fl_line_style(FL_SOLID, 2);
+    fl_line(pc, top - 2, pc, bottom);
+    fl_line_style(0);
+    const int tw = (int)fl_width(cursor.c_str());
+    fl_draw(cursor.c_str(), std::max(left, std::min(right - tw, pc - tw / 2)),
+            y() + fs + 1);
+    fl_pop_clip();
+  }
+};
 #endif
 
 // the default values of a primitive, without its angles (the discrete CAD
@@ -305,7 +601,11 @@ private:
   {
     modelerWindow *m = (modelerWindow *)data;
     int line = m->_history->value();
-    m->_open = line > 0 ? m->_shown[line - 1] : -1;
+    const int open = line > 0 ? m->_shown[line - 1] : -1;
+#if defined(HAVE_DISCRETECAD)
+    if(open != m->_open) m->_tolerance = -1.;
+#endif
+    m->_open = open;
     m->_showFields();
     m->_mark();
   }
@@ -338,6 +638,87 @@ private:
       drawContext::global()->draw();
       return;
     }
+  }
+  // the ruler of the tolerance of heal, what the zipping within the
+  // tolerance at its cursor does, the check buttons of the views of the
+  // zipping (with their kinds), and that tolerance (-1: the one used)
+  zipRuler *_ruler = nullptr;
+  Fl_Box *_zipText = nullptr;
+  std::vector<std::pair<Fl_Widget *, int> > _zipItems;
+  double _tolerance = -1.;
+  std::string _zipName(int kind) const
+  {
+    return _features[_open].label + ": " + zipViews[kind].label;
+  }
+  static void _ruler_cb(Fl_Widget *w, void *data)
+  {
+    modelerWindow *m = (modelerWindow *)data;
+    m->_tolerance = m->_ruler->value();
+    const DiscreteCAD_Internals::Report *r = stepReport(m->_features, m->_open);
+    if(r && m->_zipText) {
+      m->_zipText->copy_label(zipText(r->zip, m->_tolerance).c_str());
+      m->_zipText->redraw();
+    }
+    // (the views follow the cursor dragged a little later)
+    Fl::remove_timeout(_zipViews_cb, m);
+    if(m->_ruler->dragged())
+      Fl::add_timeout(0.15, _zipViews_cb, m);
+    else
+      _zipViews_cb(m);
+  }
+  // the views of the zipping shown, within the tolerance at the cursor
+  static void _zipViews_cb(void *data)
+  {
+    modelerWindow *m = (modelerWindow *)data;
+    const DiscreteCAD_Internals::Report *r = stepReport(m->_features, m->_open);
+    if(!r) return;
+    bool changed = false;
+    for(int k = 0; k < 6; k++) {
+      auto v = m->_views.find(m->_zipName(k));
+      if(v == m->_views.end() ||
+         std::find(PView::list.begin(), PView::list.end(), v->second) ==
+           PView::list.end())
+        continue;
+      PViewData *old = v->second->getData();
+      v->second->setData(zipData(r->zip, k, m->_tolerance, v->first));
+      delete old;
+      v->second->setChanged(true);
+      changed = true;
+    }
+    if(changed) drawContext::global()->draw();
+  }
+  static void _zipItem_cb(Fl_Widget *w, void *data)
+  {
+    modelerWindow *m = (modelerWindow *)data;
+    for(auto &it : m->_zipItems) {
+      if(it.first != w) continue;
+      const std::string name = m->_zipName(it.second);
+      auto v = m->_views.find(name);
+      if(((Fl_Check_Button *)w)->value()) {
+        const DiscreteCAD_Internals::Report *r =
+          stepReport(m->_features, m->_open);
+        if(v == m->_views.end() && r)
+          m->_views[name] =
+            colored(new PView(zipData(r->zip, it.second, m->_tolerance, name)));
+      }
+      else if(v != m->_views.end()) {
+        auto l = std::find(PView::list.begin(), PView::list.end(), v->second);
+        if(l != PView::list.end()) delete v->second;
+        m->_views.erase(v);
+      }
+      FlGui::instance()->updateViews(true);
+      drawContext::global()->draw();
+      return;
+    }
+  }
+  // heal within the tolerance at the cursor: its field set
+  static void _apply_cb(Fl_Widget *w, void *data)
+  {
+    modelerWindow *m = (modelerWindow *)data;
+    if(!(m->_tolerance > 0.)) return;
+    char s[64];
+    snprintf(s, sizeof(s), "%.3g", m->_tolerance);
+    m->_edit("set", "Tolerance", s);
   }
 #endif
   static void _field_cb(Fl_Widget *w, void *data)
@@ -399,6 +780,12 @@ private:
   // the fields of the feature chosen
   void _showFields()
   {
+#if defined(HAVE_DISCRETECAD)
+    Fl::remove_timeout(_zipViews_cb, this);
+    _ruler = nullptr;
+    _zipText = nullptr;
+    _zipItems.clear();
+#endif
     _fields->clear();
     _inputs.clear();
     _fields->begin();
@@ -436,6 +823,46 @@ private:
       // (what a step of the import of triangulations did, and the things it
       // found or changed, each shown in a view when checked)
       const DiscreteCAD_Internals::Report *report = stepReport(_features, _open);
+      if(report && ft.kind == "heal" && report->zip.levels.size() > 1) {
+        // (the ruler of the tolerance of heal, what the zipping within the
+        // tolerance at its cursor does, and its views)
+        const DiscreteCAD_Internals::Zip &zip = report->zip;
+        if(!(_tolerance > 0.))
+          _tolerance = zip.tolerance > 0. ? zip.tolerance : zip.proposed;
+        _ruler = new zipRuler(x, y + WB / 2, w, 11 * FL_NORMAL_SIZE, zip,
+                              _tolerance);
+        _ruler->callback(_ruler_cb, this);
+        _ruler->tooltip(
+          "The tolerance of the zipping of the cracks, at the cursor (drag it, "
+          "or move it with Left and Right; Home: the one proposed): the free "
+          "edges left and the closed pieces as it grows, and the nodes of the "
+          "free edges by their distance to the nearest other free edge (the "
+          "tolerance is proposed between the cracks and the gaps between "
+          "parts)");
+        _tolerance = _ruler->value();
+        y += _ruler->h() + WB;
+        fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
+        _zipText = new Fl_Box(x, y, w, 3 * fl_height() + WB / 2);
+        _zipText->copy_label(zipText(zip, _tolerance).c_str());
+        _zipText->align(FL_ALIGN_LEFT | FL_ALIGN_TOP | FL_ALIGN_INSIDE |
+                        FL_ALIGN_WRAP);
+        y += _zipText->h();
+        Fl_Button *apply = new Fl_Button(x, y, 8 * FL_NORMAL_SIZE, BH, "Apply");
+        apply->tooltip("Heal within the tolerance at the cursor (its field set "
+                       "in the script, read again)");
+        apply->callback(_apply_cb, this);
+        y += BH + WB / 2;
+        _zipItems.clear();
+        for(int k = 0; k < 6; k++) {
+          Fl_Check_Button *c = new Fl_Check_Button(x, y, w, BH, zipViews[k].label);
+          c->tooltip("Show them in a view, within the tolerance at the cursor");
+          c->value(_views.count(_zipName(k)) ? 1 : 0);
+          c->callback(_zipItem_cb, this);
+          _zipItems.push_back({c, k});
+          y += BH;
+        }
+        y += WB;
+      }
       if(report) {
         fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
         int rw = w, rh = 0;
@@ -649,6 +1076,9 @@ public:
     if(script != _shownScript) {
       _removeViews();
       _shownScript = script;
+#if defined(HAVE_DISCRETECAD)
+      _tolerance = -1.;
+#endif
     }
     // (a command added to the script, by the tools of the window or by the
     // operations on the entities chosen in the graphic window: chosen)
