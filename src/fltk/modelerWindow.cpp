@@ -482,6 +482,24 @@ static std::vector<std::string> primitiveValues(const std::string &name)
   return v;
 }
 
+// the fields of the feature chosen, laid out again (once the resize is over)
+// when the width of the window changes
+class fieldsScroll : public Fl_Scroll {
+public:
+  Fl_Timeout_Handler relayout = nullptr;
+  void *data = nullptr;
+  fieldsScroll(int x, int y, int w, int h) : Fl_Scroll(x, y, w, h) {}
+  void resize(int x, int y, int w, int h)
+  {
+    const bool wider = w != this->w();
+    Fl_Scroll::resize(x, y, w, h);
+    if(wider && relayout) {
+      Fl::remove_timeout(relayout, data);
+      Fl::add_timeout(0., relayout, data);
+    }
+  }
+};
+
 class modelerWindow;
 static modelerWindow *theModeler = nullptr;
 
@@ -490,7 +508,7 @@ private:
   paletteWindow *_win;
   Fl_Button *_suppress, *_remove;
   Fl_Hold_Browser *_history;
-  Fl_Scroll *_fields;
+  fieldsScroll *_fields;
   Fl_Text_Display *_script;
   Fl_Text_Buffer *_text, *_style;
   Fl_Text_Display::Style_Table_Entry _styles[6];
@@ -520,6 +538,7 @@ private:
   {
     ((modelerWindow *)data)->_win->hide();
   }
+  static void _relayout_cb(void *data) { ((modelerWindow *)data)->_showFields(); }
   // the next commands made with the discrete CAD modeler, if the script
   // last set another factory
   void _discreteFactory()
@@ -968,16 +987,18 @@ public:
        {"Common", _tool_cb, "boolean_intersection", nullptr},
        {"Fillet", _tool_cb, "fillet", nullptr},
        {nullptr, nullptr, nullptr, nullptr}}};
-    int y = WB;
-    const int lw = 8 * FL_NORMAL_SIZE;
-    const int bw = (width - lw - 7 * WB) / 5;
+    // (each row under its name, its buttons sharing the width of the window:
+    // docked, the dock gives it the width of the other tools)
+    int y = WB / 2;
+    const int bw = (width - 6 * WB) / 5;
     for(int r = 0; r < 3; r++) {
-      Fl_Group *row = new Fl_Group(0, y, width, BH);
-      Fl_Box *label = new Fl_Box(WB, y, lw, BH, rows[r]);
+      Fl_Box *label = new Fl_Box(WB, y, width - 2 * WB, FL_NORMAL_SIZE + WB, rows[r]);
       label->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE);
       label->labelfont(FL_BOLD);
+      y += label->h();
+      Fl_Group *row = new Fl_Group(WB, y, width - 2 * WB, BH);
       for(int i = 0; i < 5 && tools[r][i].label; i++) {
-        Fl_Button *b = new Fl_Button(2 * WB + lw + i * (bw + WB), y, bw, BH,
+        Fl_Button *b = new Fl_Button(WB + i * (bw + WB), y, bw, BH,
                                      tools[r][i].label);
         b->callback(tools[r][i].cb, (void *)tools[r][i].data);
         if(tools[r][i].cb == _tool_cb) {
@@ -988,11 +1009,10 @@ public:
         else
           b->tooltip(tools[r][i].help);
       }
-      Fl_Box *space = new Fl_Box(width - WB, y, WB, BH);
-      row->resizable(space);
       row->end();
-      y += BH + WB;
+      y += BH + WB / 2;
     }
+    y += WB / 2;
     // the history, the fields of the feature chosen and its buttons, and the
     // script, in a tile
     int th = height - y - WB;
@@ -1003,8 +1023,10 @@ public:
     _history->tooltip("The history of the model: its features, as its script "
                       "makes them");
     Fl_Group *middle = new Fl_Group(WB, y + hh, width - 2 * WB, fh);
-    _fields = new Fl_Scroll(WB, y + hh, width - 2 * WB, fh - BH - WB);
+    _fields = new fieldsScroll(WB, y + hh, width - 2 * WB, fh - BH - WB);
     _fields->type(Fl_Scroll::VERTICAL);
+    _fields->relayout = _relayout_cb;
+    _fields->data = this;
     _fields->end();
     int by = y + hh + fh - BH, bw2 = 8 * FL_NORMAL_SIZE;
     _suppress = new Fl_Button(WB, by, bw2, BH, "Suppress");
