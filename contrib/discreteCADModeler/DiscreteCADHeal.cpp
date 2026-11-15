@@ -27,16 +27,38 @@
 #include "DiscreteCADHeal.h"
 #include "DiscreteCADWinding.h"
 
+bool isDegenerate(const std::array<int, 3> &t,
+                  const std::vector<std::array<double, 3> > *x)
+{
+  if(t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) return true;
+  if(!x) return false;
+  double e[3][3], longest = 0.;
+  for(int k = 0; k < 3; k++) {
+    double l = 0.;
+    for(int m = 0; m < 3; m++) {
+      e[k][m] = (*x)[t[(k + 1) % 3]][m] - (*x)[t[k]][m];
+      l += e[k][m] * e[k][m];
+    }
+    longest = std::max(longest, l);
+  }
+  const double c[3] = {e[0][1] * e[2][2] - e[0][2] * e[2][1],
+                       e[0][2] * e[2][0] - e[0][0] * e[2][2],
+                       e[0][0] * e[2][1] - e[0][1] * e[2][0]};
+  return !(std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]) >
+           1e-14 * longest);
+}
+
 void removeBadTriangles(std::vector<std::array<int, 3> > &triangles,
                         DiscreteCADHealReport &report,
-                        std::vector<std::size_t> *kept)
+                        std::vector<std::size_t> *kept,
+                        const std::vector<std::array<double, 3> > *x)
 {
   if(kept) kept->clear();
   std::set<std::array<int, 3> > seen;
   std::size_t j = 0;
   for(std::size_t i = 0; i < triangles.size(); i++) {
     const std::array<int, 3> &t = triangles[i];
-    if(t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) {
+    if(isDegenerate(t, x)) {
       report.degenerate++;
       continue;
     }
@@ -52,10 +74,9 @@ void removeBadTriangles(std::vector<std::array<int, 3> > &triangles,
   triangles.resize(j);
 }
 
-void orientTriangles(const std::vector<std::array<double, 3> > &x,
-                     std::vector<std::array<int, 3> > &triangles,
-                     DiscreteCADHealReport &report,
-                     std::vector<int> *componentOf, std::vector<char> *turned)
+bool orientAsNeighbors(std::vector<std::array<int, 3> > &triangles,
+                       std::vector<std::vector<std::size_t> > &components,
+                       std::vector<char> &closed, std::vector<char> &turned)
 {
   const std::size_t nt = triangles.size();
   std::map<std::pair<int, int>, std::vector<std::size_t> > edges;
@@ -67,19 +88,10 @@ void orientTriangles(const std::vector<std::array<double, 3> > &x,
       if(triangles[i][k] == a && triangles[i][(k + 1) % 3] == b) return true;
     return false;
   };
-  // (the last reason each triangle was turned over for, and whether it was
-  // an odd number of times)
-  std::vector<char> why(nt, 0), odd(nt, 0);
-  auto reverse = [&](std::size_t i, char reason) {
-    std::swap(triangles[i][1], triangles[i][2]);
-    why[i] = reason;
-    odd[i] = !odd[i];
-  };
-
-  // the components, each oriented as its first triangle, across the edges of
-  // two triangles
   std::vector<int> component(nt, -1);
-  std::vector<std::vector<std::size_t> > components;
+  components.clear();
+  turned.assign(nt, 0);
+  bool orientable = true;
   for(std::size_t s = 0; s < nt; s++) {
     if(component[s] >= 0) continue;
     const int c = (int)components.size();
@@ -94,21 +106,54 @@ void orientTriangles(const std::vector<std::array<double, 3> > &x,
         const std::vector<std::size_t> &l = edges[std::minmax(a, b)];
         if(l.size() != 2) continue;
         const std::size_t j = l[0] == i ? l[1] : l[0];
-        if(component[j] >= 0) continue;
-        if(forwards(j, a, b)) reverse(j, 1);
+        if(component[j] >= 0) {
+          if(forwards(j, a, b)) orientable = false;
+          continue;
+        }
+        if(forwards(j, a, b)) {
+          std::swap(triangles[j][1], triangles[j][2]);
+          turned[j] = 1;
+        }
         component[j] = c;
         components[c].push_back(j);
         stack.push_back(j);
       }
     }
   }
-  report.components = (int)components.size();
-
-  // the closed ones outwards: their volume positive
-  std::vector<char> closed(components.size(), 1);
+  closed.assign(components.size(), 1);
   for(auto &e : edges)
     if(e.second.size() != 2)
       for(std::size_t i : e.second) closed[component[i]] = 0;
+  return orientable;
+}
+
+void orientTriangles(const std::vector<std::array<double, 3> > &x,
+                     std::vector<std::array<int, 3> > &triangles,
+                     DiscreteCADHealReport &report,
+                     std::vector<int> *componentOf, std::vector<char> *turned)
+{
+  const std::size_t nt = triangles.size();
+  // (the last reason each triangle was turned over for, and whether it was
+  // an odd number of times)
+  std::vector<char> why(nt, 0), odd(nt, 0);
+  auto reverse = [&](std::size_t i, char reason) {
+    std::swap(triangles[i][1], triangles[i][2]);
+    why[i] = reason;
+    odd[i] = !odd[i];
+  };
+
+  // the components, each oriented as its first triangle
+  std::vector<std::vector<std::size_t> > components;
+  std::vector<char> closed, first;
+  orientAsNeighbors(triangles, components, closed, first);
+  std::vector<int> component(nt, -1);
+  for(std::size_t c = 0; c < components.size(); c++)
+    for(std::size_t i : components[c]) component[i] = (int)c;
+  for(std::size_t i = 0; i < nt; i++)
+    if(first[i]) why[i] = odd[i] = 1;
+  report.components = (int)components.size();
+
+  // the closed ones outwards: their volume positive
   auto volume = [&](const std::vector<std::size_t> &c) {
     double v = 0.;
     for(std::size_t i : c) {
@@ -227,7 +272,7 @@ void findDefects(const std::vector<std::array<double, 3> > &x,
   std::set<std::array<int, 3> > seen;
   for(std::size_t i = 0; i < nt; i++) {
     const std::array<int, 3> &t = triangles[i];
-    if(t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) {
+    if(isDegenerate(t, &x)) {
       d.degenerate.push_back(i);
       continue;
     }
@@ -246,11 +291,6 @@ void findDefects(const std::vector<std::array<double, 3> > &x,
                          e[0][2] * e[2][0] - e[0][0] * e[2][2],
                          e[0][0] * e[2][1] - e[0][1] * e[2][0]};
     const double area2 = norm(c);
-    const double longest = std::max(l[0], std::max(l[1], l[2]));
-    if(!(area2 > 1e-14 * longest * longest)) {
-      d.degenerate.push_back(i);
-      continue;
-    }
     // (an acute angle whose sine is that of a degree or less)
     for(int k = 0; k < 3; k++) {
       const double s = area2 / (l[k] * l[(k + 2) % 3]);
@@ -623,7 +663,22 @@ void zipFreeEdges(const std::vector<std::array<double, 3> > &x,
                      lengths.end());
     median = lengths[lengths.size() / 2];
   }
-  reach = std::max(tolerance, reach * median);
+  // (the distances made 0: up to the rounding of the coordinates)
+  double lo[3] = {inf, inf, inf}, hi[3] = {-inf, -inf, -inf};
+  for(std::size_t i = 0; i < n0; i++)
+    if(alive[i])
+      for(int n : t[i])
+        for(int k = 0; k < 3; k++) {
+          lo[k] = std::min(lo[k], x[n][k]);
+          hi[k] = std::max(hi[k], x[n][k]);
+        }
+  const double rounding =
+    report.freeEdges.empty() ?
+      0. :
+      1e-14 * std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) +
+                        (hi[1] - lo[1]) * (hi[1] - lo[1]) +
+                        (hi[2] - lo[2]) * (hi[2] - lo[2]));
+  reach = std::max(rounding, std::max(tolerance, reach * median));
   if(!(reach > 0.) || report.freeEdges.empty()) reach = 0.;
   report.reach = reach;
   // (a point within reach of a node, or a node within reach of a free edge,
@@ -921,7 +976,8 @@ void zipFreeEdges(const std::vector<std::array<double, 3> > &x,
   while(!queue.empty() && report.events.size() < most) {
     const candidate e = queue.top();
     queue.pop();
-    if(!taken && e.d > tolerance) take();
+    const double at = e.d <= rounding ? 0. : e.d;
+    if(!taken && at > tolerance) take();
     if(e.kind == 'm') {
       const int a = find(e.a), b = find(e.b);
       if(a == b || !free[a] || !free[b]) continue;
@@ -931,7 +987,7 @@ void zipFreeEdges(const std::vector<std::array<double, 3> > &x,
         if(d <= reach) queue.push({d, 'm', std::min(a, b), std::max(a, b)});
         continue;
       }
-      level = std::max(level, e.d);
+      level = std::max(level, at);
       merge(std::max(a, b), std::min(a, b));
     }
     else {
@@ -946,7 +1002,7 @@ void zipFreeEdges(const std::vector<std::array<double, 3> > &x,
       if(find(u) != u || find(v) != v) continue;
       along(u, v, l);
       if(l.size() != 1 || has(l[0], c)) continue;
-      level = std::max(level, e.d);
+      level = std::max(level, at);
       insert(c, u, v, l[0]);
     }
   }

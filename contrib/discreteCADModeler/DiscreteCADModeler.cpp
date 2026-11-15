@@ -30,6 +30,7 @@
 #include "GModelIO_GEO.h"
 #include "GModelIO_OCC.h"
 #include "OpenFile.h"
+#include "OS.h"
 #include "StringUtils.h"
 #include "discreteVertex.h"
 #include "discreteEdge.h"
@@ -2289,74 +2290,22 @@ bool DiscreteCAD_Internals::_mergeNodes(
 bool DiscreteCAD_Internals::_cleanTriangles(
   std::vector<std::array<int, 3> > &tri, std::vector<int> &piece)
 {
-  // the triangles, without the degenerate ones and the copies
-  std::set<std::array<int, 3> > sorted;
-  std::size_t degenerate = 0, copies = 0, kept = 0;
-  for(std::size_t i = 0; i < tri.size(); i++) {
-    const std::array<int, 3> t = tri[i];
-    if(t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) {
-      degenerate++;
-      continue;
-    }
-    std::array<int, 3> key = t;
-    std::sort(key.begin(), key.end());
-    if(!sorted.insert(key).second) {
-      copies++;
-      continue;
-    }
-    tri[kept] = t;
-    piece[kept] = piece[i];
-    kept++;
-  }
-  tri.resize(kept);
-  piece.resize(kept);
-  if(degenerate || copies)
-    Msg::Warning("Discrete CAD triangulation: %lu degenerate and %lu "
+  DiscreteCADHealReport r;
+  std::vector<std::size_t> kept;
+  removeBadTriangles(tri, r, &kept);
+  for(std::size_t j = 0; j < kept.size(); j++) piece[j] = piece[kept[j]];
+  piece.resize(kept.size());
+  if(r.degenerate || r.duplicated)
+    Msg::Warning("Discrete CAD triangulation: %d degenerate and %d "
                  "duplicate triangles ignored",
-                 degenerate, copies);
-  const std::size_t nt = tri.size();
-  if(!nt) {
+                 r.degenerate, r.duplicated);
+  if(tri.empty()) {
     Msg::Error("Discrete CAD triangulation without triangles");
     return false;
   }
-
-  // the triangles oriented as their neighbors across the edges of two
-  // triangles
-  std::map<std::pair<int, int>, std::vector<std::size_t> > edgeTriangles;
-  for(std::size_t i = 0; i < nt; i++)
-    for(int k = 0; k < 3; k++)
-      edgeTriangles[std::minmax(tri[i][k], tri[i][(k + 1) % 3])].push_back(i);
-  auto along = [&](std::size_t i, int a, int b) {
-    for(int k = 0; k < 3; k++)
-      if(tri[i][k] == a) return tri[i][(k + 1) % 3] == b;
-    return false;
-  };
-  std::vector<char> oriented(nt, 0);
-  bool orientable = true;
-  for(std::size_t first = 0; first < nt; first++) {
-    if(oriented[first]) continue;
-    oriented[first] = 1;
-    std::vector<std::size_t> stack = {first};
-    while(!stack.empty()) {
-      const std::size_t i = stack.back();
-      stack.pop_back();
-      for(int k = 0; k < 3; k++) {
-        const int a = tri[i][k], b = tri[i][(k + 1) % 3];
-        const std::vector<std::size_t> &et = edgeTriangles[std::minmax(a, b)];
-        if(et.size() != 2) continue;
-        const std::size_t j = et[0] == i ? et[1] : et[0];
-        const bool consistent = along(j, b, a);
-        if(!oriented[j]) {
-          if(!consistent) std::swap(tri[j][1], tri[j][2]);
-          oriented[j] = 1;
-          stack.push_back(j);
-        }
-        else if(!consistent)
-          orientable = false;
-      }
-    }
-  }
-  if(!orientable)
+  std::vector<std::vector<std::size_t> > components;
+  std::vector<char> closed, turned;
+  if(!orientAsNeighbors(tri, components, closed, turned))
     Msg::Warning("Discrete CAD triangulation not orientable");
   return true;
 }
@@ -2511,10 +2460,17 @@ bool DiscreteCAD_Internals::_build(
   std::vector<std::array<int, 3> > &tri, std::vector<int> &label,
   const std::set<std::pair<int, int> > &barrier, double angle,
   double curveAngle, double tolerance, bool recognize,
-  std::vector<std::pair<int, int> > &outDimTags, Fit *fit)
+  std::vector<std::pair<int, int> > &outDimTags, Fit *fit,
+  const std::map<int, std::vector<std::array<std::array<double, 2>, 3> > >
+    *charts)
 {
   const std::size_t nt = tri.size();
   const std::set<std::pair<int, int> > &sharp = barrier;
+  // (the labels given, and the number of triangles of each one, for the
+  // charts)
+  const std::vector<int> labelOf = charts ? label : std::vector<int>();
+  std::map<int, std::size_t> countOf;
+  for(int l : labelOf) countOf[l]++;
   std::map<std::pair<int, int>, std::vector<std::size_t> > edgeTriangles;
   for(std::size_t i = 0; i < nt; i++)
     for(int k = 0; k < 3; k++)
@@ -2703,9 +2659,10 @@ bool DiscreteCAD_Internals::_build(
       if(!hasUV[i]) label[i] = (int)find(i);
   }
 
-  // the parameters of the other surfaces, computed on their triangulations
-  // as createGeometry would, each one cut open into a disk along seams if it
-  // is not one (see cutOpen; the boolean operations then interpolate them)
+  // the parameters of the other surfaces, those of charts for a label left
+  // whole, or else computed on their triangulations as createGeometry would,
+  // each one cut open into a disk along seams if it is not one (see cutOpen;
+  // the boolean operations then interpolate them)
   {
     TemporaryModel tmp;
     std::map<int, std::vector<std::size_t> > trianglesOf;
@@ -2713,6 +2670,18 @@ bool DiscreteCAD_Internals::_build(
       if(!hasUV[i]) trianglesOf[label[i]].push_back(i);
     int failed = 0;
     for(auto &tl : trianglesOf) {
+      if(charts) {
+        const int l = labelOf[tl.second[0]];
+        auto c = charts->find(l);
+        if(c != charts->end() && c->second.size() == tl.second.size() &&
+           countOf[l] == tl.second.size()) {
+          for(std::size_t j = 0; j < tl.second.size(); j++) {
+            uv[tl.second[j]] = c->second[j];
+            hasUV[tl.second[j]] = 1;
+          }
+          continue;
+        }
+      }
       std::vector<std::array<int, 3> > lt;
       for(std::size_t i : tl.second) lt.push_back(tri[i]);
       std::vector<int> nodeOfCopy;
@@ -3084,24 +3053,82 @@ bool DiscreteCAD_Internals::heal(const std::vector<int> &surfaceTags,
       tri.push_back(t);
       surfaceOf.push_back(s);
     }
+  // (each stage said when it starts, but the first one, and what it did when
+  // it is done, with its time)
+  const double wall = TimeOfDay(), cpu = Cpu();
+  double stage = wall;
+  auto done = [&](const std::string &what) {
+    const double now = TimeOfDay();
+    Msg::Info("Discrete CAD heal: %s (Wall %gs)", what.c_str(), now - stage);
+    stage = now;
+  };
+  Msg::StatusBar(true, "Healing %s of %s...",
+                 plural(tri.size(), "triangle", "triangles").c_str(),
+                 plural(raw.size(), "triangulation", "triangulations").c_str());
+
+  // the degenerate and duplicated triangles removed
   DiscreteCADHealReport r;
   std::vector<std::size_t> kept;
-  const std::vector<std::array<int, 3> > before = tri;
-  removeBadTriangles(tri, r, &kept);
-  // (the cracks zipped: the triangle of the input each one comes from; the
+  removeBadTriangles(tri, r, &kept, &_nodes);
+  {
+    std::vector<int> degenerate, duplicated;
+    std::vector<char> isKept(surfaceOf.size(), 0);
+    for(std::size_t i : kept) isKept[i] = 1;
+    std::size_t i = 0;
+    for(int s : raw)
+      for(auto &t : _surfaces[s].triangles) {
+        if(isKept[i++]) continue;
+        std::vector<int> &n = isDegenerate(t, &_nodes) ? degenerate : duplicated;
+        n.insert(n.end(), t.begin(), t.end());
+      }
+    report.add(plural(degenerate.size() / 3, "degenerate triangle",
+                      "degenerate triangles") + " removed",
+               2, degenerate);
+    report.add(plural(duplicated.size() / 3, "duplicated triangle",
+                      "duplicated triangles") + " removed",
+               2, duplicated);
+  }
+  std::string removed =
+    plural(r.degenerate, "degenerate triangle", "degenerate triangles") +
+    " (two nodes the same, or no area) and " +
+    plural(r.duplicated, "duplicated triangle", "duplicated triangles") +
+    " (the same three nodes) removed";
+  done(removed);
+
+  // the cracks zipped: the triangle of the input each one comes from; the
   // events up to twice the length of the free edges, for the zipping within
-  // other tolerances)
+  // other tolerances
+  Msg::Info("Discrete CAD heal: the distances across the cracks, for the "
+            "tolerance...");
   std::string proposed;
   std::map<int, int> distances;
   const double tolerance0 = zipTolerance(_nodes, tri, &proposed, &distances);
-  if(tolerance > 0.)
+  char tol[64];
+  if(tolerance > 0.) {
+    snprintf(tol, sizeof(tol), "%g", tolerance);
+    done("tolerance " + std::string(tol) + " given (" + proposed + ")");
     proposed.clear();
-  else
+  }
+  else {
     tolerance = tolerance0;
+    done(proposed);
+  }
+  snprintf(tol, sizeof(tol), "%g", tolerance);
+  Msg::Info("Discrete CAD heal: zipping the cracks within %s...", tol);
   const std::vector<std::array<int, 3> > unzipped = tri;
   DiscreteCADZipReport z;
   std::vector<std::size_t> zipped;
   zipFreeEdges(_nodes, tri, tolerance, z, &zipped, 2.);
+  const std::string closing =
+    plural(z.merged.size(), "node", "nodes") + " merged, " +
+    plural(z.inserted.size(), "node", "nodes") + " inserted into free edges; " +
+    std::to_string(z.freeBefore) + " free edges, " +
+    std::to_string(z.freeAfter) + " left";
+  const std::string cracks =
+    "cracks zipped within " + std::string(tol) +
+    (proposed.empty() ? std::string("") : " (" + proposed + ")") + ": " +
+    closing;
+  done("cracks zipped: " + closing);
   {
     DiscreteCAD_Internals::Zip &zip = report.zip;
     zip.tolerance = tolerance;
@@ -3163,37 +3190,43 @@ bool DiscreteCAD_Internals::heal(const std::vector<int> &surfaceTags,
   }
   for(std::size_t &i : zipped) i = kept[i];
   kept = zipped;
+
+  // the triangles oriented
+  Msg::Info("Discrete CAD heal: orienting the triangles as their neighbors, "
+            "then the pieces outwards (the open ones by the winding "
+            "number)...");
   std::vector<int> component;
   std::vector<char> turnedOver;
   orientTriangles(_nodes, tri, r, &component, &turnedOver);
+  const std::string pieces =
+    plural(r.components, "piece", "pieces") +
+    " (triangles connected by their edges): " + std::to_string(r.closed) +
+    " closed, " + std::to_string(r.components - r.closed) + " open";
+  std::string turned;
+  if(!r.reversedTriangles)
+    turned = "no triangle turned over: all were oriented consistently";
+  else
+    turned = plural(r.reversedTriangles, "triangle", "triangles") +
+             " turned over: those against their neighbors, and " +
+             plural(r.reversedClosed, "closed piece", "closed pieces") +
+             " of negative volume and " +
+             plural(r.reversedOpen, "open piece", "open pieces") +
+             " against the winding number of the others";
+  Msg::Info("Discrete CAD heal: %s", pieces.c_str());
+  done(turned);
   {
-    // (the triangles removed, and those turned over)
-    std::vector<int> degenerate, duplicated;
-    std::vector<char> isKept(before.size(), 0);
-    for(std::size_t i : kept) isKept[i] = 1;
-    for(std::size_t i = 0; i < before.size(); i++) {
-      if(isKept[i]) continue;
-      const std::array<int, 3> &t = before[i];
-      std::vector<int> &n =
-        (t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) ? degenerate : duplicated;
-      n.insert(n.end(), t.begin(), t.end());
-    }
-    report.add(plural(degenerate.size() / 3, "degenerate triangle",
-                      "degenerate triangles") + " removed",
-               2, degenerate);
-    report.add(plural(duplicated.size() / 3, "duplicated triangle",
-                      "duplicated triangles") + " removed",
-               2, duplicated);
+    // (the nodes merged and inserted, the free edges left, the triangles
+    // turned over)
     report.add(plural(z.merged.size(), "node", "nodes") +
                  " of free edges merged into nodes of others (cracks)",
                0, z.merged);
     report.add(plural(z.inserted.size(), "node", "nodes") +
                  " inserted into free edges (T-junctions)",
                0, z.inserted);
+    std::map<std::pair<int, int>, int> count;
+    for(auto &t : tri)
+      for(int k = 0; k < 3; k++) count[std::minmax(t[k], t[(k + 1) % 3])]++;
     {
-      std::map<std::pair<int, int>, int> count;
-      for(auto &t : tri)
-        for(int k = 0; k < 3; k++) count[std::minmax(t[k], t[(k + 1) % 3])]++;
       std::vector<int> left;
       for(auto &c : count)
         if(c.second == 1) {
@@ -3216,9 +3249,6 @@ bool DiscreteCAD_Internals::heal(const std::vector<int> &surfaceTags,
       report.add(plural(n.size() / 3, "triangle", "triangles") + why[w], 2, n);
     }
     // (the pieces, closed or open)
-    std::map<std::pair<int, int>, int> count;
-    for(auto &t : tri)
-      for(int k = 0; k < 3; k++) count[std::minmax(t[k], t[(k + 1) % 3])]++;
     std::set<int> openPieces;
     for(std::size_t i = 0; i < tri.size(); i++)
       for(int k = 0; k < 3; k++)
@@ -3248,40 +3278,16 @@ bool DiscreteCAD_Internals::heal(const std::vector<int> &surfaceTags,
       _surfaces.erase(s);
       emptied++;
     }
-  // (what was done, in words)
-  std::string removed =
-    plural(r.degenerate, "degenerate triangle", "degenerate triangles") +
-    " (two nodes the same) and " +
-    plural(r.duplicated, "duplicated triangle", "duplicated triangles") +
-    " (the same three nodes) removed";
-  if(emptied)
-    removed += ", " +
-               plural(emptied, "triangulation", "triangulations") +
-               " left empty removed";
-  const std::string pieces =
-    plural(r.components, "piece", "pieces") +
-    " (triangles connected by their edges): " + std::to_string(r.closed) +
-    " closed, " + std::to_string(r.components - r.closed) + " open";
-  std::string turned;
-  if(!r.reversedTriangles)
-    turned = "no triangle turned over: all were oriented consistently";
-  else
-    turned = plural(r.reversedTriangles, "triangle", "triangles") +
-             " turned over: those against their neighbors, and " +
-             plural(r.reversedClosed, "closed piece", "closed pieces") +
-             " of negative volume and " +
-             plural(r.reversedOpen, "open piece", "open pieces") +
-             " against the winding number of the others";
-  char tol[64];
-  snprintf(tol, sizeof(tol), "%g", tolerance);
-  const std::string zip =
-    "cracks zipped within " + std::string(tol) +
-    (proposed.empty() ? std::string("") : " (" + proposed + ")") + ": " +
-    plural(z.merged.size(), "node", "nodes") + " merged, " +
-    plural(z.inserted.size(), "node", "nodes") + " inserted into free edges; " +
-    std::to_string(z.freeBefore) + " free edges, " +
-    std::to_string(z.freeAfter) + " left";
-  // (what is left)
+  if(emptied) {
+    const std::string empty =
+      plural(emptied, "triangulation", "triangulations") +
+      " left empty removed";
+    removed += ", " + empty;
+    Msg::Info("Discrete CAD heal: %s", empty.c_str());
+  }
+
+  // what is left
+  Msg::Info("Discrete CAD heal: the defects left...");
   DiscreteCADDefects after;
   findDefects(_nodes, tri, after);
   const std::string left =
@@ -3300,13 +3306,11 @@ bool DiscreteCAD_Internals::heal(const std::vector<int> &surfaceTags,
                }
                return n;
              }());
-  report.text = removed + "\n" + zip + "\n" + pieces + "\n" + turned + "\n" +
+  report.text = removed + "\n" + cracks + "\n" + pieces + "\n" + turned + "\n" +
                 left;
-  Msg::Info("Discrete CAD heal: %s", removed.c_str());
-  Msg::Info("Discrete CAD heal: %s", zip.c_str());
-  Msg::Info("Discrete CAD heal: %s", left.c_str());
-  Msg::Info("Discrete CAD heal: %s", pieces.c_str());
-  Msg::Info("Discrete CAD heal: %s", turned.c_str());
+  done(left);
+  Msg::StatusBar(true, "Done healing (Wall %gs, CPU %gs)", TimeOfDay() - wall,
+                 Cpu() - cpu);
   _changed = true;
   return true;
 }
@@ -3422,8 +3426,9 @@ bool DiscreteCAD_Internals::recognize(
     }
 
   // their triangles, each one with its surface (as a piece, see _patches,
-  // for the sharp edges inside them), and the tags of the volumes and of the
-  // surfaces by their triangles (their number and the first one), to be kept
+  // for the sharp edges inside them) and its parameters (kept for those left
+  // whole), and the tags of the volumes and of the surfaces by their
+  // triangles (their number and the first one), to be kept
   std::vector<std::array<int, 3> > tri;
   std::vector<int> label;
   typedef std::pair<std::size_t, std::array<int, 3> > Signature;
@@ -3438,12 +3443,15 @@ bool DiscreteCAD_Internals::recognize(
     return g;
   };
   std::map<Signature, int> oldSurface, oldVolume;
+  std::map<int, std::vector<std::array<std::array<double, 2>, 3> > > charts;
   int piece = 0;
   for(int s : surfaces) {
-    for(auto &t : _surfaces[s].triangles) {
+    const Surface &sf = _surfaces[s];
+    for(auto &t : sf.triangles) {
       tri.push_back(t);
       label.push_back(piece);
     }
+    if(sf.uv.size() == sf.triangles.size()) charts[piece] = sf.uv;
     piece++;
     oldSurface[signature({s})] = s;
   }
@@ -3460,7 +3468,7 @@ bool DiscreteCAD_Internals::recognize(
   for(auto &s : _surfaces) before.insert(s.first);
   for(auto &v : _volumes) beforeVolumes.insert(v.first);
   if(!_build(tri, label, barrier, angle, curveAngle, tolerance, true,
-             outDimTags, &report.fit))
+             outDimTags, &report.fit, &charts))
     return false;
   const std::string proposed = fitTolerance(report.fit);
 
