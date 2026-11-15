@@ -1140,7 +1140,8 @@ public:
         "VTK, MESH), as they are"},
        {"Heal", _heal_cb, nullptr,
         "Remove the degenerate and duplicated triangles of the "
-        "triangulations, and orient them"},
+        "triangulations, orient them, find the open pieces bounding volumes "
+        "and close those that close within the tolerance"},
        {"Classify", _classify_cb, nullptr,
         "Split the triangulations into faces where their normals turn, with "
         "their curves and the volumes they bound"},
