@@ -160,6 +160,10 @@ typedef struct {
 static double smoothPrimitive(GEdge *ge, double alpha,
                               std::vector<IntPoint> &Points)
 {
+  // A relaxed size depends only on the size at the other end of the pair, so
+  // a pair whose two points have not changed since it was last visited in the
+  // same direction cannot change and is skipped.
+  std::vector<char> fwdMark(Points.size(), 1), bwdMark(Points.size(), 1);
   int ITER = 0;
   while(1) {
     int count1 = 0;
@@ -172,6 +176,7 @@ static double smoothPrimitive(GEdge *ge, double alpha,
     // satisfying the trigger with an unchanged value); count only relaxations
     // that actually change lc, so the loop stops once the sizes are stationary.
     for(std::size_t i = 1; i < Points.size(); i++) {
+      if(!fwdMark[i - 1] && !fwdMark[i]) continue;
       double dh =
         (Points[i].xp / Points[i].lc - Points[i - 1].xp / Points[i - 1].lc);
       double dt = Points[i].t - Points[i - 1].t;
@@ -182,12 +187,15 @@ static double smoothPrimitive(GEdge *ge, double alpha,
         double lcnew = Points[i].xp / hnew;
         if(lcnew != Points[i].lc) {
           Points[i].lc = lcnew;
+          fwdMark[i] = bwdMark[i] = 1;
           count1++;
         }
       }
     }
+    std::fill(fwdMark.begin(), fwdMark.end(), 0);
 
     for(int i = Points.size() - 1; i > 0; i--) {
+      if(!bwdMark[i] && !bwdMark[i - 1]) continue;
       double dh =
         (Points[i - 1].xp / Points[i - 1].lc - Points[i].xp / Points[i].lc);
       double dt = std::abs(Points[i - 1].t - Points[i].t);
@@ -198,10 +206,12 @@ static double smoothPrimitive(GEdge *ge, double alpha,
         double lcnew = Points[i - 1].xp / hnew;
         if(lcnew != Points[i - 1].lc) {
           Points[i - 1].lc = lcnew;
+          bwdMark[i - 1] = fwdMark[i - 1] = 1;
           count2++;
         }
       }
     }
+    std::fill(bwdMark.begin(), bwdMark.end(), 0);
 
     ++ITER;
     if(ITER > 2000) break;
