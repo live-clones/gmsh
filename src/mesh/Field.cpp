@@ -2507,7 +2507,7 @@ class DistanceField : public Field {
   int _xFieldId, _yFieldId, _zFieldId; // unused
   SPoint3Cloud _pc;
   SPoint3CloudAdaptor<SPoint3Cloud> _pc2kdtree;
-  SPoint3KDTree *_kdtree;
+  SPoint3KDTree1NN *_kdtree;
   // the point nearest to the last evaluation, for getAttractorInfo()
   // (boundary layers, serial); atomic as evaluations run in parallel
   std::atomic<std::size_t> _outIndex;
@@ -2659,9 +2659,8 @@ public:
       }
 
       // construct a kd-tree index:
-      _kdtree = new SPoint3KDTree(3, _pc2kdtree,
-                                  nanoflann::KDTreeSingleIndexAdaptorParams(10));
-      _kdtree->buildIndex();
+      _kdtree = new SPoint3KDTree1NN(_pc2kdtree, 10);
+      _kdtree->build();
       updateNeeded = false;
     }
   }
@@ -2671,11 +2670,9 @@ public:
     ensureUpdated();
     if(!_kdtree) return MAX_LC;
     double pt[3] = {X, Y, Z};
-    nanoflann::KNNResultSet<double> res(1);
-    std::size_t index = 0;
+    std::size_t index;
     double outDistSqr;
-    res.init(&index, &outDistSqr);
-    _kdtree->findNeighbors(res, &pt[0], nanoflann::SearchParams(10));
+    _kdtree->nearest(pt, index, outDistSqr);
     _outIndex.store(index, std::memory_order_relaxed);
     return sqrt(outDistSqr);
   }

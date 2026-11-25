@@ -7,6 +7,8 @@
 #define SPOINT3_KDTREE_H
 
 #include "SPoint3.h"
+#include <limits>
+#include <vector>
 #include "nanoflann.hpp"
 
 struct SPoint3Cloud {
@@ -44,6 +46,97 @@ template <typename Derived> struct SPoint3CloudAdaptor {
 typedef nanoflann::KDTreeSingleIndexAdaptor
   <nanoflann::L2_Simple_Adaptor<double, SPoint3CloudAdaptor<SPoint3Cloud> >,
    SPoint3CloudAdaptor<SPoint3Cloud>, 3> SPoint3KDTree;
+
+// the same tree with a nearest-point query that visits the nodes and points in
+// the same order and with the same tests as findNeighbors() with a
+// KNNResultSet(1), so a tie picks the same point. The points are copied in leaf
+// order, so each leaf is read as one block.
+class SPoint3KDTree1NN : public SPoint3KDTree {
+private:
+  std::vector<double> _xyz;
+
+  void _search(const Node *node, const double *q, double mindistsq,
+               const double *dists0, std::size_t &best, double &bestDist) const
+  {
+    double dists[3] = {dists0[0], dists0[1], dists0[2]};
+    while(node->child1 || node->child2) {
+      const int f = node->node_type.sub.divfeat;
+      const double val = q[f];
+      const double diff1 = val - node->node_type.sub.divlow;
+      const double diff2 = val - node->node_type.sub.divhigh;
+      const Node *bestChild, *otherChild;
+      double cut_dist;
+      if((diff1 + diff2) < 0) {
+        bestChild = node->child1;
+        otherChild = node->child2;
+        cut_dist = (val - node->node_type.sub.divhigh) *
+                   (val - node->node_type.sub.divhigh);
+      }
+      else {
+        bestChild = node->child2;
+        otherChild = node->child1;
+        cut_dist = (val - node->node_type.sub.divlow) *
+                   (val - node->node_type.sub.divlow);
+      }
+      _search(bestChild, q, mindistsq, dists, best, bestDist);
+      mindistsq = mindistsq + cut_dist - dists[f];
+      if(!(mindistsq <= bestDist)) return;
+      dists[f] = cut_dist;
+      node = otherChild;
+    }
+    const double *p = &_xyz[3 * node->node_type.lr.left];
+    for(std::size_t i = node->node_type.lr.left; i < node->node_type.lr.right;
+        ++i, p += 3) {
+      const double d0 = q[0] - p[0];
+      const double d1 = q[1] - p[1];
+      const double d2 = q[2] - p[2];
+      const double dist = d0 * d0 + d1 * d1 + d2 * d2;
+      if(dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+  }
+
+public:
+  SPoint3KDTree1NN(const SPoint3CloudAdaptor<SPoint3Cloud> &adaptor,
+                   std::size_t leafSize)
+    : SPoint3KDTree(3, adaptor,
+                    nanoflann::KDTreeSingleIndexAdaptorParams(leafSize))
+  {
+  }
+  void build()
+  {
+    buildIndex();
+    _xyz.resize(3 * vind.size());
+    for(std::size_t i = 0; i < vind.size(); i++)
+      for(int d = 0; d < 3; d++)
+        _xyz[3 * i + d] = dataset.kdtree_get_pt(vind[i], d);
+  }
+  // index of the nearest point (0 if none) and its squared distance
+  // (DBL_MAX if none)
+  void nearest(const double *q, std::size_t &idx, double &dist2) const
+  {
+    idx = 0;
+    dist2 = std::numeric_limits<double>::max();
+    if(!root_node) return;
+    double dists[3] = {0., 0., 0.};
+    double distsq = 0.;
+    for(int i = 0; i < 3; ++i) {
+      if(q[i] < root_bbox[i].low) {
+        dists[i] = (q[i] - root_bbox[i].low) * (q[i] - root_bbox[i].low);
+        distsq += dists[i];
+      }
+      if(q[i] > root_bbox[i].high) {
+        dists[i] = (q[i] - root_bbox[i].high) * (q[i] - root_bbox[i].high);
+        distsq += dists[i];
+      }
+    }
+    std::size_t best = vind.size();
+    _search(root_node, q, distsq, dists, best, dist2);
+    if(best < vind.size()) idx = vind[best];
+  }
+};
 
 // exact nearest neighbor search in a set of points: fill points(), call
 // build(), then query (concurrent queries are safe)
