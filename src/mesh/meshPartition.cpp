@@ -105,6 +105,9 @@ private:
   idx_t *_vwgt;
   // Element corresponding to each graph element in eptr
   std::vector<MElement *> _element;
+  // Dimension of each element, -1 if none, so that the walks over the dual
+  // graph do not have to load every neighbor element
+  std::vector<signed char> _elementDim;
   // Vertex corresponding to each graph vertex in eptr
   std::vector<idx_t> _vertex;
   // When _trackVertex is set, the entries of _vertex that get used are
@@ -139,6 +142,7 @@ public:
   idx_t *adjncy() { return _adjncy.data(); };
   idx_t *vwgt() const { return _vwgt; };
   MElement *element(std::size_t i) const { return _element[i]; };
+  int elementDim(std::size_t i) const { return _elementDim[i]; };
   idx_t vertex(std::size_t i) const { return _vertex[i]; };
   int partition(std::size_t i) const { return _partition[i]; };
   std::size_t numNodes() const { return _ne; };
@@ -163,8 +167,13 @@ public:
   {
     _element.clear();
     _element.resize(size, nullptr);
+    _elementDim.assign(size, -1);
   }
-  void element(std::size_t i, MElement *element) { _element[i] = element; };
+  void element(std::size_t i, MElement *element)
+  {
+    _element[i] = element;
+    _elementDim[i] = element ? element->getDim() : -1;
+  };
   void vertexResize(std::size_t size)
   {
     _vertex.clear();
@@ -222,7 +231,7 @@ public:
   {
     std::vector<std::vector<MElement *> > elements(size ? size : _nparts);
     for(std::size_t i = 0; i < _ne; i++) {
-      if(_element[i]->getDim() != _dim) continue;
+      if(_elementDim[i] != _dim) continue;
       for(idx_t j = _xadj[i]; j < _xadj[i + 1]; j++) {
         if(_partition[i] != _partition[_adjncy[j]]) {
           elements[_partition[i]].push_back(_element[i]);
@@ -633,12 +642,12 @@ static void correctTopology(const Graph &graph, std::vector<idx_t> &epart)
 {
   for(int codim : {1, 2, 3}) {
     for(std::size_t j = 0; j < graph.ne(); j++) {
-      const int dim = graph.element(j)->getDim();
+      const int dim = graph.elementDim(j);
       if(dim == graph.dim()) continue;
 
       for(idx_t k = graph.xadj(j); k < graph.xadj(j + 1); k++) {
         const idx_t nbr = graph.adjncy(k);
-        if(graph.element(nbr)->getDim() == dim + codim &&
+        if(graph.elementDim(nbr) == dim + codim &&
            epart[j] != epart[nbr]) {
           epart[j] = epart[nbr];
           break;
@@ -2595,12 +2604,12 @@ static void createPartitionBoundaries(
       const std::size_t end = std::min(graph.ne(), (c + 1) * chunkSize);
       for(std::size_t i = c * chunkSize; i < end; i++) {
         MElement *e = graph.element(i);
-        if(!e || e->getDim() != dim) continue;
+        if(graph.elementDim(i) != dim) continue;
         // only the elements with a neighbor in another part
         bool cut = false;
         for(idx_t j = graph.xadj(i); j < graph.xadj(i + 1) && !cut; j++) {
           const idx_t n = graph.adjncy(j);
-          cut = graph.element(n) && graph.element(n)->getDim() == dim &&
+          cut = graph.elementDim(n) == dim &&
                 graph.partition(n) != graph.partition(i);
         }
         if(!cut) continue;
@@ -2618,7 +2627,7 @@ static void createPartitionBoundaries(
           for(idx_t j = graph.xadj(i); j < graph.xadj(i + 1); j++) {
             const idx_t n = graph.adjncy(j);
             MElement *en = graph.element(n);
-            if(en && en->getDim() == dim &&
+            if(graph.elementDim(n) == dim &&
                (copies ? findCopy(copies, en, f) >= 0 : hasFacet(en, f)))
               sharing.push_back(n);
           }
@@ -2798,8 +2807,9 @@ static void assignNewEntityBRep(Graph &graph,
     for(std::size_t i = c * chunkSize; i < end; i++) {
       MElement *current = graph.element(i);
       for(idx_t j = graph.xadj(i); j < graph.xadj(i + 1); j++) {
+        if(graph.elementDim(i) != graph.elementDim(graph.adjncy(j)) + 1)
+          continue;
         MElement *neighbor = graph.element(graph.adjncy(j));
-        if(current->getDim() != neighbor->getDim() + 1) continue;
         GEntity *g1 = entityOf(current);
         GEntity *g2 = entityOf(neighbor);
         const int ori = computeOrientation(current, neighbor);
