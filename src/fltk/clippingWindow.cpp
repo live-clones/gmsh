@@ -146,8 +146,9 @@ static void clip_update(bool adjusting)
   // what the user asks for (the context holds what is being drawn with,
   // which differs while a value is chosen)
   int wantCapping = FlGui::instance()->clipping->butt[0]->value();
-  int wantWhole =
-    wantCapping ? 0 : FlGui::instance()->clipping->butt[1]->value();
+  // capping excludes whole element mode
+  if(wantCapping) FlGui::instance()->clipping->butt[1]->value(0);
+  int wantWhole = FlGui::instance()->clipping->butt[1]->value();
   int wantIntersecting = FlGui::instance()->clipping->butt[2]->value();
   int wantOnlyVolume = FlGui::instance()->clipping->butt[3]->value();
 
