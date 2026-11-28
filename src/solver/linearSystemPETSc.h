@@ -54,9 +54,8 @@ typedef struct _p_KSP *KSP;
 #endif
 
 // support old PETSc version, try to avoid using PETSC_VERSION in other places
-#if PETSC_VERSION_RELEASE != 0 &&                                              \
-  (PETSC_VERSION_MAJOR < 3 ||                                                  \
-   (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 2))
+#if PETSC_VERSION_RELEASE != 0 && PETSC_VERSION_MAJOR == 3 &&                  \
+  PETSC_VERSION_MINOR < 2
 #define KSPDestroy(k) KSPDestroy(*(k))
 #define MatDestroy(m) MatDestroy(*(m))
 #define VecDestroy(v) VecDestroy(*(v))
@@ -73,8 +72,7 @@ typedef struct _p_KSP *KSP;
 // should be called with PETSC_TRUE as second argument only for
 // SAME_PRECONDITIONER and false otherwise (i.e. for SAME_NONZERO_PATTERN,
 // DIFFRENT_NONZERO_PATTERN) but it is a guess...
-#if(PETSC_VERSION_MAJOR < 3 ||                                                 \
-    (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 5))
+#if(PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 5)
 #define KSPSetOperators(_ksp, _a, _b, SAME_PRECONDITIONER)                     \
   KSPSetOperators(_ksp, _a, _b, SAME_PRECONDITIONER)
 #else
@@ -89,8 +87,7 @@ typedef struct _p_KSP *KSP;
 // can be replaced by PetscViewerPushFormat as we do not change the format of
 // the same viewer in such a case PetscViewerPopFormat should be used and the
 // following will not work
-#if(PETSC_VERSION_MAJOR < 3 ||                                                 \
-    (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 7))
+#if(PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 7)
 #define PetscViewerPushFormat(viewer, format)                                  \
   PetscViewerSetFormat(viewer, format)
 #endif
