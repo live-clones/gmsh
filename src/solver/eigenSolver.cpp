@@ -10,11 +10,6 @@
 #if defined(HAVE_SLEPC)
 
 #include <slepceps.h>
-#if SLEPC_VERSION_RELEASE != 0 &&                                              \
-  (SLEPC_VERSION_MAJOR < 3 ||                                                  \
-   (SLEPC_VERSION_MAJOR == 3 && SLEPC_VERSION_MINOR < 2))
-#define EPSDestroy(e) EPSDestroy(*(e))
-#endif
 
 void eigenSolver::_check(int ierr) const { CHKERRABORT(PETSC_COMM_WORLD, ierr); }
 
@@ -43,7 +38,7 @@ bool eigenSolver::solve(int numEigenValues, std::string which,
 {
   if(!_sysA) return false;
   Mat A = _sysA->getMatrix();
-  Mat B = _sysB ? _sysB->getMatrix() : PETSC_NULL;
+  Mat B = _sysB ? _sysB->getMatrix() : NULL;
 
   PetscInt N, M;
   _check(MatAssemblyBegin(A, MAT_FINAL_ASSEMBLY));
@@ -96,23 +91,17 @@ bool eigenSolver::solve(int numEigenValues, std::string which,
     _check(EPSSetWhichEigenpairs(eps, EPS_LARGEST_MAGNITUDE));
 
     // print info
-#if(SLEPC_VERSION_RELEASE == 0 ||                                              \
-    (SLEPC_VERSION_MAJOR > 3 ||                                                \
-     (SLEPC_VERSION_MAJOR == 3 && SLEPC_VERSION_MINOR >= 4)))
   EPSType type;
-#else
-  const EPSType type;
-#endif
   _check(EPSGetType(eps, &type));
   Msg::Debug("SLEPc solution method: %s", type);
 
   PetscInt nev;
-  _check(EPSGetDimensions(eps, &nev, PETSC_NULL, PETSC_NULL));
-  Msg::Debug("SLEPc number of requested eigenvalues: %d", nev);
+  _check(EPSGetDimensions(eps, &nev, NULL, NULL));
+  Msg::Debug("SLEPc number of requested eigenvalues: %d", (int)nev);
   PetscReal tol;
   PetscInt maxit;
   _check(EPSGetTolerances(eps, &tol, &maxit));
-  Msg::Debug("SLEPc stopping condition: tol=%g, maxit=%d", tol, maxit);
+  Msg::Debug("SLEPc stopping condition: tol=%g, maxit=%d", tol, (int)maxit);
 
   // solve
   Msg::Info("SLEPc solving...");
@@ -120,53 +109,39 @@ bool eigenSolver::solve(int numEigenValues, std::string which,
   _check(EPSSolve(eps));
 
   // check convergence
-  int its;
+  PetscInt its;
   _check(EPSGetIterationNumber(eps, &its));
   EPSConvergedReason reason;
   _check(EPSGetConvergedReason(eps, &reason));
   if(reason == EPS_CONVERGED_TOL) {
     double t2 = Cpu(), w2 = TimeOfDay();
-    Msg::Debug("SLEPc converged in %d iterations (Wall %gs, CPU %gs)", its,
-               w2 - w1, t2 - t1);
+    Msg::Debug("SLEPc converged in %d iterations (Wall %gs, CPU %gs)",
+               (int)its, w2 - w1, t2 - t1);
   }
   else if(reason == EPS_DIVERGED_ITS)
-    Msg::Error("SLEPc diverged after %d iterations", its);
+    Msg::Error("SLEPc diverged after %d iterations", (int)its);
   else if(reason == EPS_DIVERGED_BREAKDOWN)
     Msg::Error("SLEPc generic breakdown in method");
-#if(SLEPC_VERSION_MAJOR < 3 ||                                                 \
-    (SLEPC_VERSION_MAJOR == 3 && SLEPC_VERSION_MINOR < 2))
-  else if(reason == EPS_DIVERGED_NONSYMMETRIC)
-    Msg::Error("The operator is nonsymmetric");
-#endif
 
   // get number of converged approximate eigenpairs
   PetscInt nconv;
   _check(EPSGetConverged(eps, &nconv));
-  Msg::Debug("SLEPc number of converged eigenpairs: %d", nconv);
+  Msg::Debug("SLEPc number of converged eigenpairs: %d", (int)nconv);
 
   // ignore additional eigenvalues if we get more than what we asked
   if(nconv > nev) nconv = nev;
 
   if(nconv > 0) {
     Vec xr, xi;
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 6)
-    _check(MatGetVecs(A, PETSC_NULL, &xr));
-    _check(MatGetVecs(A, PETSC_NULL, &xi));
-#else
-    _check(MatCreateVecs(A, PETSC_NULL, &xr));
-    _check(MatCreateVecs(A, PETSC_NULL, &xi));
-#endif
+    _check(MatCreateVecs(A, NULL, &xr));
+    _check(MatCreateVecs(A, NULL, &xi));
     Msg::Debug("         Re[EigenValue]          Im[EigenValue]"
                "          Relative error");
     for(int i = 0; i < nconv; i++) {
       PetscScalar kr, ki;
       _check(EPSGetEigenpair(eps, i, &kr, &ki, xr, xi));
       PetscReal error;
-#if(PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 6)
-      _check(EPSComputeRelativeError(eps, i, &error));
-#else
       _check(EPSComputeError(eps, i, EPS_ERROR_RELATIVE, &error));
-#endif
 #if defined(PETSC_USE_COMPLEX)
       PetscReal re = PetscRealPart(kr);
       PetscReal im = PetscImaginaryPart(kr);

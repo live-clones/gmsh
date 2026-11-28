@@ -51,9 +51,7 @@
 #include "qmtMeshUtils.h"
 #include "geolog.h"
 
-#if defined(HAVE_PETSC) && defined(PETSC_HAVE_MUMPS) && \
-    (PETSC_VERSION_MAJOR > 3 || \
-     (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR >= 9))
+#if defined(HAVE_PETSC) && defined(PETSC_HAVE_MUMPS)
 #define QMT_CROSS_FIELD_MUMPS
 #endif
 
@@ -292,7 +290,7 @@ namespace QMT {
         check(PCSetType(pc, PCCHOLESKY), "symmetric factorization selection") &&
         check(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS), "MUMPS selection") &&
         check(PCFactorSetReuseOrdering(pc, PETSC_TRUE), "ordering reuse") &&
-        check((KSPSetOperators)(ksp, matrix, matrix), "operator selection") &&
+        check(KSPSetOperators(ksp, matrix, matrix), "operator selection") &&
         setOrdering(pc);
 #elif defined(HAVE_EIGEN)
       Msg::Debug("Eigen call: analyse sparse matrix sparsity pattern");
@@ -327,7 +325,7 @@ namespace QMT {
       Msg::Debug("Cross field MUMPS factorization begin (%zu unknowns)", N);
       // Changing only values keeps symbolic analysis reusable, but every dt
       // requires a fresh numeric factor. RHS-only solves reuse that factor.
-      bool ok = check((KSPSetOperators)(ksp, matrix, matrix), "operator update") &&
+      bool ok = check(KSPSetOperators(ksp, matrix, matrix), "operator update") &&
         check(KSPSetUp(ksp), "factorization");
       // PETSc can return success while recording a numerical PC failure.
       KSPConvergedReason reason = KSP_CONVERGED_ITERATING;

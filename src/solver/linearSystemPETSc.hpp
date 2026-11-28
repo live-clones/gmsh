@@ -10,12 +10,6 @@
 #include <petscksp.h>
 #include "linearSystemPETSc.h"
 
-#if((PETSC_VERSION_RELEASE == 0) ||                                            \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 7)))
-#define PetscOptionsGetInt(A, B, C, D) PetscOptionsGetInt(NULL, A, B, C, D)
-#define PetscOptionsInsertString(A) PetscOptionsInsertString(NULL, A)
-#endif
-
 static void _check(int ierr) { CHKERRABORT(PETSC_COMM_WORLD, ierr); }
 
 template <class scalar>
@@ -30,7 +24,7 @@ template <class scalar> void linearSystemPETSc<scalar>::_kspCreate()
   // or .petscrc
   if(this->_parameters.count("petsc_solver_options"))
     _check(PetscOptionsInsertString(
-      this->_parameters["petsc_solver_options"].c_str()));
+      nullptr, this->_parameters["petsc_solver_options"].c_str()));
   _check(KSPCreate(_comm, &_ksp));
   PC pc;
   _check(KSPGetPC(_ksp, &pc));
@@ -130,7 +124,7 @@ template <class scalar> void linearSystemPETSc<scalar>::preAllocateEntries()
   if(_sparsity.getNbRows() == 0) {
     PetscInt prealloc = 300; // 8*27 = 216 for 8 2nd order hexas
     PetscBool set;
-    PetscOptionsGetInt(nullptr, "-petsc_prealloc", &prealloc, &set);
+    PetscOptionsGetInt(nullptr, nullptr, "-petsc_prealloc", &prealloc, &set);
     prealloc = std::min(prealloc, _localSize);
     nByRowDiag.resize(0);
     nByRowDiag.resize(_localSize, prealloc);
@@ -168,13 +162,11 @@ template <class scalar> void linearSystemPETSc<scalar>::preAllocateEntries()
   if(blockSize > 1) _check(MatSetOption(_a, MAT_ROW_ORIENTED, PETSC_FALSE));
   _entriesPreAllocated = true;
 
-#if ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 3))
-  // Preallocation routines automatically set now
+  // Preallocation routines automatically set
   // MAT_NEW_NONZERO_ALLOCATION_ERR, which causes a problem when the mask of the
   // matrix changes.  We must disable the error generation and allow new
   // allocation (if needed)
   _check(MatSetOption(_a, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
-#endif
 }
 
 template <class scalar> void linearSystemPETSc<scalar>::allocate(int nbRows)
@@ -197,7 +189,8 @@ template <class scalar> void linearSystemPETSc<scalar>::allocate(int nbRows)
   // override the default options with the ones from the option
   // database (if any)
   if(this->_parameters.count("petscOptions"))
-    _check(PetscOptionsInsertString(this->_parameters["petscOptions"].c_str()));
+    _check(PetscOptionsInsertString(
+      nullptr, this->_parameters["petscOptions"].c_str()));
   if(this->_parameters.count("petscPrefix"))
     _check(
       MatAppendOptionsPrefix(_a, this->_parameters["petscPrefix"].c_str()));
@@ -255,7 +248,7 @@ template <class scalar> void linearSystemPETSc<scalar>::print()
   /*
   PetscViewer fd;
   _check(PetscViewerASCIIOpen(PETSC_COMM_WORLD, "mat.m", &fd));
-  _check(PetscViewerSetFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
+  _check(PetscViewerPushFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
   _check(PetscObjectSetName((PetscObject)_a, "A"));
   _check(MatView(_a, fd));
   */
@@ -393,13 +386,13 @@ template <class scalar> int linearSystemPETSc<scalar>::systemSolve()
 {
   if(!_kspAllocated) _kspCreate();
   _assembleMatrixIfNeeded();
-  if(!_matrixChangedSinceLastSolve ||
-     linearSystem<scalar>::_parameters["matrix_reuse"] == "same_matrix")
-    _check(KSPSetOperators(_ksp, _a, _a, SAME_PRECONDITIONER));
-  else if(linearSystem<scalar>::_parameters["matrix_reuse"] == "same_sparsity")
-    _check(KSPSetOperators(_ksp, _a, _a, SAME_NONZERO_PATTERN));
-  else
-    _check(KSPSetOperators(_ksp, _a, _a, DIFFERENT_NONZERO_PATTERN));
+  // the preconditioner (e.g. the factorization) is kept if the matrix has not
+  // changed since the last solve, or if it is declared to be the same
+  const bool sameMatrix =
+    !_matrixChangedSinceLastSolve ||
+    linearSystem<scalar>::_parameters["matrix_reuse"] == "same_matrix";
+  _check(KSPSetOperators(_ksp, _a, _a));
+  _check(KSPSetReusePreconditioner(_ksp, sameMatrix ? PETSC_TRUE : PETSC_FALSE));
   _matrixChangedSinceLastSolve = false;
   /*MatInfo info;
     MatGetInfo(_a, MAT_LOCAL, &info);

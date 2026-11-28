@@ -1166,43 +1166,25 @@ if(HAVE_SOLVER)
       endif()
     endforeach()
     if(PETSC_VARIABLES)
-      # try to find PETSC_CC_INCLUDES for PETSc >= 3.4
+      # the includes (PETSC_CC_INCLUDES)
       string(REGEX MATCH "PETSC_CC_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES
              ${PETSC_VARIABLES})
       if(PETSC_PACKAGES_INCLUDES)
         string(REPLACE "PETSC_CC_INCLUDES = " "" PETSC_PACKAGES_INCLUDES
                ${PETSC_PACKAGES_INCLUDES})
-      else()
-        # try to find PETSC_PACKAGES_INCLUDES in older versions
-        list(APPEND EXTERNAL_INCLUDES ${ENV_PETSC_DIR}/include)
-        list(APPEND EXTERNAL_INCLUDES ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/include)
-        string(REGEX MATCH "PACKAGES_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES
-               ${PETSC_VARIABLES})
-        string(REPLACE "PACKAGES_INCLUDES = " "" PETSC_PACKAGES_INCLUDES
-               ${PETSC_PACKAGES_INCLUDES})
+        string(REPLACE "-I" "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+        string(REPLACE " " ";" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+        foreach(VAR ${PETSC_PACKAGES_INCLUDES})
+          # seem to include unexisting directories (/usr/include/lib64)
+          # check to avoid warnings
+          if(EXISTS ${VAR})
+            list(APPEND EXTERNAL_INCLUDES ${VAR})
+          endif()
+        endforeach()
       endif()
-      if(PETSC_PACKAGES_INCLUDES)
-        if(PETSC_PACKAGES_INCLUDES)
-          string(REPLACE "-I" "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
-          string(REPLACE " " ";" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
-          foreach(VAR ${PETSC_PACKAGES_INCLUDES})
-            # seem to include unexisting directories (/usr/include/lib64)
-            # check to avoid warnings
-            if(EXISTS ${VAR})
-              list(APPEND EXTERNAL_INCLUDES ${VAR})
-            endif()
-          endforeach()
-        endif()
-      endif()
-      # find libraries (<= 3.0)
-      set(PETSC_LIBS_REQUIRED petscksp petscdm petscmat petscvec petsc)
-      find_all_libraries(PETSC_LIBS PETSC_LIBS_REQUIRED
-                         ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib "")
-      # petsc 3.1 creates only one library (libpetsc)
-      if(NOT PETSC_LIBS)
-        find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib
-                     NO_DEFAULT_PATH)
-      endif()
+      # the library (a single one, libpetsc)
+      find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib
+                   NO_DEFAULT_PATH)
       if(PETSC_LIBS)
         set_config_option(HAVE_PETSC "PETSc")
         if(NOT HAVE_BLAS)
