@@ -306,7 +306,7 @@ std::vector<std::string> GetBuildInfo()
 #if defined(HAVE_MED)
   {
     char tmp[256];
-    sprintf(tmp, "%d.%d.%d", MED_NUM_MAJEUR, MED_NUM_MINEUR, MED_NUM_RELEASE);
+    sprintf(tmp, "%d.%d.%d", MED_MAJOR_NUM, MED_MINOR_NUM, MED_RELEASE_NUM);
     s.push_back(std::string("MED version   : ") + tmp);
   }
 #endif
