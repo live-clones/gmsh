@@ -17,15 +17,11 @@ What remains of the first set is used by the packing of parallelograms
   with the integer linear algebra of row_echelon_integer.hpp/cpp), the patches
   and mesh diffs of qmtMeshUtils.h/cpp and the geometry smoothers of
   qmtMeshGeometryOptimization.h/cpp;
-- needed elsewhere: `optimizeGeometryQuadMesh` and `fillSurfaceProjector` by the
-  bipartite labelling recombination (`Mesh.RecombinationAlgorithm = 4`),
-  `computeSICNquality` by the untangler, small helpers of cppUtils.h and
-  arrayGeometry.h by the libOL octree;
-- GeoLog: wrapper around Gmsh views for debugging, in geolog.h/cpp.
+- small helpers (cppUtils.h, arrayGeometry.h), also used by the libOL octree.
 
 Removed with the quasi-structured mesher: the disk quadrangulation remeshing
-and its data, the cavity remeshing (the patterns remain) and the curve
-quantization.
+and its data, the cavity remeshing (the patterns remain), the curve
+quantization, the GeoLog debugging views and what nothing called anymore.
 
 # What the tools rely on elsewhere in Gmsh
 

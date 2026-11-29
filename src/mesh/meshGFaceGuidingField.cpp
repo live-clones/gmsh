@@ -44,7 +44,6 @@
 #include "qmtQuadCavityRemeshing.h"
 #include "qmtMeshGeometryOptimization.h"
 #include "arrayGeometry.h"
-#include "geolog.h"
 
 using namespace CppUtils;
 using namespace ArrayGeometry;
@@ -156,69 +155,12 @@ int buildBackgroundField(
 
   gm->getFields()->setGuidingField(view->getIndex());
 
-  const bool exportBGM = false;
-  if(exportBGM || Msg::GetVerbosity() >= 99) {
-    std::string name = gm->getName() + "_bgm.pos";
-    Msg::Warning("Exporting background field to '%s'", name.c_str());
-    view->write(name, PView::POS_ASCII);
-  }
 
   return 0;
 #else
   Msg::Error("Post-processing module required to create background field view");
   return -1;
 #endif
-}
-
-void showCrossFieldInView(
-  const std::vector<MTriangle *> &global_triangles,
-  const std::vector<std::array<double, 9>> &global_triangle_directions,
-  const std::string &viewName = "cross_field")
-{
-  for(size_t i = 0; i < global_triangles.size(); ++i) {
-    for(size_t lv = 0; lv < 3; ++lv) {
-      MVertex *v = global_triangles[i]->getVertex(lv);
-      vec3 dir = {{global_triangle_directions[i][3 * lv + 0],
-                   global_triangle_directions[i][3 * lv + 1],
-                   global_triangle_directions[i][3 * lv + 2]}};
-      std::array<double, 3> pt = v->point();
-      GeoLog::add(pt, dir, viewName);
-    }
-  }
-  GeoLog::flush();
-}
-
-void showUVParametrization(GFace *gf, const std::vector<MElement *> &elts,
-                           const std::string &viewName = "uv")
-{
-  std::vector<std::vector<double>> values_u;
-  std::vector<std::vector<double>> values_v;
-  for(MElement *t : elts) {
-    std::vector<SPoint2> tris_uvs = paramOnElement(gf, t);
-    std::vector<double> us(tris_uvs.size());
-    std::vector<double> vs(tris_uvs.size());
-    for(size_t k = 0; k < us.size(); ++k) {
-      us[k] = tris_uvs[k][0];
-      vs[k] = tris_uvs[k][1];
-    }
-    values_u.push_back(us);
-    values_v.push_back(vs);
-  }
-  GeoLog::add(elts, values_u, viewName + "_u");
-  GeoLog::add(elts, values_v, viewName + "_v");
-}
-
-void showUVParametrization(GlobalBackgroundMesh &bgm,
-                           const std::string &viewName = "uv")
-{
-  for(auto &kv : bgm.faceBackgroundMeshes) {
-    GFace *gf = kv.first;
-    if(!gf->haveParametrization()) continue;
-    std::vector<MElement *> tris;
-    for(MTriangle &t : kv.second.triangles) { tris.push_back(&t); }
-    showUVParametrization(gf, tris, viewName);
-  }
-  GeoLog::flush();
 }
 
 void printSizeMapStats(const std::vector<MTriangle *> &triangles,
@@ -465,7 +407,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
     return 0;
   }
 
-  const bool SHOW_INTERMEDIATE_VIEWS = (Msg::GetVerbosity() >= 99);
 
   Msg::Info("Build background mesh and guiding field ...");
   bool externalSizemap = false;
@@ -655,11 +596,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
           singularities[k].first.z()};
       }
 
-      if(SHOW_INTERMEDIATE_VIEWS) {
-        for(auto &kv : singularities) {
-          GeoLog::add(kv.first, double(kv.second), "singularities");
-        }
-      }
 
       std::vector<std::array<double, 9>> triangleDirections;
       int sc = convertToPerTriangleCrossFieldDirections(
@@ -787,10 +723,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
    *          should be improved if this step is time-consuming in the
    *          global pipeline. */
 
-  if(SHOW_INTERMEDIATE_VIEWS) {
-    showCrossFieldInView(global_triangles, global_triangle_directions,
-                         "cross_field");
-  }
 
   /* Global operations */
 
@@ -863,26 +795,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
     }
   }
 
-  if(SHOW_INTERMEDIATE_VIEWS) {
-    std::vector<MElement *> elements =
-      dynamic_cast_vector<MTriangle *, MElement *>(global_triangles);
-    GeoLog::add(elements, sizeMap, "size_map");
-    GeoLog::flush();
-    // showUVParametrization(bmesh);
-    std::unordered_map<MVertex *, double> sizemap_init;
-    for(auto &kv : global_size_map) {
-      MVertex *v = kv.first;
-      auto it = sizemap_init.find(v);
-      if(it == sizemap_init.end()) {
-        sizemap_init[kv.first] = kv.second; /* "natural" size */
-      }
-      else {
-        it->second = std::min(it->second, kv.second);
-      }
-    }
-    GeoLog::add(elements, sizemap_init, "size_map_init");
-    GeoLog::flush();
-  }
 
   printSizeMapStats(global_triangles, sizeMap);
 

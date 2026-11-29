@@ -5,8 +5,6 @@ set(QMT_SRC
   qmtSizeMap.cpp
   qmtMeshUtils.cpp
   arrayGeometry.cpp
-  cppUtils.cpp
-  geolog.cpp
   row_echelon_integer.cpp
   qoFace.cpp
   qoOptimizer.cpp

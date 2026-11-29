@@ -58,10 +58,6 @@ struct GFaceMeshPatch {
 
 
 bool buildBoundary (const std::vector<MElement*>& elements, std::vector<MVertex*>& bnd);
-bool buildBoundaries(const std::vector<MElement*>& elements, std::vector<std::vector<MVertex*> >& loops);
-bool patchFromElements(GFace* gf, const std::vector<MElement*>& elements, GFaceMeshPatch& patch, bool forceEvenIfBadBoundary = false);
-bool patchFromQuads(GFace* gf, const std::vector<MQuadrangle*>& quads, GFaceMeshPatch& patch, bool forceEvenIfBadBoundary = false);
-
 
 
 bool patchIsTopologicallyValid(const GFaceMeshPatch& patch);
@@ -104,15 +100,6 @@ bool fillGFaceInfo(GFace* gf, GFaceInfo& info);
 bool isTopologicalDisk(const GFaceInfo& info);
 bool haveConcaveCorners(const GFaceInfo& info);
 
-void computeSICNquality(const std::vector<MElement*>& elements, double& sicnMin, double& sicnAvg);
-void computeSICNquality(GFace* gf, double& sicnMin, double& sicnAvg);
-void computeSICNquality(GRegion* gr, double& sicnMin, double& sicnAvg);
-
-void errorAndAbortIfNegativeElement(GFace* gf, const std::vector<MElement*>& elts, const std::string& msg = "");
-void errorAndAbortIfInvalidVertexInElements(const std::vector<MElement*>& elts, const std::string& msg = "");
-void errorAndAbortIfInvalidVertexInModel(GModel* gm, const std::string& msg = "");
-
-std::string randomIdentifier();
 
 struct GFaceMeshDiff {
   GFace* gf = nullptr;

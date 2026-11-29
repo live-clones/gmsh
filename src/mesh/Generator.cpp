@@ -72,7 +72,6 @@
 #include "qmtQuadCavityRemeshing.h"
 #include "qmtMeshGeometryOptimization.h"
 #include "arrayGeometry.h"
-#include "geolog.h"
 #endif
 
 #if defined(HAVE_QUADMESHINGTOOLS)

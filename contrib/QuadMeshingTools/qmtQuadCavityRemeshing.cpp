@@ -41,7 +41,6 @@
 #include "qmtMeshUtils.h"
 #include "qmtMeshGeometryOptimization.h"
 #include "row_echelon_integer.hpp"
-#include "geolog.h"
 #include "robin_hood.h" // fast unordered_set and unordered_map
 
 using namespace CppUtils;
@@ -81,7 +80,6 @@ namespace QMT {
   using id2 = std::array<id, 2>;
   using id4 = std::array<id, 4>;
 
-  constexpr bool DBG_VERBOSE = false;
 
   /* Quad meshes of patterns, known at compile time
    * These patterns must be CONVEX
@@ -783,7 +781,6 @@ namespace QMT {
     MVertex *oldCenter = NULL /* initial guess for new positions */
   )
   {
-    constexpr bool DBG_VIZU = false;
     if(P.sides.size() != sides.size()) {
       Msg::Error("wrong input sizes ... pattern: %li sides, input: %li sides",
                  P.sides.size(), sides.size());
@@ -1078,7 +1075,6 @@ bool patchIsRemeshableWithQuadPattern(
   for(size_t i = 0; i < patterns.size(); ++i)
     if(check[i]) {
       const QuadMeshPattern &P = patterns[i];
-      // DBG(" ", i, P.ncorners, P.sides.size());;
       if(Ncorners != P.ncorners) continue;
       if(sideSizes.size() != P.sides.size()) continue;
 
@@ -1350,7 +1346,6 @@ int meshFaceWithGlobalPattern(GFace *gf, bool invertNormalsForQuality,
   if(sides.size() == 0) {
     Msg::Debug("face %i (%li edges), failed to build sides", gf->tag(),
                edges.size());
-    // DBG(disk);
     //    gf->set(oldEdges);
     return -1;
   }
@@ -1467,11 +1462,6 @@ int meshFaceWithGlobalPattern(GFace *gf, bool invertNormalsForQuality,
                                       invertNormalsForQuality, sp, diff);
 
   if(st != 0) {
-    if(DBG_VERBOSE) {
-      Msg::Debug(
-        "remesh cavity: %li quads, failed to remesh path with quad pattern",
-        oldElements.size());
-    }
     if(sp) delete sp;
     return -1;
   }

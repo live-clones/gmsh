@@ -31,7 +31,6 @@
 #include "cppUtils.h"
 #include "qmtMeshUtils.h"
 #include "arrayGeometry.h"
-#include "geolog.h"
 
 /* WinslowUntangler includes */
 #include "WinslowUntangler.h"
@@ -42,9 +41,6 @@
 #include <Eigen/IterativeLinearSolvers>
 #endif
 
-constexpr bool DBG_VIZU_K = false;
-constexpr bool DBG_VIZU_G = false;
-constexpr bool DBG_VIZU_U = false;
 
 using namespace CppUtils;
 using namespace ArrayGeometry;
@@ -67,7 +63,6 @@ namespace QMT {
   constexpr size_t NO_SIZE_T = (size_t)-1;
   constexpr uint32_t NO_U32 = (uint32_t)-1;
 
-  bool SHOW_QUALITY = false; /* Debug only */
 
   inline bool kernelWinslowSpecialStencil(const vec3 ptsStencil[8],
                                           vec3 &newPos)
@@ -207,31 +202,6 @@ namespace QMT {
     }
   }
 
-  double stencilAverageLength(const std::array<vec3, 8> &stencil)
-  {
-    double avg = 0.;
-    const uint32_t N = stencil.size();
-    for(uint32_t i = 0; i < N; ++i) {
-      const vec3 &p0 = stencil[i];
-      const vec3 &p1 = stencil[(i + 1) % N];
-      avg += length(p1 - p0);
-    }
-    avg /= double(N);
-    return avg;
-  }
-
-  double stencilAverageLength(const std::vector<vec3> &stencil)
-  {
-    double avg = 0.;
-    const uint32_t N = stencil.size();
-    for(uint32_t i = 0; i < N; ++i) {
-      const vec3 &p0 = stencil[i];
-      const vec3 &p1 = stencil[(i + 1) % N];
-      avg += length(p1 - p0);
-    }
-    avg /= double(N);
-    return avg;
-  }
 
   /* p0, p1, p2, p3: the four (ordered and oriented) corners
    * Quad normal reference computed from the corners. Element should not
@@ -270,17 +240,6 @@ namespace QMT {
     const double q1 = a1 / (len0_sq + len1_sq);
     const double q2 = a2 / (len1_sq + len2_sq);
     const double q3 = a3 / (len2_sq + len3_sq);
-    if(SHOW_QUALITY && (q0 < 0 || q1 < 0 || q2 < 0 || q3 < 0)) {
-      vec3 mid = (p0 + p1 + p2 + p3) * 0.25;
-      DBG(q0, q1, q2, q3);
-      GeoLog::add(mid, Nc, "Nc");
-      GeoLog::add(p0, N0, "Ni");
-      GeoLog::add(p1, N1, "Ni");
-      GeoLog::add(p2, N2, "Ni");
-      GeoLog::add(p3, N3, "Ni");
-      GeoLog::add({p0, p1, p2, p3}, 0., "quad");
-      GeoLog::flush();
-    }
     return 2. * std::min(std::min(q0, q1), std::min(q2, q3));
   }
 
@@ -667,60 +626,6 @@ namespace QMT {
     return true;
   }
 
-  bool
-  getPlanarParametrization(const GFaceMeshPatch &patch,
-                           std::unordered_map<MVertex *, SPoint2> &vertexParam)
-  {
-    if(patch.intVertices.size() == 0) return false;
-    GFace *gf = patch.gf;
-    if(!gf->haveParametrization()) return false;
-    vertexParam.clear();
-
-    /* If periodic parametrization, get periods */
-    double Ts[2] = {0., 0.};
-    if(gf->periodic(0)) Ts[0] = gf->period(0);
-    if(gf->periodic(1)) Ts[1] = gf->period(1);
-
-    VertexToVertexMap v2v;
-    buildVertexToVertexMap(patch.elements, v2v);
-    MVertex *v0 = patch.intVertices[0];
-
-    std::queue<MVertex *> Q;
-    Q.push(v0);
-    SPoint2 uv0(0., 0.);
-    v0->getParameter(0, uv0.data()[0]);
-    v0->getParameter(1, uv0.data()[1]);
-    vertexParam[v0] = uv0;
-    while(Q.size() > 0) {
-      MVertex *v = Q.front();
-      Q.pop();
-      SPoint2 uv = vertexParam[v];
-      for(MVertex *v2 : v2v[v]) {
-        auto it = vertexParam.find(v2);
-        if(it != vertexParam.end()) {
-          if(Ts[0] != 0. || Ts[1] != 0.) {
-            /* Check jump */
-            SPoint2 uv2 = it->second;
-            if(Ts[0] != 0. && std::abs(uv.x() - uv2.x()) > 0.5 * Ts[0])
-              return false;
-            if(Ts[1] != 0. && std::abs(uv.y() - uv2.y()) > 0.5 * Ts[1])
-              return false;
-          }
-          continue;
-        }
-        SPoint2 uv2(0., 0.);
-        bool okr = reparamMeshVertexOnFaceWithRef(patch.gf, v2, uv, uv2);
-        if(!okr) {
-          Msg::Debug("getPlanarParametrization | failed to reparam v2");
-          return false;
-        }
-        vertexParam[v2] = uv2;
-        Q.push(v2);
-      }
-    }
-
-    return true;
-  }
 
   bool solveLaplaceLinearSystem(size_t nInterior,
                                 const vector<vector<size_t> > &v2v,
@@ -837,21 +742,6 @@ namespace QMT {
     const double q1 = a1 / (len0_sq + len1_sq);
     const double q2 = a2 / (len1_sq + len2_sq);
     const double q3 = a3 / (len2_sq + len3_sq);
-    if(SHOW_QUALITY && (q0 < 0 || q1 < 0 || q2 < 0 || q3 < 0)) {
-      DBG("------");
-      DBG(len0_sq, len1_sq, len2_sq, len3_sq);
-      DBG(N);
-      DBG(N0, N1, N2, N3);
-      DBG(q0, q1, q2, q3);
-      vec3 mid = (p0 + p1 + p2 + p3) * 0.25;
-      GeoLog::add(mid, N, "Ni");
-      GeoLog::add(p0, N0, "Ni");
-      GeoLog::add(p1, N1, "Ni");
-      GeoLog::add(p2, N2, "Ni");
-      GeoLog::add(p3, N3, "Ni");
-      GeoLog::add({p0, p1, p2, p3}, 0., "quad");
-      GeoLog::flush();
-    }
     return 2. * std::min(std::min(q0, q1), std::min(q2, q3));
   }
 
@@ -932,7 +822,6 @@ namespace QMT {
       const vec2 uv_0 = {v[3], v[4]};
       double du = 0.;
       double dv = 0.;
-      // DBG(uv_0, ring.jump);
       for(uint32_t i = 0; i < ring.n; ++i) {
         double duc = abs_diff_wperiod(
           ring.p_uv[i][3], ring.p_uv[(i + 1) % ring.n][3], ring.jump[0]);
@@ -1008,7 +897,6 @@ namespace QMT {
             double disp = length(vec3{newPos.x(), newPos.y(), newPos.z()} -
                                  vec3{v[0], v[1], v[2]});
             // if (disp > 1 || dispMax > 1) {
-            //   // DBG(disp, dispMax, v, deltaUV, uv, ring.jump);
             //   // abort();
             //   //gmsh::fltk::run();
             //   //abort();
@@ -1068,13 +956,6 @@ int patchOptimizeGeometryGlobal(GFaceMeshPatch &patch, GeomOptimStats &stats)
     return -1;
   }
 
-  bool debugCreateViews = DBG_VIZU_G;
-  if(Msg::GetVerbosity() >= 999 &&
-     CTX::instance()->debugSurface == patch.gf->tag()) {
-    debugCreateViews = true;
-  }
-  const int rdi = (int)(((double)rand() / RAND_MAX) *
-                        1e4); /* only to get a random name for debugging */
 
   double t1 = Cpu();
 
@@ -1131,10 +1012,6 @@ int patchOptimizeGeometryGlobal(GFaceMeshPatch &patch, GeomOptimStats &stats)
     return -1;
   }
 
-  if(debugCreateViews) {
-    GeoLog::add(patch.elements, "optim_Duv_IN_" + std::to_string(rdi) + "_" +
-                                  std::to_string(stats.sicnAvgBefore));
-  }
 
   /* Apply CAD mapping */
   for(MVertex *v : patch.intVertices) {
@@ -1153,10 +1030,6 @@ int patchOptimizeGeometryGlobal(GFaceMeshPatch &patch, GeomOptimStats &stats)
 
   computeSICN(patch.elements, stats.sicnMinAfter, stats.sicnAvgAfter);
 
-  if(debugCreateViews) {
-    GeoLog::add(patch.elements, "optim_Duv_OUT_" + std::to_string(rdi) + "_" +
-                                  std::to_string(stats.sicnAvgAfter));
-  }
 
   double t2 = Cpu();
   stats.timeCpu = t2 - t1;
@@ -1285,7 +1158,6 @@ bool kernelLoopWithParametrization(GFaceMeshPatch &patch,
         // TODO: lock vertex is local dx reduction
       }
     }
-    // DBG(iter, nMoved, iterQmin);
   }
 
   /* Update the positions */
@@ -1552,15 +1424,6 @@ bool kernelLoopWithProjection(GFaceMeshPatch &patch,
   return true;
 }
 
-vec3 quad_opposite_right_angled_corner(vec3 pPrev, vec3 pCorner, vec3 pNext)
-{
-  double radius = 0.5 * length(pPrev - pNext);
-  vec3 center = 0.5 * (pPrev + pNext);
-  if(length(center - pCorner) < 1.e-10) { return center; }
-  vec3 dir = center - pCorner;
-  normalize(dir);
-  return center + radius * dir;
-}
 
 size_t nbVerticesOnBoundary(const GFaceMeshPatch &patch)
 {
@@ -1575,13 +1438,6 @@ bool patchOptimizeGeometryWithKernel(GFaceMeshPatch &patch,
                                      GeomOptimStats &stats)
 {
   /* Debug visualization */
-  bool debugCreateViews = DBG_VIZU_K;
-  if(Msg::GetVerbosity() >= 999 &&
-     CTX::instance()->debugSurface == patch.gf->tag()) {
-    debugCreateViews = true;
-  }
-  const int rdi = (int)(((double)rand() / RAND_MAX) *
-                        1e4); /* only to get a random name for debugging */
 
   GFace *gf = patch.gf;
   if(gf == NULL || patch.elements.size() == 0) return false;
@@ -1607,13 +1463,6 @@ bool patchOptimizeGeometryWithKernel(GFaceMeshPatch &patch,
   if(opt.sp != nullptr) useParam = false;
   if(opt.force3DwithProjection) useParam = false;
 
-  if(debugCreateViews) {
-    std::string method =
-      "K" + (useParam ? std::string("uv") : std::string("3d+p"));
-    GeoLog::add(patch.elements, "optim_" + method + "_IN_" +
-                                  std::to_string(rdi) + "_" +
-                                  std::to_string(stats.sicnAvgBefore));
-  }
 
   if(useParam) {
     bool okl = kernelLoopWithParametrization(patch, opt, stats);
@@ -1648,15 +1497,6 @@ bool patchOptimizeGeometryWithKernel(GFaceMeshPatch &patch,
     cancel = true;
   }
 
-  /* Debug visualization */
-  if(debugCreateViews) {
-    std::string method =
-      "K" + (useParam ? std::string("uv") : std::string("3d+p"));
-    GeoLog::add(patch.elements, "optim_" + method + "_OUT_" +
-                                  std::to_string(rdi) + "_" +
-                                  std::to_string(stats.sicnAvgAfter));
-    GeoLog::flush();
-  }
 
   double t2 = Cpu();
   stats.timeCpu = t2 - t1;
@@ -1730,736 +1570,4 @@ bool patchProjectOnSurface(GFaceMeshPatch &patch, SurfaceProjector *sp)
   return true;
 }
 
-bool optimizeGeometryQuadMesh(GFace *gf, SurfaceProjector *sp, double timeMax,
-                              bool withBackup)
-{
-  // TODO FIXME: replace by optimizeGeometryQuadTriMesh when it works well
 
-  if(!gf->haveParametrization() && sp == nullptr) {
-    Msg::Error("optimize geometry: face %i, no CAD and no surface projector",
-               gf->tag());
-    return false;
-  }
-
-  if(gf->quadrangles.size() == 0) {
-    Msg::Error("optimize geometry: face %i, no quads", gf->tag());
-    return false;
-  }
-
-  bool forceEvenIfBadBoundary = true;
-  GFaceMeshPatch patch;
-  bool okp = patchFromQuads(gf, gf->quadrangles, patch, forceEvenIfBadBoundary);
-  if(!okp) {
-    Msg::Warning("optimize geometry: face %i, failed to build patch",
-                 gf->tag());
-    return false;
-  }
-
-  bool debugCreateViews = DBG_VIZU_G;
-  if(Msg::GetVerbosity() >= 999 &&
-     CTX::instance()->debugSurface == patch.gf->tag()) {
-    debugCreateViews = true;
-  }
-  const int rdi = (int)(((double)rand() / RAND_MAX) *
-                        1e4); /* only to get a random name for debugging */
-
-  /* Idea is to try many things (with backups each time):
-   * - if planar: Winslow untangler
-   * - else:
-   *   - if CAD: try Winslow untangler in uv
-   *   - try Winslow untangler on mean plane
-   * - kernel smoother with proj
-   */
-
-  bool backupRestore = true;
-  GeometryOptimizer optu;
-  optu.initialize(patch, sp);
-  bool oku = false;
-  if(gf->geomType() == GEntity::Plane || !gf->haveParametrization()) {
-    /* Winslow untangler on mean plane */
-    size_t iter = 10;
-    bool projectOnCad = true;
-    GeometryOptimizer::PlanarMethod method =
-      GeometryOptimizer::PlanarMethod::MeanPlane;
-    oku = optu.smoothWithWinslowUntangler(method, iter, backupRestore,
-                                          projectOnCad);
-  }
-  else if(gf->haveParametrization()) {
-    /* Winslow untangler on uv param */
-    size_t iter = 10;
-    bool projectOnCad = true;
-    GeometryOptimizer::PlanarMethod method =
-      GeometryOptimizer::PlanarMethod::ParamCAD;
-    // TODOMX: untangler in UV disabled for the moment
-    //         should enable it only if param has no large distortion ?
-    // oku = optu.smoothWithWinslowUntangler(method, iter, backupRestore,
-    // projectOnCad);
-    //    if(!oku) { /* try mean plane ... */
-    //      method = GeometryOptimizer::PlanarMethod::MeanPlane;
-    //      oku = optu.smoothWithWinslowUntangler(method, iter, backupRestore,
-    //                                            projectOnCad);
-    //    }
-  }
-
-  double minSICN = DBL_MAX;
-  double avgSICN = 0.;
-  computeSICN(patch.elements, minSICN, avgSICN);
-  if(!oku || minSICN < 0.5) {
-    int countMax = 3;
-    bool running = true;
-    size_t niter = 50;
-    int count = 0;
-    if(gf->geomType() == GEntity::Plane) {
-      /* Much faster projection, we can smooth */
-      niter = 100;
-    }
-    GeomOptimOptions opt;
-    opt.sp = sp;
-    opt.outerLoopIterMax = niter;
-    opt.timeMax = timeMax;
-    opt.localLocking = true;
-    opt.dxGlobalMax = 1.e-3;
-    opt.dxLocalMax = 1.e-5;
-    opt.force3DwithProjection = true;
-    opt.withBackup = false;
-    SmoothingKernel kernelRegular = SmoothingKernel::WinslowFDM;
-
-    if(false && gf->tag() == 100170) {
-      Msg::Warning("SPECIAL SMOOTHING FOR DEBUGGING");
-      niter = 100;
-      countMax = 5;
-      opt.dxGlobalMax = 1.e-5;
-      opt.dxLocalMax = 1.e-7;
-      kernelRegular = SmoothingKernel::Laplacian;
-    }
-
-    double t0 = Cpu();
-
-    bool smartVariant = false;
-    while(running && count < countMax) {
-      running = false;
-      count += 1;
-      if(Cpu() - t0 > timeMax) {
-        Msg::Debug("optimize geometry: face %i, reached time limit", gf->tag());
-        break;
-      }
-
-      PatchGeometryBackup backup(patch);
-      double minSICNb = DBL_MAX;
-      double avgSICNb = 0.;
-      computeSICN(patch.elements, minSICNb, avgSICNb);
-
-      bool finalCADprojection = false;
-      double t1 = Cpu();
-      optu.smoothWithKernel(kernelRegular, SmoothingKernel::Laplacian, timeMax,
-                            niter, false, true, 1.e-5, 1.e-3, true,
-                            finalCADprojection, smartVariant);
-
-      double etime = Cpu() - t1;
-      double minSICNa = DBL_MAX;
-      double avgSICNa = 0.;
-      computeSICN(patch.elements, minSICNa, avgSICNa);
-
-      bool keep = true;
-      if(minSICNa < minSICNb && avgSICNa < avgSICNb) keep = false;
-      if(minSICNa < 0.1 && minSICNa < minSICNb) keep = false;
-      if(minSICNa < 0.75 * minSICNb) keep = false;
-
-      if(false && gf->tag() == 100170) {
-        Msg::Warning("SPECIAL SMOOTHING FOR DEBUGGING");
-        keep = true;
-        niter *= 1.5;
-        running = true;
-      }
-
-      if(keep) {
-        Msg::Debug("- Face %i: kernel smoothing (Mix Winslow/Angle, explicit "
-                   "with projections, %li vertices, %li iter max, %.3f sec), "
-                   "SICN min: %f -> %f, avg: %f -> %f",
-                   gf->tag(), gf->mesh_vertices.size(), niter, etime, minSICNb,
-                   minSICNa, avgSICNb, avgSICNa);
-        if(minSICNa >= minSICNb && 0.99 * avgSICNa > avgSICNb && etime < 1) {
-          niter *= 1.5;
-          running = true;
-        }
-      }
-      else {
-        if(smartVariant) {
-          /* Already using smart variant, time to stop .. */
-          Msg::Debug("- Face %i: worst quality after global smoothing (Mix "
-                     "Winslow/Angle, explicit, %li iter max), roll back (SICN "
-                     "min: %f -> %f, avg: %f -> %f)",
-                     gf->tag(), niter, minSICNb, minSICNa, avgSICNb, avgSICNa);
-          if(withBackup) { backup.restore(); }
-          break;
-        }
-        else {
-          Msg::Debug("- Face %i: worst quality after global smoothing (Mix "
-                     "Winslow/Angle, explicit, %li iter max), roll back, try "
-                     "smart (SICN min: %f -> %f, avg: %f -> %f)",
-                     gf->tag(), niter, minSICNb, minSICNa, avgSICNb, avgSICNa);
-          if(withBackup) { backup.restore(); }
-          /* Try to smooth with smart variant ... */
-          running = true;
-          smartVariant = true;
-          count -= 1;
-        }
-      }
-    }
-  }
-
-  double minSICNf = DBL_MAX;
-  double avgSICNf = 0.;
-  computeSICN(patch.elements, minSICNf, avgSICNf);
-  Msg::Info("- Face %i: SICN min: %f -> %f, avg: %f -> %f", gf->tag(), minSICN,
-            minSICNf, avgSICN, avgSICNf);
-
-  return true;
-}
-
-bool optimizeGeometryQuadTriMesh(GFace *gf, SurfaceProjector *sp,
-                                 double timeMax)
-{
-  // TODO FIXME: replace by optimizeGeometryQuadMesh when it works well
-
-  if(!gf->haveParametrization() && sp == nullptr) {
-    Msg::Error("optimize geometry: face %i, no CAD and no surface projector",
-               gf->tag());
-    return false;
-  }
-
-  if(gf->quadrangles.size() == 0) {
-    Msg::Error("optimize geometry: face %i, no quads", gf->tag());
-    return false;
-  }
-
-  bool forceEvenIfBadBoundary = true;
-  GFaceMeshPatch patch;
-  std::vector<MElement *> elements =
-    dynamic_cast_vector<MQuadrangle *, MElement *>(gf->quadrangles);
-  append(elements, dynamic_cast_vector<MTriangle *, MElement *>(gf->triangles));
-  bool okp = patchFromElements(gf, elements, patch, forceEvenIfBadBoundary);
-  if(!okp) {
-    Msg::Warning("optimize geometry: face %i, failed to build patch",
-                 gf->tag());
-    return false;
-  }
-
-  bool debugCreateViews = DBG_VIZU_G;
-  if(Msg::GetVerbosity() >= 999 &&
-     CTX::instance()->debugSurface == patch.gf->tag()) {
-    debugCreateViews = true;
-  }
-  const int rdi = (int)(((double)rand() / RAND_MAX) *
-                        1e4); /* only to get a random name for debugging */
-
-  int countMax = 3;
-  bool running = true;
-  size_t niter = 50;
-  int count = 0;
-  if(gf->geomType() == GEntity::Plane) {
-    /* Much faster projection, we can smooth */
-    niter = 100;
-  }
-
-  double t0 = Cpu();
-
-  while(running && count < countMax) {
-    running = false;
-    count += 1;
-    if(Cpu() - t0 > timeMax) {
-      Msg::Debug("optimize geometry: face %i, reached time limit", gf->tag());
-      break;
-    }
-
-    PatchGeometryBackup backup(patch);
-
-    double minSICNb = DBL_MAX;
-    double avgSICNb = 0.;
-    computeSICN(patch.elements, minSICNb, avgSICNb);
-
-    if(debugCreateViews) {
-      std::string method = "GFace_K";
-      GeoLog::add(patch.elements, "optim_" + method + "_IN_" +
-                                    std::to_string(rdi) + "_" +
-                                    std::to_string(minSICNb));
-    }
-
-    GeomOptimStats stats;
-    GeomOptimOptions opt;
-    opt.sp = sp;
-    opt.outerLoopIterMax = niter;
-    opt.timeMax = timeMax;
-    opt.localLocking = true;
-    opt.dxGlobalMax = 1.e-3;
-    opt.dxLocalMax = 1.e-5;
-    opt.force3DwithProjection = true;
-    opt.withBackup = false;
-    double t1 = Cpu();
-    bool okk = kernelLoopWithProjection(patch, opt, stats);
-    if(!okk) { return false; }
-    double etime = Cpu() - t1;
-
-    double minSICNa = DBL_MAX;
-    double avgSICNa = 0.;
-    computeSICN(patch.elements, minSICNa, avgSICNa);
-
-    bool keep = true;
-    if(minSICNa < minSICNb && avgSICNa < avgSICNb) keep = false;
-    if(minSICNa < 0.1 && minSICNa < minSICNb) keep = false;
-    if(minSICNa < 0.75 * minSICNb) keep = false;
-
-    if(debugCreateViews) {
-      std::string method = "GFace_K";
-      GeoLog::add(patch.elements,
-                  "optim_" + method + "_OUT_" + std::to_string(rdi) + "_" +
-                    std::to_string(minSICNa) + "_keep=" + std::to_string(keep));
-    }
-
-    if(keep) {
-      Msg::Debug("- Face %i: kernel smoothing (Mix Winslow/Angle, explicit "
-                 "with projections, %li vertices, %li iter max, %.3f sec), "
-                 "SICN min: %f -> %f, avg: %f -> %f",
-                 gf->tag(), gf->mesh_vertices.size(), niter, etime, minSICNb,
-                 minSICNa, avgSICNb, avgSICNa);
-      if(minSICNa >= minSICNb && 0.99 * avgSICNa > avgSICNb && etime < 1) {
-        niter *= 1.5;
-        running = true;
-      }
-    }
-    else {
-      Msg::Debug("- Face %i: worst quality after global smoothing (Mix "
-                 "Winslow/Angle, explicit, %li iter max), roll back (SICN min: "
-                 "%f -> %f, avg: %f -> %f)",
-                 gf->tag(), niter, minSICNb, minSICNa, avgSICNb, avgSICNa);
-      backup.restore();
-      break;
-    }
-  }
-
-  return true;
-}
-
-bool GeometryOptimizer::initialize(GFaceMeshPatch &patch, SurfaceProjector *_sp)
-{
-  std::vector<std::vector<uint32_t> > v2q;
-  std::vector<std::vector<uint32_t> > oneRings;
-  patchPtr = &patch;
-  sp = _sp;
-  bool okc = buildCondensedStructure(patch.elements, patch.intVertices, old2new,
-                                     new2old, quads, v2q, oneRings, points);
-  if(!okc) {
-    Msg::Warning(
-      "GeometryOptimizer initialize: failed to build condensed representation");
-    return false;
-  }
-  compress(oneRings, one_ring_first, one_ring_values);
-  nFree = patch.intVertices.size();
-  if(patch.gf->haveParametrization()) {
-    uvs.resize(points.size());
-    for(size_t v = 0; v < nFree; ++v) {
-      new2old[v]->getParameter(0, uvs[v][0]);
-      new2old[v]->getParameter(1, uvs[v][1]);
-    }
-  }
-  return true;
-}
-
-bool GeometryOptimizer::smoothWithKernel(
-  SmoothingKernel kernelRegular, SmoothingKernel kernelIrregular,
-  double timeMax, int iterMax, double withBackup,
-  bool localLocking, /* Lock if small displacement, unlocked neighbors else */
-  double dxLocalMax, /* lock a vertex if dx < dxLocalMax * local_size */
-  double dxGlobalMax, /* stop if sum(dx) < dxGlobalMax * sum(dx_0) */
-  bool project, /* project with SurfaceProjector */
-  bool finalCADprojection, bool smartVariant)
-{
-  /* Geometry backup */
-  PatchGeometryBackup *backup = nullptr;
-  double sicnMinBefore = -1.; /* if no element */
-  double sicnAvgBefore = -1.;
-  if(withBackup) {
-    computeSICN(patchPtr->elements, sicnMinBefore, sicnAvgBefore);
-    backup = new PatchGeometryBackup(*patchPtr);
-  }
-
-  /* Local sizes */
-  vector<double> localAvgSize(nFree, 0.);
-  for(size_t v = 0; v < nFree; ++v) {
-    size_t n = one_ring_first[v + 1] - one_ring_first[v];
-    if(n == 0) continue;
-    for(size_t lv = 0; lv < n; ++lv) {
-      uint32_t v2 = one_ring_values[one_ring_first[v] + lv];
-      localAvgSize[v] += length(points[v] - points[v2]);
-    }
-    localAvgSize[v] /= double(n);
-  }
-
-  /* Initialization: all free vertices unlocked */
-  std::vector<bool> locked(nFree, false);
-
-  /* Explicit smoothing loop */
-  double t0 = Cpu();
-  double sum_dx0 = 0;
-  std::vector<vec3> stencilIrreg(10);
-  for(int iter = 0; iter < iterMax; ++iter) {
-    size_t nMoved = 0;
-
-    double sum_dx = 0.;
-    /* Loop over interior vertices */
-    for(size_t v = 0; v < nFree; ++v) {
-      if(locked[v]) continue;
-
-      vec3 newPos = points[v];
-      vec2 newUv;
-      if(uvs.size()) { newUv = uvs[v]; }
-
-      bool ok = movePointWithKernelAndProjection(
-        v, points, one_ring_first, one_ring_values, kernelRegular,
-        kernelIrregular, project, sp, newPos, newUv, smartVariant);
-      if(ok) {
-        double dx = length(newPos - points[v]);
-        sum_dx += dx;
-        /* Modify the coordinates */
-        points[v] = newPos;
-        if(uvs.size()) uvs[v] = newUv;
-        if(localLocking && dx < dxLocalMax * localAvgSize[v]) {
-          locked[v] = true;
-        }
-        else {
-          nMoved += 1;
-        }
-      }
-      else {
-        locked[v] = true;
-      }
-    }
-
-    if(iter == 0) { sum_dx0 = sum_dx; }
-    else {
-      if(sum_dx < dxGlobalMax * sum_dx0) {
-        Msg::Debug(
-          "smoothWithKernel: stop at iter %li/%li because sum_dx = %f < %f",
-          iter, iterMax, sum_dx, dxGlobalMax * sum_dx0);
-        break;
-      }
-      if(nMoved == 0) {
-        Msg::Debug(
-          "smoothWithKernel: stop at iter %li/%li because no point moved", iter,
-          iterMax);
-        break;
-      }
-    }
-
-    if(Cpu() - t0 > timeMax) {
-      Msg::Debug(
-        "smoothWithKernel: stop at iter %li/%li because timeout (%f sec)", iter,
-        iterMax, Cpu() - t0);
-      break;
-    }
-  }
-
-  /* Update the positions */
-  for(size_t i = 0; i < nFree; ++i) {
-    MVertex *v = new2old[i];
-    v->setXYZ(points[i][0], points[i][1], points[i][2]);
-    if(uvs.size()) {
-      v->setParameter(0, uvs[i][0]);
-      v->setParameter(1, uvs[i][1]);
-
-      if(finalCADprojection) {
-        SPoint3 query = v->point();
-        GPoint proj = patchPtr->gf->closestPoint(query, uvs[i].data());
-        if(proj.succeeded()) {
-          v->setXYZ(proj.x(), proj.y(), proj.z());
-          v->setParameter(0, proj.u());
-          v->setParameter(1, proj.v());
-        }
-      }
-    }
-  }
-
-  if(withBackup && backup) {
-    double sicnMinAfter;
-    double sicnAvgAfter;
-    computeSICN(patchPtr->elements, sicnMinAfter, sicnAvgAfter);
-    if(sicnMinAfter < sicnMinBefore) { backup->restore(); }
-  }
-
-  if(backup) delete backup;
-
-  return true;
-}
-
-void invertTrianglesIfNecessary(
-  const std::vector<std::array<double, 2> > &points,
-  std::vector<std::array<uint32_t, 3> > &tris)
-{
-  double area = 0.;
-  for(size_t i = 0; i < tris.size(); ++i) {
-    area +=
-      triangleArea(points[tris[i][0]], points[tris[i][1]], points[tris[i][2]]);
-  }
-  if(area < 0.) {
-    Msg::Debug(
-      "invert 2D triangle orientations (total area was %f for %li tris)", area,
-      tris.size());
-    for(size_t i = 0; i < tris.size(); ++i) {
-      uint32_t v1 = tris[i][1];
-      tris[i][1] = tris[i][2];
-      tris[i][2] = v1;
-    }
-  }
-}
-
-bool GeometryOptimizer::smoothWithWinslowUntangler(PlanarMethod planar,
-                                                   int iterMax,
-                                                   double withBackup,
-                                                   bool finalCADprojection,
-                                                   double nonPlanarRatioMax)
-{
-  if(nFree == 0) {
-    Msg::Debug("geometry optimize: no free vertices, nothing to optimize");
-    return true;
-  }
-  if(nFree == points.size()) {
-    Msg::Debug("geometry optimize: no locked vertices, cannot optimize");
-    return false;
-  }
-  vector<bool> locked(points.size(), false);
-  for(size_t v = nFree; v < points.size(); ++v) { locked[v] = true; }
-  Msg::Debug("- smoothWithWinslowUntangler: method %i, %li/%li free vertices",
-             planar, nFree, points.size());
-
-  /* Initial quality computation */
-  double sicnMin, sicnAvg;
-  computeSICN(patchPtr->elements, sicnMin, sicnAvg);
-  if(DBG_VIZU_U) {
-    GeoLog::add(patchPtr->elements, "optim_NU_IN_" + std::to_string(sicnMin));
-    GeoLog::flush();
-  }
-
-  /* Backup of current geometry */
-  PatchGeometryBackup backup(*patchPtr);
-
-  double t1 = Cpu();
-
-  /* Get planar points for the untangler */
-  std::vector<vec2> points_2D(points.size());
-  mean_plane mp;
-  SVector3 normal, tangent, binormal;
-  SPoint3 pop;
-  if(planar == PlanarMethod::MeanPlane) {
-    /* Compute the mean plane from the locked vertices */
-    std::vector<SPoint3> vInit;
-    vInit.reserve(points.size() - nFree);
-    for(size_t v = nFree; v < points.size(); ++v) {
-      vInit.push_back(SPoint3(points[v][0], points[v][1], points[v][2]));
-    }
-    computeMeanPlaneSimple(vInit, mp);
-    double denom = std::pow(mp.a, 2) + std::pow(mp.b, 2) + std::pow(mp.c, 2);
-    if(denom < 1.e-16) {
-      Msg::Warning("geometry optimize: invalid mean plane");
-      return false;
-    }
-    normal = SVector3(mp.a, mp.b, mp.c);
-    buildOrthoBasis(normal, tangent, binormal);
-    pop = SPoint3(mp.x, mp.y, mp.z);
-
-    /* Projects points on mean plane, with 2D coordinates, before smoothing */
-    {
-      double omax = 0.;
-      double du[2] = {DBL_MAX,-DBL_MAX};
-      double dv[2] = {DBL_MAX,-DBL_MAX};
-      for(size_t v = 0; v < points.size(); ++v) {
-        SPoint3 p(points[v][0], points[v][1], points[v][2]);
-        points_2D[v] = {dot(p - pop, tangent), dot(p - pop, binormal)};
-        omax = std::max(omax,std::abs(dot(p - pop, normal)));
-        du[0] = std::min(du[0],points_2D[v][0]);
-        du[1] = std::max(du[1],points_2D[v][0]);
-        dv[0] = std::min(dv[0],points_2D[v][1]);
-        dv[1] = std::max(dv[1],points_2D[v][1]);
-      }
-      double denom = std::max(du[1]-du[0],dv[1]-dv[0]);
-      if (denom < 1.e-14) return false;
-      double ratio = omax / denom;
-      if (ratio > nonPlanarRatioMax) {
-        if (this->patchPtr && this->patchPtr->gf) {
-          Msg::Debug("- Face %i: cancel mean plane winslow untangling because non planar ratio = %.3f > %.3f",
-              this->patchPtr->gf->tag(),
-              ratio, nonPlanarRatioMax);
-        } else {
-          Msg::Debug("- Untangling: cancel mean plane winslow untangling because non planar ratio = %.3f > %.3f",
-              ratio, nonPlanarRatioMax);
-        }
-        return false;
-      }
-    }
-  }
-  else if(planar == PlanarMethod::ParamCAD) {
-    std::unordered_map<MVertex *, SPoint2> vertexParam;
-    bool okp = getPlanarParametrization(*patchPtr, vertexParam);
-    if(!okp) {
-      Msg::Debug("- Untangle: failed to get planar parametrization from CAD");
-      return false;
-    }
-    for(size_t v = 0; v < points.size(); ++v) {
-      auto it = vertexParam.find(new2old[v]);
-      points_2D[v] = {it->second.x(), it->second.y()};
-    }
-
-    if(DBG_VIZU_U) {
-      for(size_t i = 0; i < quads.size(); ++i) {
-        std::vector<vec3> pts = {
-          {points_2D[quads[i][0]][0], points_2D[quads[i][0]][1], 0.},
-          {points_2D[quads[i][1]][0], points_2D[quads[i][1]][1], 0.},
-          {points_2D[quads[i][2]][0], points_2D[quads[i][2]][1], 0.},
-          {points_2D[quads[i][3]][0], points_2D[quads[i][3]][1], 0.}};
-        GeoLog::add(pts, 0., "nancy_b" + std::to_string(sicnMin));
-      }
-    }
-  }
-
-  /* Triangles from quads */
-  std::vector<std::array<vec2, 3> > triIdealShapes;
-  std::vector<std::array<uint32_t, 3> > triangles;
-  buildTrianglesAndTargetsFromElements(quads, triangles, triIdealShapes);
-
-  /* Planar smoothing with Winslow untangler */
-  Msg::Debug("- Untangle/Smooth quad mesh (%li quads -> %li optim tris, %li "
-             "vertices, SICN min initial: %f) ...",
-             quads.size(), triangles.size(), points_2D.size(), sicnMin);
-  invertTrianglesIfNecessary(points_2D, triangles);
-  int iterMaxOuter = iterMax;
-  int iterMaxInner = 500;
-  int nFailMax = 5;
-  double lambda = 1. / 127.;
-  int verbosity = 0;
-  double timeMax = 1000;
-  if(Msg::GetVerbosity() >= 99) verbosity = 1;
-  std::string pp = "Debug   : ---- ";
-  WinslowUntangler::Options options;
-  options.lambda = lambda;
-  options.maxInnerIterations = iterMaxInner;
-  options.maxOuterIterations = iterMaxOuter;
-  options.maxFailures = nFailMax;
-  options.timeMax = timeMax;
-  options.numThreads = CTX::instance()->numThreadsFor(triangles.size(), 5000);
-  bool oku = WinslowUntangler::untangle2D(points_2D, locked, triangles,
-                                          triIdealShapes, options);
-  if(!oku) { Msg::Debug("---- failed to untangle"); }
-
-  // {
-  //   for (size_t v = 0; v < points_2D.size(); ++v) {
-  //     GeoLog::add({points_2D[v][0],points_2D[v][1],0.},double(locked[v]),"2D_aftersmooth");
-  //   }
-  //   GeoLog::flush();
-  // }
-
-  /* Project back to surface */
-  if(planar == PlanarMethod::MeanPlane) {
-    SPoint3 proj;
-    // {
-    //   for (size_t v = 0; v < points_2D.size(); ++v) {
-    //     SPoint3 onPlane = SPoint3(mp.x,mp.y,mp.z)
-    //       + points_2D[v][0] * tangent
-    //       + points_2D[v][1] * binormal;
-    //     GeoLog::add(onPlane,double(locked[v]),"reproj_plane");
-    //   }
-    //   GeoLog::flush();
-    // }
-    for(size_t v = 0; v < nFree; ++v) {
-      SPoint3 onPlane =
-        pop + points_2D[v][0] * tangent + points_2D[v][1] * binormal;
-
-      GPoint proj;
-      if(sp != nullptr) {
-        proj = sp->closestPoint(onPlane.data(), false, false);
-        if(proj.succeeded()) {
-          points[v] = {proj.x(), proj.y(), proj.z()};
-          if(uvs.size() > 0) { uvs[v] = {proj.u(), proj.v()}; }
-        }
-        else {
-          Msg::Warning("sp proj failed");
-        }
-      }
-      if(patchPtr->gf->haveParametrization() &&
-         (!proj.succeeded() || finalCADprojection)) {
-        double initGuess[2] = {0., 0.};
-        if(uvs.size() > 0) {
-          initGuess[0] = uvs[v][0];
-          initGuess[1] = uvs[v][1];
-        }
-        proj = patchPtr->gf->closestPoint(onPlane.data(), initGuess);
-        if(proj.succeeded()) {
-          points[v] = {proj.x(), proj.y(), proj.z()};
-          if(uvs.size() > 0) { uvs[v] = {proj.u(), proj.v()}; }
-        }
-        else {
-          Msg::Warning("CAD proj failed");
-        }
-      }
-    }
-    /* Update the patch */
-    for(size_t v = 0; v < nFree; ++v) {
-      new2old[v]->setXYZ(points[v][0], points[v][1], points[v][2]);
-      if(uvs.size()) {
-        new2old[v]->setParameter(0, uvs[v][0]);
-        new2old[v]->setParameter(1, uvs[v][1]);
-      }
-    }
-  }
-  else if(planar == PlanarMethod::ParamCAD) {
-    for(size_t v = 0; v < nFree; ++v) {
-      GPoint p = patchPtr->gf->point(points_2D[v][0], points_2D[v][1]);
-      new2old[v]->setXYZ(p.x(), p.y(), p.z());
-      new2old[v]->setParameter(0, points_2D[v][0]);
-      new2old[v]->setParameter(1, points_2D[v][1]);
-    }
-  }
-
-  double t2 = Cpu();
-  double sicnMinA, sicnAvgA;
-  computeSICN(patchPtr->elements, sicnMinA, sicnAvgA);
-
-  if(DBG_VIZU_U) {
-    GeoLog::add(patchPtr->elements, "optim_NU_OUT_" + std::to_string(sicnMinA));
-    GeoLog::flush();
-    if(planar == PlanarMethod::ParamCAD) {
-      for(size_t i = 0; i < quads.size(); ++i) {
-        std::vector<vec3> pts = {
-          {points_2D[quads[i][0]][0], points_2D[quads[i][0]][1], 0.},
-          {points_2D[quads[i][1]][0], points_2D[quads[i][1]][1], 0.},
-          {points_2D[quads[i][2]][0], points_2D[quads[i][2]][1], 0.},
-          {points_2D[quads[i][3]][0], points_2D[quads[i][3]][1], 0.}};
-        GeoLog::add(pts, 0., "nancy_a" + std::to_string(sicnMinA));
-      }
-      GeoLog::flush();
-    }
-  }
-
-  bool keep = true;
-  if(sicnMinA < sicnMin && sicnAvgA < 0.99 * sicnAvg) keep = false;
-  if(sicnMinA < 0. && sicnMinA < sicnMin) keep = false;
-  if(sicnMinA < 0.75 * sicnMin) keep = false;
-  if(keep) {
-    Msg::Debug("optimize with Winslow untangler (uv param: %i): %li/%li free "
-               "vertices, %li elements, SICN min: %.3f -> %.3f, SICN avg: %.3f "
-               "-> %.3f, time: %.3fsec",
-               planar, patchPtr->intVertices.size(), points.size(),
-               patchPtr->elements.size(), sicnMin, sicnMinA, sicnAvg, sicnAvgA,
-               t2 - t1);
-  }
-  else {
-    backup.restore();
-    Msg::Debug("optimize with Winslow untangler (uv param: %i): %li/%li free "
-               "vertices, %li elements, SICN min: %.3f -> %.3f, SICN avg: %.3f "
-               "-> %.3f, time: %.3fsec, rollback",
-               planar, patchPtr->intVertices.size(), points.size(),
-               patchPtr->elements.size(), sicnMin, sicnMinA, sicnAvg, sicnAvgA,
-               t2 - t1);
-    return false;
-  }
-
-  return true;
-}
