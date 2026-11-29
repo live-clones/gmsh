@@ -553,6 +553,15 @@ static bool pruneAndCleanupBDS(BDS_Mesh *m, BDS_GeomEntity *CLASS_F)
 // edge) span the pole without touching it. Repair: drop the pair and split
 // that edge at the pole, which gives a fan of four triangles around it.
 // Returns false when a duplicate pair cannot be repaired this way
+// whether a Delaunay-based mesh of the surface that fails is made again with
+// MeshAdapt (see the end of meshGFace::operator())
+static bool switchesToMeshAdapt(GFace *gf)
+{
+  return CTX::instance()->mesh.algoSwitchOnFailure &&
+         gf->getNativeType() != GEntity::GmshModel &&
+         gf->geomType() != GEntity::Plane && algoDelaunay2D(gf);
+}
+
 static bool repairDuplicateTriangles(GFace *gf)
 {
   typedef std::array<MVertex *, 3> Key;
@@ -567,8 +576,8 @@ static bool repairDuplicateTriangles(GFace *gf)
   for(auto &kv : byNodes) {
     if(kv.second.size() == 1) continue;
     if(kv.second.size() != 2) {
-      Msg::Warning("%lu triangles with the same nodes on surface %d",
-                   kv.second.size(), gf->tag());
+      Msg::Debug("%lu triangles with the same nodes on surface %d",
+                 kv.second.size(), gf->tag());
       return false;
     }
     pairs.push_back({kv.second[0], kv.second[1]});
@@ -606,8 +615,8 @@ static bool repairDuplicateTriangles(GFace *gf)
             gf->triangles[i]->getVertex(2) == q))
           across.push_back(i);
     if(!pole || across.size() != 2) {
-      Msg::Warning("Cannot repair the duplicate triangle on surface %d",
-                   gf->tag());
+      Msg::Debug("Cannot repair the duplicate triangle on surface %d",
+                 gf->tag());
       return false;
     }
     for(std::size_t i : across) {
@@ -2427,6 +2436,10 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
       return true;
     }
     else {
+      if(gf->meshStatistics.status == GFace::FAILED)
+        Msg::Warning("Elements remain invalid in surface %d after refining "
+                     "its bounding curves %d times",
+                     gf->tag(), gf->meshStatistics.nbRefineAllEdges);
       gf->meshStatistics.status = GFace::DONE;
     }
 
@@ -2517,9 +2530,14 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
   delete m;
 
   if(!repairDuplicateTriangles(gf)) {
-    Msg::Error("Surface %d has duplicate triangles: the mesh size is too "
-               "large for this periodic surface",
-               gf->tag());
+    if(switchesToMeshAdapt(gf))
+      Msg::Info("Surface %d has duplicate triangles: the mesh size is too "
+                "large for this periodic surface, trying MeshAdapt",
+                gf->tag());
+    else
+      Msg::Error("Surface %d has duplicate triangles: the mesh size is too "
+                 "large for this periodic surface",
+                 gf->tag());
     gf->meshStatistics.status = GFace::FAILED;
     return false;
   }
@@ -2692,12 +2710,16 @@ void meshGFace::operator()(GFace *gf, bool print)
   const bool repair = repairSelfIntersecting1dMesh &&
                       CTX::instance()->mesh.repairSelfIntersecting1dMesh;
 
+  bool failed = false;
   if(periodic) {
     // the generators turn debug output on themselves, from
     // CTX::instance()->debugSurface
     if(!meshGeneratorPeriodic(gf, 0, repair, false)) {
-      Msg::Error("Impossible to mesh periodic surface %d", gf->tag());
+      // (an error only if MeshAdapt does not take over below)
+      if(!switchesToMeshAdapt(gf))
+        Msg::Error("Impossible to mesh periodic surface %d", gf->tag());
       gf->meshStatistics.status = GFace::FAILED;
+      failed = true;
     }
   }
   else {
@@ -2723,10 +2745,7 @@ void meshGFace::operator()(GFace *gf, bool print)
   // test validity for non-Gmsh models (currently we cannot reliably evaluate
   // the normal on the boundary of surfaces with the Gmsh kernel)
 
-  if(CTX::instance()->mesh.algoSwitchOnFailure &&
-     gf->getNativeType() != GEntity::GmshModel &&
-     gf->geomType() != GEntity::Plane && algoDelaunay2D(gf) &&
-     !isMeshValid(gf)) {
+  if(switchesToMeshAdapt(gf) && (failed || !isMeshValid(gf))) {
     Msg::Debug(
       "Delaunay-based mesher failed on surface %d -> moving to MeshAdapt",
       gf->tag());
