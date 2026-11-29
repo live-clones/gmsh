@@ -259,7 +259,9 @@ void quadMeshRemoveHalfOfOneDMesh::subdivide()
   _subdivide();
   _restore();
   _backup.clear();
-  recombineIntoQuads(_gf, blossom, topo, repos, 1.e-3);
+  // (no quadrangle is split back into triangles here: the bad ones go to the
+  // quad optimizer first, see meshGFace)
+  recombineIntoQuads(_gf, blossom, topo, repos, 0.);
   computeElementShapes(_gf, _gf->meshStatistics.worst_element_shape,
                        _gf->meshStatistics.average_element_shape,
                        _gf->meshStatistics.best_element_shape,

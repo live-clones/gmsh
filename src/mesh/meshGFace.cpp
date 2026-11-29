@@ -2753,6 +2753,7 @@ void meshGFace::operator()(GFace *gf, bool print)
   Msg::Debug("Type %d %d triangles generated, %d internal nodes",
              gf->geomType(), gf->triangles.size(), gf->mesh_vertices.size());
 
+  std::size_t numSplit = 0;
   if(halfmesh.active()) {
     // quadrangles only: recombined and optimized at twice the size on the
     // half mesh, subdivided, optimized again
@@ -2760,6 +2761,18 @@ void meshGFace::operator()(GFace *gf, bool print)
     finishPackQuads(gf);
     halfmesh.subdivide();
     finishPackQuads(gf, true);
+    // the quadrangles still invalid, e.g. on a strip narrower than the sag of
+    // its elements, are split into triangles
+    const std::size_t nq = gf->quadrangles.size();
+    quadsToTriangles(gf, 1.e-3);
+    numSplit = nq - gf->quadrangles.size();
+    if(numSplit) {
+      computeElementShapes(gf, gf->meshStatistics.worst_element_shape,
+                           gf->meshStatistics.average_element_shape,
+                           gf->meshStatistics.best_element_shape,
+                           gf->meshStatistics.nbTriangle,
+                           gf->meshStatistics.nbGoodQuality);
+    }
   }
   else {
     halfmesh.recombine();
@@ -2783,5 +2796,10 @@ void meshGFace::operator()(GFace *gf, bool print)
     gf->setMeshingAlgo(1);
     (*this)(gf, print);
     gf->unsetMeshingAlgo();
+  }
+  else if(numSplit) {
+    Msg::Warning("Surface %d: %lu invalid quadrangle%s split into triangles "
+                 "(mesh size too large for the surface?)",
+                 gf->tag(), numSplit, (numSplit > 1) ? "s" : "");
   }
 }
