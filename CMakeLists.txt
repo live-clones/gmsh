@@ -1062,7 +1062,10 @@ if(HAVE_MESH)
     endif()
   endif()
 
-  if(ENABLE_MATGMSH)
+  # MatGmsh lives in a private repository, cloned into contrib/MatGmsh.
+  if(ENABLE_MATGMSH AND NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/MatGmsh/CMakeLists.txt)
+    message(STATUS "contrib/MatGmsh not found: MatGmsh disabled")
+  elseif(ENABLE_MATGMSH)
     if(NOT HAVE_HXT OR NOT HAVE_DISCRETECAD OR NOT HAVE_EIGEN)
       message(FATAL_ERROR "MatGmsh requires HXT, discreteCADModeler and Eigen")
     endif()
@@ -2390,7 +2393,7 @@ set(CPACK_PACKAGE_CHECKSUM SHA256)
 set(CPACK_SOURCE_IGNORE_FILES "${CMAKE_CURRENT_BINARY_DIR}" "/CVS/" "/.svn" "/.git"
     "~$" "DS_Store$" "GmshConfig.h$" "GmshVersion.h$" "/benchmarks/" "/tmp/"
     "/bin/" "/lib/" "/nightly/" "GPATH" "GRTAGS" "GSYMS" "GTAGS" "/HTML/"
-    "/contrib/3M/" "/contrib/Parasolid/")
+    "/contrib/3M/" "/contrib/Parasolid/" "/contrib/MatGmsh/")
 
 if(UNIX)
   # make sure we remove previous installs before doing the next one (on Mac for

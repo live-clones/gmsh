@@ -5,6 +5,7 @@ install/
 contrib/mobile/frameworks_*
 contrib/3M
 contrib/Parasolid
+contrib/MatGmsh
 *.db
 doc/cookbook/book
 doc/doxygen/html
