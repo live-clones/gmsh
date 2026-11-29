@@ -1042,9 +1042,12 @@ void meshGEdge::operator()(GEdge *ge)
     mesh_vertices = vv;
   }
 
-  if(CTX::instance()->mesh.algo2d != ALGO_2D_BAMG &&
-     CTX::instance()->mesh.algo2d != ALGO_2D_QUAD_QUASI_STRUCT &&
-     CTX::instance()->mesh.algo2d != ALGO_2D_PACK_PRLGRMS)
+  // (the curves of the surfaces meshed with the packing of parallelograms
+  // are sized by its guiding field)
+  bool pack = false;
+  for(GFace *gf : ge->faces())
+    if(gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS) pack = true;
+  if(CTX::instance()->mesh.algo2d != ALGO_2D_BAMG && !pack)
     if(_addBegin.empty() && _addEnd.empty())
       filterPoints(ge, filterMinimumN - 2);
 

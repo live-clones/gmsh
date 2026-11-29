@@ -1,15 +1,17 @@
 set(QMT_SRC
   qmtMeshGeometryOptimization.cpp
-  qmtDiskQuadrangulationRemeshing.cpp
   qmtQuadCavityRemeshing.cpp
   qmtCrossField.cpp
-  qmtCurveQuantization.cpp
   qmtSizeMap.cpp
   qmtMeshUtils.cpp
   arrayGeometry.cpp
-  cppUtils.cpp
-  geolog.cpp
   row_echelon_integer.cpp
+  qoFace.cpp
+  qoOptimizer.cpp
+  qoPatch.cpp
+  qoPack.cpp
+  intrinsicTriangulation.cpp
+  smallCavityWinslow.cpp
   )
 
 file(GLOB_RECURSE HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

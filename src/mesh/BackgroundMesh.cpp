@@ -812,39 +812,30 @@ int GlobalBackgroundMesh::importGModelMeshes(GModel *_gm,
       }
     }
 
+    /* The nodes of the elements that are not in the entities of the model
+     * (e.g. on the curves inside a compound of surfaces, which are not
+     * meshed) are imported with the surface */
+    auto imported = [&](MVertex *v) {
+      auto it = old2new.find(v);
+      if(it != old2new.end()) return it->second;
+      mesh_vertices.push_back(new MVertex(v->x(), v->y(), v->z(), gf));
+      old2new[v] = mesh_vertices.back();
+      return mesh_vertices.back();
+    };
+
     bm.triangles.reserve(gf->triangles.size() + 2 * gf->quadrangles.size());
-    /* Triangles */
-    for(size_t i = 0; i < gf->triangles.size(); ++i) {
-      MElement *elt = gf->triangles[i];
-      MVertex *v0 = old2new[elt->getVertex(0)];
-      MVertex *v1 = old2new[elt->getVertex(1)];
-      MVertex *v2 = old2new[elt->getVertex(2)];
-      if(v0 == NULL || v1 == NULL || v2 == NULL) {
-        Msg::Error("GlobalBackgroundMesh: failed to import mesh (2)");
-        // Note: some vertex are stored outside the GModel ?
-        return -1;
-      }
-      bm.triangles.push_back(MTriangle(v0, v1, v2));
+    for(MTriangle *t : gf->triangles) {
+      bm.triangles.push_back(MTriangle(imported(t->getVertex(0)),
+                                       imported(t->getVertex(1)),
+                                       imported(t->getVertex(2))));
       ntris += 1;
     }
-
-    /* Quads */
-    if(gf->quadrangles.size() > 0) {
-      for(size_t i = 0; i < gf->quadrangles.size(); ++i) {
-        MElement *elt = gf->quadrangles[i];
-        MVertex *v0 = old2new[elt->getVertex(0)];
-        MVertex *v1 = old2new[elt->getVertex(1)];
-        MVertex *v2 = old2new[elt->getVertex(2)];
-        MVertex *v3 = old2new[elt->getVertex(3)];
-        if(v0 == NULL || v1 == NULL || v2 == NULL || v3 == NULL) {
-          Msg::Error("GlobalBackgroundMesh: failed to import mesh (3)");
-          // Note: some vertex are stored outside the GModel ?
-          return -1;
-        }
-        bm.triangles.push_back(MTriangle(v0, v1, v2));
-        bm.triangles.push_back(MTriangle(v0, v2, v3));
-        ntris += 2;
-      }
+    for(MQuadrangle *q : gf->quadrangles) {
+      MVertex *v0 = imported(q->getVertex(0)), *v1 = imported(q->getVertex(1));
+      MVertex *v2 = imported(q->getVertex(2)), *v3 = imported(q->getVertex(3));
+      bm.triangles.push_back(MTriangle(v0, v1, v2));
+      bm.triangles.push_back(MTriangle(v0, v2, v3));
+      ntris += 2;
     }
   }
 

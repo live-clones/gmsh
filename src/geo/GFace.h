@@ -358,7 +358,7 @@ public:
   } meshAttributes;
 
   int getMeshingAlgo() const;
-  void setMeshingAlgo(int val) { meshAttributes.algorithm = val; }
+  void setMeshingAlgo(int val);
   void unsetMeshingAlgo() { meshAttributes.algorithm = 0; }
   int getMeshSizeFromBoundary() const;
   void setMeshSizeFromBoundary(int val)

@@ -5576,7 +5576,7 @@ GMSH_API void gmsh::model::mesh::setAlgorithm(const int dim, const int tag,
       Msg::Error("%s does not exist", _getEntityName(dim, tag).c_str());
       return;
     }
-    gf->meshAttributes.algorithm = val;
+    gf->setMeshingAlgo(val);
   }
 }
 

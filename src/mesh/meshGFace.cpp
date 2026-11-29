@@ -51,6 +51,9 @@
 #include "meshTriangulation.h"
 #include "meshDuplicateVertices.h"
 #include "meshGFaceParamBoundary.h"
+#if defined(HAVE_QUADMESHINGTOOLS)
+#include "qoPack.h"
+#endif
 
 namespace {
   // Faces are meshed in parallel, so perturbing points with rand() made each
@@ -649,6 +652,52 @@ static bool repairDuplicateTriangles(GFace *gf)
   return true;
 }
 
+// The quadrangles that the packing of parallelograms and the recombination
+// make on a surface are finished by the quad optimizer (and by quad patterns
+// on simple faces, if asked): on the surfaces meshed with this algorithm and
+// recombined, without boundary layer, and not for hex-dominant meshes (the
+// packing placed their points in 3D for the combination). It is done by the
+// mesher of the surface, so that all that is built on its mesh (a periodic
+// copy, an extrusion, the node correspondences) is built on the final one.
+static bool packQuadsAreFinished(GFace *gf)
+{
+#if defined(HAVE_QUADMESHINGTOOLS)
+  return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
+         (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
+         CTX::instance()->mesh.algoRecombine <= 3 &&
+         (CTX::instance()->mesh.packOptimize ||
+          CTX::instance()->mesh.packPatterns) &&
+         !CTX::instance()->mesh.hexDominant() && !gf->getColumns()->size();
+#else
+  return false;
+#endif
+}
+
+// (quadsOnly: the mesh is made of quadrangles only and must stay so)
+static void finishPackQuads(GFace *gf, bool quadsOnly = false)
+{
+#if defined(HAVE_QUADMESHINGTOOLS)
+  if(gf->meshStatistics.status != GFace::DONE || gf->quadrangles.empty() ||
+     !packQuadsAreFinished(gf))
+    return;
+  QuadOpt::Options options;
+  options.patterns = CTX::instance()->mesh.packPatterns;
+  options.optimize = CTX::instance()->mesh.packOptimize;
+  options.quadsOnly = quadsOnly;
+  if(quadsOnly) options.patterns = false;
+  QuadOpt::finishPackMesh(gf, options);
+  // the quads the optimizer could not bring above the quality asked for the
+  // recombination go back to triangles, as in the recombination
+  double minqual = CTX::instance()->mesh.recombineMinimumQuality;
+  if(minqual > 0 && !quadsOnly) quadsToTriangles(gf, minqual);
+  computeElementShapes(gf, gf->meshStatistics.worst_element_shape,
+                       gf->meshStatistics.average_element_shape,
+                       gf->meshStatistics.best_element_shape,
+                       gf->meshStatistics.nbTriangle,
+                       gf->meshStatistics.nbGoodQuality);
+#endif
+}
+
 static void recombineSurfaceMesh(GFace *gf)
 {
   if((CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
@@ -662,6 +711,10 @@ static void recombineSurfaceMesh(GFace *gf)
       int topo = CTX::instance()->mesh.recombineOptimizeTopology;
       int repos = CTX::instance()->mesh.recombineNodeRepositioning;
       double minqual = CTX::instance()->mesh.recombineMinimumQuality;
+      // the quad optimizer gets all the quads, and a chance to repair the
+      // bad ones: the quality threshold is applied after it (finishPackQuads)
+      if(CTX::instance()->mesh.packOptimize && packQuadsAreFinished(gf))
+        minqual = 0.;
       recombineIntoQuads(gf, blossom, topo, repos, minqual);
     }
   }
@@ -704,7 +757,7 @@ setupBackgroundMesh(GFace *gf, bool allowBuild,
   else if(gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS ||
           gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS_CSTR) {
     infty = true;
-    /* New version of PACK / QUADQS use a different background mesh */
+    /* PACK uses a different background mesh */
   }
   return infty;
 }
@@ -2600,26 +2653,6 @@ static bool isMeshValid(GFace *gf)
   return false;
 }
 
-namespace {
-  // Restore a global meshing option when leaving the scope. meshGFace has to
-  // change Mesh.Algorithm while it meshes a face; doing it by hand leaks the
-  // changed value if the mesher throws, and the 2D meshing loop in
-  // Generator.cpp does catch exceptions and carry on, so the leak is
-  // reachable.
-  struct RestoreOptionAtEndOfScope {
-    int *_option, _initial;
-    RestoreOptionAtEndOfScope(int *option) : _option(option), _initial(*option)
-    {
-    }
-    // write only when changed: faces meshed in parallel run this destructor
-    // concurrently, and an unconditional write races with their reads
-    ~RestoreOptionAtEndOfScope()
-    {
-      if(*_option != _initial) *_option = _initial;
-    }
-  };
-} // namespace
-
 void meshGFace::operator()(GFace *gf, bool print)
 {
   gf->model()->setCurrentMeshEntity(gf);
@@ -2655,21 +2688,6 @@ void meshGFace::operator()(GFace *gf, bool print)
       Msg::Warning("Unknown mesh master surface %d",
                    gf->getMeshMaster()->tag());
   }
-
-  // ALGO_2D_QUAD_QUASI_STRUCT generates its initial quad-dominant mesh with
-  // ALGO_2D_PACK_PRLGRMS, and says so by changing the global option for the
-  // duration of the call: both generators and a good deal of the code they
-  // call read Mesh.Algorithm directly rather than the algorithm of the face.
-  //
-  // This never fires when meshing through GenerateMesh(): Mesh2D() in
-  // Generator.cpp switches the option once before meshing the faces in
-  // parallel, as a switch here in each face races between the threads. Kept
-  // for the paths that reach a face some other way, with the restore tied to
-  // the scope: doing it by hand at the end of the function leaked the changed
-  // value whenever the mesher threw.
-  RestoreOptionAtEndOfScope restoreAlgo2d(&CTX::instance()->mesh.algo2d);
-  if(CTX::instance()->mesh.algo2d == ALGO_2D_QUAD_QUASI_STRUCT)
-    CTX::instance()->mesh.algo2d = ALGO_2D_PACK_PRLGRMS;
 
   const char *algo = "Unknown";
 
@@ -2735,7 +2753,18 @@ void meshGFace::operator()(GFace *gf, bool print)
   Msg::Debug("Type %d %d triangles generated, %d internal nodes",
              gf->geomType(), gf->triangles.size(), gf->mesh_vertices.size());
 
-  halfmesh.finish();
+  if(halfmesh.active()) {
+    // quadrangles only: recombined and optimized at twice the size on the
+    // half mesh, subdivided, optimized again
+    halfmesh.recombine();
+    finishPackQuads(gf);
+    halfmesh.subdivide();
+    finishPackQuads(gf, true);
+  }
+  else {
+    halfmesh.recombine();
+    finishPackQuads(gf);
+  }
 
   if(gf->getNumMeshElements() == 0 &&
      gf->meshStatistics.status == GFace::DONE) {

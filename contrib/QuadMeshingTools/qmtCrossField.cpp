@@ -23,7 +23,6 @@
 #include "MVertex.h"
 #include "MLine.h"
 #include "MTriangle.h"
-#include "gmsh.h"
 
 /* Linear algebra solver */
 #if defined(HAVE_EIGEN)
@@ -49,7 +48,6 @@
 #include "arrayGeometry.h"
 #include "cppUtils.h"
 #include "qmtMeshUtils.h"
-#include "geolog.h"
 
 #if defined(HAVE_PETSC) && defined(PETSC_HAVE_MUMPS)
 #define QMT_CROSS_FIELD_MUMPS
@@ -1580,12 +1578,6 @@ int computeCrossFieldConformalScaling(
   delete _lsys;
   delete myAssembler;
 
-  if(false) {
-    std::vector<MElement *> elts =
-      dynamic_cast_vector<MTriangle *, MElement *>(triangles);
-    GeoLog::add(elts, scaling, "h=exp(-H)");
-    GeoLog::flush();
-  }
 
 #else
   Msg::Error("Computing cross field scaling requires the SOLVER module");

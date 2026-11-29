@@ -58,7 +58,9 @@ bool crossFieldDirection(GFace *gf, Field *crossField, MVertex *vertex,
 {
   reparamMeshVertexOnFace(vertex, gf, uv);
   (*crossField)(vertex->x(), vertex->y(), vertex->z(), t1, gf);
-  size = t1.norm();
+  // (times the factor of the surface: 2 when it is meshed at twice the size
+  // before being subdivided into quadrangles)
+  size = t1.norm() * gf->getMeshSizeFactor();
   if(!(size > 0.) || !std::isfinite(size) || size > 1.e10) return false;
   if(gf->geomType() == GEntity::DiscreteSurface) {
     // the normal of the triangle the node lies on, not of the chart, which
