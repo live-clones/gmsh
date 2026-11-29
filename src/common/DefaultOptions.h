@@ -1754,9 +1754,9 @@ StringXNumber MeshOptions_Number[] = {
   // are still accepted, but neither documented nor saved
   { F|O|D, "QuadqsSizemapMethod" , opt_mesh_quadqs_sizemap_method, 3 ,
     "[Deprecated]" },
-  { F|O, "PackCleanupMethod" , opt_mesh_pack_cleanup_method, 1 ,
-    "Cavity optimizer after packing of parallelograms. 1: enabled (0 is also "
-      "accepted for compatibility), 2: disabled" },
+  { F|O, "PackOptimize" , opt_mesh_pack_optimize, 1 ,
+    "Optimize the quadrangles obtained by recombining the mesh of the packing "
+      "of parallelograms?" },
   { F|O, "PackSizemapMethod", opt_mesh_pack_sizemap_method, 3,
     "Size map for the PACK guiding field. 0: default, 1: cross-field, "
       "2: cross-field + CAD small features adaptation, "
@@ -1768,9 +1768,10 @@ StringXNumber MeshOptions_Number[] = {
       "size before local splitting and Delaunay legalization. Opt-in refinement: "
       "inserted midpoints do not obey the packing exclusion or cross field "
       "(non-positive: preserve packed points, no intrinsic long-edge splitting)" },
-  { F|O, "PackPatterns" , opt_mesh_pack_patterns, 1 ,
-    "Remesh simple CAD faces with quad patterns after packing of "
-      "parallelograms (regular, but the patterns do not follow the size map)" },
+  { F|O, "PackPatterns" , opt_mesh_pack_patterns, 0 ,
+    "Remesh the simple surfaces recombined after the packing of parallelograms "
+      "with quad patterns? (More regular, but the patterns do not follow the "
+      "size map inside the surfaces)" },
   { F|O|D, "QuadqsTopologyOptimizationMethods" , opt_mesh_quadqs_topo_optim_methods, 0. ,
     "[Deprecated]" },
   { F|O|D, "QuadqsRemeshingBoldness" , opt_mesh_quadqs_remeshing_boldness, 0.66 ,

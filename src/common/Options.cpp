@@ -5261,10 +5261,13 @@ double opt_mesh_algo2d(OPT_ARGS_NUM)
     if(algo == ALGO_2D_QUAD_QUASI_STRUCT) {
       // the quasi-structured quad mesher is gone: it started from a packing
       // of parallelograms, which is what is used instead
-      Msg::Warning("Mesh.Algorithm = %d (Quasi-structured Quad) is not "
-                   "available anymore: using %d (Packing of Parallelograms)",
+      Msg::Warning("Mesh.Algorithm = %d (Quasi-Structured Quad) is not "
+                   "available anymore: using Mesh.Algorithm = %d (Packing of "
+                   "Parallelograms) with Mesh.RecombineAll = 1; the mesh size "
+                   "is not halved anymore",
                    ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS);
       algo = ALGO_2D_PACK_PRLGRMS;
+      opt_mesh_recombine_all(0, GMSH_SET, 1);
     }
     if(!(action & GMSH_SET_DEFAULT) && algo != CTX::instance()->mesh.algo2d)
       Msg::SetOnelabChanged(2);
@@ -6083,10 +6086,10 @@ double opt_mesh_quadqs_sizemap_method(OPT_ARGS_NUM)
   return CTX::instance()->mesh.quadqsSizemapMethod;
 }
 
-double opt_mesh_pack_cleanup_method(OPT_ARGS_NUM)
+double opt_mesh_pack_optimize(OPT_ARGS_NUM)
 {
-  if(action & GMSH_SET) CTX::instance()->mesh.packCleanupMethod = (int)val;
-  return CTX::instance()->mesh.packCleanupMethod;
+  if(action & GMSH_SET) CTX::instance()->mesh.packOptimize = (int)val;
+  return CTX::instance()->mesh.packOptimize;
 }
 
 double opt_mesh_pack_intrinsic_edge_length_factor(OPT_ARGS_NUM)

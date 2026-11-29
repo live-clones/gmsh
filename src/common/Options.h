@@ -695,7 +695,7 @@ double opt_mesh_ignore_faces(OPT_ARGS_NUM);
 double opt_mesh_repair_self_intersecting_1d_mesh(OPT_ARGS_NUM);
 double opt_mesh_pack_sizemap_method(OPT_ARGS_NUM);
 double opt_mesh_quadqs_sizemap_method(OPT_ARGS_NUM);
-double opt_mesh_pack_cleanup_method(OPT_ARGS_NUM);
+double opt_mesh_pack_optimize(OPT_ARGS_NUM);
 double opt_mesh_pack_intrinsic_edge_length_factor(OPT_ARGS_NUM);
 double opt_mesh_pack_patterns(OPT_ARGS_NUM);
 double opt_mesh_quadqs_topo_optim_methods(OPT_ARGS_NUM);

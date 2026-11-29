@@ -3741,6 +3741,7 @@ module gmsh
   !! direct high-order mesh optimizer, "HighOrderElastic" for high-order elastic
   !! smoother, "HighOrderFastCurving" for fast curving algorithm, "Laplace2D"
   !! for Laplace smoothing, "Relocate2D" and "Relocate3D" for node relocation,
+  !! "OptimizeQuads" for the optimization of quadrangular surface meshes,
   !! "UntangleMeshGeometry" for untangling, "HXT" for tetrahedral optimisation).
   !! The methods other than the high-order ones optimize the first order mesh:
   !! the high-order elements are then recreated, and optimized according to the

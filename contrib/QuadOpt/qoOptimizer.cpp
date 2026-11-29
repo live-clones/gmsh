@@ -19,6 +19,9 @@
 //    in two triangles along the diagonal closest to the CAD.
 
 #include "qoOptimizer.h"
+#include "boundaryLayersData.h"
+#include "ExtrudeParams.h"
+#include "GmshDefines.h"
 #include "qoFace.h"
 #include "qoPatch.h"
 #include "smallCavityWinslow.h"
@@ -30,8 +33,10 @@
 #include <cmath>
 #include <cstring>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <limits>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -167,6 +172,7 @@ namespace QuadOpt {
       bool _final = false; // terminal phase: quads may be split
       std::size_t _patches = 0, _patchTries = 0;
       std::size_t _rewrites = 0, _splits = 0, _moves = 0, _cells0 = 0, _tri0 = 0;
+      std::size_t _attempts = 0, _attemptBudget = 0; // of cavity rewrites
 
       double energyOf(const std::vector<int> &cells, const SVector3 &nref,
                       bool *valid = nullptr);
@@ -333,9 +339,14 @@ namespace QuadOpt {
       options.maxOuterIterations = 2;
       options.maxLineSearchSteps = 20;
       options.harmonicInitialization = false;
-      const auto result =
-        QuadOpt::optimizeLocalSurfacePatchWinslow(uv, fixed, tris, quads, 1., options);
-      if(!result.success) return false;
+      // (a degenerate star is refused by an exception: no move then)
+      try {
+        const auto result = QuadOpt::optimizeLocalSurfacePatchWinslow(
+          uv, fixed, tris, quads, 1., options);
+        if(!result.success) return false;
+      } catch(const std::exception &) {
+        return false;
+      }
       const std::size_t k = local[w];
       proposal = origin + t1 * uv[k][0] + t2 * uv[k][1];
       return true;
@@ -920,7 +931,10 @@ namespace QuadOpt {
         for(; !_cellQueue.empty(); _cellQueue.pop_front()) {
           const int c = _cellQueue.front();
           _cellQueued[c] = 0;
-          if(_he.cells[c].alive && attempt(c)) ++changed;
+          // the energy of a cavity is local: its decrease does not bound the
+          // number of rewrites, a budget does
+          if(_he.cells[c].alive && _attempts++ < _attemptBudget && attempt(c))
+            ++changed;
         }
         smoothQueued();
         if(!changed && _cellQueue.empty()) break;
@@ -941,6 +955,7 @@ namespace QuadOpt {
         _cells0 += c.alive;
         _tri0 += c.alive && c.n == 3;
       }
+      _attemptBudget = 200 * _cells0 + 10000;
       retriangulateBare();
       smoothAll();
       pushAllCells();
@@ -1117,9 +1132,10 @@ namespace QuadOpt {
         if(_he.cells[c].alive) cells.push_back(int(c));
       for(std::size_t w = 0; w < _v.size(); ++w)
         if(!_he.star[w].empty() && !_v[w].fixed) return false;
+      // (at most 80 sides: the size is tested first, loop() being quadratic)
       std::vector<int> loop;
-      if(cells.empty() || !_he.loop(cells, loop) || loop.size() < 4 ||
-         loop.size() > 80)
+      if(cells.empty() || cells.size() > 80 || !_he.loop(cells, loop) ||
+         loop.size() < 4 || loop.size() > 80)
         return false;
       const int m = int(loop.size());
       auto normal = [&](int i) { return normalOf(loop[i], SVector3(0., 0., 1.)); };
@@ -1244,12 +1260,44 @@ namespace QuadOpt {
     return true;
   }
 
-  void optimizeQuads(GModel *model, const Options &options)
+  // The faces whose mesh other meshes were built from, or which was built
+  // from another one, are left alone: optimizing one side only would break
+  // the match.
+  static const char *constrained(GFace *gf, const std::set<GFace *> &masters)
   {
-    for(GFace *gf : model->getFaces())
-      // A face with no interior vertex is a polygon to triangulate, quads or not.
-      if(!gf->quadrangles.empty() || (gf->mesh_vertices.empty() && !gf->triangles.empty()))
+    if(gf->meshAttributes.method == MESH_TRANSFINITE) return "transfinite";
+    if(gf->meshAttributes.extrude && gf->meshAttributes.extrude->mesh.ExtrudeMesh)
+      return "extruded";
+    if(gf->getMeshMaster() != gf || masters.count(gf)) return "periodic";
+    if(gf->getColumns()->size()) return "boundary layer";
+    return nullptr;
+  }
+
+  void optimizeQuads(GModel *model, const std::vector<GFace *> &faces,
+                     const Options &options)
+  {
+    std::set<GFace *> masters, sources;
+    for(GFace *gf : model->getFaces()) {
+      if(gf->getMeshMaster() != gf)
+        masters.insert(static_cast<GFace *>(gf->getMeshMaster()));
+      // the source of an extruded copy
+      ExtrudeParams *ep = gf->meshAttributes.extrude;
+      if(ep && ep->mesh.ExtrudeMesh && ep->geo.Mode == COPIED_ENTITY) {
+        GFace *source = model->getFaceByTag(std::abs(ep->geo.Source));
+        if(source) sources.insert(source);
+      }
+    }
+    // the numbered mesh edges and faces of the model hold nodes
+    model->clearMeshEdgeAndFaceMaps();
+    for(GFace *gf : faces) {
+      if(gf->quadrangles.empty()) continue;
+      const char *why = sources.count(gf) ? "extruded" : constrained(gf, masters);
+      if(why)
+        Msg::Info("QuadOpt: surface %d left unchanged (%s)", gf->tag(), why);
+      else
         optimizeFace(gf, options);
+    }
+    model->destroyMeshCaches();
     model->deleteVertexArrays();
   }
 

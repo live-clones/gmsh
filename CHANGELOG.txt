@@ -34,8 +34,10 @@ Plugin(CVTRemesh) and Plugin(CurvedBndDist); plugin options can now be lists of
 numbers; upgraded bundled contrib/Netgen to v6.2.2608; removed the ONELAB
 metamodels (contrib/onelab, .ol files); improved hex-dominant algorithm;
 removed the quasi-structured quadrangle algorithm (Mesh.Algorithm = 11 now
-selects the packing of parallelograms); fix MeshAdapt regression introduced in
-4.12 on thin cones/cylinders; reproducible
+selects the packing of parallelograms with recombination); the packing of
+parallelograms can be selected surface by surface and its quadrangles are
+optimized (Mesh.PackOptimize, "OptimizeQuads" mesh optimization method); fix
+MeshAdapt regression introduced in 4.12 on thin cones/cylinders; reproducible
 multi-threaded 1D and 2D meshing; periodic node correspondences are now computed
 for transfinite, extruded and subdivided meshes (periodicity constraints no
 longer need to be redefined after meshing); boolean operations now return the

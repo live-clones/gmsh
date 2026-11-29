@@ -6,11 +6,14 @@
 
 #include "qoOptions.h"
 
-class GModel;
+class GFace;
 
 namespace QuadOpt {
 
-  // Seams, patterns and optimization of the quad mesh produced by PACK.
-  void finishPackMesh(GModel *model, const Options &options);
+  // Patterns and optimization of the quad mesh that PACK and the recombination
+  // produced on a face. Called by the surface mesher on each such face, so
+  // that the meshes made from this one (periodic copies, extrusions) are made
+  // from the final mesh. The meshes of the curves are not changed.
+  void finishPackMesh(GFace *gf, const Options &options);
 
 } // namespace QuadOpt

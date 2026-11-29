@@ -35,7 +35,9 @@ static bool inParametricDomain(GFace *gf, const SPoint2 &p)
       if(!gp.succeeded()) return false;
       return gf->containsPoint(SPoint3(gp.x(), gp.y(), gp.z()));
     }
-    return true;
+    // (the other built-in surfaces are interpolated on their bounding curves:
+    // the rectangle is their domain; without this test the packing never
+    // stops)
   }
   return gf->containsParam(p);
 }

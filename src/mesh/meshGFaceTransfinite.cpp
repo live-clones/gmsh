@@ -1228,8 +1228,7 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
   std::size_t ne = 0;
   for(std::set<GEdge *> &chord : chords) {
     // leave alone the chords with a curve already transfinite, i.e. set by
-    // the user (the quasi-structured algorithm restores the attributes of the
-    // curves after meshing)
+    // the user
     bool user = false;
     for(GEdge *ge : chord)
       if(ge->meshAttributes.method == MESH_TRANSFINITE) user = true;

@@ -350,8 +350,14 @@ static bool generateBackgroundTriangulation(GModel *gm)
     int algoSubdivide = CTX::instance()->mesh.algoSubdivide;
     int algo = CTX::instance()->mesh.algo2d;
     int algo3d = CTX::instance()->mesh.algo3d;
+    // the algorithm and the recombination can also be set on the surfaces
+    std::vector<std::pair<GFace *, std::pair<int, int>>> faces;
     ~savedParameters()
     {
+      for(auto &f : faces) {
+        f.first->meshAttributes.algorithm = f.second.first;
+        f.first->meshAttributes.recombine = f.second.second;
+      }
       CTX::instance()->mesh.minCurveNodes = minCurveNodes;
       CTX::instance()->mesh.minCircleNodes = minCircleNodes;
       CTX::instance()->mesh.recombineAll = recombineAll;
@@ -370,6 +376,14 @@ static bool generateBackgroundTriangulation(GModel *gm)
   CTX::instance()->mesh.algoSubdivide = 0;
   CTX::instance()->mesh.algo2d = ALGO_2D_FRONTAL;
   //    ALGO_2D_MESHADAPT; /* slow but frontal does not always work */
+  for(GFace *gf : gm->getFaces()) {
+    saved.faces.push_back(
+      {gf, {gf->meshAttributes.algorithm, gf->meshAttributes.recombine}});
+    if(gf->meshAttributes.algorithm == ALGO_2D_PACK_PRLGRMS ||
+       gf->meshAttributes.algorithm == ALGO_2D_PACK_PRLGRMS_CSTR)
+      gf->meshAttributes.algorithm = ALGO_2D_FRONTAL;
+    gf->meshAttributes.recombine = 0;
+  }
   // the surface directions of the hex-dominant 3D algorithm are those of
   // the final surface mesh: not computed on this one
   if(saved.algo3d == ALGO_3D_RTREE)
@@ -431,7 +445,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
                                        bool overwriteField, int N)
 {
   if(CTX::instance()->abortOnError && Msg::GetErrorCount()) return 0;
-  if(CTX::instance()->mesh.algo2d != ALGO_2D_PACK_PRLGRMS) return 0;
   if(N != 4 && N != 6) {
     Msg::Error("guiding field: %i-symmetry field not supported", N);
     return -1;
@@ -563,6 +576,14 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
     }
     global_triangles.reserve(ntris);
     global_size_map.reserve(3 * ntris);
+
+    struct FaceField {
+      std::vector<MTriangle *> triangles;
+      std::vector<std::array<double, 9>> directions;
+      std::vector<std::array<double, 5>> singularities;
+      std::vector<std::pair<MVertex *, double>> sizes;
+    };
+    std::vector<FaceField> faceFields(faces.size());
 
     int nthreads = crossFieldHeatSolverUsesMumps() ? 1 : getNumThreads();
     const double tCrossFields = TimeOfDay(), cCrossFields = Cpu();
@@ -717,17 +738,25 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
         }
       }
 
-#pragma omp critical(BuildBackgroundMeshAndGuidingField)
-      {
-        append(global_triangles, triangles);
-        append(global_triangle_directions, triangleDirections);
-        append(global_singularity_list, singularity_list);
-        for(auto &kv : localSizemap) {
-          global_size_map.push_back({kv.first, kv.second});
+      // (gathered below in the order of the faces, not in the order the
+      // threads finish in: the field must not depend on their number)
+      FaceField &r = faceFields[f];
+      r.triangles.swap(triangles);
+      r.directions.swap(triangleDirections);
+      r.singularities.swap(singularity_list);
+      for(MTriangle *t : r.triangles)
+        for(int lv = 0; lv < 3; ++lv) {
+          auto it = localSizemap.find(t->getVertex(lv));
+          if(it == localSizemap.end()) continue;
+          r.sizes.push_back({it->first, it->second});
+          localSizemap.erase(it);
         }
-        // GeoLog::add(dynamic_cast_vector<MTriangle*,MElement*>(triangles),
-        //    localSizemap, "sizemap_f"+std::to_string(gf->tag()));
-      }
+    }
+    for(FaceField &r : faceFields) {
+      append(global_triangles, r.triangles);
+      append(global_triangle_directions, r.directions);
+      append(global_singularity_list, r.singularities);
+      append(global_size_map, r.sizes);
     }
     Msg::Info("Cross field on %d surface%s (%zu triangles, %zu singularities, "
               "Wall %gs)",
@@ -744,7 +773,17 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
     return -1;
   }
 
-  sort_unique(global_size_map);
+  // (by node number, not by address, which changes from run to run)
+  std::sort(global_size_map.begin(), global_size_map.end(),
+            [](const std::pair<MVertex *, double> &a,
+               const std::pair<MVertex *, double> &b) {
+              if(a.first->getNum() != b.first->getNum())
+                return a.first->getNum() < b.first->getNum();
+              return a.second < b.second;
+            });
+  global_size_map.erase(
+    std::unique(global_size_map.begin(), global_size_map.end()),
+    global_size_map.end());
 
   /* Warning: from now on, code is not optimized in terms of data structures
    *          (slow unordered_map instead of contiguous vectors, etc)
@@ -864,11 +903,18 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
 
 bool backgroundMeshAndGuidingFieldExists(GModel *gm)
 {
-  bool bgmOk = backgroudMeshExists(BMESH_NAME);
-  bool bfOk = false;
-  FieldManager *fields = gm->getFields();
-  if(fields->getDirectionField()) bfOk = true;
-  return bgmOk && bfOk;
+  if(!backgroudMeshExists(BMESH_NAME)) return false;
+  if(!gm->getFields()->getDirectionField()) return false;
+  // it must cover the surfaces to mesh: it was computed on those that were
+  // visible, if only the visible entities were meshed
+  GlobalBackgroundMesh &bmesh = getBackgroundMesh(BMESH_NAME);
+  for(GFace *gf : gm->getFaces()) {
+    if(CTX::instance()->mesh.meshOnlyVisible && !gf->getVisibility()) continue;
+    auto it = bmesh.faceBackgroundMeshes.find(gf);
+    if(it == bmesh.faceBackgroundMeshes.end() || it->second.triangles.empty())
+      return false;
+  }
+  return true;
 }
 
 bool meshOrientationIsOppositeOfCadOrientation(GFace *gf)
@@ -892,29 +938,14 @@ bool meshOrientationIsOppositeOfCadOrientation(GFace *gf)
   return (nInv > nOk);
 }
 
-int quadMeshingOfSimpleFacesWithPatterns(GModel *gm,
-                                         double minimumQualityRequired)
+bool quadMeshingOfSimpleFaceWithPattern(GFace *gf,
+                                        double minimumQualityRequired)
 {
-
-  std::vector<GFace *> faces = model_faces(gm);
-  Msg::Info("Pattern-based quad meshing of simple CAD faces ...", faces.size());
-
+  if(gf->embeddedEdges().size() || gf->embeddedVertices().size()) return false;
   initQuadPatterns();
-
-  //  int nthreads = getNumThreads();
-  //#pragma omp parallel for schedule(dynamic) num_threads(nthreads)
-  for(auto gf : faces) {
-    //    if(gf->meshStatistics.status != GFace::PENDING) continue;
-    if(CTX::instance()->mesh.meshOnlyVisible && !gf->getVisibility()) continue;
-    if(CTX::instance()->debugSurface > 0 &&
-       gf->tag() != CTX::instance()->debugSurface)
-      continue;
-    if(gf->embeddedEdges().size() > 0 || gf->embeddedVertices().size() > 0)
-      continue;
-    bool invertNormals = meshOrientationIsOppositeOfCadOrientation(gf);
-    meshFaceWithGlobalPattern(gf, invertNormals, minimumQualityRequired);
-  }
-  return 0;
+  bool invertNormals = meshOrientationIsOppositeOfCadOrientation(gf);
+  return meshFaceWithGlobalPattern(gf, invertNormals, minimumQualityRequired) >
+         0;
 }
 
 #else
@@ -932,98 +963,13 @@ bool backgroundMeshAndGuidingFieldExists(GModel *gm)
 {
   return false;
 }
-int quadMeshingOfSimpleFacesWithPatterns(GModel *gm,
-                                         double minimumQualityRequired)
+bool quadMeshingOfSimpleFaceWithPattern(GFace *gf,
+                                        double minimumQualityRequired)
 {
   Msg::Error("Module QUADMESHINGTOOLS required for function "
-             "quadMeshingOfSimpleFacesWithPatterns");
-  return -10;
+             "quadMeshingOfSimpleFaceWithPattern");
+  return false;
 }
 #endif
 /* endif: QUADMESHINGTOOLS*/
 
-int transferSeamGEdgesVerticesToGFace(GModel *gm)
-{
-  for(GFace *gf : gm->getFaces()) {
-    /* Transfer the vertices from seam GEdge to associated GFace */
-    std::unordered_map<MVertex *, MVertex *> old2new;
-    for(GEdge *ge : gf->edges()) {
-      if(ge->isSeam(gf) && ge->faces().size() == 1 && ge->faces()[0] == gf) {
-        /* GEdge interior vertices */
-        for(MVertex *ov : ge->mesh_vertices) {
-          auto it = old2new.find(ov);
-          if(it != old2new.end()) continue; /* already changed */
-          SPoint3 p = ov->point();
-          double t;
-          ov->getParameter(0, t);
-          SPoint2 uv = ge->reparamOnFace(gf, t, -1);
-          MVertex *nv = new MFaceVertex(p.x(), p.y(), p.z(), gf, uv[0], uv[1]);
-          nv->setParameter(0, uv[0]);
-          nv->setParameter(1, uv[1]);
-          gf->mesh_vertices.push_back(nv);
-          old2new[ov] = nv;
-          delete ov;
-        }
-        ge->mesh_vertices.clear();
-        for(size_t i = 0; i < ge->lines.size(); ++i) { delete ge->lines[i]; }
-        ge->lines.clear();
-
-        /* GEdge boundary vertices */
-        for(GVertex *gv : ge->vertices())
-          if(gv->mesh_vertices.size() == 1) {
-            std::vector<GEdge *> otherCurves;
-            for(GEdge *ge2 : gv->edges())
-              if(ge2 != ge) {
-                if(ge2->vertices().front() == ge2->vertices().back() &&
-                   ge2->length() <
-                     CTX::instance()->geom.tolerance) { /* Empty curve */
-                  continue;
-                }
-                otherCurves.push_back(ge2);
-              }
-            std::sort(otherCurves.begin(), otherCurves.end());
-            otherCurves.erase(
-              std::unique(otherCurves.begin(), otherCurves.end()),
-              otherCurves.end());
-
-            if(otherCurves.size() > 0) continue;
-            MVertex *ov = gv->mesh_vertices[0];
-            auto it = old2new.find(ov);
-            if(it != old2new.end()) continue; /* already changed */
-            Msg::Debug(
-              "transfer: mesh vertex at CAD corner %i moved to face %i",
-              gv->tag(), gf->tag());
-            SPoint3 p = ov->point();
-            SPoint2 uv = gv->reparamOnFace(gf, 0);
-            MVertex *nv =
-              new MFaceVertex(p.x(), p.y(), p.z(), gf, uv[0], uv[1]);
-            nv->setParameter(0, uv[0]);
-            nv->setParameter(1, uv[1]);
-            gf->mesh_vertices.push_back(nv);
-            old2new[ov] = nv;
-
-            /* Note/warning: let the MVertex on the GVertex live. If the MVertex
-             * is deleted, I/O is broken.
-             * FIXME: support for GVertex without MVertex in mesh I/O */
-            // delete ov;
-            // gv->mesh_vertices.clear();
-          }
-      }
-    }
-    if(old2new.size() > 0) {
-      for(MElement *f : gf->triangles)
-        for(size_t lv = 0; lv < 3; ++lv) {
-          MVertex *v = f->getVertex(lv);
-          auto it = old2new.find(v);
-          if(it != old2new.end()) { f->setVertex(lv, it->second); }
-        }
-      for(MElement *f : gf->quadrangles)
-        for(size_t lv = 0; lv < 4; ++lv) {
-          MVertex *v = f->getVertex(lv);
-          auto it = old2new.find(v);
-          if(it != old2new.end()) { f->setVertex(lv, it->second); }
-        }
-    }
-  }
-  return 0;
-}

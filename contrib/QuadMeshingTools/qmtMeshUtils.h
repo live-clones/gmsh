@@ -63,7 +63,6 @@ bool patchFromElements(GFace* gf, const std::vector<MElement*>& elements, GFaceM
 bool patchFromQuads(GFace* gf, const std::vector<MQuadrangle*>& quads, GFaceMeshPatch& patch, bool forceEvenIfBadBoundary = false);
 
 
-void sicnQuality(const GFaceMeshPatch& patch, double& sicnMin, double& sicnAvg);
 
 bool patchIsTopologicallyValid(const GFaceMeshPatch& patch);
 

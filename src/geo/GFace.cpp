@@ -84,6 +84,20 @@ GFace::~GFace()
   GFace::deleteMesh();
 }
 
+void GFace::setMeshingAlgo(int val)
+{
+  if(val == ALGO_2D_QUAD_QUASI_STRUCT) {
+    // as for Mesh.Algorithm (opt_mesh_algo2d)
+    Msg::Warning("Mesh algorithm %d (Quasi-Structured Quad) is not available "
+                 "anymore: using %d (Packing of Parallelograms) and "
+                 "recombining surface %d; the mesh size is not halved anymore",
+                 ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS, tag());
+    val = ALGO_2D_PACK_PRLGRMS;
+    meshAttributes.recombine = 1;
+  }
+  meshAttributes.algorithm = val;
+}
+
 int GFace::getMeshingAlgo() const
 {
   if(meshAttributes.algorithm)

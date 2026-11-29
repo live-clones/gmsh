@@ -7,19 +7,31 @@ a triangulation (Blossom). One face at a time, on a half-edge complex.
 
 | Flow | How |
 | --- | --- |
-| PACK, Blossom, optimizer | `Mesh.Algorithm = 9`, `Mesh.RecombineAll = 1`, `Mesh.RecombinationAlgorithm = 1` |
+| PACK, Blossom, optimizer | `Mesh.Algorithm = 9` (or `MeshAlgorithm Surface{...} = 9`), `Mesh.RecombineAll = 1` (or `Recombine Surface{...}`) |
 | Optimizer alone | `OptimizeMesh "OptimizeQuads"` on a mixed mesh |
+
+In the first flow the optimizer is called by the surface mesher, on each
+surface meshed with PACK and recombined, right after the recombination
+(`finishPackQuads()` in `meshGFace.cpp`): what is built on the mesh of a surface
+(a periodic copy, an extrusion, the node correspondences) is built on the final
+one, and the surfaces are optimized in parallel. Transfinite and extruded
+surfaces, periodic copies and surfaces with a boundary layer are not touched.
+The meshes of the curves are never changed, seams included.
+
+Alone, the optimizer deletes the volume mesh and leaves unchanged the surfaces
+without quadrangles and those whose mesh is tied to another one (transfinite,
+extruded, periodic, boundary layer).
 
 ## Options
 
 The algorithms take a `QuadOpt::Options` (`qoOptions.h`) in their signatures
-and never read Gmsh's global context: `optimizeQuads`, `optimizeFace`,
-`finishPackMesh`. Gmsh options are translated into it in one place
-(`quadOptOptions()` in `Generator.cpp`); the intrinsic edge-length factor is a
-parameter of `intrinsicDelaunayizePackedSurface`. Gmsh options in use:
-`Mesh.PackCleanupMethod`, `Mesh.PackPatterns`,
-`Mesh.PackIntrinsicEdgeLengthFactor` (and the PACK sampling options, which
-belong to PACK).
+and do not read Gmsh's global context: `optimizeQuads`, `optimizeFace`,
+`finishPackMesh`. Gmsh options are translated into it by the caller
+(`finishPackQuads()`). Gmsh options in use: `Mesh.PackOptimize`,
+`Mesh.PackPatterns` (off by default: the patterns do not follow the size map
+inside the surfaces), `Mesh.RecombineMinimumQuality` (applied after the
+optimizer), `Mesh.PackIntrinsicEdgeLengthFactor` (discrete surfaces only) and
+the PACK sampling options, which belong to PACK.
 
 ## Files
 
@@ -29,7 +41,7 @@ belong to PACK).
   protected curves, CAD projection and normals, export; and the geometric
   measures (`quality`, `shear`, `warping`, `alignment`).
 - `qoOptimizer.cpp`: `FaceOptimizer`. A cavity is a small disk of cells; every
-  re-meshing of it (with up to two interior points) is a candidate, accepted if
+  re-meshing of it (with up to three interior points) is a candidate, accepted if
   a single energy decreases (cell shape, triangle count, valence after Kinney
   1997) and all cells are valid. The shape of a quad counts all its corners, not
   only the worst one: a quad sheared at 45 degrees costs about as much as a
@@ -49,30 +61,42 @@ belong to PACK).
   A face with no movable vertex (a thin strip, a small face) is only a polygon:
   its triangulation of least energy (dynamic programming over the loop) replaces
   the mesh if it is better and does not cut the CAD more.
-- `qoPack.cpp`: PACK finalization (seams, patterns of simple faces, optimizer).
+- `qoPack.cpp`: PACK finalization of a face (pattern if it is simple and
+  patterns are asked for, optimizer).
 - `intrinsicTriangulation.*`, `smallCavityWinslow.*`: used by PACK and by the
   nodal smoothing.
 
 ## Limits
 
-- Boundary and embedded-curve meshes are never changed; triangles forced by
-  the boundary discretization (corners, odd boundaries) remain.
+- Boundary, seam and embedded-curve meshes are never changed; triangles forced
+  by the boundary discretization (corners, odd boundaries) remain.
+- Faces without a parametrization are left unchanged with a warning.
+- Compound surfaces do not work with PACK yet
+  (`benchmarks/quads/combined_compound.geo`).
 - Not supported: high-order elements, partitioned meshes, faces with a
   non-orientable or non-manifold mesh (left unchanged with a warning).
 - A quad warped above 25 degrees is split if the two triangles are acceptable.
 
 ## Tests
 
-`benchmarks/quads` holds ten cases that need no CAD file and are run by the
-automatic tests (`ctest`). Each one meshes in its script (PACK, Blossom,
-optimizer) and raises an error if there is no quadrangle, if the triangles
-exceed 5 % of the quadrangles or if an element is invalid. Seven are analytic
-shapes (`analytic_*`: plates with holes and a graded size, a drilled cylinder, a
-sphere, a torus, a pipe tee, a notched box meshed with `Mesh.PackPatterns = 1`).
-Three (`quadqs_fallback_*`) are scripts written for the quasi-structured quad
-algorithm (`Mesh.Algorithm = 11`, `Mesh.Quadqs*` options), which has been
-removed: they check that the algorithm falls back to PACK, that its options are
-still accepted and that the mesh is the one of PACK selected explicitly.
+`benchmarks/quads` holds the cases run by the automatic tests (`ctest`); none
+needs a CAD file. Each one meshes in its script and raises an error if the
+result is not the expected one.
+
+- `analytic_*`: seven analytic shapes (plates with holes and a graded size, a
+  drilled cylinder, a sphere, a torus, a pipe tee, a notched box meshed with
+  `Mesh.PackPatterns = 1`): quadrangles, at most 5 % of triangles, no invalid
+  element.
+- `quadqs_fallback_*`: scripts written for the quasi-structured quad algorithm
+  (`Mesh.Algorithm = 11`, `Mesh.Quadqs*` options), which has been removed: the
+  algorithm falls back to PACK with recombination, its options are still
+  accepted and the mesh is the one of PACK selected explicitly.
+- `combined_*`: the quad flow with the default options combined with the other
+  tools: transfinite surfaces and volumes, structured extrusions (both
+  kernels), periodic surfaces, boundary layers, embedded entities, size
+  fields, second order, volume meshes, the algorithm selected on some surfaces
+  only, meshing in several steps and only what is visible, one or several
+  threads, no recombination.
 
 `run_all.sh` meshes every case of the directory and `audit.py` checks the result
 independently against the CAD normal and an element specification (angles,

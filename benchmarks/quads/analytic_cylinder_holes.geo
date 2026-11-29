@@ -32,7 +32,7 @@ Mesh.AlgorithmSwitchOnFailure = 0;
 Mesh.RecombineAll = 1;
 Mesh.RecombinationAlgorithm = 1; // Blossom
 Mesh.RecombineMinimumQuality = 0;
-Mesh.PackCleanupMethod = 1;
+Mesh.PackOptimize = 1;
 
 // The automatic tests only look at the exit status: mesh here and check the
 // result. (audit.py only reads the CAD: it strips the Mesh options, which

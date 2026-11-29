@@ -1503,7 +1503,7 @@ int meshFaceWithGlobalPattern(GFace *gf, bool invertNormalsForQuality,
 
     computeSICN(diff.before.elements, sicnMin, sicnAvg);
     computeSICN(diff.after.elements, sicnMinAfter, sicnAvgAfter);
-    if(sicnMinAfter > minimumQualityRequired) {
+    if(sicnMinAfter > minimumQualityRequired && sicnMinAfter >= sicnMin) {
       constexpr bool verifyTopology = true;
       bool oke = diff.execute(verifyTopology);
       if(oke) { good = true; }

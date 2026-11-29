@@ -107,25 +107,28 @@ namespace QuadOpt {
       return poly.size() == edges.size();
     }
 
-    // Replace cells by new ones. Rolls back and returns false if the new
-    // cells clash with existing edges (duplicate edge or non-manifold result).
+    // Replace cells by new ones. Returns false, with nothing changed, if the
+    // new cells clash with existing edges (duplicate edge or non-manifold
+    // result).
     bool replace(const std::vector<int> &old, const std::vector<Cell> &fresh,
                  std::vector<int> &ids)
     {
-      std::vector<Cell> saved;
-      for(int id : old) saved.push_back(cells[id]);
-      for(int id : old) remove(id);
       ids.clear();
-      for(const Cell &c : fresh) {
-        const int id = add(c);
-        if(id < 0) {
-          for(int k : ids) remove(k);
-          for(const Cell &s : saved) add(s);
-          ids.clear();
-          return false;
+      std::vector<std::uint64_t> edges;
+      for(const Cell &c : fresh)
+        for(int i = 0; i < c.n; ++i) {
+          const std::uint64_t k = key(c.v[i], c.v[(i + 1) % c.n]);
+          auto it = owner.find(k);
+          if(it != owner.end() &&
+             std::find(old.begin(), old.end(), it->second) == old.end())
+            return false;
+          edges.push_back(k);
         }
-        ids.push_back(id);
-      }
+      std::sort(edges.begin(), edges.end());
+      if(std::adjacent_find(edges.begin(), edges.end()) != edges.end())
+        return false;
+      for(int id : old) remove(id);
+      for(const Cell &c : fresh) ids.push_back(add(c));
       return true;
     }
   };

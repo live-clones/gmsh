@@ -28,6 +28,8 @@ namespace QuadOpt {
 
   bool FaceMesh::build()
   {
+    // the moves, the normals and the deviation from the CAD need it
+    if(!_gf->haveParametrization()) return skip("no parametrization");
     std::vector<MElement *> elements(_gf->triangles.begin(),
                                      _gf->triangles.end());
     elements.insert(elements.end(), _gf->quadrangles.begin(),
@@ -194,12 +196,9 @@ namespace QuadOpt {
                                [&](MVertex *v) { return removed.count(v); }),
                 owned.end());
     for(MVertex *v : removed) delete v;
-    _gf->transfinite_vertices.clear();
-    _gf->getColumns()->clearData();
-    _gf->model()->clearMeshEdgeAndFaceMaps();
+    // (nothing model-wide here: faces are optimized in parallel)
     orientMeshGFace()(_gf);
     _gf->deleteVertexArrays();
-    _gf->model()->destroyMeshCaches();
   }
 
   int FaceMesh::addVertex(const SVector3 &p, const double *uv)

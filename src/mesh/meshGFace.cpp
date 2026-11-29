@@ -51,6 +51,9 @@
 #include "meshTriangulation.h"
 #include "meshDuplicateVertices.h"
 #include "meshGFaceParamBoundary.h"
+#if defined(HAVE_QUADOPTIMIZER)
+#include "qoPack.h"
+#endif
 
 namespace {
   // Faces are meshed in parallel, so perturbing points with rand() made each
@@ -649,6 +652,49 @@ static bool repairDuplicateTriangles(GFace *gf)
   return true;
 }
 
+// The quadrangles that the packing of parallelograms and the recombination
+// make on a surface are finished by the quad optimizer (and by quad patterns
+// on simple faces, if asked): on the surfaces meshed with this algorithm and
+// recombined, without boundary layer, and not for hex-dominant meshes (the
+// packing placed their points in 3D for the combination). It is done by the
+// mesher of the surface, so that all that is built on its mesh (a periodic
+// copy, an extrusion, the node correspondences) is built on the final one.
+static bool packQuadsAreFinished(GFace *gf)
+{
+#if defined(HAVE_QUADOPTIMIZER)
+  return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
+         (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
+         CTX::instance()->mesh.algoRecombine <= 1 &&
+         (CTX::instance()->mesh.packOptimize ||
+          CTX::instance()->mesh.packPatterns) &&
+         !CTX::instance()->mesh.hexDominant() && !gf->getColumns()->size();
+#else
+  return false;
+#endif
+}
+
+static void finishPackQuads(GFace *gf)
+{
+#if defined(HAVE_QUADOPTIMIZER)
+  if(gf->meshStatistics.status != GFace::DONE || gf->quadrangles.empty() ||
+     !packQuadsAreFinished(gf))
+    return;
+  QuadOpt::Options options;
+  options.patterns = CTX::instance()->mesh.packPatterns;
+  options.optimize = CTX::instance()->mesh.packOptimize;
+  QuadOpt::finishPackMesh(gf, options);
+  // the quads the optimizer could not bring above the quality asked for the
+  // recombination go back to triangles, as in the recombination
+  double minqual = CTX::instance()->mesh.recombineMinimumQuality;
+  if(minqual > 0) quadsToTriangles(gf, minqual);
+  computeElementShapes(gf, gf->meshStatistics.worst_element_shape,
+                       gf->meshStatistics.average_element_shape,
+                       gf->meshStatistics.best_element_shape,
+                       gf->meshStatistics.nbTriangle,
+                       gf->meshStatistics.nbGoodQuality);
+#endif
+}
+
 static void recombineSurfaceMesh(GFace *gf)
 {
   if((CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
@@ -662,15 +708,10 @@ static void recombineSurfaceMesh(GFace *gf)
       int topo = CTX::instance()->mesh.recombineOptimizeTopology;
       int repos = CTX::instance()->mesh.recombineNodeRepositioning;
       double minqual = CTX::instance()->mesh.recombineMinimumQuality;
-#if defined(HAVE_QUADOPTIMIZER)
-      // PACK performs its Winslow/cavity cleanup after all faces have been
-      // recombined. Keep every quad until that optimization has had a chance
-      // to repair it. Match the finalization path in Generator.cpp; other
-      // pipelines must retain the recombination quality threshold.
-      if(CTX::instance()->mesh.algo2d == ALGO_2D_PACK_PRLGRMS &&
-         CTX::instance()->mesh.algo3d != ALGO_3D_RTREE)
-        minqual = std::min(0., minqual);
-#endif
+      // the quad optimizer gets all the quads, and a chance to repair the
+      // bad ones: the quality threshold is applied after it (finishPackQuads)
+      if(CTX::instance()->mesh.packOptimize && packQuadsAreFinished(gf))
+        minqual = 0.;
       recombineIntoQuads(gf, blossom, topo, repos, minqual);
     }
   }
@@ -2710,6 +2751,8 @@ void meshGFace::operator()(GFace *gf, bool print)
              gf->geomType(), gf->triangles.size(), gf->mesh_vertices.size());
 
   halfmesh.finish();
+
+  finishPackQuads(gf);
 
   if(gf->getNumMeshElements() == 0 &&
      gf->meshStatistics.status == GFace::DONE) {

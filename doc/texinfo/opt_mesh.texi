@@ -771,8 +771,8 @@ Display mesh pyramids?@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.PackCleanupMethod
-Cavity optimizer after packing of parallelograms. 1: enabled (0 is also accepted for compatibility), 2: disabled@*
+@item Mesh.PackOptimize
+Optimize the quadrangles obtained by recombining the mesh of the packing of parallelograms?@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -787,8 +787,8 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.PackPatterns
-Remesh simple CAD faces with quad patterns after packing of parallelograms (regular, but the patterns do not follow the size map)@*
-Default value: @code{1}@*
+Remesh the simple surfaces recombined after the packing of parallelograms with quad patterns? (More regular, but the patterns do not follow the size map inside the surfaces)@*
+Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Quadrangles
