@@ -7,6 +7,7 @@
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "discreteVertex.h"
+#include "discreteEdge.h"
 #include "MPoint.h"
 #include "GModelIO_GEO.h"
 #include "Geo.h"
@@ -84,6 +85,10 @@ SPoint2 discreteVertex::reparamOnFace(const GFace *gf, int dir) const
   GEdge *edge = nullptr;
   for(GEdge *ge : l_edges) {
     if(std::find(l.begin(), l.end(), ge) == l.end()) continue;
+    // (a discrete curve without parameters on the surface, e.g. of a merged
+    // mesh, has no geometry to compute them from)
+    discreteEdge *de = dynamic_cast<discreteEdge *>(ge);
+    if(de && !de->hasReparamOnFace(gf)) continue;
     if(!edge || ge->isSeam(gf)) edge = ge;
   }
   if(edge) {

@@ -62,6 +62,10 @@ public:
   void setReparamOnFace(const GFace *face, const std::vector<SPoint2> &uv,
                         const std::vector<SPoint2> &otherSide =
                           std::vector<SPoint2>());
+  bool hasReparamOnFace(const GFace *face) const
+  {
+    return _onFace[0].count(face) > 0;
+  }
   virtual bool isSeam(const GFace *face) const
   {
     return _onFace[1].count(face) > 0;
