@@ -1691,7 +1691,10 @@ GMSH_API void gmshModelMeshRemoveMetricCallback(int * ierr);
 /* Set a transfinite meshing constraint on the curve `tag', with `numNodes'
  * nodes distributed according to `meshType' and `coef'. Currently supported
  * types are "Progression" (geometrical progression with power `coef'), "Bump"
- * (refinement toward both extremities of the curve) and "Beta" (beta law). */
+ * (refinement toward both extremities of the curve), "Beta" (beta law), and
+ * "ProgressionSize", "BumpSize" and "BetaSize" (the same laws, with `coef'
+ * the size of the first element, or of the elements at both extremities for
+ * "BumpSize"). A negative `coef' reverses the direction of the curve. */
 GMSH_API void gmshModelMeshSetTransfiniteCurve(const int tag,
                                                const int numNodes,
                                                const char * meshType,
@@ -2500,8 +2503,11 @@ GMSH_API void gmshModelGeoMeshSetSize(const int * dimTags, const size_t dimTags_
 /* Set a transfinite meshing constraint on the curve `tag' in the built-in CAD
  * kernel representation, with `numNodes' nodes distributed according to
  * `meshType' and `coef'. Currently supported types are "Progression"
- * (geometrical progression with power `coef') and "Bump" (refinement toward
- * both extremities of the curve). */
+ * (geometrical progression with power `coef'), "Bump" (refinement toward both
+ * extremities of the curve), "Beta" (beta law), and "ProgressionSize",
+ * "BumpSize" and "BetaSize" (the same laws, with `coef' the size of the first
+ * element, or of the elements at both extremities for "BumpSize"). A negative
+ * `coef' reverses the direction of the curve. */
 GMSH_API void gmshModelGeoMeshSetTransfiniteCurve(const int tag,
                                                   const int nPoints,
                                                   const char * meshType,

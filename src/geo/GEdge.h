@@ -22,6 +22,12 @@ class MLine;
 class ExtrudeParams;
 class closestPointFinder;
 
+// The laws of transfinite curve meshes (meshAttributes.typeTransfinite): the
+// type of a law from its name ("Progression", "BumpSize", ...; 0 if unknown),
+// and the name of a type
+int transfiniteCurveType(const std::string &name);
+std::string transfiniteCurveTypeName(int type);
+
 // A model edge.
 class GEdge : public GEntity {
 private:

@@ -4397,7 +4397,10 @@ const remove_metric_callback = removeMetricCallback
 Set a transfinite meshing constraint on the curve `tag`, with `numNodes` nodes
 distributed according to `meshType` and `coef`. Currently supported types are
 "Progression" (geometrical progression with power `coef`), "Bump" (refinement
-toward both extremities of the curve) and "Beta" (beta law).
+toward both extremities of the curve), "Beta" (beta law), and "ProgressionSize",
+"BumpSize" and "BetaSize" (the same laws, with `coef` the size of the first
+element, or of the elements at both extremities for "BumpSize"). A negative
+`coef` reverses the direction of the curve.
 
 Types:
  - `tag`: integer
@@ -6618,7 +6621,11 @@ const set_size = setSize
 Set a transfinite meshing constraint on the curve `tag` in the built-in CAD
 kernel representation, with `numNodes` nodes distributed according to `meshType`
 and `coef`. Currently supported types are "Progression" (geometrical progression
-with power `coef`) and "Bump" (refinement toward both extremities of the curve).
+with power `coef`), "Bump" (refinement toward both extremities of the curve),
+"Beta" (beta law), and "ProgressionSize", "BumpSize" and "BetaSize" (the same
+laws, with `coef` the size of the first element, or of the elements at both
+extremities for "BumpSize"). A negative `coef` reverses the direction of the
+curve.
 
 Types:
  - `tag`: integer

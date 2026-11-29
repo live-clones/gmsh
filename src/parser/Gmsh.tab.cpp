@@ -1587,37 +1587,37 @@ static const yytype_uint16 yyrline[] =
     3870,  3887,  3904,  3940,  3968,  3971,  3977,  3989,  4009,  4013,
     4017,  4021,  4025,  4029,  4033,  4037,  4046,  4059,  4060,  4061,
     4062,  4063,  4067,  4068,  4069,  4070,  4071,  4074,  4113,  4129,
-    4135,  4141,  4150,  4187,  4190,  4218,  4221,  4238,  4241,  4247,
-    4250,  4257,  4260,  4267,  4290,  4309,  4352,  4397,  4437,  4460,
-    4467,  4478,  4493,  4508,  4536,  4560,  4584,  4616,  4644,  4670,
-    4696,  4722,  4748,  4770,  4782,  4828,  4878,  4889,  4901,  4907,
-    4919,  4926,  4941,  4950,  4972,  4973,  4974,  4978,  4984,  4996,
-    5014,  5042,  5043,  5044,  5045,  5046,  5047,  5048,  5049,  5050,
-    5057,  5058,  5059,  5060,  5061,  5062,  5063,  5064,  5065,  5066,
-    5067,  5068,  5069,  5070,  5071,  5072,  5073,  5074,  5075,  5076,
-    5077,  5078,  5079,  5080,  5081,  5082,  5083,  5084,  5085,  5086,
-    5087,  5088,  5089,  5090,  5091,  5092,  5093,  5094,  5095,  5096,
-    5097,  5106,  5107,  5108,  5109,  5110,  5111,  5112,  5113,  5114,
-    5115,  5116,  5121,  5120,  5128,  5132,  5137,  5142,  5146,  5151,
-    5156,  5160,  5164,  5168,  5172,  5176,  5180,  5186,  5201,  5205,
-    5211,  5216,  5235,  5255,  5276,  5280,  5284,  5288,  5292,  5296,
-    5300,  5305,  5315,  5325,  5330,  5341,  5350,  5355,  5360,  5388,
-    5389,  5395,  5396,  5402,  5401,  5424,  5426,  5431,  5433,  5439,
-    5440,  5445,  5449,  5453,  5457,  5461,  5468,  5472,  5476,  5480,
-    5487,  5492,  5499,  5504,  5508,  5512,  5516,  5524,  5535,  5539,
-    5543,  5554,  5558,  5562,  5576,  5584,  5592,  5599,  5609,  5632,
-    5637,  5643,  5648,  5654,  5665,  5671,  5677,  5691,  5697,  5709,
-    5723,  5736,  5762,  5781,  5797,  5812,  5828,  5845,  5855,  5865,
-    5875,  5887,  5891,  5896,  5908,  5912,  5916,  5920,  5938,  5946,
-    5954,  5983,  5993,  6009,  6020,  6025,  6029,  6033,  6045,  6050,
-    6057,  6061,  6073,  6090,  6100,  6104,  6119,  6124,  6131,  6135,
-    6140,  6154,  6168,  6172,  6176,  6180,  6184,  6192,  6198,  6207,
-    6211,  6215,  6223,  6229,  6235,  6239,  6246,  6254,  6261,  6270,
-    6274,  6278,  6293,  6307,  6321,  6333,  6349,  6358,  6367,  6377,
-    6388,  6396,  6404,  6408,  6426,  6433,  6439,  6445,  6452,  6460,
-    6459,  6469,  6493,  6495,  6501,  6506,  6508,  6513,  6518,  6523,
-    6525,  6529,  6541,  6555,  6559,  6566,  6574,  6582,  6593,  6595,
-    6598
+    4135,  4141,  4150,  4187,  4190,  4203,  4206,  4223,  4226,  4232,
+    4235,  4242,  4245,  4252,  4275,  4294,  4337,  4382,  4422,  4445,
+    4452,  4463,  4478,  4493,  4521,  4545,  4569,  4601,  4629,  4655,
+    4681,  4707,  4733,  4755,  4767,  4813,  4863,  4874,  4886,  4892,
+    4904,  4911,  4926,  4935,  4957,  4958,  4959,  4963,  4969,  4981,
+    4999,  5027,  5028,  5029,  5030,  5031,  5032,  5033,  5034,  5035,
+    5042,  5043,  5044,  5045,  5046,  5047,  5048,  5049,  5050,  5051,
+    5052,  5053,  5054,  5055,  5056,  5057,  5058,  5059,  5060,  5061,
+    5062,  5063,  5064,  5065,  5066,  5067,  5068,  5069,  5070,  5071,
+    5072,  5073,  5074,  5075,  5076,  5077,  5078,  5079,  5080,  5081,
+    5082,  5091,  5092,  5093,  5094,  5095,  5096,  5097,  5098,  5099,
+    5100,  5101,  5106,  5105,  5113,  5117,  5122,  5127,  5131,  5136,
+    5141,  5145,  5149,  5153,  5157,  5161,  5165,  5171,  5186,  5190,
+    5196,  5201,  5220,  5240,  5261,  5265,  5269,  5273,  5277,  5281,
+    5285,  5290,  5300,  5310,  5315,  5326,  5335,  5340,  5345,  5373,
+    5374,  5380,  5381,  5387,  5386,  5409,  5411,  5416,  5418,  5424,
+    5425,  5430,  5434,  5438,  5442,  5446,  5453,  5457,  5461,  5465,
+    5472,  5477,  5484,  5489,  5493,  5497,  5501,  5509,  5520,  5524,
+    5528,  5539,  5543,  5547,  5561,  5569,  5577,  5584,  5594,  5617,
+    5622,  5628,  5633,  5639,  5650,  5656,  5662,  5676,  5682,  5694,
+    5708,  5721,  5747,  5766,  5782,  5797,  5813,  5830,  5840,  5850,
+    5860,  5872,  5876,  5881,  5893,  5897,  5901,  5905,  5923,  5931,
+    5939,  5968,  5978,  5994,  6005,  6010,  6014,  6018,  6030,  6035,
+    6042,  6046,  6058,  6075,  6085,  6089,  6104,  6109,  6116,  6120,
+    6125,  6139,  6153,  6157,  6161,  6165,  6169,  6177,  6183,  6192,
+    6196,  6200,  6208,  6214,  6220,  6224,  6231,  6239,  6246,  6255,
+    6259,  6263,  6278,  6292,  6306,  6318,  6334,  6343,  6352,  6362,
+    6373,  6381,  6389,  6393,  6411,  6418,  6424,  6430,  6437,  6445,
+    6444,  6454,  6478,  6480,  6486,  6491,  6493,  6498,  6503,  6508,
+    6510,  6514,  6526,  6540,  6544,  6551,  6559,  6567,  6578,  6580,
+    6583
 };
 #endif
 
@@ -11751,24 +11751,9 @@ yyreduce:
   case 354:
 #line 4191 "Gmsh.y"
     {
-      if(!strcmp((yyvsp[(2) - (3)].c), "Progression") || !strcmp((yyvsp[(2) - (3)].c), "Power"))
-        (yyval.v)[0] = 1.;
-      else if(!strcmp((yyvsp[(2) - (3)].c), "Bump"))
-        (yyval.v)[0] = 2.;
-      else if(!strcmp((yyvsp[(2) - (3)].c), "Beta"))
-        (yyval.v)[0] = 3.;
-      else if(!strcmp((yyvsp[(2) - (3)].c), "Progression_HWall"))
-        (yyval.v)[0] = 5.;
-      else if(!strcmp((yyvsp[(2) - (3)].c), "Bump_HWall"))
-        (yyval.v)[0] = 6.;
-      else if(!strcmp((yyvsp[(2) - (3)].c), "Beta_HWall"))
-        (yyval.v)[0] = 7.;
-      else if(!strcmp((yyvsp[(2) - (3)].c), "Beta_Symmetrical"))
-        (yyval.v)[0] = 8.;
-      else if(!strcmp((yyvsp[(2) - (3)].c), "Beta_Symmetrical_HWall"))
-        (yyval.v)[0] = 9.;
-      else{
-        yymsg(0, "Unknown transfinite mesh type");
+      (yyval.v)[0] = transfiniteCurveType((yyvsp[(2) - (3)].c));
+      if(!(yyval.v)[0]){
+        yymsg(0, "Unknown transfinite mesh type '%s'", (yyvsp[(2) - (3)].c));
         (yyval.v)[0] = 1.;
       }
       (yyval.v)[1] = (yyvsp[(3) - (3)].d);
@@ -11777,14 +11762,14 @@ yyreduce:
     break;
 
   case 355:
-#line 4218 "Gmsh.y"
+#line 4203 "Gmsh.y"
     {
       (yyval.i) = -1; // left
     ;}
     break;
 
   case 356:
-#line 4222 "Gmsh.y"
+#line 4207 "Gmsh.y"
     {
       if(!strcmp((yyvsp[(1) - (1)].c), "Right"))
         (yyval.i) = 1;
@@ -11801,49 +11786,49 @@ yyreduce:
     break;
 
   case 357:
-#line 4238 "Gmsh.y"
+#line 4223 "Gmsh.y"
     {
      (yyval.l) = List_Create(1, 1, sizeof(double));
    ;}
     break;
 
   case 358:
-#line 4242 "Gmsh.y"
+#line 4227 "Gmsh.y"
     {
      (yyval.l) = (yyvsp[(2) - (2)].l);
    ;}
     break;
 
   case 359:
-#line 4247 "Gmsh.y"
+#line 4232 "Gmsh.y"
     {
       (yyval.i) = 45;
     ;}
     break;
 
   case 360:
-#line 4251 "Gmsh.y"
+#line 4236 "Gmsh.y"
     {
       (yyval.i) = (int)(yyvsp[(2) - (2)].d);
     ;}
     break;
 
   case 361:
-#line 4257 "Gmsh.y"
+#line 4242 "Gmsh.y"
     {
       (yyval.l) = List_Create(1, 1, sizeof(double));
     ;}
     break;
 
   case 362:
-#line 4261 "Gmsh.y"
+#line 4246 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(2) - (2)].l);
     ;}
     break;
 
   case 363:
-#line 4268 "Gmsh.y"
+#line 4253 "Gmsh.y"
     {
       // mesh sizes at vertices are stored in internal CAD data, as they can be
       // specified during vertex creation and copied around during CAD
@@ -11868,7 +11853,7 @@ yyreduce:
     break;
 
   case 364:
-#line 4291 "Gmsh.y"
+#line 4276 "Gmsh.y"
     {
       List_T *tmp = (yyvsp[(3) - (6)].l);
       if(!(yyvsp[(3) - (6)].l)){
@@ -11890,7 +11875,7 @@ yyreduce:
     break;
 
   case 365:
-#line 4310 "Gmsh.y"
+#line 4295 "Gmsh.y"
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -11936,7 +11921,7 @@ yyreduce:
     break;
 
   case 366:
-#line 4353 "Gmsh.y"
+#line 4338 "Gmsh.y"
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -11984,7 +11969,7 @@ yyreduce:
     break;
 
   case 367:
-#line 4398 "Gmsh.y"
+#line 4383 "Gmsh.y"
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -12027,7 +12012,7 @@ yyreduce:
     break;
 
   case 368:
-#line 4438 "Gmsh.y"
+#line 4423 "Gmsh.y"
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -12053,7 +12038,7 @@ yyreduce:
     break;
 
   case 369:
-#line 4461 "Gmsh.y"
+#line 4446 "Gmsh.y"
     {
       int dim = (int)(yyvsp[(2) - (8)].i);
       int tag = (int)(yyvsp[(4) - (8)].d);
@@ -12063,7 +12048,7 @@ yyreduce:
     break;
 
   case 370:
-#line 4468 "Gmsh.y"
+#line 4453 "Gmsh.y"
     {
       int dim = (int)(yyvsp[(2) - (6)].i);
       int tag = (int)(yyvsp[(4) - (6)].d);
@@ -12077,7 +12062,7 @@ yyreduce:
     break;
 
   case 371:
-#line 4479 "Gmsh.y"
+#line 4464 "Gmsh.y"
     {
       // mesh algorithm constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -12095,7 +12080,7 @@ yyreduce:
     break;
 
   case 372:
-#line 4494 "Gmsh.y"
+#line 4479 "Gmsh.y"
     {
       // mesh size from boundary onstraints are stored in GEO internals in
       // addition to GModel, as they can be copied around during GEO operations
@@ -12113,7 +12098,7 @@ yyreduce:
     break;
 
   case 373:
-#line 4509 "Gmsh.y"
+#line 4494 "Gmsh.y"
     {
       // recombine constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -12144,7 +12129,7 @@ yyreduce:
     break;
 
   case 374:
-#line 4537 "Gmsh.y"
+#line 4522 "Gmsh.y"
     {
       // recombine constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -12171,7 +12156,7 @@ yyreduce:
     break;
 
   case 375:
-#line 4561 "Gmsh.y"
+#line 4546 "Gmsh.y"
     {
       // smoothing constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -12198,7 +12183,7 @@ yyreduce:
     break;
 
   case 376:
-#line 4586 "Gmsh.y"
+#line 4571 "Gmsh.y"
     {
       if(List_Nbr((yyvsp[(4) - (11)].l)) != List_Nbr((yyvsp[(8) - (11)].l))){
         yymsg(0, "Wrong number of curves in periodicity constraint (%d -> %d)",
@@ -12232,7 +12217,7 @@ yyreduce:
     break;
 
   case 377:
-#line 4618 "Gmsh.y"
+#line 4603 "Gmsh.y"
     {
       if(List_Nbr((yyvsp[(4) - (11)].l)) != List_Nbr((yyvsp[(8) - (11)].l))){
         yymsg(0, "Wrong number surfaces in periodicity constraint (%d -> %d)",
@@ -12262,7 +12247,7 @@ yyreduce:
     break;
 
   case 378:
-#line 4646 "Gmsh.y"
+#line 4631 "Gmsh.y"
     {
       if(List_Nbr((yyvsp[(4) - (18)].l)) != List_Nbr((yyvsp[(8) - (18)].l))){
         yymsg(0, "Wrong number of curves in periodicity constraint (%d -> %d)",
@@ -12290,7 +12275,7 @@ yyreduce:
     break;
 
   case 379:
-#line 4672 "Gmsh.y"
+#line 4657 "Gmsh.y"
     {
       if(List_Nbr((yyvsp[(4) - (18)].l)) != List_Nbr((yyvsp[(8) - (18)].l))){
         yymsg(0, "Wrong number of surfaces in periodicity constraint (%d -> %d)",
@@ -12318,7 +12303,7 @@ yyreduce:
     break;
 
   case 380:
-#line 4698 "Gmsh.y"
+#line 4683 "Gmsh.y"
     {
       if(List_Nbr((yyvsp[(4) - (12)].l)) != List_Nbr((yyvsp[(8) - (12)].l))){
         yymsg(0, "Wrong number of curves in periodicity constraint (%d -> %d)",
@@ -12346,7 +12331,7 @@ yyreduce:
     break;
 
   case 381:
-#line 4724 "Gmsh.y"
+#line 4709 "Gmsh.y"
     {
       if(List_Nbr((yyvsp[(4) - (12)].l)) != List_Nbr((yyvsp[(8) - (12)].l))){
         yymsg(0, "Wrong number of surfaces in periodicity constraint (%d -> %d)",
@@ -12374,7 +12359,7 @@ yyreduce:
     break;
 
   case 382:
-#line 4750 "Gmsh.y"
+#line 4735 "Gmsh.y"
     {
       if(List_Nbr((yyvsp[(5) - (12)].l)) != List_Nbr((yyvsp[(10) - (12)].l))){
         yymsg(0, "Wrong number of surface curves in periodicity constraint (%d -> %d)",
@@ -12398,7 +12383,7 @@ yyreduce:
     break;
 
   case 383:
-#line 4771 "Gmsh.y"
+#line 4756 "Gmsh.y"
     {
       if(((yyvsp[(6) - (10)].i) == 2 || (yyvsp[(6) - (10)].i) == 3) && (yyvsp[(1) - (10)].i) < (yyvsp[(6) - (10)].i)) {
         std::vector<int> tags; ListOfDouble2Vector((yyvsp[(3) - (10)].l), tags);
@@ -12413,7 +12398,7 @@ yyreduce:
     break;
 
   case 384:
-#line 4783 "Gmsh.y"
+#line 4768 "Gmsh.y"
     {
       // reverse mesh constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
@@ -12462,7 +12447,7 @@ yyreduce:
     break;
 
   case 385:
-#line 4829 "Gmsh.y"
+#line 4814 "Gmsh.y"
     {
       syncCAD();
       if(!(yyvsp[(3) - (4)].l)){
@@ -12515,7 +12500,7 @@ yyreduce:
     break;
 
   case 386:
-#line 4879 "Gmsh.y"
+#line 4864 "Gmsh.y"
     {
       syncCAD();
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++){
@@ -12529,7 +12514,7 @@ yyreduce:
     break;
 
   case 387:
-#line 4890 "Gmsh.y"
+#line 4875 "Gmsh.y"
     {
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++){
 	double dnum;
@@ -12544,7 +12529,7 @@ yyreduce:
     break;
 
   case 388:
-#line 4902 "Gmsh.y"
+#line 4887 "Gmsh.y"
     {
       std::vector<int> tags; ListOfDouble2Vector((yyvsp[(3) - (4)].l), tags);
       GModel::current()->getGEOInternals()->setCompoundMesh((yyvsp[(2) - (4)].i), tags);
@@ -12553,7 +12538,7 @@ yyreduce:
     break;
 
   case 389:
-#line 4908 "Gmsh.y"
+#line 4893 "Gmsh.y"
     {
       std::vector<int> tags; ListOfDouble2Vector((yyvsp[(3) - (6)].l), tags);
       tags.push_back(- (int) (yyvsp[(5) - (6)].d));
@@ -12563,7 +12548,7 @@ yyreduce:
     break;
 
   case 390:
-#line 4920 "Gmsh.y"
+#line 4905 "Gmsh.y"
     {
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals())
         GModel::current()->getOCCInternals()->removeAllDuplicates();
@@ -12573,7 +12558,7 @@ yyreduce:
     break;
 
   case 391:
-#line 4927 "Gmsh.y"
+#line 4912 "Gmsh.y"
     {
       if(!strcmp((yyvsp[(2) - (3)].c), "Geometry")){
         if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals())
@@ -12591,7 +12576,7 @@ yyreduce:
     break;
 
   case 392:
-#line 4942 "Gmsh.y"
+#line 4927 "Gmsh.y"
     {
       std::vector<int> tags; ListOfDouble2Vector((yyvsp[(4) - (6)].l), tags);
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals())
@@ -12603,7 +12588,7 @@ yyreduce:
     break;
 
   case 393:
-#line 4951 "Gmsh.y"
+#line 4936 "Gmsh.y"
     {
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()) {
         std::vector<std::pair<int, int> > in, out;
@@ -12623,22 +12608,22 @@ yyreduce:
     break;
 
   case 394:
-#line 4972 "Gmsh.y"
+#line 4957 "Gmsh.y"
     { (yyval.c) = (char*)"Homology"; ;}
     break;
 
   case 395:
-#line 4973 "Gmsh.y"
+#line 4958 "Gmsh.y"
     { (yyval.c) = (char*)"Cohomology"; ;}
     break;
 
   case 396:
-#line 4974 "Gmsh.y"
+#line 4959 "Gmsh.y"
     { (yyval.c) = (char*)"Betti"; ;}
     break;
 
   case 397:
-#line 4979 "Gmsh.y"
+#line 4964 "Gmsh.y"
     {
       std::vector<int> domain, subdomain, dim;
       for(int i = 0; i < 4; i++) dim.push_back(i);
@@ -12647,7 +12632,7 @@ yyreduce:
     break;
 
   case 398:
-#line 4985 "Gmsh.y"
+#line 4970 "Gmsh.y"
     {
       std::vector<int> domain, subdomain, dim;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (5)].l)); i++){
@@ -12662,7 +12647,7 @@ yyreduce:
     break;
 
   case 399:
-#line 4997 "Gmsh.y"
+#line 4982 "Gmsh.y"
     {
       std::vector<int> domain, subdomain, dim;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (7)].l)); i++){
@@ -12683,7 +12668,7 @@ yyreduce:
     break;
 
   case 400:
-#line 5015 "Gmsh.y"
+#line 5000 "Gmsh.y"
     {
       std::vector<int> domain, subdomain, dim;
       for(int i = 0; i < List_Nbr((yyvsp[(6) - (10)].l)); i++){
@@ -12709,47 +12694,47 @@ yyreduce:
     break;
 
   case 401:
-#line 5042 "Gmsh.y"
+#line 5027 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (1)].d);           ;}
     break;
 
   case 402:
-#line 5043 "Gmsh.y"
+#line 5028 "Gmsh.y"
     { (yyval.d) = (yyvsp[(2) - (3)].d);           ;}
     break;
 
   case 403:
-#line 5044 "Gmsh.y"
+#line 5029 "Gmsh.y"
     { (yyval.d) = -(yyvsp[(2) - (2)].d);          ;}
     break;
 
   case 404:
-#line 5045 "Gmsh.y"
+#line 5030 "Gmsh.y"
     { (yyval.d) = (yyvsp[(2) - (2)].d);           ;}
     break;
 
   case 405:
-#line 5046 "Gmsh.y"
+#line 5031 "Gmsh.y"
     { (yyval.d) = !(yyvsp[(2) - (2)].d);          ;}
     break;
 
   case 406:
-#line 5047 "Gmsh.y"
+#line 5032 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) - (yyvsp[(3) - (3)].d);      ;}
     break;
 
   case 407:
-#line 5048 "Gmsh.y"
+#line 5033 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) + (yyvsp[(3) - (3)].d);      ;}
     break;
 
   case 408:
-#line 5049 "Gmsh.y"
+#line 5034 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) * (yyvsp[(3) - (3)].d);      ;}
     break;
 
   case 409:
-#line 5051 "Gmsh.y"
+#line 5036 "Gmsh.y"
     {
       if(!(yyvsp[(3) - (3)].d))
 	yymsg(0, "Division by zero in '%g / %g'", (yyvsp[(1) - (3)].d), (yyvsp[(3) - (3)].d));
@@ -12759,272 +12744,272 @@ yyreduce:
     break;
 
   case 410:
-#line 5057 "Gmsh.y"
+#line 5042 "Gmsh.y"
     { (yyval.d) = (int)(yyvsp[(1) - (3)].d) | (int)(yyvsp[(3) - (3)].d); ;}
     break;
 
   case 411:
-#line 5058 "Gmsh.y"
+#line 5043 "Gmsh.y"
     { (yyval.d) = (int)(yyvsp[(1) - (3)].d) & (int)(yyvsp[(3) - (3)].d); ;}
     break;
 
   case 412:
-#line 5059 "Gmsh.y"
+#line 5044 "Gmsh.y"
     { (yyval.d) = (int)(yyvsp[(1) - (3)].d) % (int)(yyvsp[(3) - (3)].d); ;}
     break;
 
   case 413:
-#line 5060 "Gmsh.y"
+#line 5045 "Gmsh.y"
     { (yyval.d) = pow((yyvsp[(1) - (3)].d), (yyvsp[(3) - (3)].d));  ;}
     break;
 
   case 414:
-#line 5061 "Gmsh.y"
+#line 5046 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) < (yyvsp[(3) - (3)].d);      ;}
     break;
 
   case 415:
-#line 5062 "Gmsh.y"
+#line 5047 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) > (yyvsp[(3) - (3)].d);      ;}
     break;
 
   case 416:
-#line 5063 "Gmsh.y"
+#line 5048 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) <= (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 417:
-#line 5064 "Gmsh.y"
+#line 5049 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) >= (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 418:
-#line 5065 "Gmsh.y"
+#line 5050 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) == (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 419:
-#line 5066 "Gmsh.y"
+#line 5051 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) != (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 420:
-#line 5067 "Gmsh.y"
+#line 5052 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) && (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 421:
-#line 5068 "Gmsh.y"
+#line 5053 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (3)].d) || (yyvsp[(3) - (3)].d);     ;}
     break;
 
   case 422:
-#line 5069 "Gmsh.y"
+#line 5054 "Gmsh.y"
     { (yyval.d) = ((int)(yyvsp[(1) - (3)].d) >> (int)(yyvsp[(3) - (3)].d)); ;}
     break;
 
   case 423:
-#line 5070 "Gmsh.y"
+#line 5055 "Gmsh.y"
     { (yyval.d) = ((int)(yyvsp[(1) - (3)].d) << (int)(yyvsp[(3) - (3)].d)); ;}
     break;
 
   case 424:
-#line 5071 "Gmsh.y"
+#line 5056 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (5)].d) ? (yyvsp[(3) - (5)].d) : (yyvsp[(5) - (5)].d); ;}
     break;
 
   case 425:
-#line 5072 "Gmsh.y"
+#line 5057 "Gmsh.y"
     { (yyval.d) = ((yyvsp[(3) - (4)].d) < 0) ? 0 : 1; ;}
     break;
 
   case 426:
-#line 5073 "Gmsh.y"
+#line 5058 "Gmsh.y"
     { (yyval.d) = exp((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 427:
-#line 5074 "Gmsh.y"
+#line 5059 "Gmsh.y"
     { (yyval.d) = log((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 428:
-#line 5075 "Gmsh.y"
+#line 5060 "Gmsh.y"
     { (yyval.d) = log10((yyvsp[(3) - (4)].d));    ;}
     break;
 
   case 429:
-#line 5076 "Gmsh.y"
+#line 5061 "Gmsh.y"
     { (yyval.d) = sqrt((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 430:
-#line 5077 "Gmsh.y"
+#line 5062 "Gmsh.y"
     { (yyval.d) = sin((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 431:
-#line 5078 "Gmsh.y"
+#line 5063 "Gmsh.y"
     { (yyval.d) = asin((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 432:
-#line 5079 "Gmsh.y"
+#line 5064 "Gmsh.y"
     { (yyval.d) = cos((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 433:
-#line 5080 "Gmsh.y"
+#line 5065 "Gmsh.y"
     { (yyval.d) = acos((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 434:
-#line 5081 "Gmsh.y"
+#line 5066 "Gmsh.y"
     { (yyval.d) = tan((yyvsp[(3) - (4)].d));      ;}
     break;
 
   case 435:
-#line 5082 "Gmsh.y"
+#line 5067 "Gmsh.y"
     { (yyval.d) = atan((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 436:
-#line 5083 "Gmsh.y"
+#line 5068 "Gmsh.y"
     { (yyval.d) = atan2((yyvsp[(3) - (6)].d), (yyvsp[(5) - (6)].d));;}
     break;
 
   case 437:
-#line 5084 "Gmsh.y"
+#line 5069 "Gmsh.y"
     { (yyval.d) = sinh((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 438:
-#line 5085 "Gmsh.y"
+#line 5070 "Gmsh.y"
     { (yyval.d) = cosh((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 439:
-#line 5086 "Gmsh.y"
+#line 5071 "Gmsh.y"
     { (yyval.d) = tanh((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 440:
-#line 5087 "Gmsh.y"
+#line 5072 "Gmsh.y"
     { (yyval.d) = fabs((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 441:
-#line 5088 "Gmsh.y"
+#line 5073 "Gmsh.y"
     { (yyval.d) = std::abs((yyvsp[(3) - (4)].d)); ;}
     break;
 
   case 442:
-#line 5089 "Gmsh.y"
+#line 5074 "Gmsh.y"
     { (yyval.d) = floor((yyvsp[(3) - (4)].d));    ;}
     break;
 
   case 443:
-#line 5090 "Gmsh.y"
+#line 5075 "Gmsh.y"
     { (yyval.d) = ceil((yyvsp[(3) - (4)].d));     ;}
     break;
 
   case 444:
-#line 5091 "Gmsh.y"
+#line 5076 "Gmsh.y"
     { (yyval.d) = floor((yyvsp[(3) - (4)].d) + 0.5); ;}
     break;
 
   case 445:
-#line 5092 "Gmsh.y"
+#line 5077 "Gmsh.y"
     { (yyval.d) = fmod((yyvsp[(3) - (6)].d), (yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 446:
-#line 5093 "Gmsh.y"
+#line 5078 "Gmsh.y"
     { (yyval.d) = fmod((yyvsp[(3) - (6)].d), (yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 447:
-#line 5094 "Gmsh.y"
+#line 5079 "Gmsh.y"
     { (yyval.d) = sqrt((yyvsp[(3) - (6)].d) * (yyvsp[(3) - (6)].d) + (yyvsp[(5) - (6)].d) * (yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 448:
-#line 5095 "Gmsh.y"
+#line 5080 "Gmsh.y"
     { (yyval.d) = (yyvsp[(3) - (4)].d) * (double)rand() / (double)RAND_MAX; ;}
     break;
 
   case 449:
-#line 5096 "Gmsh.y"
+#line 5081 "Gmsh.y"
     { (yyval.d) = std::max((yyvsp[(3) - (6)].d), (yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 450:
-#line 5097 "Gmsh.y"
+#line 5082 "Gmsh.y"
     { (yyval.d) = std::min((yyvsp[(3) - (6)].d), (yyvsp[(5) - (6)].d)); ;}
     break;
 
   case 451:
-#line 5106 "Gmsh.y"
+#line 5091 "Gmsh.y"
     { (yyval.d) = (yyvsp[(1) - (1)].d); ;}
     break;
 
   case 452:
-#line 5107 "Gmsh.y"
+#line 5092 "Gmsh.y"
     { (yyval.d) = 3.141592653589793; ;}
     break;
 
   case 453:
-#line 5108 "Gmsh.y"
+#line 5093 "Gmsh.y"
     { (yyval.d) = (double)ImbricatedTest; ;}
     break;
 
   case 454:
-#line 5109 "Gmsh.y"
+#line 5094 "Gmsh.y"
     { (yyval.d) = Msg::GetCommRank(); ;}
     break;
 
   case 455:
-#line 5110 "Gmsh.y"
+#line 5095 "Gmsh.y"
     { (yyval.d) = Msg::GetCommSize(); ;}
     break;
 
   case 456:
-#line 5111 "Gmsh.y"
+#line 5096 "Gmsh.y"
     { (yyval.d) = GetGmshMajorVersion(); ;}
     break;
 
   case 457:
-#line 5112 "Gmsh.y"
+#line 5097 "Gmsh.y"
     { (yyval.d) = GetGmshMinorVersion(); ;}
     break;
 
   case 458:
-#line 5113 "Gmsh.y"
+#line 5098 "Gmsh.y"
     { (yyval.d) = GetGmshPatchVersion(); ;}
     break;
 
   case 459:
-#line 5114 "Gmsh.y"
+#line 5099 "Gmsh.y"
     { (yyval.d) = Cpu(); ;}
     break;
 
   case 460:
-#line 5115 "Gmsh.y"
+#line 5100 "Gmsh.y"
     { (yyval.d) = GetMemoryUsage()/1024./1024.; ;}
     break;
 
   case 461:
-#line 5116 "Gmsh.y"
+#line 5101 "Gmsh.y"
     { (yyval.d) = TotalRam(); ;}
     break;
 
   case 462:
-#line 5121 "Gmsh.y"
+#line 5106 "Gmsh.y"
     { init_options(); ;}
     break;
 
   case 463:
-#line 5123 "Gmsh.y"
+#line 5108 "Gmsh.y"
     {
       std::vector<double> val(1, (yyvsp[(3) - (6)].d));
       Msg::ExchangeOnelabParameter("", val, floatOptions, charOptions);
@@ -13033,14 +13018,14 @@ yyreduce:
     break;
 
   case 464:
-#line 5129 "Gmsh.y"
+#line 5114 "Gmsh.y"
     {
       (yyval.d) = (yyvsp[(1) - (1)].d);
     ;}
     break;
 
   case 465:
-#line 5133 "Gmsh.y"
+#line 5118 "Gmsh.y"
     {
       (yyval.d) = Msg::GetOnelabNumber((yyvsp[(3) - (4)].c));
       Free((yyvsp[(3) - (4)].c));
@@ -13048,7 +13033,7 @@ yyreduce:
     break;
 
   case 466:
-#line 5138 "Gmsh.y"
+#line 5123 "Gmsh.y"
     {
       (yyval.d) = Msg::GetOnelabNumber((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].d));
       Free((yyvsp[(3) - (6)].c));
@@ -13056,70 +13041,70 @@ yyreduce:
     break;
 
   case 467:
-#line 5143 "Gmsh.y"
+#line 5128 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_Float((yyvsp[(1) - (1)].c2).char1, (yyvsp[(1) - (1)].c2).char2);
     ;}
     break;
 
   case 468:
-#line 5148 "Gmsh.y"
+#line 5133 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_Float(nullptr, (yyvsp[(1) - (4)].c), 2, (int)(yyvsp[(3) - (4)].d));
     ;}
     break;
 
   case 469:
-#line 5153 "Gmsh.y"
+#line 5138 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_Float(nullptr, (yyvsp[(1) - (4)].c), 2, (int)(yyvsp[(3) - (4)].d));
     ;}
     break;
 
   case 470:
-#line 5157 "Gmsh.y"
+#line 5142 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_Float((yyvsp[(3) - (4)].c2).char1, (yyvsp[(3) - (4)].c2).char2, 1, 0, 0., 1);
     ;}
     break;
 
   case 471:
-#line 5161 "Gmsh.y"
+#line 5146 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(3) - (6)].c2).char1, (yyvsp[(3) - (6)].c2).char2, (yyvsp[(5) - (6)].c), 0, 0., 1);
     ;}
     break;
 
   case 472:
-#line 5165 "Gmsh.y"
+#line 5150 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_Float((yyvsp[(3) - (5)].c2).char1, (yyvsp[(3) - (5)].c2).char2, 1, 0, (yyvsp[(4) - (5)].d), 2);
     ;}
     break;
 
   case 473:
-#line 5169 "Gmsh.y"
+#line 5154 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(3) - (7)].c2).char1, (yyvsp[(3) - (7)].c2).char2, (yyvsp[(5) - (7)].c), 0, (yyvsp[(6) - (7)].d), 2);
     ;}
     break;
 
   case 474:
-#line 5173 "Gmsh.y"
+#line 5158 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_Float((yyvsp[(3) - (8)].c2).char1, (yyvsp[(3) - (8)].c2).char2, 2, (int)(yyvsp[(5) - (8)].d), (yyvsp[(7) - (8)].d), 2);
     ;}
     break;
 
   case 475:
-#line 5177 "Gmsh.y"
+#line 5162 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(3) - (10)].c2).char1, (yyvsp[(3) - (10)].c2).char2, (yyvsp[(5) - (10)].c), (int)(yyvsp[(7) - (10)].d), (yyvsp[(9) - (10)].d), 2);
     ;}
     break;
 
   case 476:
-#line 5181 "Gmsh.y"
+#line 5166 "Gmsh.y"
     {
       std::string tmp = FixRelativePath(gmsh_yyname, (yyvsp[(3) - (4)].c));
       (yyval.d) = !StatFile(tmp);
@@ -13128,7 +13113,7 @@ yyreduce:
     break;
 
   case 477:
-#line 5187 "Gmsh.y"
+#line 5172 "Gmsh.y"
     {
       if(gmsh_yysymbols.count((yyvsp[(2) - (4)].c))){
         gmsh_yysymbol &s(gmsh_yysymbols[(yyvsp[(2) - (4)].c)]);
@@ -13146,14 +13131,14 @@ yyreduce:
     break;
 
   case 478:
-#line 5202 "Gmsh.y"
+#line 5187 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float_getDim((yyvsp[(2) - (6)].c2).char1, (yyvsp[(2) - (6)].c2).char2, (yyvsp[(4) - (6)].c));
     ;}
     break;
 
   case 479:
-#line 5206 "Gmsh.y"
+#line 5191 "Gmsh.y"
     {
       std::string struct_namespace((yyvsp[(3) - (4)].c));
       (yyval.d) = (double)gmsh_yynamespaces[struct_namespace].size();
@@ -13162,7 +13147,7 @@ yyreduce:
     break;
 
   case 480:
-#line 5212 "Gmsh.y"
+#line 5197 "Gmsh.y"
     {
       std::string struct_namespace(std::string(""));
       (yyval.d) = (double)gmsh_yynamespaces[struct_namespace].size();
@@ -13170,7 +13155,7 @@ yyreduce:
     break;
 
   case 481:
-#line 5217 "Gmsh.y"
+#line 5202 "Gmsh.y"
     {
       if(!gmsh_yysymbols.count((yyvsp[(1) - (2)].c))){
 	yymsg(0, "Unknown variable '%s'", (yyvsp[(1) - (2)].c));
@@ -13192,7 +13177,7 @@ yyreduce:
     break;
 
   case 482:
-#line 5236 "Gmsh.y"
+#line 5221 "Gmsh.y"
     {
       int index = (int)(yyvsp[(3) - (5)].d);
       if(!gmsh_yysymbols.count((yyvsp[(1) - (5)].c))){
@@ -13215,7 +13200,7 @@ yyreduce:
     break;
 
   case 483:
-#line 5256 "Gmsh.y"
+#line 5241 "Gmsh.y"
     {
       int index = (int)(yyvsp[(3) - (5)].d);
       if(!gmsh_yysymbols.count((yyvsp[(1) - (5)].c))){
@@ -13238,49 +13223,49 @@ yyreduce:
     break;
 
   case 484:
-#line 5277 "Gmsh.y"
+#line 5262 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float(nullptr, (yyvsp[(1) - (3)].c), (yyvsp[(3) - (3)].c));
     ;}
     break;
 
   case 485:
-#line 5281 "Gmsh.y"
+#line 5266 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(1) - (5)].c), (yyvsp[(3) - (5)].c), (yyvsp[(5) - (5)].c));
     ;}
     break;
 
   case 486:
-#line 5285 "Gmsh.y"
+#line 5270 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float(nullptr, (yyvsp[(1) - (6)].c), (yyvsp[(3) - (6)].c), (int)(yyvsp[(5) - (6)].d));
     ;}
     break;
 
   case 487:
-#line 5289 "Gmsh.y"
+#line 5274 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(1) - (8)].c), (yyvsp[(3) - (8)].c), (yyvsp[(5) - (8)].c), (int)(yyvsp[(7) - (8)].d));
     ;}
     break;
 
   case 488:
-#line 5293 "Gmsh.y"
+#line 5278 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float(nullptr, (yyvsp[(1) - (6)].c), (yyvsp[(3) - (6)].c), (int)(yyvsp[(5) - (6)].d));
     ;}
     break;
 
   case 489:
-#line 5297 "Gmsh.y"
+#line 5282 "Gmsh.y"
     {
       (yyval.d) = treat_Struct_FullName_dot_tSTRING_Float((yyvsp[(1) - (8)].c), (yyvsp[(3) - (8)].c), (yyvsp[(5) - (8)].c), (int)(yyvsp[(7) - (8)].d));
     ;}
     break;
 
   case 490:
-#line 5301 "Gmsh.y"
+#line 5286 "Gmsh.y"
     {
       NumberOption(GMSH_GET, (yyvsp[(1) - (6)].c), (int)(yyvsp[(3) - (6)].d), (yyvsp[(6) - (6)].c), (yyval.d));
       Free((yyvsp[(1) - (6)].c)); Free((yyvsp[(6) - (6)].c));
@@ -13288,7 +13273,7 @@ yyreduce:
     break;
 
   case 491:
-#line 5306 "Gmsh.y"
+#line 5291 "Gmsh.y"
     {
       double d = 0.;
       if(NumberOption(GMSH_GET, (yyvsp[(1) - (4)].c), 0, (yyvsp[(3) - (4)].c), d)){
@@ -13301,7 +13286,7 @@ yyreduce:
     break;
 
   case 492:
-#line 5316 "Gmsh.y"
+#line 5301 "Gmsh.y"
     {
       double d = 0.;
       if(NumberOption(GMSH_GET, (yyvsp[(1) - (7)].c), (int)(yyvsp[(3) - (7)].d), (yyvsp[(6) - (7)].c), d)){
@@ -13314,7 +13299,7 @@ yyreduce:
     break;
 
   case 493:
-#line 5326 "Gmsh.y"
+#line 5311 "Gmsh.y"
     {
       (yyval.d) = Msg::GetValue((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].d));
       Free((yyvsp[(3) - (6)].c));
@@ -13322,7 +13307,7 @@ yyreduce:
     break;
 
   case 494:
-#line 5331 "Gmsh.y"
+#line 5316 "Gmsh.y"
     {
       int matches = 0;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (6)].l)); i++){
@@ -13336,7 +13321,7 @@ yyreduce:
     break;
 
   case 495:
-#line 5342 "Gmsh.y"
+#line 5327 "Gmsh.y"
     {
       std::string s((yyvsp[(3) - (6)].c)), substr((yyvsp[(5) - (6)].c));
       if(s.find(substr) != std::string::npos)
@@ -13348,7 +13333,7 @@ yyreduce:
     break;
 
   case 496:
-#line 5351 "Gmsh.y"
+#line 5336 "Gmsh.y"
     {
       (yyval.d) = strlen((yyvsp[(3) - (4)].c));
       Free((yyvsp[(3) - (4)].c));
@@ -13356,7 +13341,7 @@ yyreduce:
     break;
 
   case 497:
-#line 5356 "Gmsh.y"
+#line 5341 "Gmsh.y"
     {
       (yyval.d) = strcmp((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].c));
       Free((yyvsp[(3) - (6)].c)); Free((yyvsp[(5) - (6)].c));
@@ -13364,7 +13349,7 @@ yyreduce:
     break;
 
   case 498:
-#line 5361 "Gmsh.y"
+#line 5346 "Gmsh.y"
     {
       int align = 0, font = 0, fontsize = CTX::instance()->glFontSize;
       if(List_Nbr((yyvsp[(3) - (4)].l)) % 2){
@@ -13391,27 +13376,27 @@ yyreduce:
     break;
 
   case 499:
-#line 5388 "Gmsh.y"
+#line 5373 "Gmsh.y"
     { (yyval.d) = 0.; ;}
     break;
 
   case 500:
-#line 5390 "Gmsh.y"
+#line 5375 "Gmsh.y"
     { (yyval.d) = (yyvsp[(2) - (2)].d);;}
     break;
 
   case 501:
-#line 5395 "Gmsh.y"
+#line 5380 "Gmsh.y"
     { (yyval.c) = nullptr; ;}
     break;
 
   case 502:
-#line 5397 "Gmsh.y"
+#line 5382 "Gmsh.y"
     { (yyval.c) = (yyvsp[(2) - (2)].c);;}
     break;
 
   case 503:
-#line 5402 "Gmsh.y"
+#line 5387 "Gmsh.y"
     {
       std::string struct_namespace((yyvsp[(2) - (3)].c2).char1? (yyvsp[(2) - (3)].c2).char1 : std::string("")),
         struct_name((yyvsp[(2) - (3)].c2).char2);
@@ -13421,7 +13406,7 @@ yyreduce:
     break;
 
   case 504:
-#line 5409 "Gmsh.y"
+#line 5394 "Gmsh.y"
     {
       std::string struct_namespace((yyvsp[(2) - (7)].c2).char1? (yyvsp[(2) - (7)].c2).char1 : std::string("")),
         struct_name((yyvsp[(2) - (7)].c2).char2);
@@ -13437,100 +13422,100 @@ yyreduce:
     break;
 
   case 505:
-#line 5425 "Gmsh.y"
+#line 5410 "Gmsh.y"
     { (yyval.c2).char1 = nullptr; (yyval.c2).char2 = (yyvsp[(1) - (1)].c); ;}
     break;
 
   case 506:
-#line 5427 "Gmsh.y"
+#line 5412 "Gmsh.y"
     { (yyval.c2).char1 = (yyvsp[(1) - (3)].c); (yyval.c2).char2 = (yyvsp[(3) - (3)].c); ;}
     break;
 
   case 507:
-#line 5432 "Gmsh.y"
+#line 5417 "Gmsh.y"
     { (yyval.i) = 99; ;}
     break;
 
   case 508:
-#line 5434 "Gmsh.y"
+#line 5419 "Gmsh.y"
     { (yyval.i) = (int)(yyvsp[(2) - (2)].d); ;}
     break;
 
   case 509:
-#line 5439 "Gmsh.y"
+#line 5424 "Gmsh.y"
     { (yyval.i) = 0; ;}
     break;
 
   case 510:
-#line 5441 "Gmsh.y"
+#line 5426 "Gmsh.y"
     { (yyval.i) = (yyvsp[(2) - (3)].i); ;}
     break;
 
   case 511:
-#line 5446 "Gmsh.y"
+#line 5431 "Gmsh.y"
     {
       memcpy((yyval.v), (yyvsp[(1) - (1)].v), 5 * sizeof(double));
     ;}
     break;
 
   case 512:
-#line 5450 "Gmsh.y"
+#line 5435 "Gmsh.y"
     {
       for(int i = 0; i < 5; i++) (yyval.v)[i] = -(yyvsp[(2) - (2)].v)[i];
     ;}
     break;
 
   case 513:
-#line 5454 "Gmsh.y"
+#line 5439 "Gmsh.y"
     {
       for(int i = 0; i < 5; i++) (yyval.v)[i] = (yyvsp[(2) - (2)].v)[i];
     ;}
     break;
 
   case 514:
-#line 5458 "Gmsh.y"
+#line 5443 "Gmsh.y"
     {
       for(int i = 0; i < 5; i++) (yyval.v)[i] = (yyvsp[(1) - (3)].v)[i] - (yyvsp[(3) - (3)].v)[i];
     ;}
     break;
 
   case 515:
-#line 5462 "Gmsh.y"
+#line 5447 "Gmsh.y"
     {
       for(int i = 0; i < 5; i++) (yyval.v)[i] = (yyvsp[(1) - (3)].v)[i] + (yyvsp[(3) - (3)].v)[i];
     ;}
     break;
 
   case 516:
-#line 5469 "Gmsh.y"
+#line 5454 "Gmsh.y"
     {
       (yyval.v)[0] = (yyvsp[(2) - (11)].d);  (yyval.v)[1] = (yyvsp[(4) - (11)].d);  (yyval.v)[2] = (yyvsp[(6) - (11)].d);  (yyval.v)[3] = (yyvsp[(8) - (11)].d); (yyval.v)[4] = (yyvsp[(10) - (11)].d);
     ;}
     break;
 
   case 517:
-#line 5473 "Gmsh.y"
+#line 5458 "Gmsh.y"
     {
       (yyval.v)[0] = (yyvsp[(2) - (9)].d);  (yyval.v)[1] = (yyvsp[(4) - (9)].d);  (yyval.v)[2] = (yyvsp[(6) - (9)].d);  (yyval.v)[3] = (yyvsp[(8) - (9)].d); (yyval.v)[4] = 1.0;
     ;}
     break;
 
   case 518:
-#line 5477 "Gmsh.y"
+#line 5462 "Gmsh.y"
     {
       (yyval.v)[0] = (yyvsp[(2) - (7)].d);  (yyval.v)[1] = (yyvsp[(4) - (7)].d);  (yyval.v)[2] = (yyvsp[(6) - (7)].d);  (yyval.v)[3] = 0.0; (yyval.v)[4] = 1.0;
     ;}
     break;
 
   case 519:
-#line 5481 "Gmsh.y"
+#line 5466 "Gmsh.y"
     {
       (yyval.v)[0] = (yyvsp[(2) - (7)].d);  (yyval.v)[1] = (yyvsp[(4) - (7)].d);  (yyval.v)[2] = (yyvsp[(6) - (7)].d);  (yyval.v)[3] = 0.0; (yyval.v)[4] = 1.0;
     ;}
     break;
 
   case 520:
-#line 5488 "Gmsh.y"
+#line 5473 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(List_T*));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].l)));
@@ -13538,14 +13523,14 @@ yyreduce:
     break;
 
   case 521:
-#line 5493 "Gmsh.y"
+#line 5478 "Gmsh.y"
     {
       List_Add((yyval.l), &((yyvsp[(3) - (3)].l)));
     ;}
     break;
 
   case 522:
-#line 5500 "Gmsh.y"
+#line 5485 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].d)));
@@ -13553,28 +13538,28 @@ yyreduce:
     break;
 
   case 523:
-#line 5505 "Gmsh.y"
+#line 5490 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(1) - (1)].l);
     ;}
     break;
 
   case 524:
-#line 5509 "Gmsh.y"
+#line 5494 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
     ;}
     break;
 
   case 525:
-#line 5513 "Gmsh.y"
+#line 5498 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(2) - (3)].l);
     ;}
     break;
 
   case 526:
-#line 5517 "Gmsh.y"
+#line 5502 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(3) - (4)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -13585,7 +13570,7 @@ yyreduce:
     break;
 
   case 527:
-#line 5525 "Gmsh.y"
+#line 5510 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(4) - (5)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -13596,21 +13581,21 @@ yyreduce:
     break;
 
   case 528:
-#line 5536 "Gmsh.y"
+#line 5521 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
     ;}
     break;
 
   case 529:
-#line 5540 "Gmsh.y"
+#line 5525 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(2) - (3)].l);
     ;}
     break;
 
   case 530:
-#line 5544 "Gmsh.y"
+#line 5529 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(3) - (4)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -13621,21 +13606,21 @@ yyreduce:
     break;
 
   case 531:
-#line 5555 "Gmsh.y"
+#line 5540 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(1) - (1)].l);
     ;}
     break;
 
   case 532:
-#line 5559 "Gmsh.y"
+#line 5544 "Gmsh.y"
     {
       (yyval.l) = 0;
     ;}
     break;
 
   case 533:
-#line 5563 "Gmsh.y"
+#line 5548 "Gmsh.y"
     {
       if(!strcmp((yyvsp[(1) - (1)].c), "*") || !strcmp((yyvsp[(1) - (1)].c), "all")){
         (yyval.l) = 0;
@@ -13649,7 +13634,7 @@ yyreduce:
     break;
 
   case 534:
-#line 5577 "Gmsh.y"
+#line 5562 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(2) - (2)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -13660,7 +13645,7 @@ yyreduce:
     break;
 
   case 535:
-#line 5585 "Gmsh.y"
+#line 5570 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(3) - (3)].l);
       for(int i = 0; i < List_Nbr((yyval.l)); i++){
@@ -13671,7 +13656,7 @@ yyreduce:
     break;
 
   case 536:
-#line 5593 "Gmsh.y"
+#line 5578 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
       for(double d = (yyvsp[(1) - (3)].d); ((yyvsp[(1) - (3)].d) < (yyvsp[(3) - (3)].d)) ? (d <= (yyvsp[(3) - (3)].d)) : (d >= (yyvsp[(3) - (3)].d));
@@ -13681,7 +13666,7 @@ yyreduce:
     break;
 
   case 537:
-#line 5600 "Gmsh.y"
+#line 5585 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
       if(!(yyvsp[(5) - (5)].d)){  //|| ($1 < $3 && $5 < 0) || ($1 > $3 && $5 > 0)
@@ -13694,7 +13679,7 @@ yyreduce:
     break;
 
   case 538:
-#line 5610 "Gmsh.y"
+#line 5595 "Gmsh.y"
     {
       (yyval.l) = List_Create(3, 1, sizeof(double));
       int tag = (int)(yyvsp[(3) - (4)].d);
@@ -13720,7 +13705,7 @@ yyreduce:
     break;
 
   case 539:
-#line 5633 "Gmsh.y"
+#line 5618 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       getAllElementaryTags(0, (yyval.l));
@@ -13728,7 +13713,7 @@ yyreduce:
     break;
 
   case 540:
-#line 5638 "Gmsh.y"
+#line 5623 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       getAllElementaryTags(0, (yyval.l));
@@ -13737,7 +13722,7 @@ yyreduce:
     break;
 
   case 541:
-#line 5644 "Gmsh.y"
+#line 5629 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       getAllElementaryTags((yyvsp[(1) - (4)].i), (yyval.l));
@@ -13745,7 +13730,7 @@ yyreduce:
     break;
 
   case 542:
-#line 5649 "Gmsh.y"
+#line 5634 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       getAllElementaryTags((yyvsp[(1) - (2)].i), (yyval.l));
@@ -13754,7 +13739,7 @@ yyreduce:
     break;
 
   case 543:
-#line 5655 "Gmsh.y"
+#line 5640 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       if(!(yyvsp[(3) - (3)].l)){
@@ -13768,7 +13753,7 @@ yyreduce:
     break;
 
   case 544:
-#line 5666 "Gmsh.y"
+#line 5651 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       getElementaryTagsForPhysicalNames((yyvsp[(2) - (5)].i), (yyvsp[(4) - (5)].l), (yyval.l));
@@ -13777,7 +13762,7 @@ yyreduce:
     break;
 
   case 545:
-#line 5672 "Gmsh.y"
+#line 5657 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       getParentTags((yyvsp[(2) - (3)].i), (yyvsp[(3) - (3)].l), (yyval.l));
@@ -13786,7 +13771,7 @@ yyreduce:
     break;
 
   case 546:
-#line 5678 "Gmsh.y"
+#line 5663 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       if(List_Nbr((yyvsp[(4) - (4)].l)) < 6) {
@@ -13803,7 +13788,7 @@ yyreduce:
     break;
 
   case 547:
-#line 5692 "Gmsh.y"
+#line 5677 "Gmsh.y"
     {
       (yyval.l) = List_Create(10, 10, sizeof(double));
       getBoundingBox((yyvsp[(2) - (5)].i), (yyvsp[(4) - (5)].l), (yyval.l));
@@ -13812,7 +13797,7 @@ yyreduce:
     break;
 
   case 548:
-#line 5698 "Gmsh.y"
+#line 5683 "Gmsh.y"
     {
       (yyval.l) = List_Create(1, 1, sizeof(double));
       double m = 0;
@@ -13827,7 +13812,7 @@ yyreduce:
     break;
 
   case 549:
-#line 5710 "Gmsh.y"
+#line 5695 "Gmsh.y"
     {
       (yyval.l) = List_Create(3, 1, sizeof(double));
       double x = 0., y = 0., z = 0.;
@@ -13844,7 +13829,7 @@ yyreduce:
     break;
 
   case 550:
-#line 5724 "Gmsh.y"
+#line 5709 "Gmsh.y"
     {
       (yyval.l) = List_Create(9, 1, sizeof(double));
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
@@ -13860,7 +13845,7 @@ yyreduce:
     break;
 
   case 551:
-#line 5737 "Gmsh.y"
+#line 5722 "Gmsh.y"
     {
       syncCAD();
       (yyval.l) = List_Create(9, 1, sizeof(double));
@@ -13889,7 +13874,7 @@ yyreduce:
     break;
 
   case 552:
-#line 5763 "Gmsh.y"
+#line 5748 "Gmsh.y"
     {
       syncCAD();
       (yyval.l) = List_Create(9, 1, sizeof(double));
@@ -13910,7 +13895,7 @@ yyreduce:
     break;
 
   case 553:
-#line 5782 "Gmsh.y"
+#line 5767 "Gmsh.y"
     {
       syncCAD();
       (yyval.l) = List_Create(9, 1, sizeof(double));
@@ -13928,7 +13913,7 @@ yyreduce:
     break;
 
   case 554:
-#line 5798 "Gmsh.y"
+#line 5783 "Gmsh.y"
     {
       syncCAD();
       (yyval.l) = List_Create(9, 1, sizeof(double));
@@ -13945,7 +13930,7 @@ yyreduce:
     break;
 
   case 555:
-#line 5813 "Gmsh.y"
+#line 5798 "Gmsh.y"
     {
       syncCAD();
       (yyval.l) = List_Create(9, 1, sizeof(double));
@@ -13964,7 +13949,7 @@ yyreduce:
     break;
 
   case 556:
-#line 5829 "Gmsh.y"
+#line 5814 "Gmsh.y"
     {
       (yyval.l) = List_Create(3, 1, sizeof(double));
       double r = 0., g = 0., b = 0., a = 0.;
@@ -13984,7 +13969,7 @@ yyreduce:
     break;
 
   case 557:
-#line 5846 "Gmsh.y"
+#line 5831 "Gmsh.y"
     {
       (yyval.l) = List_Create(List_Nbr((yyvsp[(1) - (1)].l)), 1, sizeof(double));
       for(int i = 0; i < List_Nbr((yyvsp[(1) - (1)].l)); i++){
@@ -13997,7 +13982,7 @@ yyreduce:
     break;
 
   case 558:
-#line 5856 "Gmsh.y"
+#line 5841 "Gmsh.y"
     {
       (yyval.l) = List_Create(List_Nbr((yyvsp[(1) - (1)].l)), 1, sizeof(double));
       for(int i = 0; i < List_Nbr((yyvsp[(1) - (1)].l)); i++){
@@ -14010,7 +13995,7 @@ yyreduce:
     break;
 
   case 559:
-#line 5866 "Gmsh.y"
+#line 5851 "Gmsh.y"
     {
       (yyval.l) = List_Create(List_Nbr((yyvsp[(1) - (1)].l)), 1, sizeof(double));
       for(int i = 0; i < List_Nbr((yyvsp[(1) - (1)].l)); i++){
@@ -14023,7 +14008,7 @@ yyreduce:
     break;
 
   case 560:
-#line 5876 "Gmsh.y"
+#line 5861 "Gmsh.y"
     {
       (yyval.l) = List_Create(20, 20, sizeof(double));
       if(!gmsh_yysymbols.count((yyvsp[(1) - (3)].c)))
@@ -14038,21 +14023,21 @@ yyreduce:
     break;
 
   case 561:
-#line 5888 "Gmsh.y"
+#line 5873 "Gmsh.y"
     {
       (yyval.l) = treat_Struct_FullName_dot_tSTRING_ListOfFloat(nullptr, (yyvsp[(1) - (5)].c), (yyvsp[(3) - (5)].c));
     ;}
     break;
 
   case 562:
-#line 5892 "Gmsh.y"
+#line 5877 "Gmsh.y"
     {
       (yyval.l) = treat_Struct_FullName_dot_tSTRING_ListOfFloat((yyvsp[(1) - (7)].c), (yyvsp[(3) - (7)].c), (yyvsp[(5) - (7)].c));
     ;}
     break;
 
   case 563:
-#line 5897 "Gmsh.y"
+#line 5882 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
       if(!gmsh_yysymbols.count((yyvsp[(3) - (4)].c)))
@@ -14067,28 +14052,28 @@ yyreduce:
     break;
 
   case 564:
-#line 5909 "Gmsh.y"
+#line 5894 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(3) - (4)].l);
     ;}
     break;
 
   case 565:
-#line 5913 "Gmsh.y"
+#line 5898 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(3) - (4)].l);
     ;}
     break;
 
   case 566:
-#line 5917 "Gmsh.y"
+#line 5902 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(4) - (6)].l);
     ;}
     break;
 
   case 567:
-#line 5921 "Gmsh.y"
+#line 5906 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
       if(!gmsh_yysymbols.count((yyvsp[(1) - (6)].c)))
@@ -14109,7 +14094,7 @@ yyreduce:
     break;
 
   case 568:
-#line 5939 "Gmsh.y"
+#line 5924 "Gmsh.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       for(int i = 0; i < (int)(yyvsp[(7) - (8)].d); i++) {
@@ -14120,7 +14105,7 @@ yyreduce:
     break;
 
   case 569:
-#line 5947 "Gmsh.y"
+#line 5932 "Gmsh.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(double));
       for(int i = 0; i < (int)(yyvsp[(7) - (8)].d); i++) {
@@ -14131,7 +14116,7 @@ yyreduce:
     break;
 
   case 570:
-#line 5955 "Gmsh.y"
+#line 5940 "Gmsh.y"
     {
       Msg::Barrier();
       FILE *File;
@@ -14163,7 +14148,7 @@ yyreduce:
     break;
 
   case 571:
-#line 5984 "Gmsh.y"
+#line 5969 "Gmsh.y"
     {
       double x0 = (yyvsp[(3) - (14)].d), x1 = (yyvsp[(5) - (14)].d), y0 = (yyvsp[(7) - (14)].d), y1 = (yyvsp[(9) - (14)].d), ys = (yyvsp[(11) - (14)].d);
       int N = (int)(yyvsp[(13) - (14)].d);
@@ -14176,7 +14161,7 @@ yyreduce:
     break;
 
   case 572:
-#line 5994 "Gmsh.y"
+#line 5979 "Gmsh.y"
     {
       std::vector<double> tmp;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++){
@@ -14195,7 +14180,7 @@ yyreduce:
     break;
 
   case 573:
-#line 6010 "Gmsh.y"
+#line 5995 "Gmsh.y"
     {
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++){
         double *d = (double*)List_Pointer((yyvsp[(3) - (4)].l), i);
@@ -14206,7 +14191,7 @@ yyreduce:
     break;
 
   case 574:
-#line 6021 "Gmsh.y"
+#line 6006 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(double));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].d)));
@@ -14214,21 +14199,21 @@ yyreduce:
     break;
 
   case 575:
-#line 6026 "Gmsh.y"
+#line 6011 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(1) - (1)].l);
     ;}
     break;
 
   case 576:
-#line 6030 "Gmsh.y"
+#line 6015 "Gmsh.y"
     {
       List_Add((yyval.l), &((yyvsp[(3) - (3)].d)));
     ;}
     break;
 
   case 577:
-#line 6034 "Gmsh.y"
+#line 6019 "Gmsh.y"
     {
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (3)].l)); i++){
 	double d;
@@ -14240,7 +14225,7 @@ yyreduce:
     break;
 
   case 578:
-#line 6046 "Gmsh.y"
+#line 6031 "Gmsh.y"
     {
       (yyval.l) = List_Create(2, 1, sizeof(char*));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].c)));
@@ -14248,28 +14233,28 @@ yyreduce:
     break;
 
   case 579:
-#line 6051 "Gmsh.y"
+#line 6036 "Gmsh.y"
     {
       List_Add((yyval.l), &((yyvsp[(3) - (3)].c)));
     ;}
     break;
 
   case 580:
-#line 6058 "Gmsh.y"
+#line 6043 "Gmsh.y"
     {
       (yyval.u) = CTX::instance()->packColor((int)(yyvsp[(2) - (9)].d), (int)(yyvsp[(4) - (9)].d), (int)(yyvsp[(6) - (9)].d), (int)(yyvsp[(8) - (9)].d));
     ;}
     break;
 
   case 581:
-#line 6062 "Gmsh.y"
+#line 6047 "Gmsh.y"
     {
       (yyval.u) = CTX::instance()->packColor((int)(yyvsp[(2) - (7)].d), (int)(yyvsp[(4) - (7)].d), (int)(yyvsp[(6) - (7)].d), 255);
     ;}
     break;
 
   case 582:
-#line 6074 "Gmsh.y"
+#line 6059 "Gmsh.y"
     {
       int flag = 0;
       if(gmsh_yystringsymbols.count((yyvsp[(1) - (1)].c))){
@@ -14289,7 +14274,7 @@ yyreduce:
     break;
 
   case 583:
-#line 6091 "Gmsh.y"
+#line 6076 "Gmsh.y"
     {
       unsigned int val = 0;
       ColorOption(GMSH_GET, (yyvsp[(1) - (5)].c), 0, (yyvsp[(5) - (5)].c), val);
@@ -14299,14 +14284,14 @@ yyreduce:
     break;
 
   case 584:
-#line 6101 "Gmsh.y"
+#line 6086 "Gmsh.y"
     {
       (yyval.l) = (yyvsp[(2) - (3)].l);
     ;}
     break;
 
   case 585:
-#line 6105 "Gmsh.y"
+#line 6090 "Gmsh.y"
     {
       (yyval.l) = List_Create(256, 10, sizeof(unsigned int));
       GmshColorTable *ct = GetColorTable((int)(yyvsp[(3) - (6)].d));
@@ -14321,7 +14306,7 @@ yyreduce:
     break;
 
   case 586:
-#line 6120 "Gmsh.y"
+#line 6105 "Gmsh.y"
     {
       (yyval.l) = List_Create(256, 10, sizeof(unsigned int));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].u)));
@@ -14329,21 +14314,21 @@ yyreduce:
     break;
 
   case 587:
-#line 6125 "Gmsh.y"
+#line 6110 "Gmsh.y"
     {
       List_Add((yyval.l), &((yyvsp[(3) - (3)].u)));
     ;}
     break;
 
   case 588:
-#line 6132 "Gmsh.y"
+#line 6117 "Gmsh.y"
     {
       (yyval.c) = (yyvsp[(1) - (1)].c);
     ;}
     break;
 
   case 589:
-#line 6136 "Gmsh.y"
+#line 6121 "Gmsh.y"
     {
       // No need to extend to Struct_FullName (a Tag is not a String)
       (yyval.c) = treat_Struct_FullName_String(nullptr, (yyvsp[(1) - (1)].c));
@@ -14351,7 +14336,7 @@ yyreduce:
     break;
 
   case 590:
-#line 6141 "Gmsh.y"
+#line 6126 "Gmsh.y"
     {
       std::string val;
       int j = (int)(yyvsp[(3) - (4)].d);
@@ -14368,7 +14353,7 @@ yyreduce:
     break;
 
   case 591:
-#line 6155 "Gmsh.y"
+#line 6140 "Gmsh.y"
     {
       std::string val;
       int j = (int)(yyvsp[(3) - (4)].d);
@@ -14385,35 +14370,35 @@ yyreduce:
     break;
 
   case 592:
-#line 6169 "Gmsh.y"
+#line 6154 "Gmsh.y"
     {
       (yyval.c) = treat_Struct_FullName_dot_tSTRING_String(nullptr, (yyvsp[(1) - (3)].c), (yyvsp[(3) - (3)].c));
     ;}
     break;
 
   case 593:
-#line 6173 "Gmsh.y"
+#line 6158 "Gmsh.y"
     {
       (yyval.c) = treat_Struct_FullName_dot_tSTRING_String((yyvsp[(1) - (5)].c), (yyvsp[(3) - (5)].c), (yyvsp[(5) - (5)].c));
     ;}
     break;
 
   case 594:
-#line 6177 "Gmsh.y"
+#line 6162 "Gmsh.y"
     {
       (yyval.c) = treat_Struct_FullName_dot_tSTRING_String(nullptr, (yyvsp[(1) - (6)].c), (yyvsp[(3) - (6)].c), (int)(yyvsp[(5) - (6)].d));
     ;}
     break;
 
   case 595:
-#line 6181 "Gmsh.y"
+#line 6166 "Gmsh.y"
     {
       (yyval.c) = treat_Struct_FullName_dot_tSTRING_String((yyvsp[(1) - (8)].c), (yyvsp[(3) - (8)].c), (yyvsp[(5) - (8)].c), (int)(yyvsp[(7) - (8)].d));
     ;}
     break;
 
   case 596:
-#line 6185 "Gmsh.y"
+#line 6170 "Gmsh.y"
     {
       std::string out;
       StringOption(GMSH_GET, (yyvsp[(1) - (6)].c), (int)(yyvsp[(3) - (6)].d), (yyvsp[(6) - (6)].c), out);
@@ -14424,7 +14409,7 @@ yyreduce:
     break;
 
   case 597:
-#line 6193 "Gmsh.y"
+#line 6178 "Gmsh.y"
     {
       std::string name = GModel::current()->getElementaryName((yyvsp[(1) - (4)].i), (int)(yyvsp[(3) - (4)].d));
       (yyval.c) = (char*)Malloc((name.size() + 1) * sizeof(char));
@@ -14433,7 +14418,7 @@ yyreduce:
     break;
 
   case 598:
-#line 6199 "Gmsh.y"
+#line 6184 "Gmsh.y"
     {
       std::string name = GModel::current()->getPhysicalName((yyvsp[(2) - (5)].i), (int)(yyvsp[(4) - (5)].d));
       (yyval.c) = (char*)Malloc((name.size() + 1) * sizeof(char));
@@ -14442,21 +14427,21 @@ yyreduce:
     break;
 
   case 599:
-#line 6208 "Gmsh.y"
+#line 6193 "Gmsh.y"
     {
       (yyval.c) = (yyvsp[(1) - (1)].c);
     ;}
     break;
 
   case 600:
-#line 6212 "Gmsh.y"
+#line 6197 "Gmsh.y"
     {
       (yyval.c) = (yyvsp[(3) - (4)].c);
     ;}
     break;
 
   case 601:
-#line 6216 "Gmsh.y"
+#line 6201 "Gmsh.y"
     {
       (yyval.c) = (char *)Malloc(32 * sizeof(char));
       time_t now;
@@ -14467,7 +14452,7 @@ yyreduce:
     break;
 
   case 602:
-#line 6224 "Gmsh.y"
+#line 6209 "Gmsh.y"
     {
       std::string exe = Msg::GetExecutableName();
       (yyval.c) = (char *)Malloc(exe.size() + 1);
@@ -14476,7 +14461,7 @@ yyreduce:
     break;
 
   case 603:
-#line 6230 "Gmsh.y"
+#line 6215 "Gmsh.y"
     {
       std::string action = Msg::GetOnelabAction();
       (yyval.c) = (char *)Malloc(action.size() + 1);
@@ -14485,14 +14470,14 @@ yyreduce:
     break;
 
   case 604:
-#line 6236 "Gmsh.y"
+#line 6221 "Gmsh.y"
     {
       (yyval.c) = strsave((char*)"Gmsh");
     ;}
     break;
 
   case 605:
-#line 6240 "Gmsh.y"
+#line 6225 "Gmsh.y"
     {
       std::string env = GetEnvironmentVar((yyvsp[(3) - (4)].c));
       (yyval.c) = (char *)Malloc((env.size() + 1) * sizeof(char));
@@ -14502,7 +14487,7 @@ yyreduce:
     break;
 
   case 606:
-#line 6247 "Gmsh.y"
+#line 6232 "Gmsh.y"
     {
       std::string s = Msg::GetString((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].c));
       (yyval.c) = (char *)Malloc((s.size() + 1) * sizeof(char));
@@ -14513,7 +14498,7 @@ yyreduce:
     break;
 
   case 607:
-#line 6255 "Gmsh.y"
+#line 6240 "Gmsh.y"
     {
       std::string s = Msg::GetOnelabString((yyvsp[(3) - (4)].c));
       (yyval.c) = (char *)Malloc((s.size() + 1) * sizeof(char));
@@ -14523,7 +14508,7 @@ yyreduce:
     break;
 
   case 608:
-#line 6262 "Gmsh.y"
+#line 6247 "Gmsh.y"
     {
       std::string s = Msg::GetOnelabString((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].c));
       (yyval.c) = (char *)Malloc((s.size() + 1) * sizeof(char));
@@ -14534,21 +14519,21 @@ yyreduce:
     break;
 
   case 609:
-#line 6271 "Gmsh.y"
+#line 6256 "Gmsh.y"
     {
       (yyval.c) = treat_Struct_FullName_String(nullptr, (yyvsp[(3) - (5)].c2).char2, 1, 0, (yyvsp[(4) - (5)].c), 2);
     ;}
     break;
 
   case 610:
-#line 6275 "Gmsh.y"
+#line 6260 "Gmsh.y"
     {
       (yyval.c) = treat_Struct_FullName_dot_tSTRING_String((yyvsp[(3) - (7)].c2).char1, (yyvsp[(3) - (7)].c2).char2, (yyvsp[(5) - (7)].c), 0, (yyvsp[(6) - (7)].c), 2);
     ;}
     break;
 
   case 611:
-#line 6279 "Gmsh.y"
+#line 6264 "Gmsh.y"
     {
       int size = 1;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++)
@@ -14566,7 +14551,7 @@ yyreduce:
     break;
 
   case 612:
-#line 6294 "Gmsh.y"
+#line 6279 "Gmsh.y"
     {
       (yyval.c) = (char *)Malloc((strlen((yyvsp[(3) - (4)].c)) + 1) * sizeof(char));
       int i;
@@ -14583,7 +14568,7 @@ yyreduce:
     break;
 
   case 613:
-#line 6308 "Gmsh.y"
+#line 6293 "Gmsh.y"
     {
       (yyval.c) = (char *)Malloc((strlen((yyvsp[(3) - (4)].c)) + 1) * sizeof(char));
       int i;
@@ -14600,7 +14585,7 @@ yyreduce:
     break;
 
   case 614:
-#line 6322 "Gmsh.y"
+#line 6307 "Gmsh.y"
     {
       std::string input = (yyvsp[(3) - (8)].c);
       std::string substr_old = (yyvsp[(5) - (8)].c);
@@ -14615,7 +14600,7 @@ yyreduce:
     break;
 
   case 615:
-#line 6334 "Gmsh.y"
+#line 6319 "Gmsh.y"
     {
       int size = 1;
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (4)].l)); i++)
@@ -14634,7 +14619,7 @@ yyreduce:
     break;
 
   case 616:
-#line 6350 "Gmsh.y"
+#line 6335 "Gmsh.y"
     {
       int i = 0;
       while ((yyvsp[(3) - (4)].c)[i]) {
@@ -14646,7 +14631,7 @@ yyreduce:
     break;
 
   case 617:
-#line 6359 "Gmsh.y"
+#line 6344 "Gmsh.y"
     {
       int i = 0;
       while ((yyvsp[(3) - (4)].c)[i]) {
@@ -14658,7 +14643,7 @@ yyreduce:
     break;
 
   case 618:
-#line 6368 "Gmsh.y"
+#line 6353 "Gmsh.y"
     {
       int i = 0;
       while ((yyvsp[(3) - (4)].c)[i]) {
@@ -14671,7 +14656,7 @@ yyreduce:
     break;
 
   case 619:
-#line 6378 "Gmsh.y"
+#line 6363 "Gmsh.y"
     {
       if((yyvsp[(3) - (8)].d)){
         (yyval.c) = (yyvsp[(5) - (8)].c);
@@ -14685,7 +14670,7 @@ yyreduce:
     break;
 
   case 620:
-#line 6389 "Gmsh.y"
+#line 6374 "Gmsh.y"
     {
       std::string in = (yyvsp[(3) - (8)].c);
       std::string out = in.substr((int)(yyvsp[(5) - (8)].d), (int)(yyvsp[(7) - (8)].d));
@@ -14696,7 +14681,7 @@ yyreduce:
     break;
 
   case 621:
-#line 6397 "Gmsh.y"
+#line 6382 "Gmsh.y"
     {
       std::string in = (yyvsp[(3) - (6)].c);
       std::string out = in.substr((int)(yyvsp[(5) - (6)].d), std::string::npos);
@@ -14707,14 +14692,14 @@ yyreduce:
     break;
 
   case 622:
-#line 6405 "Gmsh.y"
+#line 6390 "Gmsh.y"
     {
       (yyval.c) = (yyvsp[(3) - (4)].c);
     ;}
     break;
 
   case 623:
-#line 6409 "Gmsh.y"
+#line 6394 "Gmsh.y"
     {
       std::string tmpstring;
       int i = printListOfDouble((yyvsp[(3) - (6)].c), (yyvsp[(5) - (6)].l), tmpstring);
@@ -14735,7 +14720,7 @@ yyreduce:
     break;
 
   case 624:
-#line 6427 "Gmsh.y"
+#line 6412 "Gmsh.y"
     {
       std::string tmp = FixRelativePath(gmsh_yyname, (yyvsp[(3) - (4)].c));
       (yyval.c) = (char*)Malloc((tmp.size() + 1) * sizeof(char));
@@ -14745,7 +14730,7 @@ yyreduce:
     break;
 
   case 625:
-#line 6434 "Gmsh.y"
+#line 6419 "Gmsh.y"
     {
       std::string tmp = SplitFileName(GetAbsolutePath(gmsh_yyname))[0];
       (yyval.c) = (char*)Malloc((tmp.size() + 1) * sizeof(char));
@@ -14754,7 +14739,7 @@ yyreduce:
     break;
 
   case 626:
-#line 6440 "Gmsh.y"
+#line 6425 "Gmsh.y"
     {
       std::string tmp = GetFileNameWithoutPath(gmsh_yyname);
       (yyval.c) = (char*)Malloc((tmp.size() + 1) * sizeof(char));
@@ -14763,7 +14748,7 @@ yyreduce:
     break;
 
   case 627:
-#line 6446 "Gmsh.y"
+#line 6431 "Gmsh.y"
     {
       std::string tmp = SplitFileName((yyvsp[(3) - (4)].c))[0];
       (yyval.c) = (char*)Malloc((tmp.size() + 1) * sizeof(char));
@@ -14773,7 +14758,7 @@ yyreduce:
     break;
 
   case 628:
-#line 6453 "Gmsh.y"
+#line 6438 "Gmsh.y"
     {
       std::string tmp = GetAbsolutePath((yyvsp[(3) - (4)].c));
       (yyval.c) = (char*)Malloc((tmp.size() + 1) * sizeof(char));
@@ -14783,12 +14768,12 @@ yyreduce:
     break;
 
   case 629:
-#line 6460 "Gmsh.y"
+#line 6445 "Gmsh.y"
     { init_options(); ;}
     break;
 
   case 630:
-#line 6462 "Gmsh.y"
+#line 6447 "Gmsh.y"
     {
       std::string val((yyvsp[(3) - (6)].c));
       Msg::ExchangeOnelabParameter("", val, floatOptions, charOptions);
@@ -14799,7 +14784,7 @@ yyreduce:
     break;
 
   case 631:
-#line 6470 "Gmsh.y"
+#line 6455 "Gmsh.y"
     {
       std::string out;
       const std::string * key_struct = nullptr;
@@ -14823,37 +14808,37 @@ yyreduce:
     break;
 
   case 632:
-#line 6494 "Gmsh.y"
+#line 6479 "Gmsh.y"
     { struct_namespace = std::string(""); (yyval.d) = (yyvsp[(2) - (2)].d); ;}
     break;
 
   case 633:
-#line 6496 "Gmsh.y"
+#line 6481 "Gmsh.y"
     { struct_namespace = (yyvsp[(1) - (4)].c); Free((yyvsp[(1) - (4)].c)); (yyval.d) = (yyvsp[(4) - (4)].d); ;}
     break;
 
   case 634:
-#line 6502 "Gmsh.y"
+#line 6487 "Gmsh.y"
     { (yyval.l) = (yyvsp[(3) - (4)].l); ;}
     break;
 
   case 635:
-#line 6507 "Gmsh.y"
+#line 6492 "Gmsh.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 636:
-#line 6509 "Gmsh.y"
+#line 6494 "Gmsh.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 637:
-#line 6514 "Gmsh.y"
+#line 6499 "Gmsh.y"
     { (yyval.l) = (yyvsp[(2) - (3)].l); ;}
     break;
 
   case 638:
-#line 6519 "Gmsh.y"
+#line 6504 "Gmsh.y"
     {
       (yyval.l) = List_Create(20,20,sizeof(char*));
       List_Add((yyval.l), &((yyvsp[(1) - (1)].c)));
@@ -14861,19 +14846,19 @@ yyreduce:
     break;
 
   case 639:
-#line 6524 "Gmsh.y"
+#line 6509 "Gmsh.y"
     { (yyval.l) = (yyvsp[(1) - (1)].l); ;}
     break;
 
   case 640:
-#line 6526 "Gmsh.y"
+#line 6511 "Gmsh.y"
     {
       List_Add((yyval.l), &((yyvsp[(3) - (3)].c)));
     ;}
     break;
 
   case 641:
-#line 6530 "Gmsh.y"
+#line 6515 "Gmsh.y"
     {
       for(int i = 0; i < List_Nbr((yyvsp[(3) - (3)].l)); i++){
 	char* c;
@@ -14885,7 +14870,7 @@ yyreduce:
     break;
 
   case 642:
-#line 6542 "Gmsh.y"
+#line 6527 "Gmsh.y"
     {
       (yyval.l) = List_Create(20, 20, sizeof(char *));
       if(!gmsh_yystringsymbols.count((yyvsp[(1) - (3)].c)))
@@ -14902,21 +14887,21 @@ yyreduce:
     break;
 
   case 643:
-#line 6556 "Gmsh.y"
+#line 6541 "Gmsh.y"
     {
       (yyval.l) = treat_Struct_FullName_dot_tSTRING_ListOfString(nullptr, (yyvsp[(1) - (5)].c), (yyvsp[(3) - (5)].c));
     ;}
     break;
 
   case 644:
-#line 6560 "Gmsh.y"
+#line 6545 "Gmsh.y"
     {
       (yyval.l) = treat_Struct_FullName_dot_tSTRING_ListOfString((yyvsp[(1) - (7)].c), (yyvsp[(3) - (7)].c), (yyvsp[(5) - (7)].c));
     ;}
     break;
 
   case 645:
-#line 6567 "Gmsh.y"
+#line 6552 "Gmsh.y"
     {
       char tmpstr[256];
       sprintf(tmpstr, "_%d", (int)(yyvsp[(4) - (5)].d));
@@ -14927,7 +14912,7 @@ yyreduce:
     break;
 
   case 646:
-#line 6575 "Gmsh.y"
+#line 6560 "Gmsh.y"
     {
       char tmpstr[256];
       sprintf(tmpstr, "_%d", (int)(yyvsp[(4) - (5)].d));
@@ -14938,7 +14923,7 @@ yyreduce:
     break;
 
   case 647:
-#line 6583 "Gmsh.y"
+#line 6568 "Gmsh.y"
     {
       char tmpstr[256];
       sprintf(tmpstr, "_%d", (int)(yyvsp[(7) - (8)].d));
@@ -14949,23 +14934,23 @@ yyreduce:
     break;
 
   case 648:
-#line 6594 "Gmsh.y"
+#line 6579 "Gmsh.y"
     { (yyval.c) = (yyvsp[(1) - (1)].c); ;}
     break;
 
   case 649:
-#line 6596 "Gmsh.y"
+#line 6581 "Gmsh.y"
     { (yyval.c) = (yyvsp[(1) - (1)].c); ;}
     break;
 
   case 650:
-#line 6599 "Gmsh.y"
+#line 6584 "Gmsh.y"
     { (yyval.c) = (yyvsp[(3) - (4)].c); ;}
     break;
 
 
 /* Line 1267 of yacc.c.  */
-#line 14969 "Gmsh.tab.cpp"
+#line 14954 "Gmsh.tab.cpp"
       default: break;
     }
   YY_SYMBOL_PRINT ("-> $$ =", yyr1[yyn], &yyval, &yyloc);
@@ -15179,7 +15164,7 @@ yyreturn:
 }
 
 
-#line 6602 "Gmsh.y"
+#line 6587 "Gmsh.y"
 
 
 void assignVariable(const std::string &name, int index, int assignType,

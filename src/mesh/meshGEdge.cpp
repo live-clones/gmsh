@@ -312,24 +312,27 @@ struct F_Transfinite {
 
     //    printf("type = %d coef %g\n",type, coef);
 
-    // transform type = 5 onto type = 1
+    // the size laws (5, 6, 7) give the size of the first element, at the end
+    // of the curve if the coefficient is negative, which a negative tag in a
+    // .geo file also does
+    if(type <= -5) {
+      type = -type;
+      coef = -coef;
+    }
     if(type == 5) {
-      // for a progression -- transform h_wall to ratio
+      // progression: size of the first element to ratio
       bool sgn = coef > 0;
       coef = newton_get_r(1.1, fabs(coef), length, nbpt);
       if(!sgn) coef = 1. / coef;
       type = 1;
-      ge->meshAttributes.typeTransfinite = 1;
-      ge->meshAttributes.coeffTransfinite = coef;
     }
     if(type == 6) {
-      // for a bump -- transform h_wall to a
+      // bump: size of the elements at both ends to bump coefficient
       coef = bissection_get_a(0.1, fabs(coef), length, nbpt);
       type = 2;
     }
-    // transform type = 7 onto type = 3
     if(type == 7) {
-      // for a progression -- transform h_wall to ratio
+      // beta law: size of the first element to beta coefficient
       bool sgn = coef > 0;
       coef = bissection_get_beta(2, fabs(coef), length, nbpt);
       type = 3 * (sgn ? 1 : -1);

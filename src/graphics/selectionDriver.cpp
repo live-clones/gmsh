@@ -176,7 +176,7 @@ const std::vector<selectionDriver::field> &selectionDriver::allFields()
     {"Tag", "text", ""},
     {"Element size", "text", "0.1"},
     {"Number of points", "text", "10"},
-    {"Type", "Progression|Bump|Beta|Progression_HWall|Bump_HWall|Beta_HWall",
+    {"Type", "Progression|Bump|Beta|ProgressionSize|BumpSize|BetaSize",
      "Progression"},
     {"Parameter", "text", "1"},
     {"Arrangement", "Left|Right|Alternated", "Left"}};

@@ -4189,24 +4189,9 @@ TransfiniteType :
     }
   | tUsing tSTRING FExpr
     {
-      if(!strcmp($2, "Progression") || !strcmp($2, "Power"))
-        $$[0] = 1.;
-      else if(!strcmp($2, "Bump"))
-        $$[0] = 2.;
-      else if(!strcmp($2, "Beta"))
-        $$[0] = 3.;
-      else if(!strcmp($2, "Progression_HWall"))
-        $$[0] = 5.;
-      else if(!strcmp($2, "Bump_HWall"))
-        $$[0] = 6.;
-      else if(!strcmp($2, "Beta_HWall"))
-        $$[0] = 7.;
-      else if(!strcmp($2, "Beta_Symmetrical"))
-        $$[0] = 8.;
-      else if(!strcmp($2, "Beta_Symmetrical_HWall"))
-        $$[0] = 9.;
-      else{
-        yymsg(0, "Unknown transfinite mesh type");
+      $$[0] = transfiniteCurveType($2);
+      if(!$$[0]){
+        yymsg(0, "Unknown transfinite mesh type '%s'", $2);
         $$[0] = 1.;
       }
       $$[1] = $3;

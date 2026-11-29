@@ -415,17 +415,10 @@ void gmshEdge::writeGEO(FILE *fp)
     fprintf(fp, "Transfinite Curve {%d} = %d",
             tag() * (meshAttributes.typeTransfinite > 0 ? 1 : -1),
             meshAttributes.nbPointsTransfinite);
-    if(meshAttributes.typeTransfinite) {
-      if(std::abs(meshAttributes.typeTransfinite) == 1)
-        fprintf(fp, " Using Progression ");
-      else if(std::abs(meshAttributes.typeTransfinite) == 2)
-        fprintf(fp, " Using Bump ");
-      else if(std::abs(meshAttributes.typeTransfinite) == 3)
-        fprintf(fp, " Using Beta ");
-      else if(std::abs(meshAttributes.typeTransfinite) == 4)
-        fprintf(fp, " Using Sizemap ");
-      fprintf(fp, "%g", meshAttributes.coeffTransfinite);
-    }
+    if(meshAttributes.typeTransfinite)
+      fprintf(fp, " Using %s %g",
+              transfiniteCurveTypeName(meshAttributes.typeTransfinite).c_str(),
+              meshAttributes.coeffTransfinite);
     fprintf(fp, ";\n");
   }
 

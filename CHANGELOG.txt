@@ -56,6 +56,8 @@ entities keeping their tag keep their physical groups, mesh constraints and
 periodicity; transforming an OpenCASCADE entity that bounds another one (e.g. a
 face of a volume) alone is now an error, instead of silently transforming a
 copy; the Geometry/Mesh/View.Transparency options are renamed Opacity; the
+transfinite curve laws prescribing the size of the first element are renamed
+ProgressionSize, BumpSize and BetaSize (formerly *_HWall) and documented; the
 windows are placed at offsets from the graphic window (General.*OffsetX/Y), the
 absolute General.*PositionX/Y being deprecated; removed View.FakeTransparency;
 Gmsh now requires C++17, CMake 3.10, FLTK 1.4.0 and PETSc 3.12, supports OCC 8,

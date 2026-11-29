@@ -4116,7 +4116,7 @@ entities. See
 e.g. @url{@value{GITLAB-PREFIX}/benchmarks/2d/BL0.geo,BL0.geo} or
 @url{@value{GITLAB-PREFIX}/benchmarks/2d/naca12_2d.geo,naca12_2d.geo}.
 
-@item Transfinite Curve @{ @var{expression-list-or-all} @} = @var{expression} < Using Progression | Bump @var{expression} >;
+@item Transfinite Curve @{ @var{expression-list-or-all} @} = @var{expression} < Using Progression | Bump | Beta | ProgressionSize | BumpSize | BetaSize @var{expression} >;
 Select the curves in @var{expression-list} to be meshed with the 1D
 transfinite algorithm. The @var{expression} on the right hand side gives
 the number of nodes that will be created on the curve (this overrides
@@ -4127,7 +4127,42 @@ nodes following a geometric progression (@code{Progression 2} meaning
 for example that each line element in the series will be twice as long
 as the preceding one). The optional argument `@code{Using Bump
 @var{expression}}' instructs the transfinite algorithm to distribute the
-nodes with a refinement at both ends of the curve. @value{SYNC}
+nodes with a refinement at both ends of the curve, and `@code{Using Beta
+@var{expression}}' with a refinement at the beginning of the curve
+following a beta law (@var{expression} > 1, the closer to 1 the stronger
+the refinement). With @code{ProgressionSize}, @code{BumpSize} and
+@code{BetaSize}, the @var{expression} is not a ratio but the size of the
+first element (of the elements at both ends for @code{BumpSize}): for
+example `@code{Transfinite Curve @{1@} = 21 Using ProgressionSize 0.01}'
+makes the first element 0.01 long, the following ones growing in a
+geometric progression. A negative tag in @var{expression-list} reverses
+the direction of the curve for the distribution, as does a negative
+@var{expression} for the size laws. @value{SYNC}
+
+With @math{N} nodes on a curve of length @math{L}, the coefficient
+@math{c} (the @var{expression}) and @math{s = x/L} the position along
+the curve (between 0 and 1), the laws are:
+@itemize @bullet
+@item
+@code{Progression}: the size of element @math{i} (for @math{i = 1, ...,
+N-1}) is @math{h_i = h_1 c^{i-1}}, with @math{h_1 = L (c - 1) / (c^{N-1} -
+1)};
+@item
+@code{Bump}: the size of the elements varies as @math{h(s) = h(1/2) (1 +
+(c - 1) (1 - 2 s)^2)}, @math{c} being the ratio between the size at the
+ends and the size in the middle of the curve (@math{c < 1} refines the
+ends);
+@item
+@code{Beta}: node @math{i} (for @math{i = 0, ..., N-1}) is at
+@math{s_i = ((c + 1) q_i - (c - 1)) / (q_i + 1)}, with @math{q_i = ((c +
+1) / (c - 1))^{i/(N-1) - 1}} and @math{c > 1};
+@item
+@code{ProgressionSize}, @code{BumpSize} and @code{BetaSize}: the same
+laws, @math{c} being then the size of the first element (of the elements
+at both ends for @code{BumpSize}), from which the ratio of the
+progression is computed exactly, and the coefficient of the bump and of
+the beta law approximately.
+@end itemize
 
 @item Transfinite Surface @{ @var{expression-list-or-all}  @}  < = @{ @var{expression-list} @} > < Left | Right | Alternate | AlternateRight | AlternateLeft > ;
 Select surfaces to be meshed with the 2D transfinite algorithm. The

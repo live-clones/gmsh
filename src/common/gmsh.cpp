@@ -5327,14 +5327,12 @@ gmsh::model::mesh::setTransfiniteCurve(const int tag, const int numNodes,
     if(ge) {
       ge->meshAttributes.method = MESH_TRANSFINITE;
       ge->meshAttributes.nbPointsTransfinite = numNodes;
-      ge->meshAttributes.typeTransfinite =
-        (meshType == "Progression" || meshType == "Power") ? 1 :
-        (meshType == "Bump")                               ? 2 :
-        (meshType == "Beta")                               ? 3 :
-        (meshType == "Progression_HWall")                  ? 5 :
-        (meshType == "Bump_HWall")                         ? 6 :
-        (meshType == "Beta_HWall")                         ? 7 :
-                                                             1;
+      int type = transfiniteCurveType(meshType);
+      if(!type) {
+        Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
+        type = 1;
+      }
+      ge->meshAttributes.typeTransfinite = type;
       ge->meshAttributes.coeffTransfinite =
         ge->meshAttributes.typeTransfinite > 4 ? coef : std::abs(coef);
       // in .geo file we use a negative tag to do this trick; it's a bad idea
@@ -6884,13 +6882,15 @@ gmsh::model::geo::mesh::setTransfiniteCurve(const int tag, const int nPoints,
                                             const double coef)
 {
   if(!_checkInit()) return;
-  int type = (meshType == "Progression" || meshType == "Power") ? 1 :
-             (meshType == "Bump")                               ? 2 :
-             (meshType == "Beta")                               ? 3 :
-                                                                  1;
-  double c = std::abs(coef);
-  // in .geo file we use a negative tag to do this trick; it's a bad idea
-  if(coef < 0) type = -type;
+  int type = transfiniteCurveType(meshType);
+  if(!type) {
+    Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
+    type = 1;
+  }
+  // the sign of the coefficient of laws 1 to 3 reverses them, as a negative
+  // tag in a .geo file; the one of the size laws stays in the coefficient
+  double c = (type > 4) ? coef : std::abs(coef);
+  if(coef < 0 && type < 4) type = -type;
 
   // for compatibility with geo files, try both tag and -tag
   bool found = false;
