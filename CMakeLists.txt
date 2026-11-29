@@ -2434,7 +2434,6 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
   # the self-checking quad cases, which need PACK and its optimizer
   if(HAVE_QUADOPTIMIZER)
     file(GLOB QUADFILES benchmarks/quads/analytic_*.geo
-         benchmarks/quads/quadqs_fallback_*.geo
          benchmarks/quads/combined_*.geo)
     list(APPEND ALLFILES ${QUADFILES})
   endif()

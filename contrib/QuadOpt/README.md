@@ -8,6 +8,7 @@ a triangulation (Blossom). One face at a time, on a half-edge complex.
 | Flow | How |
 | --- | --- |
 | PACK, Blossom, optimizer | `Mesh.Algorithm = 9` (or `MeshAlgorithm Surface{...} = 9`), `Mesh.RecombineAll = 1` (or `Recombine Surface{...}`) |
+| The same, quadrangles only | add `Mesh.RecombinationAlgorithm = 3` (or `2`) |
 | Optimizer alone | `OptimizeMesh "OptimizeQuads"` on a mixed mesh |
 
 In the first flow the optimizer is called by the surface mesher, on each
@@ -17,6 +18,16 @@ surface meshed with PACK and recombined, right after the recombination
 one, and the surfaces are optimized in parallel. Transfinite and extruded
 surfaces, periodic copies and surfaces with a boundary layer are not touched.
 The meshes of the curves are never changed, seams included.
+
+For quadrangles only, the surface is meshed at twice the size on one node out
+of two of its curves, recombined, optimized, subdivided (a quadrangle in four,
+a triangle in three quadrangles) and optimized again without ever making a
+triangle (`Options::quadsOnly`), in `meshGFace::operator()` with
+`quadMeshRemoveHalfOfOneDMesh`. The curves keep the size asked for, so the
+neighbours of the surface can be anything. Each curve needs an even number of
+elements: the curves are meshed so, except the transfinite ones, whose numbers
+are the user's; a surface with an odd curve is recombined without subdivision,
+with a warning. These surfaces are meshed one at a time.
 
 Alone, the optimizer deletes the volume mesh and leaves unchanged the surfaces
 without quadrangles and those whose mesh is tied to another one (transfinite,
@@ -81,20 +92,17 @@ the PACK sampling options, which belong to PACK.
 needs a CAD file. Each one meshes in its script and raises an error if the
 result is not the expected one.
 
-- `analytic_*`: seven analytic shapes (plates with holes and a graded size, a
-  drilled cylinder, a sphere, a torus, a pipe tee, a notched box meshed with
-  `Mesh.PackPatterns = 1`): quadrangles, at most 5 % of triangles, no invalid
+- `analytic_*`: nine analytic shapes (plates with holes, a graded size or a
+  size field, a disk, a drilled cylinder, a sphere, a torus, a pipe tee, a
+  notched box meshed with `Mesh.PackPatterns = 1`): quadrangles, at most 5 % of triangles, no invalid
   element.
-- `quadqs_fallback_*`: scripts written for the quasi-structured quad algorithm
-  (`Mesh.Algorithm = 11`, `Mesh.Quadqs*` options), which has been removed: the
-  algorithm falls back to PACK with recombination, its options are still
-  accepted and the mesh is the one of PACK selected explicitly.
 - `combined_*`: the quad flow with the default options combined with the other
   tools: transfinite surfaces and volumes, structured extrusions (both
   kernels), periodic surfaces, boundary layers, compounds, embedded entities, size
   fields, second order, volume meshes, the algorithm selected on some surfaces
   only, meshing in several steps and only what is visible, one or several
-  threads, no recombination.
+  threads, no recombination; and quadrangles only (`combined_full_quad*`) on
+  periodic surfaces, next to transfinite surfaces and under an extrusion.
 
 `run_all.sh` meshes every case of the directory and `audit.py` checks the result
 independently against the CAD normal and an element specification (angles,

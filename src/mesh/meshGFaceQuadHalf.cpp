@@ -135,24 +135,18 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
 
 void quadMeshRemoveHalfOfOneDMesh::_restore()
 {
-  std::vector<GEdge *> edges = _gf->edges();
-  std::vector<GEdge *> const &emb = _gf->embeddedEdges();
-  edges.insert(edges.begin(), emb.begin(), emb.end());
-  auto ite = edges.begin();
-  while(ite != edges.end()) {
-    for(std::size_t i = 0; i < (*ite)->lines.size(); i++) {
-      delete(*ite)->lines[i];
-    }
-    (*ite)->lines = _backup[*ite];
-    (*ite)->mesh_vertices = _backupv[*ite];
-    ++ite;
+  for(auto &b : _backup) {
+    GEdge *ge = b.first;
+    for(MLine *l : ge->lines) delete l;
+    ge->lines = b.second;
+    ge->mesh_vertices = _backupv[ge];
   }
 }
 
 // remove one point every two and remember middle points
 quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
                                                            bool periodic)
-  : _gf(gf)
+  : _gf(gf), _plain(false)
 {
   // only do it if a full recombination has to (and can) be done
   if(!CTX::instance()->mesh.recombineAll && !gf->meshAttributes.recombine)
@@ -162,19 +156,27 @@ quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
     return;
 
   if(gf->compound.size()) return;
-  if(periodic) {
-    Msg::Error("Full-quad recombination not ready yet for periodic surfaces");
+  // (each curve once: a seam is twice in the boundary of a periodic surface)
+  std::vector<GEdge *> edges;
+  for(GEdge *ge : gf->embeddedEdges())
+    if(std::find(edges.begin(), edges.end(), ge) == edges.end())
+      edges.push_back(ge);
+  for(GEdge *ge : gf->edges())
+    if(std::find(edges.begin(), edges.end(), ge) == edges.end())
+      edges.push_back(ge);
+  // every curve must have an even number of elements (the unconstrained ones
+  // were meshed so): otherwise the surface is recombined as it is, without
+  // subdivision
+  for(GEdge *ge : edges) {
+    if(ge->isMeshDegenerated() || ge->lines.size() % 2 == 0) continue;
+    Msg::Warning("Surface %d cannot be recombined into quadrangles only: "
+                 "curve %d has an odd number of elements (%lu)",
+                 gf->tag(), ge->tag(), ge->lines.size());
+    _plain = true;
     return;
   }
-  std::vector<GEdge *> edges = gf->edges();
-  std::vector<GEdge *> const &emb = gf->embeddedEdges();
-  edges.insert(edges.begin(), emb.begin(), emb.end());
   auto ite = edges.begin();
   while(ite != edges.end()) {
-    if((*ite)->meshAttributes.method == MESH_TRANSFINITE) {
-      Msg::Warning("Full-quad recombination only compatible with "
-                   "transfinite meshes if those are performed first");
-    }
     if(!(*ite)->isMeshDegenerated()) {
       std::vector<MLine *> temp;
       _backupv[*ite] = (*ite)->mesh_vertices;
@@ -204,20 +206,40 @@ quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
     }
     ++ite;
   }
-  CTX::instance()->mesh.lcFactor *= 2.0;
+  // the surface is meshed at twice the size (on the surface, not through
+  // the global factor, which the other surfaces read)
+  _gf->meshAttributes.meshSizeFactor *= 2.;
 }
 
-void quadMeshRemoveHalfOfOneDMesh::finish()
+void quadMeshRemoveHalfOfOneDMesh::recombine()
 {
-  if(_backup.empty()) return;
-  // recombine the elements on the half mesh
-  CTX::instance()->mesh.lcFactor /= 2.0;
   bool blossom = (CTX::instance()->mesh.algoRecombine == 3);
   int topo = CTX::instance()->mesh.recombineOptimizeTopology;
   int repos = CTX::instance()->mesh.recombineNodeRepositioning;
+  if(_plain) {
+    recombineIntoQuads(_gf, blossom, topo, repos,
+                       CTX::instance()->mesh.recombineMinimumQuality);
+    computeElementShapes(_gf, _gf->meshStatistics.worst_element_shape,
+                         _gf->meshStatistics.average_element_shape,
+                         _gf->meshStatistics.best_element_shape,
+                         _gf->meshStatistics.nbTriangle,
+                         _gf->meshStatistics.nbGoodQuality);
+    return;
+  }
+  if(!active()) return;
+  _gf->meshAttributes.meshSizeFactor /= 2.;
   recombineIntoQuads(_gf, blossom, topo, repos, 0.1);
+}
+
+void quadMeshRemoveHalfOfOneDMesh::subdivide()
+{
+  if(!active()) return;
+  bool blossom = (CTX::instance()->mesh.algoRecombine == 3);
+  int topo = CTX::instance()->mesh.recombineOptimizeTopology;
+  int repos = CTX::instance()->mesh.recombineNodeRepositioning;
   _subdivide();
   _restore();
+  _backup.clear();
   recombineIntoQuads(_gf, blossom, topo, repos, 1.e-3);
   computeElementShapes(_gf, _gf->meshStatistics.worst_element_shape,
                        _gf->meshStatistics.average_element_shape,

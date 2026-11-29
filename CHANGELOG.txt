@@ -33,10 +33,12 @@ hierarchical basis functions; new Plugin(DuplicateNodes), removed
 Plugin(CVTRemesh) and Plugin(CurvedBndDist); plugin options can now be lists of
 numbers; upgraded bundled contrib/Netgen to v6.2.2608; removed the ONELAB
 metamodels (contrib/onelab, .ol files); improved hex-dominant algorithm;
-removed the quasi-structured quadrangle algorithm (Mesh.Algorithm = 11 now
-selects the packing of parallelograms with recombination); the packing of
-parallelograms can be selected surface by surface and its quadrangles are
-optimized (Mesh.PackOptimize, "OptimizeQuads" mesh optimization method); fix
+removed the quasi-structured quadrangle algorithm (Mesh.Algorithm = 11): use
+the packing of parallelograms (Mesh.Algorithm = 9) with recombination, which
+can be selected surface by surface and whose quadrangles are optimized
+(Mesh.PackOptimize, "OptimizeQuads" mesh optimization method); the full-quad
+recombination algorithms (Mesh.RecombinationAlgorithm = 2 or 3) now handle
+periodic surfaces and make the number of elements of the curves even; fix
 MeshAdapt regression introduced in 4.12 on thin cones/cylinders; reproducible
 multi-threaded 1D and 2D meshing; periodic node correspondences are now computed
 for transfinite, extruded and subdivided meshes (periodicity constraints no

@@ -5259,15 +5259,15 @@ double opt_mesh_algo2d(OPT_ARGS_NUM)
   if(action & GMSH_SET) {
     int algo = (int)val;
     if(algo == ALGO_2D_QUAD_QUASI_STRUCT) {
-      // the quasi-structured quad mesher is gone: it started from a packing
-      // of parallelograms, which is what is used instead
-      Msg::Warning("Mesh.Algorithm = %d (Quasi-Structured Quad) is not "
-                   "available anymore: using Mesh.Algorithm = %d (Packing of "
-                   "Parallelograms) with Mesh.RecombineAll = 1; the mesh size "
-                   "is not halved anymore",
-                   ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS);
-      algo = ALGO_2D_PACK_PRLGRMS;
-      opt_mesh_recombine_all(0, GMSH_SET, 1);
+      // the quasi-structured quad mesher was the packing of parallelograms,
+      // recombined, subdivided and optimized: what the options do, and more,
+      // without a mesh at half the size asked for
+      Msg::Error("Mesh.Algorithm = %d (Quasi-Structured Quad) has been "
+                 "removed: use Mesh.Algorithm = %d (Packing of Parallelograms) "
+                 "with Mesh.RecombineAll = 1, and Mesh.RecombinationAlgorithm "
+                 "= 3 for quadrangles only",
+                 ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS);
+      return CTX::instance()->mesh.algo2d;
     }
     if(!(action & GMSH_SET_DEFAULT) && algo != CTX::instance()->mesh.algo2d)
       Msg::SetOnelabChanged(2);

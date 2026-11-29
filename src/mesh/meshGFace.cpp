@@ -664,7 +664,7 @@ static bool packQuadsAreFinished(GFace *gf)
 #if defined(HAVE_QUADOPTIMIZER)
   return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
          (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
-         CTX::instance()->mesh.algoRecombine <= 1 &&
+         CTX::instance()->mesh.algoRecombine <= 3 &&
          (CTX::instance()->mesh.packOptimize ||
           CTX::instance()->mesh.packPatterns) &&
          !CTX::instance()->mesh.hexDominant() && !gf->getColumns()->size();
@@ -673,7 +673,8 @@ static bool packQuadsAreFinished(GFace *gf)
 #endif
 }
 
-static void finishPackQuads(GFace *gf)
+// (quadsOnly: the mesh is made of quadrangles only and must stay so)
+static void finishPackQuads(GFace *gf, bool quadsOnly = false)
 {
 #if defined(HAVE_QUADOPTIMIZER)
   if(gf->meshStatistics.status != GFace::DONE || gf->quadrangles.empty() ||
@@ -682,11 +683,13 @@ static void finishPackQuads(GFace *gf)
   QuadOpt::Options options;
   options.patterns = CTX::instance()->mesh.packPatterns;
   options.optimize = CTX::instance()->mesh.packOptimize;
+  options.quadsOnly = quadsOnly;
+  if(quadsOnly) options.patterns = false;
   QuadOpt::finishPackMesh(gf, options);
   // the quads the optimizer could not bring above the quality asked for the
   // recombination go back to triangles, as in the recombination
   double minqual = CTX::instance()->mesh.recombineMinimumQuality;
-  if(minqual > 0) quadsToTriangles(gf, minqual);
+  if(minqual > 0 && !quadsOnly) quadsToTriangles(gf, minqual);
   computeElementShapes(gf, gf->meshStatistics.worst_element_shape,
                        gf->meshStatistics.average_element_shape,
                        gf->meshStatistics.best_element_shape,
@@ -2750,9 +2753,18 @@ void meshGFace::operator()(GFace *gf, bool print)
   Msg::Debug("Type %d %d triangles generated, %d internal nodes",
              gf->geomType(), gf->triangles.size(), gf->mesh_vertices.size());
 
-  halfmesh.finish();
-
-  finishPackQuads(gf);
+  if(halfmesh.active()) {
+    // quadrangles only: recombined and optimized at twice the size on the
+    // half mesh, subdivided, optimized again
+    halfmesh.recombine();
+    finishPackQuads(gf);
+    halfmesh.subdivide();
+    finishPackQuads(gf, true);
+  }
+  else {
+    halfmesh.recombine();
+    finishPackQuads(gf);
+  }
 
   if(gf->getNumMeshElements() == 0 &&
      gf->meshStatistics.status == GFace::DONE) {

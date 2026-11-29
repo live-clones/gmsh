@@ -847,7 +847,8 @@ namespace QuadOpt {
           const std::vector<int> both = unite(cell.v[d], cell.v[d + 2]);
           if(both.size() <= 8 && tryCavity(both)) return true;
         }
-      return _final && cell.n == 4 && needsSplit(cell) && splitQuad(c);
+      return _final && !_options.quadsOnly && cell.n == 4 && needsSplit(cell) &&
+             splitQuad(c);
     }
 
     // A quad is split if it is invalid, nearly flat at a corner (Kinney: angles
@@ -956,7 +957,7 @@ namespace QuadOpt {
         _tri0 += c.alive && c.n == 3;
       }
       _attemptBudget = 200 * _cells0 + 10000;
-      retriangulateBare();
+      if(!_options.quadsOnly) retriangulateBare();
       smoothAll();
       pushAllCells();
       rounds(50);

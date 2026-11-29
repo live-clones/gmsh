@@ -465,13 +465,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
     return 0;
   }
 
-  bool midpointSubdivisionAfter = true;
-  if(CTX::instance()->mesh.algoRecombine == 1 ||
-     CTX::instance()->mesh.algoRecombine == 2 ||
-     CTX::instance()->mesh.algoRecombine == 4) {
-    midpointSubdivisionAfter = false;
-  }
-
   const bool SHOW_INTERMEDIATE_VIEWS = (Msg::GetVerbosity() >= 99);
 
   Msg::Info("Build background mesh and guiding field ...");
@@ -568,9 +561,8 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
   int failedCrossFields = 0;
   /* Per GFace computations, in parallel */
   {
-    Msg::Debug("- PACK sizemap method: %s (%i), expect midpoint subdivision: %i",
-               nameOfSizeMapMethod(sizemapMethod).c_str(), sizemapMethod,
-               midpointSubdivisionAfter);
+    Msg::Debug("- PACK sizemap method: %s (%i)",
+               nameOfSizeMapMethod(sizemapMethod).c_str(), sizemapMethod);
 
     std::vector<GFace *> faces = model_faces(gm);
     size_t ntris = 0;
@@ -697,9 +689,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
           Msg::Warning("- Face %i: failed to fill size map from triangle sizes",
                        gf->tag());
         }
-        else if(midpointSubdivisionAfter) {
-          for(auto &kv : localSizemap) kv.second *= 2;
-        }
       }
       else {
         /* Conformal scaling associated to cross field */
@@ -734,9 +723,6 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
             targetNumberOfQuads = 0.5 * it->second.triangles.size();
           }
         }
-
-        /* Midpoint subdivision => 4 times more quads */
-        if(midpointSubdivisionAfter) { targetNumberOfQuads /= 4; }
 
         if(targetNumberOfQuads == 0) targetNumberOfQuads = 1;
 
@@ -864,7 +850,7 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
   /* Clamp with global minimum/maximum mesh size */
   {
     // TODO: should be multiplied by lcFactor or not ?
-    double fs = midpointSubdivisionAfter ? 2. : 1.;
+    double fs = 1.;
     double sizeMin =
       CTX::instance()->mesh.lcMin * CTX::instance()->mesh.lcFactor;
     double sizeMax =

@@ -20,6 +20,9 @@ namespace QuadOpt {
     bool optimize = true;
     // A quad warped by more than this angle (degrees) is split in two triangles.
     double maximumWarping = 25.;
+    // Never make a triangle (split a quad, triangulate a face without interior
+    // node): a mesh made of quadrangles only stays so.
+    bool quadsOnly = false;
     // Largest patch (cells) searched for a pattern, see qoPatch.h.
     std::size_t maximumPatchCells = 40;
   };

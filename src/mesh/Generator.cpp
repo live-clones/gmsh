@@ -781,6 +781,19 @@ static void MatchPeriodicNodes(GModel *m)
   }
 }
 
+// Is the surface recombined into quadrangles only (Mesh.RecombinationAlgorithm
+// 2 or 3)? It is then meshed on one node out of two of its curves, recombined
+// and subdivided (quadMeshRemoveHalfOfOneDMesh).
+static bool fullQuadRecombination(GFace *gf)
+{
+  return (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
+         (CTX::instance()->mesh.algoRecombine == 2 ||
+          CTX::instance()->mesh.algoRecombine == 3) &&
+         gf->meshAttributes.method == MESH_UNSTRUCTURED &&
+         !(gf->meshAttributes.extrude &&
+           gf->meshAttributes.extrude->mesh.ExtrudeMesh);
+}
+
 // Is a surface going to be meshed with the packing of parallelograms? The
 // algorithm can be selected for the whole model or surface by surface.
 static bool packingOfParallelogramsIsUsed(GModel *m)
@@ -836,6 +849,10 @@ static void Mesh2D(GModel *m)
 
     // Periodic meshing is not yet thread-safe
     if((*it)->getMeshMaster() != *it) nthreads = 1;
+
+    // a surface recombined into quadrangles only is meshed on one node out
+    // of two of its curves, which it changes while it is meshed
+    if(fullQuadRecombination(*it)) nthreads = 1;
 
     // the quad patterns are loaded and applied serially
     if((*it)->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
@@ -1751,8 +1768,61 @@ void FixPeriodicMesh(GModel *m)
 
 // #include <google/profiler.h>
 
+// The curves of a surface recombined into quadrangles only need an even
+// number of elements each: those the user did not constrain are meshed again
+// with one more; the masters, then their periodic copies, then the extruded
+// ones (the copies of their sources). True if a curve was meshed again.
+static bool makeCurveMeshesEven(GModel *m)
+{
+  bool any = false;
+  auto extruded = [](GEdge *ge) {
+    return ge->meshAttributes.extrude &&
+           ge->meshAttributes.extrude->mesh.ExtrudeMesh;
+  };
+  for(int pass = 0; pass < 10; pass++) {
+    bool changed = false;
+    for(GEdge *ge : m->getEdges()) {
+      bool needed = false;
+      for(GFace *gf : ge->faces())
+        if(fullQuadRecombination(gf)) needed = true;
+      if(!needed || ge->isMeshDegenerated() || extruded(ge)) continue;
+      GEdge *master = dynamic_cast<GEdge *>(ge->getMeshMaster());
+      if(pass == 0 && master == ge) {
+        if(ge->lines.size() % 2 == 0 ||
+           ge->meshAttributes.method == MESH_TRANSFINITE)
+          continue;
+        meshGEdge mge;
+        mge.ForceNumberOfSubdivisions = (int)ge->lines.size() + 1;
+        mge(ge);
+        changed = true;
+      }
+      else if(pass && master && master != ge &&
+              ge->lines.size() != master->lines.size()) {
+        meshGEdge mge;
+        mge(ge);
+        changed = true;
+      }
+    }
+    if(changed) any = true;
+    if(pass && !changed) break;
+  }
+  if(any)
+    for(GEdge *ge : m->getEdges())
+      if(extruded(ge)) {
+        meshGEdge mge;
+        mge(ge);
+      }
+  return any;
+}
+
 static bool quantize1DIfNeeded(GModel *m)
 {
+  if(CTX::instance()->mesh.algoRecombine == 2 ||
+     CTX::instance()->mesh.algoRecombine == 3) {
+    makeCurveMeshesEven(m);
+    return true;
+  }
+
   if(CTX::instance()->mesh.recombineAll) {
     std::vector<int> C;
     std::vector<int> N;
@@ -1917,6 +1987,14 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   if(ask == 2 || (ask > 2 && old < 2)) {
     const double w = TimeOfDay(), c = Cpu();
     std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
+    // (the curves may have been meshed before the recombination into
+    // quadrangles only was asked for; the surfaces, which are all meshed
+    // again, must not keep the nodes of the curves that change)
+    if((CTX::instance()->mesh.algoRecombine == 2 ||
+        CTX::instance()->mesh.algoRecombine == 3) &&
+       !CTX::instance()->mesh.meshOnlyEmpty &&
+       !CTX::instance()->mesh.meshOnlyVisible && makeCurveMeshesEven(m))
+      std::for_each(m->firstFace(), m->lastFace(), deMeshGFace());
     Mesh2D(m);
     if(generateMeshDepth == 1)
       AddMeshStageTime("2D mesh", TimeOfDay() - w, Cpu() - c);
