@@ -15,6 +15,23 @@
 #include "meshGFaceQuadHalf.h"
 #include "meshGFaceOptimize.h"
 
+// A node of the subdivision, at the given point (the middle of an edge or of
+// an element). On a plane it is where it should be, with the given parameters;
+// on a curved surface it is projected: the average of the parameters of the
+// nodes around it is not a parameter of that point, and is far from it when
+// the nodes are on both sides of the seam of a periodic surface.
+MVertex *quadMeshRemoveHalfOfOneDMesh::_newVertex(double x, double y, double z,
+                                                 const SPoint2 &uv)
+{
+  if(_gf->geomType() != GEntity::Plane) {
+    double guess[2] = {uv.x(), uv.y()};
+    GPoint gp = _gf->closestPoint(SPoint3(x, y, z), guess);
+    if(gp.succeeded())
+      return new MFaceVertex(gp.x(), gp.y(), gp.z(), _gf, gp.u(), gp.v());
+  }
+  return new MFaceVertex(x, y, z, _gf, uv.x(), uv.y());
+}
+
 void quadMeshRemoveHalfOfOneDMesh::_subdivide()
 {
   std::vector<MQuadrangle *> qnew;
@@ -30,11 +47,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
       auto it2 = eds.find(E);
       m[j] = p1;
       if(it == _middle.end() && it2 == eds.end()) {
-        GPoint gp = _gf->point((p1 + p2) * 0.5);
         double XX = 0.5 * (E.getVertex(0)->x() + E.getVertex(1)->x());
         double YY = 0.5 * (E.getVertex(0)->y() + E.getVertex(1)->y());
         double ZZ = 0.5 * (E.getVertex(0)->z() + E.getVertex(1)->z());
-        v[j] = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+        v[j] = _newVertex(XX, YY, ZZ, (p1 + p2) * 0.5);
         _gf->mesh_vertices.push_back(v[j]);
         eds[E] = v[j];
       }
@@ -58,11 +74,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
         }
       }
     }
-    GPoint gp = _gf->point((m[0] + m[1] + m[2]) * (1. / 3.));
     double XX = (v[0]->x() + v[1]->x() + v[2]->x()) * (1. / 3.);
     double YY = (v[0]->y() + v[1]->y() + v[2]->y()) * (1. / 3.);
     double ZZ = (v[0]->z() + v[1]->z() + v[2]->z()) * (1. / 3.);
-    MFaceVertex *vmid = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+    MVertex *vmid = _newVertex(XX, YY, ZZ, (m[0] + m[1] + m[2]) * (1. / 3.));
     _gf->mesh_vertices.push_back(vmid);
     qnew.push_back(
       new MQuadrangle(_gf->triangles[i]->getVertex(0), v[0], vmid, v[2]));
@@ -84,11 +99,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
       auto it2 = eds.find(E);
       m[j] = p1;
       if(it == _middle.end() && it2 == eds.end()) {
-        GPoint gp = _gf->point((p1 + p2) * 0.5);
         double XX = 0.5 * (E.getVertex(0)->x() + E.getVertex(1)->x());
         double YY = 0.5 * (E.getVertex(0)->y() + E.getVertex(1)->y());
         double ZZ = 0.5 * (E.getVertex(0)->z() + E.getVertex(1)->z());
-        v[j] = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+        v[j] = _newVertex(XX, YY, ZZ, (p1 + p2) * 0.5);
         _gf->mesh_vertices.push_back(v[j]);
         eds[E] = v[j];
       }
@@ -112,13 +126,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
         }
       }
     }
-    GPoint gp = _gf->point((m[0] + m[1] + m[2] + m[3]) * 0.25);
-    // FIXME: not exactly correct, but that's the place where we want the
-    // point to reside
     double XX = 0.25 * (v[0]->x() + v[1]->x() + v[2]->x() + v[3]->x());
     double YY = 0.25 * (v[0]->y() + v[1]->y() + v[2]->y() + v[3]->y());
     double ZZ = 0.25 * (v[0]->z() + v[1]->z() + v[2]->z() + v[3]->z());
-    MVertex *vmid = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+    MVertex *vmid = _newVertex(XX, YY, ZZ, (m[0] + m[1] + m[2] + m[3]) * 0.25);
     _gf->mesh_vertices.push_back(vmid);
     qnew.push_back(
       new MQuadrangle(_gf->quadrangles[i]->getVertex(0), v[0], vmid, v[3]));

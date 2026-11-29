@@ -41,6 +41,24 @@ For a In {0 : 1}
   EndFor
 EndFor
 
+// without the optimization of the quadrangles, the subdivision alone must
+// give valid quadrangles (its new nodes are projected on the surfaces: the
+// average of the parameters of nodes on both sides of the seam of the cylinder
+// is on the other side of the cylinder)
+Mesh.PackOptimize = 0;
+For r In {2 : 3}
+  Mesh.RecombinationAlgorithm = r;
+  Mesh 2;
+  Printf("combined_full_quad: algorithm 9, recombination %g, not optimized: %g quadrangles, %g triangles, minimum quality %g",
+         r, Mesh.NbQuadrangles, Mesh.NbTriangles, Mesh.MinQuality);
+  If(Mesh.NbTriangles || Mesh.MinQuality <= 0)
+    Error("combined_full_quad: algorithm 9, recombination %g, not optimized: %g triangles, minimum quality %g",
+          r, Mesh.NbTriangles, Mesh.MinQuality);
+  EndIf
+EndFor
+Mesh.PackOptimize = 1;
+Mesh 2;
+
 Mesh 3;
 If(Mesh.NbTetrahedra == 0 || Mesh.NbPyramids != Mesh.NbQuadrangles)
   Error("combined_full_quad: %g tetrahedra and %g pyramids for %g quadrangles",

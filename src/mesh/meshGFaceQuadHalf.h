@@ -14,6 +14,7 @@ class GFace;
 class GEdge;
 class MVertex;
 class MLine;
+class SPoint2;
 
 // For full-quad recombination: coarsen the 1D mesh of the boundary of a face
 // by removing one node out of two (remembering the removed middle nodes),
@@ -31,6 +32,7 @@ private:
   std::map<GEdge *, std::vector<MLine *>> _backup;
   std::map<GEdge *, std::vector<MVertex *>> _backupv;
   std::map<MEdge, MVertex *, MEdgeLessThan> _middle;
+  MVertex *_newVertex(double x, double y, double z, const SPoint2 &uv);
   void _subdivide();
   void _restore();
 
