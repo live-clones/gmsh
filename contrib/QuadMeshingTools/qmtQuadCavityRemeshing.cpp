@@ -34,7 +34,6 @@
 #include "BackgroundMesh.h"
 #include "StringUtils.h"
 #include "meshOctreeLibOL.h"
-#include "gmsh.h" // api
 
 /* QuadMeshingTools includes */
 #include "cppUtils.h"

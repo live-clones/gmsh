@@ -228,6 +228,14 @@ void quadMeshRemoveHalfOfOneDMesh::recombine()
   }
   if(!active()) return;
   _gf->meshAttributes.meshSizeFactor /= 2.;
+  // (Blossom pairs all the triangles: the triangles left by the simple
+  // algorithm are subdivided as well)
+  if(blossom && _gf->triangles.size() % 2) {
+    Msg::Info("Odd number of triangles (%lu) on the half mesh of surface %d: "
+              "using the simple recombination",
+              _gf->triangles.size(), _gf->tag());
+    blossom = false;
+  }
   recombineIntoQuads(_gf, blossom, topo, repos, 0.1);
 }
 

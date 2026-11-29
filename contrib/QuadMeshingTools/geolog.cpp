@@ -12,7 +12,8 @@
 
 #define GMSH_LINKED
 #if defined(GMSH_LINKED)
-#include "gmsh.h"
+#include "PView.h"
+#include "PViewDataList.h"
 #include "Context.h"
 #include "MVertex.h"
 #include "MElement.h"
@@ -346,21 +347,23 @@ namespace GeoLog {
         }
       }
 
-      /* gmsh API calls */
-      int aboe = CTX::instance()->abortOnError;
-      gmsh::initialize(); /* changes abortOnError !! */
-      CTX::instance()->abortOnError = aboe;
-      int view = gmsh::view::add(views[v].name);
+      /* a list-based view (made directly: the public API cannot be used
+       * from inside the library, where it is not initialized) */
+      PViewDataList *d = new PViewDataList();
+      d->setName(views[v].name);
+      d->setFileName(views[v].name + ".pos");
       for(const auto &kv : data_TYPE) {
-        if(kv.first != "" && kv.first != "text") {
-          if(kv.second.size() > 0)
-            gmsh::view::addListData(view, kv.first, numElem_TYPE[kv.first],
-                                    kv.second);
-        }
+        if(kv.first == "" || kv.first == "text" || kv.second.empty()) continue;
+        for(int idxtype = 0; idxtype < 24; idxtype++)
+          if(kv.first == PViewDataList::listKinds[idxtype].name)
+            d->importList(idxtype, numElem_TYPE[kv.first], kv.second, true);
       }
-      if(data_string.size() > 0) {
-        gmsh::view::addListDataString(view, data_TYPE["text"], data_string);
+      const std::vector<double> &xyz = data_TYPE["text"];
+      if(data_string.size() > 0 && xyz.size() == 3) {
+        d->addString3D(xyz[0], xyz[1], xyz[2], 0., data_string);
+        d->finalize();
       }
+      new PView(d);
     }
 
     return true;

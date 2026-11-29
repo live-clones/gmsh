@@ -5,7 +5,7 @@
 #include "qoPack.h"
 #include "qoOptimizer.h"
 #include "GFace.h"
-#include "meshQuadQuasiStructured.h"
+#include "meshGFaceGuidingField.h"
 
 namespace QuadOpt {
 

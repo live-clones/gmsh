@@ -45,7 +45,7 @@
 #include "Field.h"
 #include "Options.h"
 #include "Generator.h"
-#include "meshQuadQuasiStructured.h"
+#include "meshGFaceGuidingField.h"
 #include "meshGFaceBipartiteLabelling.h"
 #include "sizeField.h"
 #include "meshCombine3D.h"

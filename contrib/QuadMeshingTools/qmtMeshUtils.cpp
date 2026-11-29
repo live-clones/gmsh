@@ -41,7 +41,6 @@
 #include "cppUtils.h"
 #include "arrayGeometry.h"
 #include "geolog.h"
-#include "gmsh.h"
 #include "row_echelon_integer.hpp"
 
 using namespace CppUtils;
@@ -396,13 +395,11 @@ bool GFaceMeshDiff::execute(bool verifyPatchTopology)
         "gf->mesh_vertices (size %li), should NEVER happen, memory corrupted",
         ov->getNum(), ov->onWhat()->dim(), gf->mesh_vertices.size());
       if(Msg::GetVerbosity() >= 99) {
-        if(!gmsh::isInitialized()) gmsh::initialize();
         GeoLog::add(ov->point(), 0.,
                     "bad_property_v" + std::to_string(ov->getNum()));
         GeoLog::flush();
-        gmsh::fltk::run();
       }
-      abort();
+      return false;
     }
     if(after.intVertices.size() > 0) {
       /* Replace old vertex by new one, in place */
@@ -437,7 +434,7 @@ bool GFaceMeshDiff::execute(bool verifyPatchTopology)
       if(it == gf->quadrangles.end()) {
         Msg::Error("GFaceMeshDiff::execute(): quad not found in "
                    "gf->quadrangles, should NEVER happen, memory corrupted");
-        abort();
+        return false;
       }
       if(after.elements.size() > 0) {
         /* Replace old quad by new one, in place */
@@ -462,7 +459,7 @@ bool GFaceMeshDiff::execute(bool verifyPatchTopology)
       if(it == gf->triangles.end()) {
         Msg::Error("GFaceMeshDiff::execute(): quad not found in gf->triangles, "
                    "should NEVER happen, memory corrupted");
-        abort();
+        return false;
       }
       if(after.elements.size() > 0) {
         /* Replace old triangle by new one, in place */
@@ -485,7 +482,7 @@ bool GFaceMeshDiff::execute(bool verifyPatchTopology)
     else {
       Msg::Error("GFaceMeshDiff::execute(): element is not MQuadrangle and not "
                  "MTriangle, should NEVER happen, memory corrupted");
-      abort();
+      return false;
     }
   }
   /* Append remaining elements */
@@ -968,7 +965,7 @@ bool fillSurfaceProjector(GFace *gf, SurfaceProjector *sp)
 {
   if(sp == nullptr) {
     Msg::Error("fillSurfaceProjector: given SurfaceProjector* is null !");
-    abort();
+    return false;
   }
 
   bool okstl = sp->initialize(gf, {}, true);

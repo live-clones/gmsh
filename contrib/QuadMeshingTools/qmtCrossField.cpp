@@ -23,7 +23,6 @@
 #include "MVertex.h"
 #include "MLine.h"
 #include "MTriangle.h"
-#include "gmsh.h"
 
 /* Linear algebra solver */
 #if defined(HAVE_EIGEN)

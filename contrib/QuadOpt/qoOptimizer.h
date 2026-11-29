@@ -17,7 +17,7 @@ namespace QuadOpt {
   // single energy decreases, tangent-plane Winslow smoothing, work-queue
   // scheduling. The faces without quadrangles and those whose mesh is tied to
   // another mesh (transfinite, extruded, periodic, boundary layer) are left
-  // unchanged.
+  // unchanged; a face meshed with quadrangles only keeps quadrangles only.
   void optimizeQuads(GModel *model, const std::vector<GFace *> &faces,
                      const Options &options = Options());
 

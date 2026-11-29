@@ -41,27 +41,6 @@ namespace QuadOpt {
                    (b[1] - a[1]) * (c[0] - a[0]));
     }
 
-    double boundarySignedArea(const std::vector<Point> &points,
-                              std::size_t boundaryVertexCount)
-    {
-      if(boundaryVertexCount > points.size() || boundaryVertexCount < 3)
-        return 0.;
-      // Translate before taking products: a small cavity can have large CAD
-      // parameter offsets even when its local coordinates are well resolved.
-      const Point &origin = points.front();
-      long double twiceArea = 0.;
-      for(std::size_t i = 0; i < boundaryVertexCount; ++i) {
-        const Point &a = points[i];
-        const Point &b = points[(i + 1) % boundaryVertexCount];
-        twiceArea +=
-          (static_cast<long double>(a[0]) - origin[0]) *
-            (static_cast<long double>(b[1]) - origin[1]) -
-          (static_cast<long double>(a[1]) - origin[1]) *
-            (static_cast<long double>(b[0]) - origin[0]);
-      }
-      return static_cast<double>(.5L * twiceArea);
-    }
-
     struct PatchCoordinates {
       Point origin;
       double scale;
@@ -237,89 +216,6 @@ namespace QuadOpt {
       return result;
     }
 
-    void harmonicInitialize(
-      std::vector<Point> &points, std::size_t boundaryVertexCount,
-      const std::vector<std::array<std::size_t, 3> > &triangles,
-      const std::vector<std::array<std::size_t, 4> > &quadrangles)
-    {
-      const std::size_t vertexCount = points.size();
-      std::vector<std::set<std::size_t> > neighbors(vertexCount);
-      for(const auto &triangle : triangles) {
-        for(std::size_t k = 0; k < 3; ++k) {
-          const std::size_t a = triangle[k], b = triangle[(k + 1) % 3];
-          if(a >= vertexCount || b >= vertexCount)
-            throw std::invalid_argument(
-              "Small-cavity triangle references an invalid vertex");
-          neighbors[a].insert(b);
-          neighbors[b].insert(a);
-        }
-      }
-      for(const auto &quad : quadrangles) {
-        for(std::size_t k = 0; k < 4; ++k) {
-          const std::size_t a = quad[k], b = quad[(k + 1) % 4];
-          if(a >= vertexCount || b >= vertexCount)
-            throw std::invalid_argument(
-              "Small-cavity quadrangle references an invalid vertex");
-          neighbors[a].insert(b);
-          neighbors[b].insert(a);
-        }
-      }
-
-      const std::size_t interiorCount =
-        vertexCount - boundaryVertexCount;
-      if(interiorCount == 0) return;
-
-      // Solve the uniform graph-Laplacian equations directly. CleanUp uses at
-      // most a handful of interior nodes; a tiny dense solve is both exact and
-      // substantially cheaper than thousands of Gauss-Seidel sweeps.
-      std::vector<std::vector<double> > system(
-        interiorCount, std::vector<double>(interiorCount + 2, 0.));
-      for(std::size_t local = 0; local < interiorCount; ++local) {
-        const std::size_t vertex = boundaryVertexCount + local;
-        if(neighbors[vertex].empty())
-          throw std::invalid_argument(
-            "Small-cavity interior vertex has no neighbor");
-        system[local][local] =
-          static_cast<double>(neighbors[vertex].size());
-        for(const std::size_t neighbor : neighbors[vertex]) {
-          if(neighbor >= boundaryVertexCount) {
-            system[local][neighbor - boundaryVertexCount] -= 1.;
-          }
-          else {
-            system[local][interiorCount] += points[neighbor][0];
-            system[local][interiorCount + 1] += points[neighbor][1];
-          }
-        }
-      }
-
-      for(std::size_t column = 0; column < interiorCount; ++column) {
-        std::size_t pivot = column;
-        for(std::size_t row = column + 1; row < interiorCount; ++row)
-          if(std::abs(system[row][column]) >
-             std::abs(system[pivot][column]))
-            pivot = row;
-        if(std::abs(system[pivot][column]) <=
-           std::numeric_limits<double>::epsilon())
-          throw std::invalid_argument(
-            "Small-cavity harmonic system is singular");
-        if(pivot != column) std::swap(system[pivot], system[column]);
-        const double inverse = 1. / system[column][column];
-        for(std::size_t j = column; j < interiorCount + 2; ++j)
-          system[column][j] *= inverse;
-        for(std::size_t row = 0; row < interiorCount; ++row) {
-          if(row == column) continue;
-          const double factor = system[row][column];
-          if(factor == 0.) continue;
-          for(std::size_t j = column; j < interiorCount + 2; ++j)
-            system[row][j] -= factor * system[column][j];
-        }
-      }
-      for(std::size_t local = 0; local < interiorCount; ++local)
-        points[boundaryVertexCount + local] = {
-          system[local][interiorCount],
-          system[local][interiorCount + 1]};
-    }
-
     WinslowData prepareData(
       const std::vector<Point> &points, std::size_t boundaryVertexCount,
       const std::vector<std::array<std::size_t, 3> > &triangles,
@@ -413,9 +309,6 @@ namespace QuadOpt {
       const PatchCoordinates coordinates = normalizedPatch(
         parametricPoints, triangles, quadrangles);
       std::vector<Point> candidate = coordinates.points;
-      if(options.harmonicInitialization)
-        harmonicInitialize(candidate, boundaryVertexCount, triangles,
-                           quadrangles);
       WinslowData data = prepareData(candidate, boundaryVertexCount,
                                      triangles, quadrangles,
                                      options.lambda, orientation);
@@ -499,72 +392,6 @@ namespace QuadOpt {
     }
 
   } // namespace
-
-  bool initializeSmallQuadCavityHarmonic(
-    std::vector<std::array<double, 2> > &parametricPoints,
-    std::size_t boundaryVertexCount,
-    const std::vector<std::array<std::size_t, 4> > &quadrangles)
-  {
-    if(boundaryVertexCount < 4 ||
-       boundaryVertexCount > parametricPoints.size() ||
-       quadrangles.empty())
-      return false;
-    PatchCoordinates coordinates;
-    try {
-      coordinates = normalizedPatch(parametricPoints, {}, quadrangles);
-      harmonicInitialize(coordinates.points, boundaryVertexCount, {}, quadrangles);
-    }
-    catch(const std::invalid_argument &) { return false; }
-
-    const double orientation =
-      boundarySignedArea(coordinates.points, boundaryVertexCount);
-    if(!std::isfinite(orientation) || std::abs(orientation) <=
-         std::numeric_limits<double>::epsilon())
-      return false;
-    const double sign = orientation > 0. ? 1. : -1.;
-    for(const auto &quad : quadrangles) {
-      for(const std::size_t vertex : quad)
-        if(vertex >= parametricPoints.size()) return false;
-      for(const auto &corner : quadCornerTriangles) {
-        const double area = signedArea(
-          coordinates.points[quad[corner[0]]],
-          coordinates.points[quad[corner[1]]],
-          coordinates.points[quad[corner[2]]]);
-        if(!std::isfinite(area) || sign * area <= 1.e-14) return false;
-      }
-    }
-    for(std::size_t i = boundaryVertexCount; i < parametricPoints.size(); ++i)
-      parametricPoints[i] = coordinates.physical(coordinates.points[i]);
-    return true;
-  }
-
-  SmallCavityWinslowResult optimizeSmallQuadCavityWinslow(
-    std::vector<std::array<double, 2> > &parametricPoints,
-    std::size_t boundaryVertexCount,
-    const std::vector<std::array<std::size_t, 4> > &quadrangles,
-    const SmallCavityWinslowOptions &options)
-  {
-    const double orientation =
-      boundarySignedArea(parametricPoints, boundaryVertexCount);
-    return optimizeContiguousPatch(parametricPoints, boundaryVertexCount, {},
-                                   quadrangles,
-                                   orientation > 0. ? 1. : orientation < 0. ? -1. : 0.,
-                                   options);
-  }
-
-  double evaluateLocalSurfacePatchWinslowEnergy(
-    const std::vector<std::array<double, 2> > &points,
-    const std::vector<std::array<std::size_t, 3> > &triangles,
-    const std::vector<std::array<std::size_t, 4> > &quadrangles,
-    double orientationSign, double lambda)
-  {
-    const auto coordinates = normalizedPatch(points, triangles, quadrangles);
-    auto data = prepareData(coordinates.points, points.size() - 1,
-                            triangles, quadrangles, lambda, orientationSign);
-    const auto &last = coordinates.points.back();
-    std::vector<double> x{last[0], last[1]}, gradient(2);
-    return energyAndGradient(data, x, gradient);
-  }
 
   SmallCavityWinslowResult optimizeLocalSurfacePatchWinslow(
     std::vector<std::array<double, 2> > &parametricPoints,

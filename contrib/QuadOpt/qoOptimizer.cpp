@@ -56,6 +56,7 @@ namespace QuadOpt {
     constexpr double kCadTolerance = 0.03; // centroid-to-CAD / mean edge length
     constexpr double kCadSlack = 0.1; // a rewrite may cut the CAD this much more
     constexpr double kMinSplitQuality = 0.2; // triangles of a split: ~10 deg
+    constexpr double kRegularQuality = 0.5; // of the quads of a regular zone
     constexpr double kFlatQuality = 0.1; // a quad below (angle > ~174) is split
     constexpr double kMinCadAlignment = 0.3; // cosine(cell normal, CAD normal)
     constexpr std::size_t kMaxLoop = 12; // largest cavity boundary
@@ -197,6 +198,7 @@ namespace QuadOpt {
       bool commit(Cavity &cavity, const Candidate &candidate,
                   const SVector3 *points, double (*uv)[2]);
       bool tryCavity(const std::vector<int> &cells);
+      bool regular(const Cell &cell) const;
       bool needsSplit(const Cell &c) const;
       bool splitQuad(int c);
       std::vector<int> pathToTriangle(int c, int depth) const;
@@ -338,7 +340,6 @@ namespace QuadOpt {
       options.maxInnerIterations = 25;
       options.maxOuterIterations = 2;
       options.maxLineSearchSteps = 20;
-      options.harmonicInitialization = false;
       // (a degenerate star is refused by an exception: no move then)
       try {
         const auto result = QuadOpt::optimizeLocalSurfacePatchWinslow(
@@ -807,9 +808,27 @@ namespace QuadOpt {
     }
 
     // Cavities seeded by cell c, from the smallest to the largest.
+    // Is the neighbourhood of a quad regular: quads only, well shaped, four
+    // around each of its vertices, none on a curve? No rewrite can improve it.
+    bool FaceOptimizer::regular(const Cell &cell) const
+    {
+      if(cell.n != 4) return false;
+      for(int i = 0; i < 4; ++i) {
+        const int w = cell.v[i];
+        if(_v[w].fixed || _he.star[w].size() != 4) return false;
+        for(int d : _he.star[w])
+          if(_he.cells[d].n != 4 ||
+             !(selfQuality(_he.cells[d]) > kRegularQuality))
+            return false;
+      }
+      return true;
+    }
+
     bool FaceOptimizer::attempt(int c)
     {
       const Cell cell = _he.cells[c];
+      // (most of the cells: the cavities below are not even built)
+      if(regular(cell)) return false;
       auto unite = [&](int a, int b) { // union of the stars of two vertices
         std::vector<int> both = _he.star[a];
         for(int d : _he.star[b])
@@ -1295,8 +1314,12 @@ namespace QuadOpt {
       const char *why = sources.count(gf) ? "extruded" : constrained(gf, masters);
       if(why)
         Msg::Info("QuadOpt: surface %d left unchanged (%s)", gf->tag(), why);
-      else
-        optimizeFace(gf, options);
+      else {
+        // a mesh made of quadrangles only stays so
+        Options faceOptions = options;
+        if(gf->triangles.empty()) faceOptions.quadsOnly = true;
+        optimizeFace(gf, faceOptions);
+      }
     }
     model->destroyMeshCaches();
     model->deleteVertexArrays();

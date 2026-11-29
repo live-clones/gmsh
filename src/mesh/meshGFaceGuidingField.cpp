@@ -5,7 +5,7 @@
 //
 // Author: Maxence Reberol
 
-#include "meshQuadQuasiStructured.h"
+#include "meshGFaceGuidingField.h"
 
 #include <array>
 

@@ -45,7 +45,7 @@ set(SRC
   Field.cpp
   filterElements.cpp
   gmshCrossFields.cpp
-  meshQuadQuasiStructured.cpp
+  meshGFaceGuidingField.cpp
   meshOctreeLibOL.cpp
   meshCombine3D.cpp
   meshDuplicateVertices.cpp

@@ -3,12 +3,13 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
-#ifndef MESH_QUAD_QUASI_STRUCTURED_H
-#define MESH_QUAD_QUASI_STRUCTURED_H
+#ifndef MESH_GFACE_GUIDING_FIELD_H
+#define MESH_GFACE_GUIDING_FIELD_H
 
-// What the packing of parallelograms (Mesh.Algorithm = 9) keeps of the former
-// quasi-structured quad mesher: the background mesh and its guiding field,
-// the quad patterns of simple faces and the transfer of the seam nodes.
+// What the packing of parallelograms (Mesh.Algorithm = 9) needs before and
+// after it places its points: the background mesh of the model and the
+// guiding field (a scaled cross field) computed on it, and the quad patterns
+// of simple faces.
 
 class GModel;
 class GFace;

@@ -4,8 +4,6 @@
 
 #pragma once
 
-#include "GmshGlobal.h"
-
 #include <array>
 #include <cstddef>
 #include <vector>
@@ -27,7 +25,6 @@ namespace QuadOpt {
     double gradientTolerance = 1.e-8;
     double functionTolerance = 1.e-12;
     double stepTolerance = 1.e-12;
-    bool harmonicInitialization = true;
     int verbose = 0;
   };
 
@@ -44,42 +41,13 @@ namespace QuadOpt {
     double minimumJacobian = 0.;
   };
 
-  // Linear-time initializer for interactive CleanUp. The boundary stays fixed
-  // exactly and the function rejects folded parametric quadrangles. Failed
-  // initialization leaves every input point unchanged.
-  GMSH_API bool initializeSmallQuadCavityHarmonic(
-    std::vector<std::array<double, 2> > &parametricPoints,
-    std::size_t boundaryVertexCount,
-    const std::vector<std::array<std::size_t, 4> > &quadrangles);
-
-  // Optimize a quadrangulated topological disk in a two-dimensional surface
-  // parameterization. Vertices [0, boundaryVertexCount) are fixed. Only the
-  // 2 coordinates of the remaining (small number of) interior vertices are
-  // passed to LBFGS. Quads must be coherently oriented and reference the
-  // boundary first, followed by the interior vertices.
-  GMSH_API SmallCavityWinslowResult optimizeSmallQuadCavityWinslow(
-    std::vector<std::array<double, 2> > &parametricPoints,
-    std::size_t boundaryVertexCount,
-    const std::vector<std::array<std::size_t, 4> > &quadrangles,
-    const SmallCavityWinslowOptions &options = SmallCavityWinslowOptions());
-
-  // Dimensionless physical-chart energy, including area regularization.
-  // Used to check the actual reprojected nodal displacement, not just the
-  // unprojected numerical proposal.
-  GMSH_API double evaluateLocalSurfacePatchWinslowEnergy(
-    const std::vector<std::array<double, 2> > &points,
-    const std::vector<std::array<std::size_t, 3> > &triangles,
-    const std::vector<std::array<std::size_t, 4> > &quadrangles,
-    double orientationSign, double lambda);
-
-  // Optimize an arbitrary local mixed triangle/quad patch. ``fixed`` marks
-  // vertices that must remain unchanged; every other point is a Winslow
-  // unknown. The explicit orientation is the sign (+1 or -1) of coherently
-  // oriented surface elements in parameter space. This is used by annular
-  // patches, for which the fixed vertices do not form one disk boundary.
-  // Fixed coordinates are preserved bitwise. All movable coordinates are
-  // mapped back with the same scalar normalization used for the entire patch.
-  GMSH_API SmallCavityWinslowResult optimizeLocalSurfacePatchWinslow(
+  // Optimize a local mixed triangle/quad patch in a two-dimensional
+  // parametrization (Winslow energy, minimized with L-BFGS). ``fixed`` marks
+  // the vertices that must remain unchanged; every other point is an unknown.
+  // The orientation is the sign (+1 or -1) of the coherently oriented elements
+  // in parameter space. Fixed coordinates are preserved bitwise. Throws
+  // std::invalid_argument on a degenerate patch.
+  SmallCavityWinslowResult optimizeLocalSurfacePatchWinslow(
     std::vector<std::array<double, 2> > &parametricPoints,
     const std::vector<bool> &fixed,
     const std::vector<std::array<std::size_t, 3> > &triangles,

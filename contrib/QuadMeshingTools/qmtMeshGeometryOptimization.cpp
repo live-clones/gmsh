@@ -25,7 +25,6 @@
 #include "robin_hood.h"
 #include "meshOctreeLibOL.h"
 #include "Context.h"
-#include "gmsh.h" // api
 #include "GmshConfig.h"
 
 /* QuadMeshingTools includes */
@@ -281,8 +280,6 @@ namespace QMT {
       GeoLog::add(p3, N3, "Ni");
       GeoLog::add({p0, p1, p2, p3}, 0., "quad");
       GeoLog::flush();
-      gmsh::fltk::run();
-      abort();
     }
     return 2. * std::min(std::min(q0, q1), std::min(q2, q3));
   }
@@ -854,8 +851,6 @@ namespace QMT {
       GeoLog::add(p3, N3, "Ni");
       GeoLog::add({p0, p1, p2, p3}, 0., "quad");
       GeoLog::flush();
-      gmsh::fltk::run();
-      abort();
     }
     return 2. * std::min(std::min(q0, q1), std::min(q2, q3));
   }
