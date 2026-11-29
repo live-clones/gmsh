@@ -857,8 +857,14 @@ static void Mesh2D(GModel *m)
   // meshes) is global as it depends on a smooth normal field generated from the
   // surface mesh of the source surfaces
   if(!Mesh2DWithBoundaryLayers(m)) {
+    // (not the discrete surfaces made for the compounds in a previous pass:
+    // they are meshed by the compounds)
+    std::set<GFace *> compounds;
+    for(auto it = m->firstFace(); it != m->lastFace(); ++it)
+      if((*it)->compoundSurface) compounds.insert((*it)->compoundSurface);
     std::set<GFace *, GEntityPtrLessThan> f;
-    for(auto it = m->firstFace(); it != m->lastFace(); ++it) f.insert(*it);
+    for(auto it = m->firstFace(); it != m->lastFace(); ++it)
+      if(!compounds.count(*it)) f.insert(*it);
 
     int nIter = 0, nTot = m->getNumFaces();
 

@@ -430,6 +430,15 @@ bool getGFaceBackgroundMeshLinesAndTriangles(
   for(size_t i = 0; i < it->second.triangles.size(); ++i) {
     triangles.push_back(&(it->second.triangles[i]));
   }
+  /* The mesh of a compound of surfaces is the one of the discrete surface made
+   * for it, whose elements are classified on the surfaces of the compound */
+  for(GFace *member : gf->model()->getFaces()) {
+    if(member->compoundSurface != gf) continue;
+    auto itm = bmesh.faceBackgroundMeshes.find(member);
+    if(itm == bmesh.faceBackgroundMeshes.end()) continue;
+    for(size_t i = 0; i < itm->second.triangles.size(); ++i)
+      triangles.push_back(&(itm->second.triangles[i]));
+  }
 
   sort_unique(lines,
               [](MLine *a, MLine *b) { return a->getNum() < b->getNum(); });
@@ -598,7 +607,9 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
       if(CTX::instance()->debugSurface > 0 &&
          gf->tag() != CTX::instance()->debugSurface)
         continue;
-      if(compnds.find(gf) != compnds.end()) continue;
+      // the field of the surfaces of a compound is computed on the compound:
+      // their own meshes do not follow the curves inside it
+      if(!gf->compound.empty()) continue;
       /* Compute a cross field on each face */
 
       /* Get mesh elements for solver */

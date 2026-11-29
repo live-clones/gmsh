@@ -71,8 +71,6 @@ the PACK sampling options, which belong to PACK.
 - Boundary, seam and embedded-curve meshes are never changed; triangles forced
   by the boundary discretization (corners, odd boundaries) remain.
 - Faces without a parametrization are left unchanged with a warning.
-- Compound surfaces do not work with PACK yet
-  (`benchmarks/quads/combined_compound.geo`).
 - Not supported: high-order elements, partitioned meshes, faces with a
   non-orientable or non-manifold mesh (left unchanged with a warning).
 - A quad warped above 25 degrees is split if the two triangles are acceptable.
@@ -93,7 +91,7 @@ result is not the expected one.
   accepted and the mesh is the one of PACK selected explicitly.
 - `combined_*`: the quad flow with the default options combined with the other
   tools: transfinite surfaces and volumes, structured extrusions (both
-  kernels), periodic surfaces, boundary layers, embedded entities, size
+  kernels), periodic surfaces, boundary layers, compounds, embedded entities, size
   fields, second order, volume meshes, the algorithm selected on some surfaces
   only, meshing in several steps and only what is visible, one or several
   threads, no recombination.

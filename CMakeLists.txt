@@ -2436,8 +2436,6 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
     file(GLOB QUADFILES benchmarks/quads/analytic_*.geo
          benchmarks/quads/quadqs_fallback_*.geo
          benchmarks/quads/combined_*.geo)
-    # compound surfaces do not work yet with the packing of parallelograms
-    list(FILTER QUADFILES EXCLUDE REGEX "quads/combined_compound.geo$")
     list(APPEND ALLFILES ${QUADFILES})
   endif()
   filter_tests("${ALLFILES}" TESTFILES)
