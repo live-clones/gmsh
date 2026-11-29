@@ -28,7 +28,6 @@
 #include "MLine.h"
 #include "MTriangle.h"
 #include "BackgroundMesh.h"
-#include "gmsh.h" // debug
 
 /* QuadMeshingTools includes */
 #include "cppUtils.h"

@@ -271,6 +271,20 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   tag2idx.reserve(curveTags.size());
   for (size_t i = 0; i < curveTags.size(); ++i) tag2idx[curveTags[i]] = (int)i;
 
+  // A periodic curve is meshed as a copy of its master: both have the same
+  // number of elements, i.e. they are the same unknown (the one of the master)
+  auto master = [&](int tag) {
+    GEdge *ge = m->getEdgeByTag(tag);
+    for(int depth = 0; ge && ge->getMeshMaster() != ge && depth < 100; depth++)
+      ge = dynamic_cast<GEdge *>(ge->getMeshMaster());
+    return ge ? ge->tag() : tag;
+  };
+  vector<int> masterIdx(curveTags.size());
+  for (size_t i = 0; i < curveTags.size(); ++i) {
+    auto it = tag2idx.find(master(curveTags[i]));
+    masterIdx[i] = (it != tag2idx.end()) ? it->second : (int)i;
+  }
+
   // --- 3. faces: pour chaque surface, récupérer le bord "courbes" (dim=1)
   faces.clear();
   faces.reserve(surfaces.size());
@@ -285,8 +299,17 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
       //      printf("%d ",b.second);
       if (b.first != 1) continue; // on ne garde que les entités 1D
       auto it = tag2idx.find(std::abs(b.second));
-      if (it != tag2idx.end()) f.push_back(it->second);
+      if (it != tag2idx.end()) f.push_back(masterIdx[it->second]);
     }
+    // an unknown present twice in a face (a curve and its periodic copy) does
+    // not change its parity: drop the pair
+    std::sort(f.begin(), f.end());
+    vector<int> odd;
+    for (size_t i = 0; i < f.size(); ++i) {
+      if (i + 1 < f.size() && f[i] == f[i + 1]) i++;
+      else odd.push_back(f[i]);
+    }
+    f.swap(odd);
     //    printf("\n");
     faces.push_back(std::move(f));
   }
@@ -320,6 +343,7 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   Msg::Debug("Curve quantization: flips=%d, weighted cost=%g",
              sol.flips, sol.cost);
   N = sol.n;
+  for (size_t i = 0; i < curveTags.size(); ++i) N[i] = N[masterIdx[i]];
 }
 /*
 int main(int argc, char **argv) {

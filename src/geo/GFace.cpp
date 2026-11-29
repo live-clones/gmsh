@@ -84,6 +84,18 @@ GFace::~GFace()
   GFace::deleteMesh();
 }
 
+void GFace::setMeshingAlgo(int val)
+{
+  if(val == ALGO_2D_QUAD_QUASI_STRUCT) {
+    // as for Mesh.Algorithm (opt_mesh_algo2d)
+    Msg::Error("Mesh algorithm %d (Quasi-Structured Quad) has been removed: "
+               "use %d (Packing of Parallelograms) and recombine surface %d",
+               ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS, tag());
+    return;
+  }
+  meshAttributes.algorithm = val;
+}
+
 int GFace::getMeshingAlgo() const
 {
   if(meshAttributes.algorithm)
@@ -1815,23 +1827,9 @@ int fillSizemapFromScalarBackgroundField(
 
 #endif
 
-static int meshCompoundMakeQuads(GFace *gf)
-{
-  if(gf->meshAttributes.algorithm != ALGO_2D_PACK_PRLGRMS &&
-     gf->meshAttributes.algorithm != ALGO_2D_QUAD_QUASI_STRUCT)
-    return 0;
-
-  // recombineIntoQuads(gf, false, 2, true, .01);
-
-  meshGFaceQuadrangulateBipartiteLabelling(gf->tag());
-  return 0;
-}
-
 static int meshCompoundComputeCrossFieldWithHeatEquation(GFace *gf)
 {
-  if(gf->meshAttributes.algorithm != ALGO_2D_PACK_PRLGRMS &&
-     gf->meshAttributes.algorithm != ALGO_2D_QUAD_QUASI_STRUCT)
-    return 0;
+  if(gf->meshAttributes.algorithm != ALGO_2D_PACK_PRLGRMS) return 0;
 
 #if defined(HAVE_QUADMESHINGTOOLS)
 
@@ -1911,8 +1909,11 @@ static void meshCompound(GFace *gf, bool verbose)
       gf->meshAttributes.transfiniteArrangement;
     df->meshAttributes.transfiniteSmoothing =
       gf->meshAttributes.transfiniteSmoothing;
-    df->meshAttributes.algorithm = gf->meshAttributes.algorithm;
   }
+  // the compound is meshed as its surfaces were asked to be
+  df->meshAttributes.algorithm = gf->meshAttributes.algorithm;
+  df->meshAttributes.recombine = gf->meshAttributes.recombine;
+  df->meshAttributes.recombineAngle = gf->meshAttributes.recombineAngle;
 
   std::vector<GFace *> triangles_tag;
 
@@ -1980,7 +1981,8 @@ static void meshCompound(GFace *gf, bool verbose)
                "orientation of input triangulations)",
                df->tag());
   }
-  else {
+  else if(!fields->getDirectionField()) {
+    // (the guiding field of the model, when there is one, covers the compound)
     int scf = meshCompoundComputeCrossFieldWithHeatEquation(df);
     if(scf != 0) { return; }
   }
@@ -1991,8 +1993,6 @@ static void meshCompound(GFace *gf, bool verbose)
     df->mesh_vertices.clear();
   }
   df->mesh(verbose);
-
-  meshCompoundMakeQuads(df);
 
   if(previousGuidingView >= 0)
     fields->setGuidingField(previousGuidingView);
@@ -2067,14 +2067,24 @@ void GFace::mesh(bool verbose)
   }
 
 #if defined(HAVE_MESH)
-  if(compound.size())
+  // The mesh of a surface of a compound only serves to parametrize the
+  // compound: a triangulation, whatever the algorithm of the compound (the
+  // packing of parallelograms would need a guiding field following the
+  // curves inside the compound)
+  const int algorithm = meshAttributes.algorithm;
+  if(compound.size()) {
     meshAttributes.meshSizeFactor = CTX::instance()->mesh.compoundLcFactor;
+    if(getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS) {
+      meshAttributes.algorithm = ALGO_2D_FRONTAL;
+    }
+  }
 
   meshGFace mesher;
   mesher(this, verbose);
 
   if(compound.size()) { // Some faces are meshed together
     meshAttributes.meshSizeFactor = 1;
+    meshAttributes.algorithm = algorithm;
 
     orientMeshGFace orient;
     orient(this);

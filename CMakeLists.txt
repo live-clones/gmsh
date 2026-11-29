@@ -2419,6 +2419,12 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
   list(FILTER ALLFILES EXCLUDE REGEX "io_vtk/vtu_roundtrip.geo$")
   # calls Mesh 3 explicitly:
   list(FILTER ALLFILES EXCLUDE REGEX "occ/mmg3d_multidomain_bgmesh.geo$")
+  # the self-checking quad cases, which need PACK and its optimizer
+  if(HAVE_QUADMESHINGTOOLS)
+    file(GLOB QUADFILES benchmarks/quads/analytic_*.geo
+         benchmarks/quads/combined_*.geo)
+    list(APPEND ALLFILES ${QUADFILES})
+  endif()
   filter_tests("${ALLFILES}" TESTFILES)
   foreach(TESTFILE ${TESTFILES})
     # use relative path for Cygwin/MinGW (the pure win exe built with the MinGW

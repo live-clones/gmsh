@@ -965,8 +965,14 @@ void refineMeshBDS(GFace *gf, BDS_Mesh &m, const int NIT,
       if(++ITER == 10) {
         if(invalid && !computeNodalSizeField) {
           gf->meshStatistics.status = GFace::FAILED;
-          Msg::Warning("%d element%s remain invalid in surface %d", invalid,
-                       (invalid > 1) ? "s" : "", gf->tag());
+          // (the periodic generator, the one with a true boundary, then
+          // refines the bounding curves and meshes again)
+          if(true_boundary)
+            Msg::Info("%d element%s remain invalid in surface %d", invalid,
+                      (invalid > 1) ? "s" : "", gf->tag());
+          else
+            Msg::Warning("%d element%s remain invalid in surface %d", invalid,
+                         (invalid > 1) ? "s" : "", gf->tag());
         }
         break;
       }

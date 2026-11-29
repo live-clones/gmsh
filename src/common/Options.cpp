@@ -5257,9 +5257,21 @@ double opt_mesh_nb_smoothing(OPT_ARGS_NUM)
 double opt_mesh_algo2d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
-    if(!(action & GMSH_SET_DEFAULT) && (int)val != CTX::instance()->mesh.algo2d)
+    int algo = (int)val;
+    if(algo == ALGO_2D_QUAD_QUASI_STRUCT) {
+      // the quasi-structured quad mesher was the packing of parallelograms,
+      // recombined, subdivided and optimized: what the options do, and more,
+      // without a mesh at half the size asked for
+      Msg::Error("Mesh.Algorithm = %d (Quasi-Structured Quad) has been "
+                 "removed: use Mesh.Algorithm = %d (Packing of Parallelograms) "
+                 "with Mesh.RecombineAll = 1, and Mesh.RecombinationAlgorithm "
+                 "= 3 for quadrangles only",
+                 ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS);
+      return CTX::instance()->mesh.algo2d;
+    }
+    if(!(action & GMSH_SET_DEFAULT) && algo != CTX::instance()->mesh.algo2d)
       Msg::SetOnelabChanged(2);
-    CTX::instance()->mesh.algo2d = (int)val;
+    CTX::instance()->mesh.algo2d = algo;
   }
   return CTX::instance()->mesh.algo2d;
 }
@@ -6072,6 +6084,25 @@ double opt_mesh_quadqs_sizemap_method(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->mesh.quadqsSizemapMethod = (int)val;
   return CTX::instance()->mesh.quadqsSizemapMethod;
+}
+
+double opt_mesh_pack_optimize(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.packOptimize = (int)val;
+  return CTX::instance()->mesh.packOptimize;
+}
+
+double opt_mesh_pack_intrinsic_edge_length_factor(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET)
+    CTX::instance()->mesh.packIntrinsicEdgeLengthFactor = val;
+  return CTX::instance()->mesh.packIntrinsicEdgeLengthFactor;
+}
+
+double opt_mesh_pack_patterns(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.packPatterns = (int)val;
+  return CTX::instance()->mesh.packPatterns;
 }
 
 double opt_mesh_quadqs_remeshing_boldness(OPT_ARGS_NUM)
