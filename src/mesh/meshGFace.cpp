@@ -51,7 +51,7 @@
 #include "meshTriangulation.h"
 #include "meshDuplicateVertices.h"
 #include "meshGFaceParamBoundary.h"
-#if defined(HAVE_QUADOPTIMIZER)
+#if defined(HAVE_QUADMESHINGTOOLS)
 #include "qoPack.h"
 #endif
 
@@ -661,7 +661,7 @@ static bool repairDuplicateTriangles(GFace *gf)
 // copy, an extrusion, the node correspondences) is built on the final one.
 static bool packQuadsAreFinished(GFace *gf)
 {
-#if defined(HAVE_QUADOPTIMIZER)
+#if defined(HAVE_QUADMESHINGTOOLS)
   return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
          (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
          CTX::instance()->mesh.algoRecombine <= 3 &&
@@ -676,7 +676,7 @@ static bool packQuadsAreFinished(GFace *gf)
 // (quadsOnly: the mesh is made of quadrangles only and must stay so)
 static void finishPackQuads(GFace *gf, bool quadsOnly = false)
 {
-#if defined(HAVE_QUADOPTIMIZER)
+#if defined(HAVE_QUADMESHINGTOOLS)
   if(gf->meshStatistics.status != GFace::DONE || gf->quadrangles.empty() ||
      !packQuadsAreFinished(gf))
     return;

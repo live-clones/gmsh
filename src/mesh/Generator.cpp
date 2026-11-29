@@ -75,7 +75,7 @@
 #include "geolog.h"
 #endif
 
-#if defined(HAVE_QUADOPTIMIZER)
+#if defined(HAVE_QUADMESHINGTOOLS)
 #include "qoOptimizer.h"
 #endif
 
@@ -1266,12 +1266,12 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter,
     for(GFace *gf : m->getFaces()) untangleGFaceMeshConstrained(gf);
   }
   else if(how == "OptimizeQuads") {
-#if defined(HAVE_QUADOPTIMIZER)
+#if defined(HAVE_QUADMESHINGTOOLS)
     deleteVolumeMeshBefore(m, "optimizing the quadrangles");
     QuadOpt::optimizeQuads(
       m, std::vector<GFace *>(m->firstFace(), m->lastFace()));
 #else
-    Msg::Error("%s requires QUADOPTIMIZER", how.c_str());
+    Msg::Error("%s requires QUADMESHINGTOOLS", how.c_str());
 #endif
   }
   else if(how == "MesquiteImprove2D") {

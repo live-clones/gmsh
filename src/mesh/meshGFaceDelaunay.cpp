@@ -28,7 +28,7 @@
 #include "intersectCurveSurface.h"
 #include "HilbertCurve.h"
 #include "fullMatrix.h"
-#if defined(HAVE_QUADOPTIMIZER)
+#if defined(HAVE_QUADMESHINGTOOLS)
 #include "intrinsicTriangulation.h"
 #endif
 
@@ -1810,7 +1810,7 @@ void bowyerWatsonParallelograms(
   // face. Native CAD faces already have their own valid parametrization: a
   // UV midpoint there is generally not the geometric midpoint of an edge and
   // repeatedly splitting it can refine away from the intended location.
-#if defined(HAVE_QUADOPTIMIZER)
+#if defined(HAVE_QUADMESHINGTOOLS)
   if(gf->geomType() == GEntity::DiscreteSurface)
     QuadOpt::intrinsicDelaunayizePackedSurface(
       gf, DATA, CTX::instance()->mesh.packIntrinsicEdgeLengthFactor);
