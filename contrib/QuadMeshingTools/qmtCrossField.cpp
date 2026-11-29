@@ -950,7 +950,12 @@ namespace QMT {
 
       /* Loop over the changing timesteps */
       double prev_dt = DBL_MAX;
-      for(size_t iter = 0; iter < steps.size(); ++iter) {
+      // a solve whose norms blow up is retried with a smaller time step, a
+      // limited number of times
+      size_t reductions = 0;
+      constexpr size_t reductions_max = 20;
+      bool stop = false;
+      for(size_t iter = 0; iter < steps.size() && !stop; ++iter) {
         if(iter > 0 && steps[iter] > prev_dt) continue;
         double dt = steps[iter];
         prev_dt = dt;
@@ -1014,6 +1019,12 @@ namespace QMT {
           // Msg::Info("            |   norm, min = {}, max = {}", nmi, nma);
           const double EPS_NORM = 1.e-1;
           if(nma > 1. + EPS_NORM) {
+            if(++reductions > reductions_max) {
+              Msg::Warning("Cross field diffusion did not converge (max norm "
+                           "%g), keeping the current field", nma);
+              stop = true;
+              break;
+            }
             steps[iter] /= 10;
             dt = steps[iter];
             iter -= 1;
@@ -1355,11 +1366,16 @@ inline void cross_normalize(int Ns, double &a)
     a = DBL_MAX;
     return;
   }
-  double D = M_PI * .5;
-  if(a < 0)
-    while(a < 0) a += D;
-  if(a >= D)
-    while(a >= D) a -= D;
+  // (fmod rather than repeated subtractions, which never end on a huge or
+  // infinite angle)
+  if(!std::isfinite(a)) {
+    a = 0.;
+    return;
+  }
+  const double D = M_PI * .5;
+  a = std::fmod(a, D);
+  if(a < 0) a += D;
+  if(a >= D) a = 0.;
 }
 
 inline double cross_lifting(int Ns, double _a, double a)
