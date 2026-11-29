@@ -5508,6 +5508,7 @@ bool OCC_Internals::importShapes(const std::string &fileName,
       setTargetUnit(CTX::instance()->geom.occTargetUnit);
       Interface_Static::SetIVal("read.step.ideas", 1);
       Interface_Static::SetIVal("read.step.nonmanifold", 1);
+      Interface_Static::SetIVal("read.step.product.mode", 1);
 #if defined(HAVE_OCC_CAF)
       STEPCAFControl_Reader cafreader;
       // the names of the surfaces and curves, with those of the parts (the
@@ -5527,9 +5528,25 @@ bool OCC_Internals::importShapes(const std::string &fileName,
         return false;
       }
 #endif
-      reader.NbRootsForTransfer();
-      reader.TransferRoots();
-      result = reader.OneShape();
+      if(reader.NbRootsForTransfer()) {
+        reader.TransferRoots();
+        result = reader.OneShape();
+      }
+      else {
+        // a file without product structure has no roots in product mode
+        // (since OpenCASCADE 7.8, read.step.ideas no longer covers it): read
+        // its shapes directly
+        Msg::Info("No product in STEP file '%s', reading its shapes",
+                  fileName.c_str());
+        Interface_Static::SetIVal("read.step.product.mode", 0);
+        STEPControl_Reader shapeReader;
+        if(shapeReader.ReadFile(fileName.c_str()) == IFSelect_RetDone) {
+          shapeReader.NbRootsForTransfer();
+          shapeReader.TransferRoots();
+          result = shapeReader.OneShape();
+        }
+        Interface_Static::SetIVal("read.step.product.mode", 1);
+      }
     }
     else if(format == "iges" || split[2] == ".iges" || split[2] == ".igs" ||
             split[2] == ".IGES" || split[2] == ".IGS") {
