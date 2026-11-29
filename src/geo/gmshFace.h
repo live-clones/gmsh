@@ -14,6 +14,7 @@ class gmshFace : public GFace {
 private:
   Surface *_s;
   Range<double> _parBounds[2];
+  SVector3 _planeNormal;
 
 public:
   gmshFace(GModel *m, Surface *s);
