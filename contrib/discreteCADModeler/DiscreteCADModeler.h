@@ -255,7 +255,7 @@ private:
                    const std::vector<std::size_t> &triangles,
                    const std::vector<int> &pieces,
                    std::vector<std::array<int, 3> > &tri,
-                   std::vector<int> &piece);
+                   std::vector<int> &piece, std::vector<int> *nodeOfIndex = nullptr);
   // the degenerate triangles and the copies removed, the others oriented as
   // their neighbors across the edges of two triangles, as heal does (see
   // removeBadTriangles and orientAsNeighbors)
@@ -268,7 +268,8 @@ private:
   void _patches(const std::vector<std::array<int, 3> > &tri,
                 const std::vector<int> &piece, double angle,
                 std::vector<int> &label,
-                std::set<std::pair<int, int> > &barrier);
+                std::set<std::pair<int, int> > &barrier,
+                const std::set<std::pair<int, int> > *features = nullptr);
   // the surfaces, curves, vertices and volumes of a triangulation split into
   // patches (the label of each triangle) along the edges of barrier: if
   // recognize, its patches on analytic surfaces within tolerance, and its
@@ -423,13 +424,16 @@ public:
   // are not one. The volumes and the surfaces bounding none in outDimTags.
   // Without parametrize, no analytic surface is recognized and no parameter
   // computed: the surfaces are their triangulations (see
-  // Surface::unparametrized).
+  // Surface::unparametrized). The edges of features (pairs of node indices)
+  // are sharp whatever angle: curves, between two surfaces where they split
+  // a piece, embedded in it where they do not.
   bool addTriangulation(const std::vector<double> &coord,
                         const std::vector<std::size_t> &triangles,
                         const std::vector<int> &pieces, double angle,
                         double curveAngle, double tolerance,
                         std::vector<std::pair<int, int> > &outDimTags,
-                        bool parametrize = true);
+                        bool parametrize = true,
+                        const std::vector<std::size_t> *features = nullptr);
   // the triangulations of the surfaces of a mesh file (STL, MSH, OBJ, PLY,
   // OFF, VTK, MESH), each surface of the file a piece, and their topology
   // (see addTriangulation)

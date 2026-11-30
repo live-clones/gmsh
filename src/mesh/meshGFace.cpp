@@ -2752,6 +2752,8 @@ void meshGFace::operator()(GFace *gf, bool print)
     else {
       gf->meshStatistics.status = GFace::DONE;
       recombineSurfaceMesh(gf);
+      if(CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine)
+        smoothScaffoldQuads(gf, std::max(5, CTX::instance()->mesh.nbSmoothing));
       finishSurfaceMesh(gf);
     }
 #else

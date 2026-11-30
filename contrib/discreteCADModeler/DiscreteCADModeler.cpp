@@ -3653,7 +3653,7 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
 bool DiscreteCAD_Internals::_mergeNodes(
   const std::vector<double> &coord, const std::vector<std::size_t> &triangles,
   const std::vector<int> &pieces, std::vector<std::array<int, 3> > &tri,
-  std::vector<int> &piece)
+  std::vector<int> &piece, std::vector<int> *nodeOfIndex)
 {
   tri.clear();
   piece.clear();
@@ -3691,6 +3691,7 @@ bool DiscreteCAD_Internals::_mergeNodes(
     tri.push_back(t);
     piece.push_back(pieces.empty() ? 0 : pieces[i]);
   }
+  if(nodeOfIndex) *nodeOfIndex = node;
   return true;
 }
 
@@ -3720,7 +3721,8 @@ bool DiscreteCAD_Internals::_cleanTriangles(
 void DiscreteCAD_Internals::_patches(
   const std::vector<std::array<int, 3> > &tri, const std::vector<int> &piece,
   double angle, std::vector<int> &label,
-  std::set<std::pair<int, int> > &barrier)
+  std::set<std::pair<int, int> > &barrier,
+  const std::set<std::pair<int, int> > *features)
 {
   const std::size_t nt = tri.size();
   std::map<std::pair<int, int>, std::vector<std::size_t> > edgeTriangles;
@@ -3853,6 +3855,10 @@ void DiscreteCAD_Internals::_patches(
       }
     }
   }
+  // the features given, sharp whatever their angle
+  if(features)
+    for(auto &e : *features)
+      if(edgeTriangles.count(e)) sharp.insert(e);
   for(auto &e : inner)
     if(!sharp.count(std::make_pair(e[0], e[1]))) parent[find(e[2])] = find(e[3]);
   label.assign(nt, 0);
@@ -4273,16 +4279,25 @@ bool DiscreteCAD_Internals::addTriangulation(
   const std::vector<double> &coord, const std::vector<std::size_t> &triangles,
   const std::vector<int> &pieces, double angle, double curveAngle,
   double tolerance, std::vector<std::pair<int, int> > &outDimTags,
-  bool parametrize)
+  bool parametrize, const std::vector<std::size_t> *features)
 {
   outDimTags.clear();
   std::vector<std::array<int, 3> > tri;
-  std::vector<int> piece, label;
-  if(!_mergeNodes(coord, triangles, pieces, tri, piece) ||
+  std::vector<int> piece, label, nodeOfIndex;
+  if(!_mergeNodes(coord, triangles, pieces, tri, piece, &nodeOfIndex) ||
      !_cleanTriangles(tri, piece))
     return false;
+  // the features on the nodes of the modeler
+  std::set<std::pair<int, int> > sharp;
+  if(features)
+    for(std::size_t i = 0; i + 1 < features->size(); i += 2) {
+      const std::size_t a = (*features)[i], b = (*features)[i + 1];
+      if(a >= nodeOfIndex.size() || b >= nodeOfIndex.size()) continue;
+      const int na = nodeOfIndex[a], nb = nodeOfIndex[b];
+      if(na >= 0 && nb >= 0 && na != nb) sharp.insert(std::minmax(na, nb));
+    }
   std::set<std::pair<int, int> > barrier;
-  _patches(tri, piece, angle, label, barrier);
+  _patches(tri, piece, angle, label, barrier, features ? &sharp : nullptr);
   return _build(tri, label, barrier, angle, curveAngle, tolerance, parametrize,
                 outDimTags, nullptr, nullptr, parametrize);
 }
@@ -5548,8 +5563,26 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
     // without parameters, the parametrization is computed from the mesh;
     // unparametrized, its triangulation is its geometry, as it is
     if(it.second.uv.empty() && it.second.unparametrized) {
+      // (its triangles oriented as their neighbors within it, each connected
+      // part as most of its triangles: the orientation propagated over the
+      // whole model, through the junctions, can leave a surface with
+      // triangles against their neighbors, which no mesher takes; a surface
+      // already consistent is left as it is)
+      std::vector<std::array<int, 3> > oriented(it.second.triangles.begin(),
+                                                it.second.triangles.end());
+      {
+        std::vector<std::vector<std::size_t> > parts;
+        std::vector<char> closed, turned;
+        orientAsNeighbors(oriented, parts, closed, turned);
+        for(const auto &part : parts) {
+          std::size_t flipped = 0;
+          for(std::size_t i : part) flipped += turned[i];
+          if(2 * flipped > part.size())
+            for(std::size_t i : part) std::swap(oriented[i][1], oriented[i][2]);
+        }
+      }
       std::map<int, int> local;
-      for(auto &t : it.second.triangles)
+      for(auto &t : oriented)
         for(int n : t) {
           auto l = local.insert({n, (int)gf->stl_vertices_xyz.size()});
           if(l.second) {

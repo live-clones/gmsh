@@ -39,12 +39,18 @@ bool haveMeshArrangement();
 // input edges also split the adjacent regular triangles to keep conformity.
 // Selective cutters must be applied after regular intersections have been
 // co-refined, so contacts crossed by cutters are already shared input edges.
+// With group, two triangles of the same group (a nonnegative value) are not
+// tested against each other: for triangles known to meet only along their
+// shared edges and vertices (a surface mesh that does not cross itself, a
+// planar grid), whose pairs found nothing, at the cost of most of the pairs
+// when such a mesh is large (the closed skin of a part around a few planes).
 // Outputs are unchanged on failure; error contains the reason.
 bool meshCoRefine(const std::vector<double> &xyz, const std::vector<int> &tri,
                   std::vector<double> &oxyz, std::vector<int> &otri,
                   std::vector<int> &birth, std::string &error,
                   std::vector<int> *inputVertex = nullptr,
-                  const std::vector<int> *cutTarget = nullptr);
+                  const std::vector<int> *cutTarget = nullptr,
+                  const std::vector<int> *group = nullptr);
 
 // The arrangement of closed triangulations, each one oriented outwards,
 // possibly with self-intersections, crossing or touching the others: all the

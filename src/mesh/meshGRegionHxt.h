@@ -18,6 +18,11 @@ int meshGRegionHxt(std::vector<GRegion *> &regions);
 void delaunayMeshIn3DHxt(std::vector<MVertex *> &points,
                          std::vector<MTetrahedron *> &tets,
                          const std::vector<MTriangle> &triangles);
+// The Delaunay tetrahedra of the points (3 coordinates each) that the previous
+// one makes without triangles, in the same order, without its MVertex and
+// MTetrahedron objects: 4 one-based indices into the points per tetrahedron
+void delaunayMeshIn3DHxt(const std::vector<double> &coord,
+                         std::vector<std::size_t> &tetra);
 void optimizeMeshHXT(GModel* pModel, double quality, bool flipOnly);
 void refineTetrahedraHxt(const std::vector<double> &coord, const std::vector<double> &sizeAtNode, const std::vector<std::size_t> &tetraIn, 
                          std::vector<double> &steiner, std::vector<std::size_t> &tetraOut);

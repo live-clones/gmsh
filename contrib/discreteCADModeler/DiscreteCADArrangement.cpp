@@ -413,9 +413,10 @@ namespace {
 
     bool compute(const std::vector<double> &xyz, const std::vector<int> &tri,
                  const std::vector<int> &label,
-                 const std::vector<int> *cutTarget = nullptr)
+                 const std::vector<int> *cutTarget = nullptr,
+                 const std::vector<int> *group = nullptr)
     {
-      _setup(xyz, tri, label, cutTarget);
+      _setup(xyz, tri, label, cutTarget, group);
       if(error.empty()) _intersectAll();
       if(error.empty()) _sortEdges();
       if(error.empty()) _triangulateAll();
@@ -476,6 +477,8 @@ namespace {
     std::vector<int> _tri, _birth, _label, _axis, _orientation;
     // Auxiliary cutters name an original (not compacted) input triangle.
     std::vector<int> _cutTarget;
+    // a conforming set (see meshCoRefine): two triangles of one are not tested
+    std::vector<int> _conforming;
     // the edges: their vertices, the smallest first; those of the triangles
     // (edge k from vertex k to vertex k + 1)
     std::vector<std::array<int, 2> > _edges;
@@ -766,7 +769,8 @@ namespace {
 
     void _setup(const std::vector<double> &xyz, const std::vector<int> &tri,
                 const std::vector<int> &label,
-                const std::vector<int> *cutTarget)
+                const std::vector<int> *cutTarget,
+                const std::vector<int> *group = nullptr)
     {
       // the vertices, those at the same place one
       const int n = (int)xyz.size() / 3;
@@ -818,6 +822,7 @@ namespace {
         _birth.push_back(t);
         _label.push_back(label[t]);
         _cutTarget.push_back(cutTarget ? (*cutTarget)[t] : -1);
+        _conforming.push_back(group ? (*group)[t] : -1);
         _axis.push_back(k);
         _orientation.push_back(o);
       }
@@ -1034,6 +1039,14 @@ namespace {
       const int *v = &_tri[3 * t];
       const int dp = orient3d(X(v[0]), X(v[1]), X(v[2]), X(p));
       const int dq = orient3d(X(v[0]), X(v[1]), X(v[2]), X(q));
+      return _intersect(e, t, out, dp, dq);
+    }
+    // (the same with the sides of the ends of e, p then q, relative to the
+    // plane of t already known)
+    int _intersect(int e, int t, int out[2], int dp, int dq)
+    {
+      const int p = _edges[e][0], q = _edges[e][1];
+      const int *v = &_tri[3 * t];
       if(dp * dq > 0) return 0;
       if(!dp && !dq) return _intersectCoplanar(e, t, out);
       int dimension, index;
@@ -1150,11 +1163,20 @@ namespace {
         if(_overlap(t, u)) _unite(t, u);
         return;
       }
+      // (the sides of the vertices of each triangle relative to the plane of
+      // the other, found above, given to _intersect: edge i of a triangle
+      // goes from its vertex i to i + 1, its ends in increasing order)
       int points[12], n = 0;
-      for(int i = 0; i < 3; i++)
-        n += _intersect(_triEdges[3 * t + i], u, points + n);
-      for(int i = 0; i < 3; i++)
-        n += _intersect(_triEdges[3 * u + i], t, points + n);
+      for(int i = 0; i < 3; i++) {
+        const int j = (i + 1) % 3;
+        n += _intersect(_triEdges[3 * t + i], u, points + n, a[i] < a[j] ? da[i] : da[j],
+                        a[i] < a[j] ? da[j] : da[i]);
+      }
+      for(int i = 0; i < 3; i++) {
+        const int j = (i + 1) % 3;
+        n += _intersect(_triEdges[3 * u + i], t, points + n, b[i] < b[j] ? db[i] : db[j],
+                        b[i] < b[j] ? db[j] : db[i]);
+      }
       std::sort(points, points + n);
       n = (int)(std::unique(points, points + n) - points);
       if(n > 2) {
@@ -1172,6 +1194,7 @@ namespace {
       for(int t = 0; t < _nt && error.empty(); t++)
         _tree.query(_boxes[t], [&](int u) {
           if(u <= t || !error.empty()) return;
+          if(_conforming[t] >= 0 && _conforming[t] == _conforming[u]) return;
           if(_cutTarget[t] >= 0) {
             if(_cutTarget[u] >= 0 || _cutTarget[t] != _birth[u]) return;
           }
@@ -2460,11 +2483,16 @@ bool meshCoRefine(const std::vector<double> &xyz, const std::vector<int> &tri,
                   std::vector<double> &oxyz, std::vector<int> &otri,
                   std::vector<int> &birth, std::string &error,
                   std::vector<int> *inputVertex,
-                  const std::vector<int> *cutTarget)
+                  const std::vector<int> *cutTarget,
+                  const std::vector<int> *group)
 {
   error.clear();
   if(xyz.size() % 3 || tri.size() % 3) {
     error = "incomplete vertex or triangle in co-refinement input";
+    return false;
+  }
+  if(group && group->size() != tri.size() / 3) {
+    error = "incorrect number of co-refinement groups";
     return false;
   }
   for(double x : xyz)
@@ -2496,7 +2524,7 @@ bool meshCoRefine(const std::vector<double> &xyz, const std::vector<int> &tri,
   }
   Arrangement a;
   const std::vector<int> label(tri.size() / 3, 0);
-  if(!a.compute(xyz, tri, label, cutTarget)) {
+  if(!a.compute(xyz, tri, label, cutTarget, group)) {
     error = a.error;
     return false;
   }

@@ -27,4 +27,15 @@ class GFace;
 // message, if the surface cannot be meshed this way.
 bool meshGFaceScaffold(GFace *gf);
 
+// The quadrangles (and the triangles left) of the surface gf meshed by
+// meshGFaceScaffold then recombined, smoothed on its triangulation: each node
+// inside moved towards the isoparametric (Herrmann) average of its neighbors
+// (for a quadrangle, its two neighbors minus the opposite node; for a
+// triangle, the middle of the two others), put on the triangulation, the move
+// kept if the worst corner of the elements around it is not worse, or else
+// the point between the node and that average that makes it best (golden
+// section), as RelocateVertices does in a parametrization (the recombination
+// smooths the nodes only with a parametrization).
+void smoothScaffoldQuads(GFace *gf, int passes);
+
 #endif

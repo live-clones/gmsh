@@ -46,6 +46,21 @@
 //  4. the scaffold nodes the front leaves (the charts of their neighbors
 //     disagreeing on a needle) removed explicitly, the Delaunay property
 //     restored by flips, and the front run again where needed.
+//
+// For quadrangles (the surface recombined), the Frontal-Delaunay algorithm for
+// quads in the L-infinity norm (Remacle et al., "A frontal Delaunay quad mesh
+// generator using the L-infinity norm", IJNME 2013; Mesh.Algorithm 8 on a
+// parametrization): a cross field, at each point the direction of the
+// nearest segment of the 1D mesh projected on the plane tangent to F, and its
+// normal times it; the size of a triangle is its extent along the cross at
+// its centroid (the largest of its extents along the two directions) over the
+// mesh size, accepted below sqrt(2) as in that algorithm; the optimal point
+// of an active edge makes with it a right triangle along the cross (the
+// equilateral triangle of the L-infinity norm), found on F on the circle
+// around the middle of the edge in the plane of that direction and of the
+// normal. The Delaunay kernel stays the plain one, with the same weights of
+// the scaffold, and the smoothing, which aims at equilateral triangles, is
+// not done: the triangles are then recombined into quadrangles.
 
 #include <algorithm>
 #include <array>
@@ -64,12 +79,16 @@
 #include "GEdge.h"
 #include "discreteEdge.h"
 #include "MLine.h"
+#include "MQuadrangle.h"
+#include "SPoint3.h"
+#include "SVector3.h"
 #include "MTriangle.h"
 #include "MVertex.h"
 #include "BackgroundMeshTools.h"
 #include "robustPredicates.h"
 #include "WinslowUntangler.h"
 #include "Context.h"
+#include "SPoint3KDTree.h"
 
 namespace {
 
@@ -264,6 +283,15 @@ private:
   // what was done
   long _inserted = 0, _hidden = 0, _removed = 0, _flips = 0, _failed = 0,
        _shrunk = 0, _refined = 0, _forced = 0;
+  // quadrangles: the L-infinity norm along the cross field, the radius below
+  // which a triangle is accepted, the points along the segments of the 1D
+  // mesh and their directions
+  bool _quad = false;
+  double _limit = LIMIT_;
+  SPoint3Search _crossAt;
+  std::vector<P3> _crossDir;
+  void buildCrossField();
+  void crossFrame(const P3 &x, const P3 &n, P3 &u, P3 &w) const;
 
   // F
   bool buildBackground();
@@ -312,7 +340,7 @@ private:
   void setRadius(int t);
   bool accepted(int t) const
   {
-    return _t[t].r > 0. && _t[t].r < LIMIT_ && !hasScaffold(t);
+    return _t[t].r > 0. && _t[t].r < _limit && !hasScaffold(t);
   }
   int activeEdge(int t) const;
   void push(int t);
@@ -973,7 +1001,61 @@ void Scaffold::setRadius(int t)
   const T3 &v = _t[t].v;
   const double s1 = (_v[v[0]].s1 + _v[v[1]].s1 + _v[v[2]].s1) / 3.;
   const double sB = (_v[v[0]].sB + _v[v[1]].sB + _v[v[2]].sB) / 3.;
-  _t[t].r = circumRadius(_v[v[0]].x, _v[v[1]].x, _v[v[2]].x) / sizeAt(s1, sB);
+  const double R = circumRadius(_v[v[0]].x, _v[v[1]].x, _v[v[2]].x);
+  if(!_quad || R >= 1e300) {
+    _t[t].r = R / sizeAt(s1, sB);
+    return;
+  }
+  // its extent along the cross at its centroid
+  const P3 c = scale(add(add(_v[v[0]].x, _v[v[1]].x), _v[v[2]].x), 1. / 3.);
+  const P3 n = unit(add(add(_v[v[0]].n, _v[v[1]].n), _v[v[2]].n));
+  P3 u, w;
+  crossFrame(c, n, u, w);
+  double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;
+  for(int k = 0; k < 3; k++) {
+    const P3 d = sub(_v[v[k]].x, c);
+    x0 = std::min(x0, dot(d, u));
+    x1 = std::max(x1, dot(d, u));
+    y0 = std::min(y0, dot(d, w));
+    y1 = std::max(y1, dot(d, w));
+  }
+  _t[t].r = std::max(x1 - x0, y1 - y0) / sizeAt(s1, sB);
+}
+
+// the cross field: the points of the segments of the 1D mesh (their middles
+// and their ends) and the direction of their segment
+void Scaffold::buildCrossField()
+{
+  _crossAt.clear();
+  _crossDir.clear();
+  for(auto &s : _segments) {
+    const MVertex *a = _bv[s.first], *b = _bv[s.second];
+    const P3 xa = {a->x(), a->y(), a->z()}, xb = {b->x(), b->y(), b->z()};
+    const P3 d = sub(xb, xa);
+    if(!(norm(d) > 0.)) continue;
+    for(double f : {0.5, 0., 1.}) {
+      const P3 x = add(xa, scale(d, f));
+      _crossAt.points().push_back(SPoint3(x[0], x[1], x[2]));
+      _crossDir.push_back(unit(d));
+    }
+  }
+  _crossAt.build();
+}
+
+// the cross at x on F (normal n): u along the nearest segment of the 1D mesh
+// projected on the tangent plane, w = n x u
+void Scaffold::crossFrame(const P3 &x, const P3 &n, P3 &u, P3 &w) const
+{
+  const std::size_t i = _crossAt.nearest(SPoint3(x[0], x[1], x[2]));
+  P3 d = i < _crossDir.size() ? _crossDir[i] : P3{1., 0., 0.};
+  d = sub(d, scale(n, dot(d, n)));
+  if(!(norm(d) > 1e-6)) {
+    // along the normal: any direction of the tangent plane
+    d = std::abs(n[0]) < 0.9 ? P3{1., 0., 0.} : P3{0., 1., 0.};
+    d = sub(d, scale(n, dot(d, n)));
+  }
+  u = unit(d);
+  w = cross(n, u);
 }
 
 // the first edge of t on the front (on the boundary, or shared with an
@@ -1802,6 +1884,44 @@ bool Scaffold::optimalPoint(int t, int k, P3 &p, Location &at)
   const P3 dir = unit(cross(n, e));
   const double rho =
     sizeAt(0.5 * (_v[a].s1 + _v[b].s1), 0.5 * (_v[a].sB + _v[b].sB));
+  if(_quad) {
+    // the right triangle along the cross at the middle of the edge (the
+    // equilateral triangle of the L-infinity norm), as optimalPointFrontalQuad
+    // (meshGFaceDelaunay.cpp): (xp, yp) half the edge in the cross, |xp| >=
+    // |yp|; the third node at (-xp, 2 xp - yp) from the middle for an edge of
+    // the mesh size, further along that line for a shorter one
+    P3 u, w;
+    crossFrame(m, n, u, w);
+    double xp = 0.5 * dot(e, u), yp = 0.5 * dot(e, w);
+    const bool exchange = std::abs(xp) < std::abs(yp);
+    if(exchange) std::swap(xp, yp);
+    const double hp = std::abs(xp);
+    if(!(hp > 0.)) return false;
+    const double rhoM = std::max(rho / std::sqrt(3.), hp);
+    const double factor =
+      (rhoM + std::sqrt(std::max(rhoM * rhoM - hp * hp, 0.))) / (std::sqrt(3.) * hp);
+    double npx, npy;
+    if(xp * yp > 0.) {
+      npx = -hp * factor;
+      npy = hp * (1. + factor) - std::abs(yp);
+    }
+    else {
+      npx = hp * factor;
+      npy = hp * (1. + factor) - std::abs(yp);
+    }
+    if(exchange) std::swap(npx, npy);
+    P3 off = add(scale(u, npx), scale(w, npy));
+    if(dot(off, dir) < 0.) off = scale(off, -1.); // towards the inside of t
+    double L = norm(off);
+    const P3 along = unit(off);
+    if(!hasScaffold(t)) {
+      const P3 cc = circumCenter(xa, xb, _v[c].x);
+      if(dot(sub(cc, m), along) > 0.) L = std::min(L, norm(sub(cc, m)));
+    }
+    if(!(L > 0.)) return false;
+    // on F, in the plane of that direction and of the normal
+    return circleOnF(m, unit(cross(along, n)), along, L, _v[a].at.f, _v[b].at.f, p, at);
+  }
   double L = rho * std::sqrt(3.) * 0.5;
   if(!hasScaffold(t)) {
     const P3 cc = circumCenter(xa, xb, _v[c].x);
@@ -2433,7 +2553,10 @@ bool Scaffold::mesh()
                  _removed, _flips, _failed);
   };
   _extend1d = Extend1dMeshIn2dSurfaces(_gf);
+  _quad = CTX::instance()->mesh.recombineAll || _gf->meshAttributes.recombine;
+  _limit = _quad ? std::sqrt(2.) * 0.99 : LIMIT_;
   if(!buildBackground() || !collectBoundary() || !cutSeams()) return false;
+  if(_quad) buildCrossField();
   trace("F built and cut");
   if(debug)
     Msg::Debug("Surface %d: %lu seams, %ld bad adjacencies in F", _gf->tag(),
@@ -2501,7 +2624,7 @@ bool Scaffold::mesh()
     for(Tri &t : _t) // the points that failed tried again
       if(t.alive && t.r < 0.) setRadius((int)(&t - &_t[0]));
   }
-  smooth(CTX::instance()->mesh.nbSmoothing);
+  if(!_quad) smooth(CTX::instance()->mesh.nbSmoothing);
   untangle();
   if(debug) dump("M_final");
   transfer();
@@ -2524,4 +2647,212 @@ bool meshGFaceScaffold(GFace *gf)
 {
   Scaffold s(gf);
   return s.mesh();
+}
+
+namespace {
+
+// the worst corner of the elements (their corners k at v) with v at x: the
+// sine of the angle, signed along the normal the element had (1 for a right
+// angle; for a triangle scaled so that the equilateral one has 1)
+double worstCorner(const std::vector<std::pair<MElement *, int> > &around,
+                   MVertex *v, const SPoint3 &x,
+                   const std::vector<SVector3> &normals)
+{
+  double worst = 1e300;
+  for(std::size_t i = 0; i < around.size(); i++) {
+    MElement *e = around[i].first;
+    const int n = e->getNumPrimaryVertices();
+    std::vector<SPoint3> p(n);
+    for(int k = 0; k < n; k++) {
+      MVertex *w = e->getVertex(k);
+      p[k] = w == v ? x : w->point();
+    }
+    for(int k = 0; k < n; k++) {
+      const SVector3 a(p[k], p[(k + 1) % n]), b(p[k], p[(k + n - 1) % n]);
+      const double l = a.norm() * b.norm();
+      if(!(l > 0.)) return -1.;
+      double s = dot(crossprod(a, b), normals[i]) / l;
+      if(n == 3) s *= 2. / std::sqrt(3.);
+      worst = std::min(worst, s);
+    }
+  }
+  return worst;
+}
+
+} // namespace
+
+void smoothScaffoldQuads(GFace *gf, int passes)
+{
+  const std::vector<SPoint3> &X = gf->stl_vertices_xyz;
+  const std::vector<int> &T = gf->stl_triangles;
+  if(T.empty() || X.empty()) return;
+  // the triangulation: its triangles by their centroids
+  SPoint3Search centroids;
+  for(std::size_t t = 0; t + 2 < T.size(); t += 3)
+    centroids.points().push_back(
+      (X[T[t]] + X[T[t + 1]] + X[T[t + 2]]) * (1. / 3.));
+  centroids.build();
+  // the point of the triangulation nearest to x, among the triangles of the
+  // nearest centroids
+  auto project = [&](const SPoint3 &x, SPoint3 &q) {
+    std::size_t idx[12];
+    double d2[12];
+    const std::size_t found = centroids.nearest(x, 12, idx, d2);
+    double best = 1e300;
+    for(std::size_t i = 0; i < found; i++) {
+      const std::size_t t = 3 * idx[i];
+      const SPoint3 &a = X[T[t]], &b = X[T[t + 1]], &c = X[T[t + 2]];
+      // the closest point of the triangle (a, b, c) to x
+      const SVector3 ab(a, b), ac(a, c), ax(a, x);
+      const double d1 = dot(ab, ax), d2b = dot(ac, ax);
+      SPoint3 y;
+      const SVector3 bx(b, x), cx(c, x);
+      const double d3 = dot(ab, bx), d4 = dot(ac, bx), d5 = dot(ab, cx),
+                   d6 = dot(ac, cx);
+      const double va = d3 * d6 - d5 * d4, vb = d5 * d2b - d1 * d6,
+                   vc = d1 * d4 - d3 * d2b;
+      if(d1 <= 0. && d2b <= 0.)
+        y = a;
+      else if(d3 >= 0. && d4 <= d3)
+        y = b;
+      else if(d6 >= 0. && d5 <= d6)
+        y = c;
+      else if(vc <= 0. && d1 >= 0. && d3 <= 0.)
+        y = a + ab * (d1 / (d1 - d3));
+      else if(vb <= 0. && d2b >= 0. && d6 <= 0.)
+        y = a + ac * (d2b / (d2b - d6));
+      else if(va <= 0. && (d4 - d3) >= 0. && (d5 - d6) >= 0.) {
+        const SVector3 bc(b, c);
+        y = b + bc * ((d4 - d3) / ((d4 - d3) + (d5 - d6)));
+      }
+      else {
+        const double s = 1. / (va + vb + vc);
+        y = a + ab * (vb * s) + ac * (vc * s);
+      }
+      const double d = x.distance(y);
+      if(d < best) {
+        best = d;
+        q = y;
+      }
+    }
+    return best < 1e300;
+  };
+  // the elements around each node inside the surface, their corner there
+  std::map<MVertex *, std::vector<std::pair<MElement *, int> > > around;
+  auto add = [&](MElement *e) {
+    for(std::size_t k = 0; k < e->getNumPrimaryVertices(); k++) {
+      MVertex *v = e->getVertex(k);
+      if(v->onWhat() == gf) around[v].push_back({e, (int)k});
+    }
+  };
+  for(MQuadrangle *q : gf->quadrangles) add(q);
+  for(MTriangle *t : gf->triangles) add(t);
+  long moved = 0;
+  for(int pass = 0; pass < passes; pass++) {
+    long movedThisPass = 0;
+    for(auto &a : around) {
+      MVertex *v = a.first;
+      // two targets: the isoparametric (Herrmann) average and the centroid of
+      // the nodes of the elements around (that of RelocateVertices)
+      SPoint3 sum(0., 0., 0.), mid(0., 0., 0.);
+      int count = 0;
+      std::vector<SVector3> normals;
+      for(auto &ek : a.second) {
+        MElement *e = ek.first;
+        const int n = e->getNumPrimaryVertices(), k = ek.second;
+        const SPoint3 prev = e->getVertex((k + n - 1) % n)->point(),
+                      next = e->getVertex((k + 1) % n)->point();
+        if(n == 4)
+          sum += prev + next - e->getVertex((k + 2) % 4)->point();
+        else
+          sum += (prev + next) * 0.5;
+        // the normal the element has
+        SVector3 nrm(0., 0., 0.);
+        for(int j = 0; j < n; j++) {
+          const SPoint3 o = e->getVertex(j)->point();
+          mid += o;
+          count++;
+          nrm += crossprod(SVector3(o, e->getVertex((j + 1) % n)->point()),
+                           SVector3(o, e->getVertex((j + n - 1) % n)->point()));
+        }
+        nrm.normalize();
+        normals.push_back(nrm);
+      }
+      sum *= 1. / a.second.size();
+      mid *= 1. / count;
+      // the whole move to the first one if the worst corner is not worse
+      // (smoothing); then, where the worst corner is poor, the best point
+      // between the node and each target (golden section, each point put on
+      // the triangulation), as RelocateVertices does in a parametrization
+      const SPoint3 from = v->point();
+      const double before = worstCorner(a.second, v, from, normals);
+      SPoint3 best = from;
+      double bestQ = before;
+      SPoint3 q;
+      if(project(sum, q)) {
+        const double full = worstCorner(a.second, v, q, normals);
+        if(full >= before) {
+          best = q;
+          bestQ = full;
+        }
+      }
+      auto golden = [&](const SPoint3 &target) {
+        auto at = [&](double xi, SPoint3 &y) {
+          const SPoint3 x(from.x() + xi * (target.x() - from.x()),
+                          from.y() + xi * (target.y() - from.y()),
+                          from.z() + xi * (target.z() - from.z()));
+          if(!project(x, y)) return -1e300;
+          return worstCorner(a.second, v, y, normals);
+        };
+        SPoint3 y;
+        const double f = at(1., y);
+        if(f > bestQ) {
+          best = y;
+          bestQ = f;
+        }
+        const double g = 0.5 * (std::sqrt(5.) - 1.);
+        double lo = 0., hi = 1.;
+        double x1 = hi - g * (hi - lo), x2 = lo + g * (hi - lo);
+        SPoint3 y1, y2;
+        double f1 = at(x1, y1), f2 = at(x2, y2);
+        for(int it = 0; it < 12; it++) {
+          if(f1 > f2) {
+            hi = x2;
+            x2 = x1;
+            f2 = f1;
+            y2 = y1;
+            x1 = hi - g * (hi - lo);
+            f1 = at(x1, y1);
+          }
+          else {
+            lo = x1;
+            x1 = x2;
+            f1 = f2;
+            y1 = y2;
+            x2 = lo + g * (hi - lo);
+            f2 = at(x2, y2);
+          }
+        }
+        if(f1 > bestQ) {
+          best = y1;
+          bestQ = f1;
+        }
+        if(f2 > bestQ) {
+          best = y2;
+          bestQ = f2;
+        }
+      };
+      if(bestQ < 0.9) {
+        golden(sum);
+        golden(mid);
+      }
+      if(best.distance(from) == 0.) continue;
+      v->setXYZ(best.x(), best.y(), best.z());
+      movedThisPass++;
+    }
+    moved += movedThisPass;
+    if(!movedThisPass) break;
+  }
+  Msg::Debug("Surface %d: %ld moves of the nodes of its quadrangles", gf->tag(),
+             moved);
 }

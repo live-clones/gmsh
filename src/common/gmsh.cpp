@@ -9226,6 +9226,12 @@ GMSH_API void gmsh::algorithm::tetrahedralize(
     return;
   }
 #if defined(HAVE_MESH)
+  if(CTX::instance()->mesh.algo3d == ALGO_3D_HXT && triangles.empty()) {
+    // the same tetrahedra straight from HXT, without an MVertex and an
+    // MTetrahedron for each node and each tetrahedron
+    delaunayMeshIn3DHxt(coord, tetra);
+    return;
+  }
   std::vector<MVertex *> verts(coord.size() / 3);
   std::size_t j = 0;
   for(std::size_t i = 0; i < coord.size(); i += 3) {

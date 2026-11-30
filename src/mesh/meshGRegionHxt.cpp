@@ -608,6 +608,83 @@ void delaunayMeshIn3DHxt(std::vector<MVertex *> &v,
             w2 - w1, t2 - t1);
 }
 
+// the same Delaunay tetrahedra as _delaunayMeshIn3DHxt without triangles,
+// read in the same order straight from the HXT mesh
+static HXTStatus _delaunayTetrahedraHxt(const std::vector<double> &coord,
+                                        std::vector<std::size_t> &tetra)
+{
+  HXTMesh *mesh;
+  HXT_CHECK(hxtMeshCreate(&mesh));
+
+  size_t nvert = coord.size() / 3;
+  HXT_CHECK(
+    hxtAlignedMalloc(&mesh->vertices.coord, nvert * 4 * sizeof(double)));
+  for(size_t i = 0; i < nvert; i++) {
+    mesh->vertices.coord[4 * i + 0] = coord[3 * i + 0];
+    mesh->vertices.coord[4 * i + 1] = coord[3 * i + 1];
+    mesh->vertices.coord[4 * i + 2] = coord[3 * i + 2];
+    mesh->vertices.coord[4 * i + 3] = 0.;
+  }
+  mesh->vertices.num = nvert;
+  mesh->vertices.size = nvert;
+
+  int nthreads = CTX::instance()->numThreads3D();
+
+  HXTDelaunayOptions delOptions = {
+    nullptr, // bbox
+    nullptr, // nodalSizes
+    0, // numVertcesInMesh
+    0, // insertionFirst
+    0, // partitionability
+    1, // perfectDelaunay
+    0, // allowOuterInsertion
+    0, // verbosity
+    0, // reproducible
+    nthreads // delaunayThreads (0 = omp_get_max_threads)
+  };
+
+  HXTNodeInfo *nodeInfo;
+  HXT_CHECK(
+    hxtAlignedMalloc(&nodeInfo, sizeof(HXTNodeInfo) * mesh->vertices.num));
+  for(uint32_t i = 0; i < mesh->vertices.num; i++) {
+    nodeInfo[i].node = i;
+    nodeInfo[i].status = HXT_STATUS_TRYAGAIN;
+  }
+  HXT_CHECK(
+    hxtDelaunaySteadyVertices(mesh, &delOptions, nodeInfo, mesh->vertices.num));
+  HXT_CHECK(hxtAlignedFree(&nodeInfo));
+
+  auto kept = [&](size_t i) {
+    if(mesh->tetrahedra.node[i * 4 + 3] == UINT32_MAX) return false;
+    uint32_t myColor = mesh->tetrahedra.color ? mesh->tetrahedra.color[i] : 0;
+    return myColor != HXT_COLOR_OUT;
+  };
+  size_t count = 0;
+  for(size_t i = 0; i < mesh->tetrahedra.num; i++)
+    if(kept(i)) count++;
+  tetra.reserve(4 * count);
+  for(size_t i = 0; i < mesh->tetrahedra.num; i++) {
+    if(!kept(i)) continue;
+    for(int j = 0; j < 4; j++)
+      tetra.push_back((std::size_t)mesh->tetrahedra.node[4 * i + j] + 1);
+  }
+
+  HXT_CHECK(hxtMeshDelete(&mesh));
+  return HXT_STATUS_OK;
+}
+
+void delaunayMeshIn3DHxt(const std::vector<double> &coord,
+                         std::vector<std::size_t> &tetra)
+{
+  tetra.clear();
+  Msg::Info("Tetrahedrizing %d nodes...", coord.size() / 3);
+  double t1 = Cpu(), w1 = TimeOfDay();
+  _delaunayTetrahedraHxt(coord, tetra);
+  double t2 = Cpu(), w2 = TimeOfDay();
+  Msg::Info("Done tetrahedrizing %d nodes (Wall %gs, CPU %gs)",
+            coord.size() / 3, w2 - w1, t2 - t1);
+}
+
 void optimizeMeshHXT(GModel *pModel, double quality, bool flipOnly)
 {
   auto pRegions = pModel->getRegions();
@@ -1045,6 +1122,12 @@ int meshGRegionHxt(std::vector<GRegion *> &regions)
 void delaunayMeshIn3DHxt(std::vector<MVertex *> &v,
                          std::vector<MTetrahedron *> &tets,
                          const std::vector<MTriangle> &triangles)
+{
+  Msg::Error("Gmsh should be compiled with Hxt to enable this option");
+}
+
+void delaunayMeshIn3DHxt(const std::vector<double> &coord,
+                         std::vector<std::size_t> &tetra)
 {
   Msg::Error("Gmsh should be compiled with Hxt to enable this option");
 }
