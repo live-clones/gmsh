@@ -29,7 +29,10 @@ real(c_double), parameter :: R2 = 1.5 * cm
 real(c_double), parameter :: r = 1 * cm
 real(c_double), parameter :: Lc1 = 0.01
 real(c_double), parameter :: Lc2 = 0.003
-real(c_double), parameter :: ccos = (-h5 * R1 + e2 * hypot(h5, hypot(e2, R1))) / (h5 * h5 + e2 * e2)
+! The circle arc of radius R1 centered on (0, h5) (curve 3 below) is tangent to
+! the lines going to (e2, 0) and (-e2, 0): the cosine and the sine of the angle
+! of its end points from the vertical solve e2 * ssin = R1 + h5 * ccos:
+real(c_double), parameter :: ccos = (-h5 * R1 + e2 * sqrt(h5 * h5 + e2 * e2 - R1 * R1)) / (h5 * h5 + e2 * e2)
 real(c_double), parameter :: ssin = sqrt(1 - ccos * ccos)
 
 character(len=GMSH_API_MAX_STR_LEN), allocatable :: argv(:)
@@ -57,9 +60,9 @@ ret = factory%addPoint(e1 + e2, h1, 0d0, Lc1, 11)
 ret = factory%addPoint(e1 + e2, 0d0, 0d0, Lc1, 12)
 ret = factory%addPoint(e2, 0d0, 0d0, Lc1, 13)
 
-ret = factory%addPoint(R1 / ssin, h5 + R1 * ccos, 0d0, Lc2, 14)
+ret = factory%addPoint(R1 * ssin, h5 + R1 * ccos, 0d0, Lc2, 14)
 ret = factory%addPoint(0d0, h5, 0d0, Lc2, 15)
-ret = factory%addPoint(-R1 / ssin, h5 + R1 * ccos, 0d0, Lc2, 16)
+ret = factory%addPoint(-R1 * ssin, h5 + R1 * ccos, 0d0, Lc2, 16)
 ret = factory%addPoint(-e2, 0d0, 0d0, Lc1, 17)
 
 ret = factory%addPoint(-R2, h1 + h3, 0d0, Lc2, 18)
