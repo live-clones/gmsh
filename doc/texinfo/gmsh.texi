@@ -3506,8 +3506,15 @@ Same as @code{ThruSections}, but the surfaces created on the boundary
 are forced to be ruled. @code{Ruled ThruSections} is only available with
 the OpenCASCADE kernel.
 
-@c @item ThickSolid ( @var{expression} ) = @{ @var{expression-list} @};
-@c TODO: @code{ThickSolid} is only available with the OpenCASCADE kernel.
+@item ThickSolid ( @var{expression} ) = @{ @var{expression-list} @};
+Create a hollowed volume from a volume (the first expression in the
+list), with walls of thickness given by the second expression; the other
+expressions in the list are the tags of the surfaces of the volume to
+remove, which leave the openings of the hollowed volume. For example,
+@code{ThickSolid(2) = @{1, 0.1, 6@};} creates volume 2 by hollowing
+volume 1 (which is kept), with walls of thickness 0.1 and surface 6
+removed. @code{ThickSolid} is only available with the OpenCASCADE
+kernel.
 
 @item Physical Volume ( @var{expression} | @var{string-expression} <, @var{expression}> ) <+|->= @{ @var{expression-list} @};
 Create a physical volume. The @var{expression} inside the parentheses is
