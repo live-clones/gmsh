@@ -86,11 +86,131 @@ namespace {
   };
 } // namespace
 
+// the node in the middle of the line (v1, v2) of curve ge
+static MEdgeVertex *midNode(GEdge *ge, MVertex *v1, MVertex *v2)
+{
+  GVertex *g1 = ge->getBeginVertex();
+  GVertex *g2 = ge->getEndVertex();
+  Range<double> bb = ge->parBounds(0);
+  double t1;
+  double lc1 = -1;
+  if(v1->onWhat() == g1)
+    t1 = bb.low();
+  else if(v1->onWhat() == g2)
+    t1 = bb.high();
+  else {
+    MEdgeVertex *ev1 = (MEdgeVertex *)v1;
+    lc1 = ev1->getLc();
+    v1->getParameter(0, t1);
+  }
+  double t2;
+  double lc2 = -1;
+  if(v2->onWhat() == g1)
+    t2 = bb.low();
+  else if(v2->onWhat() == g2)
+    t2 = bb.high();
+  else {
+    MEdgeVertex *ev2 = (MEdgeVertex *)v2;
+    lc2 = ev2->getLc();
+    v2->getParameter(0, t2);
+  }
+
+  // periodic
+  if(v1->onWhat() == g1 && v1->onWhat() == g2)
+    t1 = fabs(t2 - bb.low()) < fabs(t2 - bb.high()) ? bb.low() : bb.high();
+  if(v2->onWhat() == g1 && v2->onWhat() == g2)
+    t2 = fabs(t1 - bb.low()) < fabs(t1 - bb.high()) ? bb.low() : bb.high();
+
+  if(lc1 == -1)
+    lc1 = BGM_MeshSize(v1->onWhat(), 0, 0, v1->x(), v1->y(), v1->z());
+  if(lc2 == -1)
+    lc2 = BGM_MeshSize(v2->onWhat(), 0, 0, v2->x(), v2->y(), v2->z());
+  // should be better, i.e. equidistant
+  double t = 0.5 * (t2 + t1);
+  double lc = 0.5 * (lc1 + lc2);
+  GPoint V = ge->point(t);
+  return new MEdgeVertex(V.x(), V.y(), V.z(), ge, t, 0, lc);
+}
+
+// a curve split to recover the edges of a surface mesh must keep the same
+// nodes as the curves periodic with it: split the corresponding lines of its
+// master, then copy the master again on all its slaves (and un-mesh the
+// surfaces of all these curves)
+static void splitPeriodicCurves(
+  std::map<GEdge *, std::vector<std::pair<MVertex *, MVertex *>>> &split,
+  deMeshGFace &dem)
+{
+  std::set<GEdge *> masters;
+  for(auto &sp : split) {
+    GEdge *ge = sp.first;
+    GEdge *master = dynamic_cast<GEdge *>(ge->getMeshMaster());
+    if(!master) continue;
+    if(master != ge) {
+      std::set<std::pair<MVertex *, MVertex *>> lines;
+      for(auto &l : sp.second) {
+        auto it1 = ge->correspondingVertices.find(l.first);
+        auto it2 = ge->correspondingVertices.find(l.second);
+        if(it1 == ge->correspondingVertices.end() ||
+           it2 == ge->correspondingVertices.end())
+          continue;
+        lines.insert(std::make_pair(it1->second, it2->second));
+        lines.insert(std::make_pair(it2->second, it1->second));
+      }
+      std::vector<MLine *> newLines;
+      for(MLine *l : master->lines) {
+        MVertex *v1 = l->getVertex(0), *v2 = l->getVertex(1);
+        if(lines.count(std::make_pair(v1, v2))) {
+          MEdgeVertex *newv = midNode(master, v1, v2);
+          newLines.push_back(new MLine(v1, newv));
+          newLines.push_back(new MLine(newv, v2));
+          delete l;
+        }
+        else
+          newLines.push_back(l);
+      }
+      master->lines = newLines;
+      master->mesh_vertices.clear();
+      for(std::size_t i = 1; i < master->lines.size(); i++)
+        master->mesh_vertices.push_back(master->lines[i]->getVertex(0));
+    }
+    masters.insert(master);
+  }
+  if(masters.empty()) return;
+
+  std::vector<GEdge *> slaves;
+  for(auto it = masters.begin(); it != masters.end(); ++it) {
+    GModel *m = (*it)->model();
+    for(auto e = m->firstEdge(); e != m->lastEdge(); ++e) {
+      if(*e != *it && (*e)->getMeshMaster() == *it) slaves.push_back(*e);
+    }
+  }
+  if(slaves.empty()) return;
+  for(auto ge : masters) {
+    for(auto gf : ge->faces()) {
+      if(gf->triangles.size() || gf->quadrangles.size()) {
+        gf->meshStatistics.status = GFace::PENDING;
+        dem(gf);
+      }
+    }
+  }
+  for(auto ge : slaves) {
+    for(auto gf : ge->faces()) {
+      if(gf->triangles.size() || gf->quadrangles.size()) {
+        gf->meshStatistics.status = GFace::PENDING;
+        dem(gf);
+      }
+    }
+    meshGEdge mesher;
+    mesher(ge);
+  }
+}
+
 static void remeshUnrecoveredEdges(
   std::multimap<MVertex *, BDS_Point *> &recoverMultiMapInv,
   std::set<EdgeToRecover> &edgesNotRecovered, bool all)
 {
   deMeshGFace dem;
+  std::map<GEdge *, std::vector<std::pair<MVertex *, MVertex *>>> split;
 
   auto itr = edgesNotRecovered.begin();
   for(; itr != edgesNotRecovered.end(); ++itr) {
@@ -107,9 +227,6 @@ static void remeshUnrecoveredEdges(
     int p1 = itr->p1;
     int p2 = itr->p2;
     int N = itr->ge->lines.size();
-    GVertex *g1 = itr->ge->getBeginVertex();
-    GVertex *g2 = itr->ge->getEndVertex();
-    Range<double> bb = itr->ge->parBounds(0);
 
     std::vector<MLine *> newLines;
 
@@ -138,47 +255,8 @@ static void remeshUnrecoveredEdges(
            (pp1->iD == p2 && pp2->iD == p1) ||
            (pp1b->iD == p1 && pp2b->iD == p2) ||
            (pp1b->iD == p2 && pp2b->iD == p1) || all) {
-          double t1;
-          double lc1 = -1;
-          if(v1->onWhat() == g1)
-            t1 = bb.low();
-          else if(v1->onWhat() == g2)
-            t1 = bb.high();
-          else {
-            MEdgeVertex *ev1 = (MEdgeVertex *)v1;
-            lc1 = ev1->getLc();
-            v1->getParameter(0, t1);
-          }
-          double t2;
-          double lc2 = -1;
-          if(v2->onWhat() == g1)
-            t2 = bb.low();
-          else if(v2->onWhat() == g2)
-            t2 = bb.high();
-          else {
-            MEdgeVertex *ev2 = (MEdgeVertex *)v2;
-            lc2 = ev2->getLc();
-            v2->getParameter(0, t2);
-          }
-
-          // periodic
-          if(v1->onWhat() == g1 && v1->onWhat() == g2)
-            t1 =
-              fabs(t2 - bb.low()) < fabs(t2 - bb.high()) ? bb.low() : bb.high();
-          if(v2->onWhat() == g1 && v2->onWhat() == g2)
-            t2 =
-              fabs(t1 - bb.low()) < fabs(t1 - bb.high()) ? bb.low() : bb.high();
-
-          if(lc1 == -1)
-            lc1 = BGM_MeshSize(v1->onWhat(), 0, 0, v1->x(), v1->y(), v1->z());
-          if(lc2 == -1)
-            lc2 = BGM_MeshSize(v2->onWhat(), 0, 0, v2->x(), v2->y(), v2->z());
-          // should be better, i.e. equidistant
-          double t = 0.5 * (t2 + t1);
-          double lc = 0.5 * (lc1 + lc2);
-          GPoint V = itr->ge->point(t);
-          MEdgeVertex *newv =
-            new MEdgeVertex(V.x(), V.y(), V.z(), itr->ge, t, 0, lc);
+          MEdgeVertex *newv = midNode(itr->ge, v1, v2);
+          split[itr->ge].push_back(std::make_pair(v1, v2));
           newLines.push_back(new MLine(v1, newv));
           newLines.push_back(new MLine(newv, v2));
           delete itr->ge->lines[i];
@@ -199,6 +277,7 @@ static void remeshUnrecoveredEdges(
       itr->ge->mesh_vertices.push_back(itr->ge->lines[i]->getVertex(0));
     }
   }
+  splitPeriodicCurves(split, dem);
 }
 
 static void
@@ -206,6 +285,7 @@ remeshUnrecoveredEdges(std::map<MVertex *, BDS_Point *> &recoverMapInv,
                        std::set<EdgeToRecover> &edgesNotRecovered)
 {
   deMeshGFace dem;
+  std::map<GEdge *, std::vector<std::pair<MVertex *, MVertex *>>> split;
 
   auto itr = edgesNotRecovered.begin();
   for(; itr != edgesNotRecovered.end(); ++itr) {
@@ -222,9 +302,6 @@ remeshUnrecoveredEdges(std::map<MVertex *, BDS_Point *> &recoverMapInv,
     int p1 = itr->p1;
     int p2 = itr->p2;
     int N = itr->ge->lines.size();
-    GVertex *g1 = itr->ge->getBeginVertex();
-    GVertex *g2 = itr->ge->getEndVertex();
-    Range<double> bb = itr->ge->parBounds(0);
 
     std::vector<MLine *> newLines;
 
@@ -238,47 +315,8 @@ remeshUnrecoveredEdges(std::map<MVertex *, BDS_Point *> &recoverMapInv,
         BDS_Point *pp2 = itp2->second;
         if((pp1->iD == p1 && pp2->iD == p2) ||
            (pp1->iD == p2 && pp2->iD == p1)) {
-          double t1;
-          double lc1 = -1;
-          if(v1->onWhat() == g1)
-            t1 = bb.low();
-          else if(v1->onWhat() == g2)
-            t1 = bb.high();
-          else {
-            MEdgeVertex *ev1 = (MEdgeVertex *)v1;
-            lc1 = ev1->getLc();
-            v1->getParameter(0, t1);
-          }
-          double t2;
-          double lc2 = -1;
-          if(v2->onWhat() == g1)
-            t2 = bb.low();
-          else if(v2->onWhat() == g2)
-            t2 = bb.high();
-          else {
-            MEdgeVertex *ev2 = (MEdgeVertex *)v2;
-            lc2 = ev2->getLc();
-            v2->getParameter(0, t2);
-          }
-
-          // periodic
-          if(v1->onWhat() == g1 && v1->onWhat() == g2)
-            t1 =
-              fabs(t2 - bb.low()) < fabs(t2 - bb.high()) ? bb.low() : bb.high();
-          if(v2->onWhat() == g1 && v2->onWhat() == g2)
-            t2 =
-              fabs(t1 - bb.low()) < fabs(t1 - bb.high()) ? bb.low() : bb.high();
-
-          if(lc1 == -1)
-            lc1 = BGM_MeshSize(v1->onWhat(), 0, 0, v1->x(), v1->y(), v1->z());
-          if(lc2 == -1)
-            lc2 = BGM_MeshSize(v2->onWhat(), 0, 0, v2->x(), v2->y(), v2->z());
-          // should be better, i.e. equidistant
-          double t = 0.5 * (t2 + t1);
-          double lc = 0.5 * (lc1 + lc2);
-          GPoint V = itr->ge->point(t);
-          MEdgeVertex *newv =
-            new MEdgeVertex(V.x(), V.y(), V.z(), itr->ge, t, 0, lc);
+          MEdgeVertex *newv = midNode(itr->ge, v1, v2);
+          split[itr->ge].push_back(std::make_pair(v1, v2));
           newLines.push_back(new MLine(v1, newv));
           newLines.push_back(new MLine(newv, v2));
           delete itr->ge->lines[i];
@@ -299,6 +337,7 @@ remeshUnrecoveredEdges(std::map<MVertex *, BDS_Point *> &recoverMapInv,
       itr->ge->mesh_vertices.push_back(itr->ge->lines[i]->getVertex(0));
     }
   }
+  splitPeriodicCurves(split, dem);
 }
 
 static bool algoDelaunay2D(GFace *gf)
