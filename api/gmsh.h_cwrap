@@ -798,13 +798,19 @@ namespace gmsh { // Top-level functions
 
     // gmsh::model::getEntityProperties
     //
-    // Get the properties of the entity of dimension `dim' and tag `tag'. The
-    // `reals' vector contains the 4 coefficients of the cartesian equation for a
-    // plane surface; the center coordinates, axis direction, major radius and
-    // minor radius for a torus; the center coordinates, axis direction and radius
-    // for a cylinder; the center coordinates, axis direction, radius and semi-
-    // angle for surfaces of revolution; the center coordinates and the radius for
-    // a sphere.
+    // Get the geometrical properties of the entity of dimension `dim' and tag
+    // `tag'. Only surfaces have properties at the moment, returned in `reals'
+    // (`integers' is empty): the 4 coefficients (a, b, c, d) of the equation a x +
+    // b y + c z + d = 0 of a plane; the 3 coordinates of the center, the 3
+    // components of the axis direction, the major and the minor radius (8 values)
+    // of a torus; the 3 coordinates of a point on the axis, the 3 components of
+    // the axis direction and the radius (7 values) of a cylinder; the 3
+    // coordinates of the reference point on the axis, the 3 components of the axis
+    // direction, the radius at the reference point and the semi-angle (8 values)
+    // of a cone; the 3 coordinates of the center and the radius (4 values) of a
+    // sphere. `reals' is empty for other surfaces (e.g. B-spline surfaces, as
+    // created by some transformations of OpenCASCADE entities) and for the
+    // surfaces of the built-in kernel other than planes.
     inline void getEntityProperties(const int dim,
                                     const int tag,
                                     std::vector<int> & integers,
