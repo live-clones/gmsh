@@ -26,8 +26,9 @@ manufactured cases. These sizes halve the edge-size settings used by the
 They do not run the MAT pipeline. An OpenCASCADE-enabled Gmsh build is required.
 
 Doghouse_mat.geo does run it: it includes Doghouse.geo, meshes the skin and
-runs Plugin(MatGmsh) with thickness 4, which adds the filtered MAT as a view
-(Gmsh built with ENABLE_MATGMSH; about 20 s):
+runs Plugin(MatGmsh) with thickness 4, which computes the mid-surface with the
+recipe of gmshMat and shows its mesh (Gmsh built with ENABLE_MATGMSH; about
+20 s):
 
   gmsh benchmarks/MAT/Doghouse_mat.geo
 
@@ -51,7 +52,7 @@ These files are source geometries, not validated reference midsurfaces.
 Corpus of scored mid-surfaces
 =============================
 
-corpus/ holds 71 synthetic thin-walled parts whose exact mid-surface is
+corpus/ holds 152 synthetic thin-walled parts whose exact mid-surface is
 known, one directory per case:
 
   <case>.stp              the solid
@@ -59,22 +60,37 @@ known, one directory per case:
   <case>.json             metadata of the generator: thicknesses, role of
                           each CAD face, junction and free-edge fillets
   <case>_mid_ext.brep     face-pairing walls computed on 9 October 2026
+                          (only for the cases scored with the fusion chain)
 
 They are unchanged copies from the MatGmsh corpus of 220 cases (generator:
-contrib/MatGmsh/tools/evaluation/generate_corpus.py). The 71 are the cases
-whose mid-surface is graded "perfect" (59) or "good" (12) with the chain of
-this tree:
+contrib/MatGmsh/tools/evaluation/generate_corpus.py), checked against the
+SHA-256 of the campaigns. The 152 are the cases whose mid-surface is
+graded "perfect" or "good" by at least one of the two chains of this tree:
 
-  1. gmshMat <case>.stp --thickness t --raw tet --filter collapse
-  2. fuse.py filtered.msh <case>_mid_ext.brep t fusion.msh --gentle --part <case>.stp
-  3. projected_quality.measure(case, run, 4000, "surface", True)
+  native, what Gmsh does (Tools > Midsurfacer, "Extend" with the
+  defaults of the window), 118 perfect and 32 good:
+    1. gmshMat <case>.stp --thickness T --wing-branches --collapse-threshold 0
+               --extend-all --mesh-midsurface 0 --flatten-cusps
+       (since 30 November these are the defaults of gmshMat, but the cusps
+       flattened: off by default, the corpus is scored with them)
+       T the largest thickness of the part. The MAT of contrib/MatGmsh,
+       filtered (its wings removed whole, no collapse by thickness), then
+       every branch extended to the skin and the extensions cut together
+       (extended_all.msh); the result is also put in a discrete model and
+       meshed (midsurface_mesh.msh, what is exported to PERMAS).
+    2. projected_quality.measure(case, run, 4000, "surface", True) on
+       extended_all.msh
 
-Step 1 is the MAT of contrib/MatGmsh: interior tetrahedra of the Delaunay
-tetrahedrization of the skin nodes, their dual, and the collapse of the wings
-and of the sheets thinner than 0.21 t. Step 2 completes it with the walls, as
-they were computed in October; the walls are NOT recomputed here. Step 3 is
-the evaluator: missing area and area off the truth in units of t^2, interior
-coverage, largest distance in units of t, and the verdict
+  fusion, the chain of 25 November 2026, 59 perfect and 12 good:
+    1. gmshMat <case>.stp --thickness t --stage filtered --collapse-threshold 0.21
+       --no-wing-branches
+    2. fuse.py filtered.msh <case>_mid_ext.brep t fusion.msh --gentle --part <case>.stp
+    3. projected_quality.measure(case, run, 4000, "surface", True) on fusion.msh
+    The walls are those of October, NOT recomputed here.
+
+The evaluator gives the missing area and the area off the truth in units of
+t^2, the interior coverage, the largest distance in units of t, and the
+verdict
 
   perfect  coverage >= 0.999, off truth <= 0.1, largest distance <= 0.1 t
   good     coverage >= 0.99,  off truth <= 1,   largest distance <= 0.25 t
@@ -82,27 +98,36 @@ coverage, largest distance in units of t, and the verdict
 
 See contrib/MatGmsh/tools/README.txt for the origin of the scripts.
 
-corpus.json records, for each case, the level and family, the thickness
-given to gmshMat and to the fusion, the scores and the verdict, a summary of
-the MAT (sites, tetrahedra, polygons, certificate) and the SHA-256 of the four
-files. Its list "not_included" gives the scores of the 149 other cases.
+corpus.json records, for each case, the level, the family and the
+thicknesses, and for each chain the thickness given, the scores and the
+verdict (native: also the certificate of the MAT, the time on the machine of
+the measures, and the mesh of the mid-surface: surfaces, triangles, worst
+triangle (gamma), triangles under 0.3; fusion: the thickness of the fusion
+and a summary of the MAT), and the SHA-256 of the files. Its list
+"not_included" gives the scores of the 68 other cases.
 
 Replaying the corpus:
 
   python3 benchmarks/MAT/run_corpus.py --output <new directory>
-          [--case <name>]... [--threads n] [--build <build directory>]
+          [--chain native|fusion] [--case <name>]... [--no-mesh]
+          [--threads n] [--build <build directory>]
 
-runs the three steps on every case and prints the verdict obtained next to
-the recorded one; the exit code is nonzero if a case fails or falls below
+runs the chain (native by default) on every case graded good or perfect by
+it, or on the cases named, and prints the verdict obtained next to the
+recorded one; the exit code is nonzero if a case fails or falls below
 "good". It needs gmshMat and the shared Gmsh library in the build directory,
 Python with NumPy and SciPy, and a C++ compiler with OpenCASCADE and
 nlohmann/json for the tessellator of the evaluator (environment variables
-CXX, MATGMSH_OCC_ROOT, MATGMSH_JSON_INCLUDE_DIR). The whole corpus takes
-about one hour on one core (57 minutes on the machine of the measures: 35
-for the MAT, 19 for the fusion, 3 for the evaluation), of which 34 minutes
-for the five assemblies; the largest, assembly_036, needs 13 GB of memory.
+CXX, MATGMSH_OCC_ROOT, MATGMSH_JSON_INCLUDE_DIR). The native chain takes about five hours on one core for the 150 cases it
+grades good or perfect (gmshMat on the machine of the measures: 4.8 hours,
+of which 2.9 for the 46 assemblies and 1.6 for the four panels, the
+largest panel_012, 31 minutes); the evaluation of a panel needs more
+than 32 GB of memory. The fusion chain takes about one hour for its 71
+cases (57 minutes on the machine of the measures), of which 34 minutes
+for its five assemblies; the largest, assembly_036, needs 13 GB.
 
-Included cases by level (* = good, otherwise perfect):
+Included cases by level (* = good with the native chain, + = good or perfect
+with the fusion chain only, otherwise perfect with the native chain):
 
   Level 1, single sheet (40 of 40):
     bend_135deg_r10, bend_135deg_r4, bend_45deg_r10, bend_45deg_r4,
@@ -115,63 +140,88 @@ Included cases by level (* = good, otherwise perfect):
     sphere_cap_R80_25deg, strip_w12, strip_w20, strip_w8, tray_rb10_rc20,
     tray_rb6_rc10, tube_40x30_r6, tube_60x20_r8, u_channel_narrow,
     u_channel_r6, z_section_r6
-  Level 2, junctions (7 of 28):
-    pan_flange_r0, pan_flange_r3, pipe_flange_r0, pipe_flange_r3, post_r0*,
-    t_junction_h20_r0*, x_junction_r0*
-  Level 3, combinations and quirks (17 of 26):
-    acute_corner_20deg, acute_corner_40deg, bead, collar, dimple, hat_holes*,
-    ligament_edge_gap2*, ligament_edge_gap4, ligament_edge_gap8,
-    ligament_holes_gap2*, ligament_holes_gap4, ligament_holes_gap8,
-    plate_round_edges_r1.0*, plate_tab_w8, sliver_face, slotted_plate,
-    split_faces
-  Level 4, thickness varying from 2 to 6 (2 of 9):
-    thickness_step_6_2, thickness_step_6_4
-  Level 6, objects on a large base plate (5 of 100):
-    assembly_030*, assembly_034*, assembly_036*, assembly_074*, assembly_087*
-
-Cases left out, graded "review" with the same chain (no file here):
-
-  Level 2 (21): bend_gusset_r2, channel_gusset_r0, channel_gusset_r2,
-    corner_joint_r0, corner_joint_r3, inclined_rib_45deg_r2,
-    inclined_rib_60deg_r2, partial_rib_r2, post_r2, ribbed_plate_2_r2,
-    ribbed_plate_3_r2, t_junction_h20_r2, t_junction_h20_r5,
+  Level 2, junctions (28 of 28):
+    bend_gusset_r2, channel_gusset_r0, channel_gusset_r2, corner_joint_r0*,
+    corner_joint_r3*, inclined_rib_45deg_r2, inclined_rib_60deg_r2,
+    pan_flange_r0, pan_flange_r3, partial_rib_r2, pipe_flange_r0,
+    pipe_flange_r3, post_r0, post_r2*, ribbed_plate_2_r2, ribbed_plate_3_r2,
+    t_junction_h20_r0, t_junction_h20_r2, t_junction_h20_r5,
     t_junction_h40_r0, t_junction_h40_r2, t_junction_h40_r5, tapered_rib_r2,
-    tray_rib_r0, tray_rib_r2, waffle_3_r2, x_junction_r3
-  Level 3 (9): bend_round_edges_r1.0, bend_round_edges_r1.5, bracket,
-    bracket_round_edges, channel_holes_gussets, cylinder_panel_ring_rib,
-    plate_round_edges_r1.5, ribbed_plate_holes, tray_two_ribs_hole
-  Level 4 (7): channel_t3_gusset_t6, flush_step_6_2, ribbed_plate_t2_to_6,
-    t_junction_t2_6, t_junction_t4_2, t_junction_t6_3, thickness_step_4_2
-  Level 5, small parts mixing many features (4): bracket_t3_hem,
-    crossmember, pan_ribs_flange_holes, pipe_flange_bolts_gussets
-  Level 6 (95): assembly_000 to assembly_099 except the five above
-  Level 7, large curved trim panels (9): panel_001, panel_005, panel_009,
-    panel_011, panel_012, panel_013, panel_014, panel_015, panel_019
-  Level 8, look-alikes of an industrial part (4): doghouse_r0, doghouse_r1,
-    trim_strip_000, trim_strip_001
+    tray_rib_r0, tray_rib_r2, waffle_3_r2, x_junction_r0, x_junction_r3
+  Level 3, combinations and quirks (26 of 26):
+    acute_corner_20deg, acute_corner_40deg, bead, bend_round_edges_r1.0,
+    bend_round_edges_r1.5, bracket, bracket_round_edges,
+    channel_holes_gussets, collar, cylinder_panel_ring_rib, dimple,
+    hat_holes+, ligament_edge_gap2, ligament_edge_gap4, ligament_edge_gap8,
+    ligament_holes_gap2, ligament_holes_gap4, ligament_holes_gap8,
+    plate_round_edges_r1.0, plate_round_edges_r1.5, plate_tab_w8,
+    ribbed_plate_holes, sliver_face, slotted_plate, split_faces,
+    tray_two_ribs_hole
+  Level 4, thickness varying from 2 to 6 (6 of 9):
+    channel_t3_gusset_t6*, t_junction_t4_2*, t_junction_t6_3,
+    thickness_step_4_2*, thickness_step_6_2+, thickness_step_6_4
+  Level 5, small parts mixing many features (2 of 4):
+    bracket_t3_hem, pan_ribs_flange_holes
+  Level 6, objects on a large base plate (46 of 100):
+    assembly_006, assembly_007, assembly_010, assembly_013*, assembly_016*,
+    assembly_017, assembly_018, assembly_023*, assembly_028, assembly_030,
+    assembly_032, assembly_033, assembly_034, assembly_036, assembly_039*,
+    assembly_042*, assembly_043*, assembly_045*, assembly_046,
+    assembly_047*, assembly_048*, assembly_052*, assembly_053,
+    assembly_056*, assembly_059*, assembly_060, assembly_063*,
+    assembly_065*, assembly_066*, assembly_068, assembly_070*, assembly_071,
+    assembly_072, assembly_074, assembly_075*, assembly_077*, assembly_078*,
+    assembly_080, assembly_082*, assembly_084*, assembly_087, assembly_090*,
+    assembly_091, assembly_094, assembly_095, assembly_098
+  Level 7, large curved trim panels (4 of 9):
+    panel_009*, panel_012*, panel_015*, panel_019*
+
+Cases left out, graded "review" by both chains (no file here):
+
+  Level 4 (3):
+    flush_step_6_2, ribbed_plate_t2_to_6, t_junction_t2_6
+  Level 5 (2):
+    crossmember, pipe_flange_bolts_gussets
+  Level 6 (54):
+    assembly_000, assembly_001, assembly_002, assembly_003, assembly_004,
+    assembly_005, assembly_008, assembly_009, assembly_011, assembly_012,
+    assembly_014, assembly_015, assembly_019, assembly_020, assembly_021,
+    assembly_022, assembly_024, assembly_025, assembly_026, assembly_027,
+    assembly_029, assembly_031, assembly_035, assembly_037, assembly_038,
+    assembly_040, assembly_041, assembly_044, assembly_049, assembly_050,
+    assembly_051, assembly_054, assembly_055, assembly_057, assembly_058,
+    assembly_061, assembly_062, assembly_064, assembly_067, assembly_069,
+    assembly_073, assembly_076, assembly_079, assembly_081, assembly_083,
+    assembly_085, assembly_086, assembly_088, assembly_089, assembly_092,
+    assembly_093, assembly_096, assembly_097, assembly_099
+  Level 7 (5):
+    panel_001, panel_005, panel_011, panel_013, panel_014
+  Level 8 (4):
+    doghouse_r0, doghouse_r1, trim_strip_000, trim_strip_001
 
 What these verdicts do and do not say:
 
-- They were measured on 25 November 2026 on Linux (GCC 14.3), on a skin mesh
-  of size t/10. On 26 November run_corpus.py, which meshes the skin from the
-  STEP file, returned the same scores to the last digit on the 71 cases on
-  that machine, and the recorded verdict on the 8 cases tried on macOS arm64
-  (bend_90deg_r4, plate_60x40, pipe_flange_r0, t_junction_h20_r0,
-  x_junction_r0, hat_holes, ligament_edge_gap2, thickness_step_6_2).
-- On another platform the skin mesh differs slightly. Six "good" cases sit
-  just under the 0.25 t limit of the largest distance (t_junction_h20_r0 and
-  the five assemblies, between 0.245 t and 0.25 t) and could tip to "review"
-  there; the assemblies were not replayed on macOS.
-- In the 71 cases the MAT certificate holds (the interior tetrahedra bound a
-  closed manifold surface through every site, with the Euler characteristic
-  of the skin). In six of them (hat_holes, ligament_edge_gap2,
-  ligament_edge_gap4, ligament_holes_gap2, ligament_holes_gap4,
-  plate_round_edges_r1.0) the collapse leaves edges without surface: there
-  the filtered surface alone does not have the topology of the solid (it is
-  in several pieces in all of them but ligament_edge_gap2), and the verdict
-  is that of the surface completed by the walls.
-- Of the 149 cases left out, 141 have a point of a free edge of the truth
-  farther than 0.25 t from the result, 62 a point of a junction line, 123
-  more than 1 t^2 of area off the truth and 56 a coverage below 0.99.
+- The native verdicts were measured on 29 November 2026 on Linux (GCC 14.3),
+  on the skin of size t/10 cached by the campaign. Replayed the same evening
+  on that machine with run_corpus.py --chain native, which meshes the skin
+  from the STEP file, the 150 cases kept their verdict, 140 of them with
+  the same scores to the last digit; the 10 others are the cases whose
+  manifest lists several thicknesses (panel_009, panel_012, panel_015,
+  panel_019, thickness_step_4_2, thickness_step_6_4, t_junction_t4_2,
+  t_junction_t6_3, channel_t3_gusset_t6, bracket_t3_hem), where the skin
+  meshed from the STEP file is not the one of the campaign. The fusion
+  verdicts were measured on 25 November 2026 and replayed from the STEP files
+  on 26 November with the same scores to the last digit.
+- The largest distance of the MAT to the truth is measured on a sample of
+  its nodes, one in len(nodes) // 4000 (projected_quality.py): one in about
+  250 on an assembly. A verdict decided by that distance can change with any
+  change of the mesh of the result (another platform, another skin), the
+  geometry being the same where it is largest.
+- The evaluator scores extended_all.msh, not the mesh of the mid-surface
+  (midsurface_mesh.msh, what is exported to PERMAS), whose worst triangle
+  (gamma) corpus.json records under native.mesh. Of the 150 cases graded
+  good or perfect by the native chain, 138 have no triangle under 0.3 and 5
+  have one under 0.1: assembly_056, assembly_084, panel_012, panel_015 and
+  panel_019.
 - Doghouse.stp and the other inputs of the first section have no truth and
   no verdict.
