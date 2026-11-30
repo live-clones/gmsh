@@ -16,6 +16,8 @@
 #include "SPoint3.h"
 #include "boundaryLayersData.h"
 #include "meshGFace.h"
+#include "rtree.h"
+#include <limits>
 #include <unordered_map>
 
 namespace QuadOpt {
@@ -26,10 +28,110 @@ namespace QuadOpt {
     return false;
   }
 
+  // The triangulation of a discrete surface, its normals and a box tree.
+  struct FaceMesh::Triangulation {
+    std::vector<SVector3> x, normal;
+    std::vector<int> t;
+    RTree<int, double, 3> tree;
+    // the closest point of triangle k to p, and its squared distance
+    double closest(int k, const SVector3 &p, SVector3 &q) const
+    {
+      const SVector3 &a = x[t[3 * k]], &b = x[t[3 * k + 1]], &c = x[t[3 * k + 2]];
+      // (Ericson, Real-Time Collision Detection, 5.1.5)
+      const SVector3 ab = b - a, ac = c - a, ap = p - a;
+      const double d1 = dot(ab, ap), d2 = dot(ac, ap);
+      if(d1 <= 0. && d2 <= 0.) q = a;
+      else {
+        const SVector3 bp = p - b;
+        const double d3 = dot(ab, bp), d4 = dot(ac, bp);
+        const SVector3 cp = p - c;
+        const double d5 = dot(ab, cp), d6 = dot(ac, cp);
+        const double vc = d1 * d4 - d3 * d2, vb = d5 * d2 - d1 * d6,
+                     va = d3 * d6 - d5 * d4;
+        if(d3 >= 0. && d4 <= d3) q = b;
+        else if(d6 >= 0. && d5 <= d6) q = c;
+        else if(vc <= 0. && d1 >= 0. && d3 <= 0. && d1 - d3 > 0.)
+          q = a + ab * (d1 / (d1 - d3));
+        else if(vb <= 0. && d2 >= 0. && d6 <= 0. && d2 - d6 > 0.)
+          q = a + ac * (d2 / (d2 - d6));
+        else if(va <= 0. && d4 - d3 >= 0. && d5 - d6 >= 0. &&
+                d4 - d3 + d5 - d6 > 0.)
+          q = b + (c - b) * ((d4 - d3) / (d4 - d3 + d5 - d6));
+        else if(va + vb + vc > 0.) {
+          const double den = va + vb + vc;
+          q = a + ab * (vb / den) + ac * (vc / den);
+        }
+        else { // (a flat triangle: the closest of its corners)
+          q = a;
+          if((p - b).normSq() < (p - q).normSq()) q = b;
+          if((p - c).normSq() < (p - q).normSq()) q = c;
+        }
+      }
+      return (p - q).normSq();
+    }
+  };
+
+  namespace {
+    struct NearestSearch {
+      const FaceMesh::Triangulation *surface;
+      SVector3 p, q;
+      double d2 = std::numeric_limits<double>::max();
+      int best = -1;
+    };
+    void nearestCallback(int k, void *context)
+    {
+      NearestSearch *s = static_cast<NearestSearch *>(context);
+      SVector3 q;
+      const double d2 = s->surface->closest(k, s->p, q);
+      if(d2 < s->d2 || (d2 == s->d2 && k < s->best)) {
+        s->d2 = d2;
+        s->best = k;
+        s->q = q;
+      }
+    }
+  } // namespace
+
+  // the triangulation of a discrete surface without parametrization
+  bool FaceMesh::useTriangulation()
+  {
+    if(_gf->geomType() != GEntity::DiscreteSurface || _gf->stl_triangles.empty() ||
+       _gf->stl_vertices_xyz.empty())
+      return false;
+    auto s = std::make_shared<Triangulation>();
+    for(const SPoint3 &p : _gf->stl_vertices_xyz) s->x.push_back(SVector3(p.x(), p.y(), p.z()));
+    s->t = _gf->stl_triangles;
+    const int n = int(s->t.size() / 3);
+    for(int k = 0; k < n; ++k) {
+      const SVector3 &a = s->x[s->t[3 * k]], &b = s->x[s->t[3 * k + 1]], &c = s->x[s->t[3 * k + 2]];
+      SVector3 normal = crossprod(b - a, c - a);
+      if(normal.norm() > 0.) normal.normalize();
+      s->normal.push_back(normal);
+      double lo[3], hi[3];
+      for(int i = 0; i < 3; ++i) {
+        lo[i] = std::min(a[i], std::min(b[i], c[i]));
+        hi[i] = std::max(a[i], std::max(b[i], c[i]));
+      }
+      s->tree.Insert(lo, hi, k);
+    }
+    _surface = s;
+    return true;
+  }
+
+  SVector3 FaceMesh::surfaceNormal(const double uv[2]) const
+  {
+    if(_surface) {
+      const int k = int(uv[0]);
+      return k >= 0 && k < int(_surface->normal.size()) ? _surface->normal[k] : SVector3();
+    }
+    return _gf->normal(SPoint2(uv[0], uv[1]));
+  }
+
   bool FaceMesh::build()
   {
-    // the moves, the normals and the deviation from the CAD need it
-    if(!_gf->haveParametrization()) return skip("no parametrization");
+    // the moves, the normals and the deviation from the CAD need it (or the
+    // triangulation of a discrete surface)
+    if(!_gf->haveParametrization() && !useTriangulation())
+      return skip("no parametrization");
     std::vector<MElement *> elements(_gf->triangles.begin(),
                                      _gf->triangles.end());
     elements.insert(elements.end(), _gf->quadrangles.begin(),
@@ -49,7 +151,9 @@ namespace QuadOpt {
           vert.mv = mv;
           vert.p = SVector3(mv->x(), mv->y(), mv->z());
           vert.fixed = mv->onWhat() != _gf;
-          vert.hasUV = !vert.fixed && mv->getParameter(0, vert.uv[0]) &&
+          // (on a triangulation the parameters of the mesh are not those of
+          // the optimizer: found again)
+          vert.hasUV = !_surface && !vert.fixed && mv->getParameter(0, vert.uv[0]) &&
                        mv->getParameter(1, vert.uv[1]);
           _v.push_back(vert);
         }
@@ -128,8 +232,7 @@ namespace QuadOpt {
         double uv[2];
         if(!project(centroid, _v[c.v[0]].uv, projected, uv)) continue;
         if(flipped[component[h]]) std::reverse(p.begin(), p.end());
-        const double d =
-          dot(meanNormal(p.data(), c.n), _gf->normal(SPoint2(uv[0], uv[1])));
+        const double d = dot(meanNormal(p.data(), c.n), surfaceNormal(uv));
         vote += d;
       }
       if(vote < 0)
@@ -152,8 +255,10 @@ namespace QuadOpt {
       }
       else {
         v.mv->setXYZ(v.p.x(), v.p.y(), v.p.z());
-        v.mv->setParameter(0, v.uv[0]);
-        v.mv->setParameter(1, v.uv[1]);
+        if(!_surface) {
+          v.mv->setParameter(0, v.uv[0]);
+          v.mv->setParameter(1, v.uv[1]);
+        }
       }
     }
     for(MTriangle *t : _gf->triangles) delete t;
@@ -216,6 +321,12 @@ namespace QuadOpt {
   {
     Vert &v = _v[id];
     if(v.hasUV) return true;
+    if(_surface) {
+      SVector3 on;
+      if(!project(v.p, nullptr, on, v.uv)) return false;
+      v.hasUV = true;
+      return true;
+    }
     SPoint2 uv;
     if(_gf->geomType() == GEntity::DiscreteSurface)
       uv = _gf->parFromPoint(SPoint3(v.p.x(), v.p.y(), v.p.z()), true, true);
@@ -232,6 +343,21 @@ namespace QuadOpt {
   bool FaceMesh::project(const SVector3 &x, const double *guess, SVector3 &out,
                          double *uv) const
   {
+    if(_surface) {
+      NearestSearch s;
+      s.surface = _surface.get();
+      s.p = x;
+      // (the triangle of the guess bounds the search)
+      if(guess && guess[0] >= 0. && guess[0] < double(_surface->normal.size()))
+        nearestCallback(int(guess[0]), &s);
+      const double point[3] = {x.x(), x.y(), x.z()};
+      _surface->tree.SearchNearest(point, &s.d2, nearestCallback, &s);
+      if(s.best < 0) return false;
+      out = s.q;
+      uv[0] = s.best;
+      uv[1] = 0.;
+      return std::isfinite(out.norm());
+    }
     const GPoint gp = _gf->closestPoint(SPoint3(x.x(), x.y(), x.z()), guess);
     if(!gp.succeeded()) return false;
     out = SVector3(gp.x(), gp.y(), gp.z());
@@ -245,7 +371,7 @@ namespace QuadOpt {
   {
     Vert &v = _v[w];
     if(!v.hasN && ensureUV(w)) {
-      v.n = _gf->normal(SPoint2(v.uv[0], v.uv[1]));
+      v.n = surfaceNormal(v.uv);
       if(v.n.norm() > 0.) v.n.normalize(), v.hasN = true;
     }
     return v.hasN ? v.n : fallback;
