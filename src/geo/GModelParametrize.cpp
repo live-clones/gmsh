@@ -325,10 +325,12 @@ void classifyFaces(GModel *gm, double curveAngleThreshold,
           MVertex *v2 = vs_[i][j + 1];
           if(forceSplit.find(v1) != forceSplit.end() ||
              breakForLargeAngle(v0, v1, v2, curveAngleThreshold)) {
+            // start the closed chain at the corner: rotate the N - 1 distinct
+            // vertices (the last one repeats the first), then close it again
+            const size_t n = vs_[i].size() - 1;
             std::vector<MVertex *> temp;
-            for(size_t k = j; k < vs_[i].size() + j; k++) {
-              temp.push_back(vs_[i][k % vs_[i].size()]);
-            }
+            for(size_t k = j; k < n + j; k++) temp.push_back(vs_[i][k % n]);
+            temp.push_back(temp[0]);
             vs_[i] = temp;
             break;
           }
@@ -347,16 +349,13 @@ void classifyFaces(GModel *gm, double curveAngleThreshold,
       }
       cuts_.push_back(vs_[i].size() - 1);
 
-      MVertex *first = vs_[i][cuts_[0]];
+      // (a closed chain already ends with its first vertex)
       for(size_t k = 1; k < cuts_.size(); k++) {
         std::vector<MVertex *> vv_;
         for(size_t j = cuts_[k - 1]; j <= cuts_[k]; j++) {
           if(j == cuts_[k - 1] || vs_[i][j] != vs_[i][j - 1]) {
             vv_.push_back(vs_[i][j]);
           }
-        }
-        if(periodic && k == cuts_.size() - 1 && cuts_.size() > 2) {
-          vv_.push_back(first);
         }
         vs.push_back(vv_);
       }
