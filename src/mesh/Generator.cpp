@@ -2053,9 +2053,9 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
 
   // Subdivide into quads or hexas
   if(m->getMeshStatus() == 2 && CTX::instance()->mesh.algoSubdivide == 1)
-    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, true);
+    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, true, false, true);
   else if(m->getMeshStatus() == 3 && CTX::instance()->mesh.algoSubdivide == 2)
-    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, false, true);
+    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, false, true, true);
   else if(m->getMeshStatus() >= 2 && CTX::instance()->mesh.algoSubdivide == 3)
     BarycentricRefineMesh(m);
 
