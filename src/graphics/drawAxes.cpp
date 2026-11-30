@@ -417,15 +417,10 @@ void drawContext::drawAxes()
 
   if(CTX::instance()->drawRotationCenter) {
     gmshColor4ubv((GLubyte *)&CTX::instance()->color.fg);
-    if(CTX::instance()->rotationCenterCg)
-      drawSphere(CTX::instance()->pointSize, CTX::instance()->cg[0],
-                 CTX::instance()->cg[1], CTX::instance()->cg[2],
-                 CTX::instance()->geom.light);
-    else
-      drawSphere(CTX::instance()->pointSize, CTX::instance()->rotationCenter[0],
-                 CTX::instance()->rotationCenter[1],
-                 CTX::instance()->rotationCenter[2],
-                 CTX::instance()->geom.light);
+    // three times the size of a point, to be told from the points of the model
+    CTX *c = CTX::instance();
+    const double *rc = c->rotationCenterCg ? c->cg : c->rotationCenter;
+    drawSphere(3. * c->pointSize, rc[0], rc[1], rc[2], c->geom.light);
   }
 }
 
