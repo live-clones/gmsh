@@ -12,9 +12,16 @@
 #include "CondNumBasis.h"
 #include "JacobianBasis.h"
 #include <map>
+#include <atomic>
 #include <cstddef>
 
 std::map<int, nodalBasis *> BasisFactory::fs;
+
+// Lock-free copy of fs indexed by the MSH element type, so that the nodal
+// basis of an element can be fetched concurrently by many threads (e.g. by
+// MElement::getJacobian or MElement::xyz2uvw called from an OpenMP loop),
+// while fs itself is only read and written in the critical section below
+static std::atomic<nodalBasis *> fsByTag[MSH_MAX_NUM + 1];
 std::map<FuncSpaceData, bezierBasis *> BasisFactory::bs;
 std::map<std::pair<int, int>, CondNumBasis *> BasisFactory::cs;
 std::map<std::pair<int, FuncSpaceData>, JacobianBasis *> BasisFactory::js;
@@ -23,8 +30,18 @@ std::map<std::pair<int, FuncSpaceData>, GradientBasis *> BasisFactory::gs;
 const nodalBasis *BasisFactory::getNodalBasis(int tag)
 {
   // If the Basis has already been built, return it.
-  auto it = fs.find(tag);
-  if(it != fs.end()) { return it->second; }
+  const bool fast = tag >= 0 && tag <= MSH_MAX_NUM;
+  if(fast) {
+    nodalBasis *b = fsByTag[tag].load(std::memory_order_acquire);
+    if(b) return b;
+  }
+  nodalBasis *existing = nullptr;
+#pragma omp critical(getNodalBasis)
+  {
+    auto it = fs.find(tag);
+    if(it != fs.end()) existing = it->second;
+  }
+  if(existing) return existing;
 
   // Get the parent type to see which kind of basis we want to create
   nodalBasis *F = nullptr;
@@ -51,14 +68,16 @@ const nodalBasis *BasisFactory::getNodalBasis(int tag)
     }
   }
 
-  std::pair<std::map<int, nodalBasis *>::const_iterator, bool> inserted;
+  nodalBasis *ret = nullptr;
 #pragma omp critical(getNodalBasis)
   {
-    inserted = fs.insert(std::make_pair(tag, F));
+    auto inserted = fs.insert(std::make_pair(tag, F));
     if(!inserted.second) delete F;
+    ret = inserted.first->second;
+    if(fast) fsByTag[tag].store(ret, std::memory_order_release);
   }
 
-  return inserted.first->second;
+  return ret;
 }
 
 const JacobianBasis *BasisFactory::getJacobianBasis(int tag, FuncSpaceData fsd)
@@ -178,6 +197,7 @@ const bezierBasis *BasisFactory::getBezierBasis(int tag)
 
 void BasisFactory::clearAll()
 {
+  for(auto &b : fsByTag) b.store(nullptr, std::memory_order_relaxed);
   auto itF = fs.begin();
   while(itF != fs.end()) {
     delete itF->second;

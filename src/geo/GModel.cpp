@@ -2649,11 +2649,15 @@ MElement *GModel::getMeshElementByTag(std::size_t n, int &entityTag)
   if(_elementVectorCache.empty() && _elementMapCache.empty())
     rebuildMeshElementCacheOnce(this);
 
-  std::pair<MElement *, int> ret;
+  std::pair<MElement *, int> ret(nullptr, 0);
   if(n < _elementVectorCache.size())
     ret = _elementVectorCache[n];
-  else
-    ret = _elementMapCache[n];
+  else {
+    // find() and not operator[]: a lookup must never insert (nor grow) the
+    // map, so that elements can be fetched concurrently by several threads
+    auto it = _elementMapCache.find(n);
+    if(it != _elementMapCache.end()) ret = it->second;
+  }
   entityTag = ret.second;
   return ret.first;
 }
