@@ -1545,6 +1545,12 @@ if(MSVC)
                   -D_SCL_SECURE_NO_DEPRECATE)
 endif()
 
+if(MINGW)
+  # the C99 printf family instead of the one of msvcrt, which ignores e.g. the
+  # 0 flag of %04g in Printf/Sprintf
+  add_definitions(-D__USE_MINGW_ANSI_STDIO=1)
+endif()
+
 # add C functions API
 set(GMSH_SRC ${GMSH_SRC};api/gmshc.cpp)
 
