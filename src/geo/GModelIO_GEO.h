@@ -130,6 +130,11 @@ public:
   void resetPhysicalGroups();
   bool modifyPhysicalGroup(int dim, int tag, int op,
                            const std::vector<int> &tags);
+  // replace the entities of dimension dim by others in the physical groups,
+  // all at once, e.g. when an OpenCASCADE operation splits them; an entity
+  // replaced by nothing is removed, and a group left empty is deleted
+  void replaceInPhysicalGroups(int dim,
+                               const std::map<int, std::vector<int> > &replace);
   int getMaxPhysicalTag() const { return _maxPhysicalNum; }
   void setMaxPhysicalTag(int val) { _maxPhysicalNum = val; }
 
@@ -141,10 +146,11 @@ public:
   void setCompoundMesh(int dim, const std::vector<int> &tags);
   void setMeshSize(int dim, int tag, double size);
   void setDegenerated(int dim, int tag);
-  void setTransfiniteLine(int tag, int nPoints, int type, double coef);
-  void setTransfiniteSurface(int tag, int arrangement,
+  // (the transfinite setters return false if there is no entity of that tag)
+  bool setTransfiniteLine(int tag, int nPoints, int type, double coef);
+  bool setTransfiniteSurface(int tag, int arrangement,
                              const std::vector<int> &cornerTags);
-  void setTransfiniteVolume(int tag, const std::vector<int> &cornerTags);
+  bool setTransfiniteVolume(int tag, const std::vector<int> &cornerTags);
   void setTransfiniteVolumeQuadTri(int tag);
   void setRecombine(int dim, int tag, double angle);
   void setSmoothing(int tag, int val);

@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include "GmshConfig.h"
+#include <sstream>
 #include <algorithm>
 #include <regex>
 #include <cmath>
@@ -20,6 +21,7 @@
 #include "StringUtils.h"
 #include "GmshGlobal.h"
 #include "gmshLocalNetworkClient.h"
+#include <string.h>
 #include "onelabUtils.h"
 
 #if defined(HAVE_POST)
@@ -43,8 +45,7 @@ namespace onelabUtils {
     return it == _inProcessSolvers.end() ? nullptr : it->second;
   }
 
-  // get command line arguments for the client if "UseCommandLine" is set for
-  // this client
+  // the command line of the client, if its "Use command line" parameter is set
   std::vector<std::string> getCommandLine(onelab::client *c)
   {
     std::vector<std::string> args;
@@ -233,7 +234,8 @@ namespace onelabUtils {
 
   bool incrementLoop(const std::string &level)
   {
-    // called at the end of the do{...} while(incrementLoops);
+    // called through incrementLoops() at the end of a pass of the loop (see
+    // onelabLoop::nextPass())
     bool recompute = false, loop = false;
     std::vector<onelab::number> numbers;
     onelab::server::instance()->get(numbers);
@@ -361,7 +363,7 @@ namespace onelabUtils {
     auto it = onelab::server::instance()->findClient("Gmsh");
     if(it == onelab::server::instance()->lastClient()) return redraw;
 
-    // do nothing in case of a metamodel
+    // do nothing if a client drives Gmsh itself
     std::vector<onelab::number> pn;
     onelab::server::instance()->get(pn, "IsPyMetamodel");
     if(pn.size() && pn[0].getValue()) return redraw;
@@ -491,10 +493,6 @@ namespace onelabUtils {
         return;
       }
 
-      onelab::number n("0Metamodel/Batch", CTX::instance()->batch);
-      n.setVisible(false);
-      onelab::server::instance()->set(n);
-
       // create client
       onelab::localNetworkClient *c = nullptr;
       if(name.size()) {
@@ -505,28 +503,20 @@ namespace onelabUtils {
         c->setIndex(num);
       }
 
-      // initialize
-      onelabUtils::runGmshClient("initialize",
-                                 CTX::instance()->solver.autoMesh);
-      if(c) runSolver(c, "initialize");
-
-      // load db
-      if(CTX::instance()->solver.autoLoadDatabase) {
-        std::string db = dbFileName();
-        if(!StatFile(db)) loadDb(db);
+      // initialize, check, then compute (see onelabLoop)
+      for(const char *action : {"initialize", "check", "compute"}) {
+        if(!strcmp(action, "check") &&
+           CTX::instance()->solver.autoLoadDatabase) {
+          std::string db = dbFileName();
+          if(!StatFile(db)) loadDb(db);
+        }
+        onelabLoop loop(action);
+        do {
+          loop.runGmsh();
+          for(onelab::client *c : loop.solvers()) loop.runSolver(c);
+        } while(loop.nextPass());
+        loop.finish();
       }
-
-      // check
-      onelabUtils::runGmshClient("check", CTX::instance()->solver.autoMesh);
-      if(c) runSolver(c, "check");
-
-      // compute
-      initializeLoops();
-      do {
-        onelabUtils::runGmshClient("compute", CTX::instance()->solver.autoMesh);
-        if(c) runSolver(c, "compute");
-      } while(incrementLoops());
-      afterCompute();
     }
   }
 
@@ -647,19 +637,8 @@ namespace onelabUtils {
 
   bool incrementLoops()
   {
-    bool ret = false;
-    if(onelabUtils::incrementLoop("3"))
-      ret = true;
-    else if(onelabUtils::incrementLoop("2"))
-      ret = true;
-    else if(onelabUtils::incrementLoop("1"))
-      ret = true;
-
-    // Define ONELAB parameter indicating whether or not in a loop
-    onelab::number n("0Metamodel/Loop", ret ? 1 : 0);
-    n.setVisible(false);
-    onelab::server::instance()->set(n);
-    return ret;
+    return onelabUtils::incrementLoop("3") || onelabUtils::incrementLoop("2") ||
+           onelabUtils::incrementLoop("1");
   }
 
   bool updateGraphs()
@@ -670,30 +649,64 @@ namespace onelabUtils {
     return changed;
   }
 
-  bool isAutoRunSolver(onelab::client *c)
+  onelabLoop::onelabLoop(const std::string &action) : _action(action)
   {
-    const std::string &n = c->getName();
-    return n != "Gmsh" && // the local Gmsh client
-           n != "Listen" && // a client connecting through "-listen"
-           n != "GmshRemote" && // a distant post-processing Gmsh client
-           n.find("NoAutoRun") == std::string::npos;
+    Msg::ResetErrorCounter();
+    if(_action == "compute") initializeLoops();
   }
 
-  void setSolverAction(onelab::client *c, const std::string &action)
+  bool onelabLoop::runGmsh()
+  { return runGmshClient(_action, CTX::instance()->solver.autoMesh); }
+
+  std::vector<onelab::client *> onelabLoop::solvers()
   {
-    if(action != "initialize") guessModelName(c);
-    onelab::string o(c->getName() + "/Action", action);
-    o.setVisible(false);
-    o.setNeverChanged(true);
-    onelab::server::instance()->set(o);
+    std::vector<onelab::client *> v;
+    onelab::server *s = onelab::server::instance();
+    for(auto it = s->firstClient(); it != s->lastClient(); it++) {
+      const std::string &n = (*it)->getName();
+      if(n == "Gmsh" || // the local Gmsh client
+         n == "Listen" || // a client connecting through "-listen"
+         n == "GmshRemote" || // a distant post-processing Gmsh client
+         n.find("NoAutoRun") != std::string::npos)
+        continue;
+      if(_action != "initialize") guessModelName(*it);
+      onelab::string o(n + "/Action", _action);
+      o.setVisible(false);
+      o.setNeverChanged(true);
+      s->set(o);
+      v.push_back(*it);
+    }
+    return v;
   }
 
-  void runSolver(onelab::client *c, const std::string &action)
+  void onelabLoop::runSolver(onelab::client *c)
   {
-    setSolverAction(c, action);
     c->run();
-    if(action == "compute")
+    solverDone(c);
+  }
+
+  void onelabLoop::solverDone(onelab::client *c)
+  {
+    if(_action == "compute")
       onelab::server::instance()->setChanged(0, c->getName());
+  }
+
+  bool onelabLoop::nextPass(bool goOn)
+  {
+    _graphsChanged = updateGraphs();
+    return goOn && _action == "compute" && incrementLoops();
+  }
+
+  bool onelabLoop::finish()
+  {
+    if(_action != "compute") return false;
+    bool archive = CTX::instance()->solver.autoArchiveOutputFiles;
+    bool save = CTX::instance()->solver.autoSaveDatabase;
+    if(!archive && !save) return false;
+    std::string db = dbFileName();
+    if(archive) archiveOutputFiles(db);
+    if(save) saveDb(db);
+    return true;
   }
 
   std::string dbFileName()
@@ -714,17 +727,6 @@ namespace onelabUtils {
     MergePostProcessingFile(fileName, CTX::instance()->solver.autoShowViews,
                             CTX::instance()->solver.autoShowLastStep, true);
     s->setChangedLevels(levels, "Gmsh");
-    return true;
-  }
-
-  bool afterCompute()
-  {
-    bool archive = CTX::instance()->solver.autoArchiveOutputFiles;
-    bool save = CTX::instance()->solver.autoSaveDatabase;
-    if(!archive && !save) return false;
-    std::string db = dbFileName();
-    if(archive) archiveOutputFiles(db);
-    if(save) saveDb(db);
     return true;
   }
 
@@ -766,13 +768,7 @@ namespace onelabUtils {
 
   void archiveOutputFiles(const std::string &fileName)
   {
-    std::string stamp;
-    std::vector<onelab::string> ps;
-    onelab::server::instance()->get(ps, "0Metamodel/9Tag");
-    if(ps.size() && ps[0].getValue().size())
-      stamp.assign(timeStamp() + "_" + ps[0].getValue());
-    else
-      stamp.assign(timeStamp());
+    std::string stamp = timeStamp();
 
     // add time stamp in all output files in the db, and rename them on disk
     std::vector<onelab::string> strings;
@@ -809,36 +805,6 @@ namespace onelabUtils {
     }
   }
 
-  void archiveSolutionFiles(const std::string &fileName)
-  {
-    // extract tag from db fileName, use fileName as tag otherwise
-    std::vector<std::string> split = SplitFileName(fileName);
-    std::string dir = split[0] + "archive/";
-    std::string tag = split[1];
-    if(!tag.compare(0, 6, "onelab"))
-      tag.assign(tag.substr(6)); // cut off 'onelab' if present
-
-    // add tag to all solution files in the db, and rename them on disk
-    std::vector<onelab::string> strings;
-    onelab::server::instance()->get(strings, "0Metamodel/9Solution files");
-    if(strings.size()) {
-      std::vector<std::string> names = strings[0].getChoices();
-      if(names.size()) {
-        for(std::size_t j = 0; j < names.size(); j++) {
-          std::vector<std::string> split = SplitFileName(names[j]);
-          std::string old = names[j];
-          CreateSingleDir(dir);
-          names[j] = dir + split[1] + tag + split[2];
-          Msg::Info("Renaming '%s' into '%s'", old.c_str(), names[j].c_str());
-          rename(old.c_str(), names[j].c_str());
-        }
-        strings[0].setValue(names[0]);
-        strings[0].setChoices(names);
-        onelab::server::instance()->set(strings[0]);
-      }
-    }
-  }
-
   void loadDb(const std::string &name)
   {
     Msg::StatusBar(true, "Loading database '%s'...", name.c_str());
@@ -861,14 +827,14 @@ namespace onelabUtils {
     std::vector<onelab::string> allStrings, persistentStrings;
     onelab::server::instance()->get(allNumbers);
     onelab::server::instance()->get(allStrings);
-    bool ismetamodel = false;
+    bool drivesGmsh = false;
     for(std::size_t i = 0; i < allNumbers.size(); i++) {
       if(allNumbers[i].getAttribute("Persistent") == "1")
         persistentNumbers.push_back(allNumbers[i]);
-      // these 2 should always be persistent
+      // these 2 (set by clients that drive Gmsh) should always be persistent
       if(allNumbers[i].getName() == "IsMetamodel" ||
          allNumbers[i].getName() == "IsPyMetamodel"){
-        ismetamodel = allNumbers[i].getValue() ? true : false;
+        drivesGmsh = allNumbers[i].getValue() ? true : false;
         persistentNumbers.push_back(allNumbers[i]);
       }
     }
@@ -880,10 +846,10 @@ namespace onelabUtils {
     // clear the db
     onelab::server::instance()->clear();
 
-    // run Gmsh client for non-metamodels (we need to check ismetamodel here
+    // run the Gmsh client unless a client drives Gmsh (we need to check here
     // since the db has been cleared and the check cannot work in
     // runGmshClient!)
-    if(runGmshClient && !ismetamodel){
+    if(runGmshClient && !drivesGmsh){
       onelabUtils::runGmshClient("reset", CTX::instance()->solver.autoMesh);
     }
 
@@ -1131,6 +1097,32 @@ namespace onelabUtils {
 
   int setParameter(onelab::string &p, bool force)
   { return setParameterT(p, force); }
+
+  int runMacro(const std::string &name)
+  {
+    std::vector<onelab::string> strings;
+    onelab::server::instance()->get(strings, name);
+    if(strings.empty()) return 0;
+    std::string macro = strings[0].getAttribute("Macro");
+    if(macro == "Action") {
+      // for custom interfaces, which read it (setParameter() would make it
+      // "check")
+      onelab::string o("ONELAB/Action", strings[0].getValue());
+      o.setVisible(false);
+      o.setNeverChanged(true);
+      o.setAttribute("Persistent", "1");
+      onelab::server::instance()->set(o);
+      return 0;
+    }
+    if(macro == "GmshParseString")
+      ParseString(strings[0].getValue());
+    else
+      MergeFile(FixRelativePath(GModel::current()->getFileName(),
+                                strings[0].getValue()));
+    // as the script or the file left it
+    onelab::server::instance()->get(strings, name);
+    return strings.size() ? setParameter(strings[0], true) : 0;
+  }
 
 } // namespace onelabUtils
 

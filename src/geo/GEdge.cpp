@@ -23,6 +23,36 @@
 #include "meshGEdge.h"
 #endif
 
+// the coefficient of laws 1 to 3 is a ratio, the one of laws 5 to 7 the size
+// of the first element (of the elements at both ends for the bump); the
+// "_HWall" names are the former names of laws 5 to 7, and laws 8 and 9 are
+// not implemented
+static const struct {
+  const char *name;
+  int type;
+} transfiniteCurveTypes[] = {
+  {"Progression", 1},       {"Power", 1},
+  {"Bump", 2},              {"Beta", 3},
+  {"Sizemap", 4},           {"ProgressionSize", 5},
+  {"BumpSize", 6},          {"BetaSize", 7},
+  {"Progression_HWall", 5}, {"Bump_HWall", 6},
+  {"Beta_HWall", 7},        {"Beta_Symmetrical", 8},
+  {"Beta_Symmetrical_HWall", 9}};
+
+int transfiniteCurveType(const std::string &name)
+{
+  for(const auto &t : transfiniteCurveTypes)
+    if(name == t.name) return t.type;
+  return 0;
+}
+
+std::string transfiniteCurveTypeName(int type)
+{
+  for(const auto &t : transfiniteCurveTypes)
+    if(std::abs(type) == t.type) return t.name;
+  return "Unknown";
+}
+
 GEdge::GEdge(GModel *model, int tag, GVertex *v0, GVertex *v1)
   : GEntity(model, tag), _length(0.), _tooSmall(false), _cp(nullptr), _v0(v0),
     _v1(v1), masterOrientation(0), compoundCurve(nullptr)
@@ -86,6 +116,23 @@ void GEdge::setMeshMaster(GEdge *ge, int ori)
   }
 }
 
+int GEdge::closedMasterOrientation(GEdge *ge,
+                                   const std::vector<double> &tfo) const
+{
+  // compare the point at a quarter of the curve with the transformed points at
+  // a quarter and at three quarters of the master
+  Range<double> r = parBounds(0), mr = ge->parBounds(0);
+  GPoint q = point(0.75 * r.low() + 0.25 * r.high());
+  GPoint q1 = ge->point(0.75 * mr.low() + 0.25 * mr.high());
+  GPoint q3 = ge->point(0.25 * mr.low() + 0.75 * mr.high());
+  if(!q.succeeded() || !q1.succeeded() || !q3.succeeded()) return 1;
+  SPoint3 p(q.x(), q.y(), q.z());
+  SPoint3 p1(q1.x(), q1.y(), q1.z()), p3(q3.x(), q3.y(), q3.z());
+  p1.transform(tfo);
+  p3.transform(tfo);
+  return (p.distance(p1) <= p.distance(p3)) ? 1 : -1;
+}
+
 void GEdge::setMeshMaster(GEdge *ge, const std::vector<double> &tfo)
 {
   if(!getBeginVertex() || !ge->getBeginVertex() || !getEndVertex() ||
@@ -111,7 +158,10 @@ void GEdge::setMeshMaster(GEdge *ge, const std::vector<double> &tfo)
 
   if((d00.norm() < tol) && (d11.norm() < tol)) {
     GEntity::setMeshMaster(ge, tfo);
-    masterOrientation = 1;
+    // the end points do not give the orientation of a closed curve
+    const bool closed = getBeginVertex() == getEndVertex() &&
+                        ge->getBeginVertex() == ge->getEndVertex();
+    masterOrientation = closed ? closedMasterOrientation(ge, tfo) : 1;
     vertexCounterparts[getBeginVertex()] = ge->getBeginVertex();
     vertexCounterparts[getEndVertex()] = ge->getEndVertex();
     getBeginVertex()->setMeshMaster(ge->getBeginVertex(), tfo);
@@ -328,15 +378,9 @@ std::string GEdge::getAdditionalInfoString(bool multline)
     if(meshAttributes.method == MESH_TRANSFINITE) {
       sstream << " transfinite " << meshAttributes.nbPointsTransfinite;
       int type = meshAttributes.typeTransfinite;
-      if(std::abs(type) == 1)
-        sstream << ", progression "
+      if(type)
+        sstream << ", " << transfiniteCurveTypeName(type) << " "
                 << gmsh_sign(type) * meshAttributes.coeffTransfinite;
-      else if(std::abs(type) == 2)
-        sstream << ", bump " << meshAttributes.coeffTransfinite;
-      else if(std::abs(type) == 3)
-        sstream << ", beta " << meshAttributes.coeffTransfinite;
-      else if(std::abs(type) == 4)
-        sstream << ", sizemap " << meshAttributes.coeffTransfinite;
     }
     if(meshAttributes.extrude && meshAttributes.extrude->mesh.ExtrudeMesh)
       sstream << " extruded";
@@ -383,19 +427,10 @@ void GEdge::writeGEO(FILE *fp)
     fprintf(fp, "Transfinite Curve {%d} = %d",
             tag() * (meshAttributes.typeTransfinite > 0 ? 1 : -1),
             meshAttributes.nbPointsTransfinite);
-    if(meshAttributes.typeTransfinite) {
-      if(std::abs(meshAttributes.typeTransfinite) == 1)
-        fprintf(fp, " Using Progression ");
-      else if(std::abs(meshAttributes.typeTransfinite) == 2)
-        fprintf(fp, " Using Bump ");
-      else if(std::abs(meshAttributes.typeTransfinite) == 3)
-        fprintf(fp, " Using Beta ");
-      else if(std::abs(meshAttributes.typeTransfinite) == 4)
-        fprintf(fp, " Using Sizemap ");
-      else
-        fprintf(fp, " Using Unknown ");
-      fprintf(fp, "%g", meshAttributes.coeffTransfinite);
-    }
+    if(meshAttributes.typeTransfinite)
+      fprintf(fp, " Using %s %g",
+              transfiniteCurveTypeName(meshAttributes.typeTransfinite).c_str(),
+              meshAttributes.coeffTransfinite);
     fprintf(fp, ";\n");
   }
 
@@ -948,9 +983,8 @@ static void meshCompound(GEdge *ge)
 void GEdge::mesh(bool verbose)
 {
 #if defined(HAVE_MESH)
-  //  WHAT IS THAT ??
-  //  if(compound.size())
-  //    meshAttributes.meshSizeFactor = CTX::instance()->mesh.compoundLcFactor;
+  if(compound.size())
+    meshAttributes.meshSizeFactor = CTX::instance()->mesh.compoundLcFactor;
 
   meshGEdge mesher;
   mesher(this);

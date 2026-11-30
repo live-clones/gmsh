@@ -3283,8 +3283,8 @@ namespace pdel3d {
       std::set<std::uint32_t> s(volumes[i].begin(), volumes[i].end());
       complete(s);
       if(volumeOfSurfaces.count(s)) {
-        Msg::Error("Volumes %zu and %u are bounded by the same surfaces", i,
-                   volumeOfSurfaces[s]);
+        Msg::Warning("Volumes %zu and %u are bounded by the same surfaces", i,
+                     volumeOfSurfaces[s]);
         return false;
       }
       volumeOfSurfaces[s] = (std::uint32_t)i;
@@ -3319,10 +3319,10 @@ namespace pdel3d {
         }
       }
       if(!found[i]) {
-        Msg::Error("Volume %zu was not found in the tetrahedralization (its "
-                   "bounding surfaces "
-                   "do not enclose a single connected component)",
-                   i);
+        Msg::Warning("Volume %zu was not found in the tetrahedralization (its "
+                     "bounding surfaces "
+                     "do not enclose a single connected component)",
+                     i);
         ok = false;
       }
     }
@@ -3654,15 +3654,6 @@ namespace pdel3d {
 
 } // namespace pdel3d
 
-static int numThreads3D()
-{
-  int n = CTX::instance()->numThreads;
-  if(CTX::instance()->mesh.maxNumThreads3D > 0)
-    n = CTX::instance()->mesh.maxNumThreads3D;
-  if(!n) n = Msg::GetMaxThreads();
-  return n;
-}
-
 void delaunayMeshIn3DParallel(std::vector<MVertex *> &v,
                               std::vector<MTetrahedron *> &tets)
 {
@@ -3681,7 +3672,7 @@ void delaunayMeshIn3DParallel(std::vector<MVertex *> &v,
   std::iota(toInsert.begin(), toInsert.end(), 0);
   std::vector<std::uint8_t> status;
   pdel3d::DelaunayOptions opt;
-  opt.numThreads = numThreads3D();
+  opt.numThreads = CTX::instance()->numThreads3D();
   opt.reorderVertices = true; // toInsert[i] = original index of vertex i
   opt.verbosity = Msg::GetVerbosity() > 5 ? 2 : 1;
   pdel3d::DelaunayStats stats;
@@ -4011,7 +4002,8 @@ namespace {
     // without a size field or a callback the size is a constant per volume
     // (its own size, the global one): no evaluation per point
     GModel *gm = regions.empty() ? nullptr : regions[0]->model();
-    if(gm && gm->getFields()->getBackgroundField() <= 0 && !gm->lcCallback) {
+    if(gm && gm->getFields()->getBackgroundField() <= 0 && !gm->lcCallback &&
+       !gm->metricCallback) {
       std::vector<double> lc(regions.size());
       for(std::size_t r = 0; r < regions.size(); r++)
         lc[r] = std::min(lcGlob, regions[r]->getMeshSize());
@@ -4110,7 +4102,7 @@ namespace {
     }
     gr->tetrahedra.clear();
     if(flat) {
-      Msg::Error("%zu flat tet(s) in the recovered mesh", flat);
+      Msg::Warning("%zu flat tet(s) in the recovered mesh", flat);
       return false;
     }
     // adjacencies through the sorted facets
@@ -4172,7 +4164,7 @@ namespace {
               });
     for(std::size_t i = 0; i + 1 < edges.size(); i += 2) {
       if(edges[i].a != edges[i + 1].a || edges[i].b != edges[i + 1].b) {
-        Msg::Error("Hull edge without two hull facets in the recovered mesh");
+        Msg::Warning("Hull edge without two hull facets in the recovered mesh");
         return false;
       }
       m.neigh[edges[i].ref] = edges[i + 1].ref;
@@ -4186,8 +4178,11 @@ namespace {
   // give the mesh to the regions: the new vertices (in the volume of the
   // tets referencing them) and the tets, created in parallel with explicit
   // numbers (the counters of the model are atomic)
+  // vertices, if given, receives the vertex of each vertex index of m before
+  // the export (null for the ones no tet of the volumes uses)
   std::size_t exportMesh(pdel3d::Mesh &m, SurfaceMesh &s,
-                         std::vector<GRegion *> &regions, int nthreads)
+                         std::vector<GRegion *> &regions, int nthreads,
+                         std::vector<MVertex *> *vertices = nullptr)
   {
     // the deleted tets (the mesh is not compacted) are skipped as outside
 #pragma omp parallel for schedule(static) num_threads(std::max(1, nthreads))
@@ -4313,6 +4308,11 @@ namespace {
                              (int)num++);
         }
       }
+    }
+    if(vertices) {
+      vertices->assign(newIndex.size(), nullptr);
+      for(std::size_t v = 0; v < newIndex.size(); v++)
+        if(newIndex[v] != pdel3d::GHOST) (*vertices)[v] = c2v[newIndex[v]];
     }
     return total;
   }
@@ -4959,10 +4959,17 @@ namespace {
 
 } // namespace
 
-static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
+// points: if given, these points (3 coordinates each) are inserted in the
+// volumes instead of the refinement, and the mesh is only optimized by
+// changing its connectivity, if optimizeTopology; the vertex of each point
+// goes to pointVertices (null if it was not inserted)
+static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
+                       const std::vector<double> *points = nullptr,
+                       std::vector<MVertex *> *pointVertices = nullptr,
+                       bool optimizeTopology = false)
 {
   const double t0 = TimeOfDay();
-  const int nthreads = numThreads3D();
+  const int nthreads = CTX::instance()->numThreads3D();
   const int verbosity = Msg::GetVerbosity() > 5 ? 2 : 1;
   SurfaceMesh s;
   if(!collectSurfaceMesh(regions, s, sqr)) return 2;
@@ -5075,13 +5082,13 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
       Msg::Info("Most triangles are missing: global boundary recovery");
     if(!local) {
       if(!recoverBoundary(m, s, regions, sqr, sizeFactor)) {
-        Msg::Error("Boundary recovery failed");
+        Msg::Warning("Boundary recovery failed");
         return 1;
       }
       remap();
     }
     if(missing || missingLines) {
-      Msg::Error(
+      Msg::Warning(
         "%zu triangle(s) and %zu line(s) still missing after boundary recovery",
         missing, missingLines);
       return 1;
@@ -5096,9 +5103,32 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
   const double t2 = TimeOfDay();
   Msg::Info("Done recovering the boundary (Wall %gs)", t2 - t1);
 
-  // refinement
+  // refinement, or the given points
   const std::size_t numFixed = m.numVertices();
-  {
+  if(points) {
+    const std::size_t n = points->size() / 3;
+    m.xyz.resize(4 * (numFixed + n));
+    std::vector<pdel3d::vIdx> toInsert(n);
+#pragma omp parallel for schedule(static) num_threads(nthreads)
+    for(std::int64_t i = 0; i < (std::int64_t)n; i++) {
+      double *x = &m.xyz[4 * (numFixed + i)];
+      for(int k = 0; k < 3; k++) x[k] = (*points)[3 * i + k];
+      x[3] = 0.;
+      toInsert[i] = (pdel3d::vIdx)(numFixed + i);
+    }
+    pdel3d::DelaunayOptions opt;
+    opt.numThreads = nthreads;
+    opt.perfectDelaunay = false;
+    opt.allowOuterInsertion = false;
+    opt.numVerticesInMesh = numFixed;
+    opt.verbosity = verbosity;
+    std::vector<std::uint8_t> status;
+    pdel3d::DelaunayStats stats;
+    pdel3d::insertVertices(m, opt, toInsert, status, &stats);
+    Msg::Info("Inserted %zu of %zu points (Wall %gs)", stats.inserted, n,
+              TimeOfDay() - t2);
+  }
+  else {
     pdel3d::RefineOptions opt;
     opt.numThreads = nthreads;
     opt.numVolumes = (std::uint32_t)regions.size();
@@ -5111,32 +5141,42 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
     opt.verbosity = verbosity;
     pdel3d::refine(m, opt);
     if(sd.failed) {
-      Msg::Error("Mesh size evaluation failed");
+      Msg::Warning("Mesh size evaluation failed");
       return 1;
     }
   }
   double t3 = TimeOfDay();
-  Msg::Info("Done refining (Wall %gs)", t3 - t2);
+  if(!points) Msg::Info("Done refining (Wall %gs)", t3 - t2);
   if(Msg::GetVerbosity() > 5) m.verify(false);
-  if(CTX::instance()->mesh.optimize > 0 &&
+  if((!points || optimizeTopology) && CTX::instance()->mesh.optimize > 0 &&
      CTX::instance()->mesh.optimizeThreshold > 0.) {
     Msg::Info("Optimizing mesh...");
     pdel3d::OptimizeOptions opt;
     opt.numThreads = nthreads;
     opt.numVolumes = (std::uint32_t)regions.size();
-    opt.numFixedVertices = numFixed;
+    // all the vertices fixed with the given points: they stay where they are
+    opt.numFixedVertices = points ? m.numVertices() : numFixed;
     opt.qualityMin = CTX::instance()->mesh.optimizeThreshold;
     opt.sprQualityFactor = CTX::instance()->mesh.optimizeReconnectionThreshold;
     opt.sprMaxPoints = CTX::instance()->mesh.optimizeReconnectionPoints;
     opt.sprMaxSearchNodes = CTX::instance()->mesh.optimizeReconnectionSearch;
-    opt.verbosity = verbosity;
+    // the tets of the given points are an intermediate mesh, combined next
+    opt.verbosity = points ? 0 : verbosity;
     pdel3d::optimize(m, opt);
     if(Msg::GetVerbosity() > 5) m.verify(false);
     Msg::Info("Done optimizing mesh (Wall %gs)", TimeOfDay() - t3);
     t3 = TimeOfDay();
   }
 
-  const std::size_t numTets = exportMesh(m, s, regions, nthreads);
+  std::vector<MVertex *> vertices;
+  const std::size_t numTets =
+    exportMesh(m, s, regions, nthreads, points ? &vertices : nullptr);
+  if(points) {
+    const std::size_t n = points->size() / 3;
+    pointVertices->assign(n, nullptr);
+    for(std::size_t i = 0; i < n && numFixed + i < vertices.size(); i++)
+      (*pointVertices)[i] = vertices[numFixed + i];
+  }
   Msg::Info("Done exporting %zu tets (Wall %gs)", numTets, TimeOfDay() - t3);
   // the pyramids on the quadrangles, as in del3d: on the exact coordinates
   // (the apexes are moved into the volume, which the restoration would undo)
@@ -5149,13 +5189,31 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
   return 0;
 }
 
-int meshGRegionParallelDelaunay(std::vector<GRegion *> &regions)
+// the same with the quadrangles of the boundary split for the recovery, and
+// pyramids put on them on success (the pyramid apexes only go to the
+// volumes then)
+static int meshRegionsWithPyramids(std::vector<GRegion *> &regions,
+                                   const std::vector<double> *points,
+                                   std::vector<MVertex *> *pointVertices,
+                                   bool optimizeTopology)
 {
   if(regions.empty()) return 0;
   splitQuadRecovery sqr(CTX::instance()->mesh.optimizePyramids >= -2);
-  const int ret = meshRegions(regions, sqr);
-  // the pyramid apexes only go to the volumes on success
+  const int ret =
+    meshRegions(regions, sqr, points, pointVertices, optimizeTopology);
   if(ret)
     for(auto &q : sqr.getQuad()) delete q.second;
   return ret;
+}
+
+int meshGRegionParallelDelaunay(std::vector<GRegion *> &regions)
+{ return meshRegionsWithPyramids(regions, nullptr, nullptr, false); }
+
+int meshGRegionParallelDelaunayWithPoints(GRegion *gr,
+                                          const std::vector<double> &xyz,
+                                          std::vector<MVertex *> &vertices,
+                                          bool optimizeTopology)
+{
+  std::vector<GRegion *> regions(1, gr);
+  return meshRegionsWithPyramids(regions, &xyz, &vertices, optimizeTopology);
 }

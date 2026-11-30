@@ -88,10 +88,21 @@ private:
                             bool binary, bool saveAll, bool saveParametric,
                             double scalingFactor);
   int _readMSH4(const std::string &name);
-  int _writeMSH4(const std::string &name, double version, bool binary,
-                 bool saveAll, bool saveParametric, double scalingFactor,
-                 bool append, const std::vector<int> &partitionsToSave = {},
-                 std::map<GEntity *, SBoundingBox3d> *entityBounds = nullptr);
+  // the nodes and the elements read from a MSH4 file into the model and the
+  // caches (deleted if their tags are taken)
+  void _storeMSH4Nodes(MVertex **nodes, std::size_t num, std::size_t maxNum,
+                       bool dense);
+  void _storeMSH4Elements(std::pair<MElement *, GEntity *> *elements,
+                          std::size_t num, std::size_t maxNum, bool dense);
+  // (ghostCells: the ghost cells of each partition, by the dimension and tag
+  // of the partition entity of their elements, if already found)
+  int _writeMSH4(
+    const std::string &name, double version, bool binary, bool saveAll,
+    bool saveParametric, double scalingFactor, bool append,
+    const std::vector<int> &partitionsToSave = {},
+    std::map<GEntity *, SBoundingBox3d> *entityBounds = nullptr,
+    const std::vector<std::map<std::pair<int, int>, std::vector<MElement *>>>
+      *ghostCells = nullptr);
   int _writePartitionedMSH4(const std::string &baseName, double version,
                             bool binary, bool saveAll, bool saveParametric,
                             double scalingFactor);
@@ -122,10 +133,11 @@ protected:
   TagMap<std::pair<MElement *, int>> _elementMapCache;
   std::map<int, int> _elementIndexCache;
 
-  // ghost cell information (stores partitions for each element acting
-  // as a ghost cell)
-  // /!\ Use only for compatibility with mesh format msh2 and msh3
-  std::multimap<MElement *, short> _ghostCells;
+  // the ghost cells of a partitioned mesh: for each element that is a ghost in
+  // other partitions (i.e. that shares a node with their elements), these
+  // partitions, by the tag of the element (not its address: elements are
+  // deleted when the mesh is changed)
+  std::multimap<std::size_t, short> _ghostCells;
 
   // an octree for fast mesh element lookup
   MElementOctree *_elementOctree;
@@ -318,9 +330,12 @@ public:
   // dimensions (containers ordered or hashed by number, point ids), and a
   // meshing with several threads numbers nodes and elements in the order the
   // threads happen to create them: this makes the mesh independent of the
-  // threads
+  // threads. With curvesInOrder (after the 1D and 2D passes) the node lists of
+  // the curves are in order along them and are left so, their new nodes
+  // numbered where they are
   void renumberMeshCanonically(std::size_t maxVertexBefore,
-                               std::size_t maxElementBefore);
+                               std::size_t maxElementBefore,
+                               bool curvesInOrder = false);
   // the largest node and element numbers in use (the counters above can be
   // larger)
   void getMaxMeshNumbersInUse(std::size_t &maxVertex,
@@ -369,6 +384,14 @@ public:
   MFaceSet::const_iterator lastMFace() { return _meshFaces.end(); }
   const MEdgeSet &getMEdges() const { return _meshEdges; }
   const MFaceSet &getMFaces() const { return _meshFaces; }
+
+  // Invalidate explicitly numbered mesh edges/faces after a topology change.
+  // These maps contain vertex pointers and must be cleared before deletion.
+  void clearMeshEdgeAndFaceMaps()
+  {
+    _meshEdges.clear();
+    _meshFaces.clear();
+  }
 
   // renumber mesh vertices and elements in a continuous sequence (this
   // invalidates the mesh caches)
@@ -757,12 +780,9 @@ public:
   // create partition overlaps
   int createOverlaps(int layers, bool createBoundaries=true);
 
-  // /!\ Use only for compatibility with mesh format msh2 and msh3
-  std::multimap<MElement *, short> &getGhostCells() { return _ghostCells; }
-  void addGhostCells(MElement *elm, short partition)
-  {
-    _ghostCells.insert(std::make_pair(elm, partition));
-  }
+  // the ghost cells (see _ghostCells)
+  std::multimap<std::size_t, short> &getGhostCells() { return _ghostCells; }
+  void addGhostCells(MElement *elm, short partition);
 
   // perform various coherence tests on the mesh
   void checkMeshCoherence(double tolerance);
@@ -866,8 +886,10 @@ public:
   void clearHomologyRequests();
   void computeHomology(std::vector<std::pair<int, int>> &newPhysicals);
 
-  // mesh size callback
+  // mesh size and metric callbacks
   std::function<double(int, int, double, double, double, double)> lcCallback;
+  std::function<void(int, int, double, double, double, double, double *)>
+    metricCallback;
 
   // compute automatic sizing field from curvature
   void computeSizeField();
@@ -899,6 +921,11 @@ public:
   int writeGEO(const std::string &name, bool printLabels = true,
                bool onlyPhysicals = false);
   int exportDiscreteGEOInternals();
+  // the boundary of a discrete surface given to the built-in kernel, if it
+  // does not have it yet: the discrete entities read from a mesh are known to
+  // the kernel without it. The other entities of the kernel are left alone
+  // (exportDiscreteGEOInternals() starts the kernel again from the model)
+  bool exportDiscreteGEOBoundary(int surface);
 
   // PY export (mostly a placeholder for now)
   int writePY(const std::string &name, bool printLabels = true,

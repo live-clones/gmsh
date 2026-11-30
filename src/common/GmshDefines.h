@@ -246,6 +246,7 @@
 #define ALGO_2D_FRONTAL_QUAD      8
 #define ALGO_2D_PACK_PRLGRMS      9
 #define ALGO_2D_PACK_PRLGRMS_CSTR 10
+// (removed: selecting it is an error)
 #define ALGO_2D_QUAD_QUASI_STRUCT 11
 #define ALGO_2D_FRONTAL_SCAFFOLD  12
 

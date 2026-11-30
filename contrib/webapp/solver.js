@@ -1,10 +1,26 @@
+// Gmsh web app - Copyright (C) 2026 C. Geuzaine and J.-F. Remacle
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU Affero General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option) any
+// later version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more
+// details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 // The solver of the ONELAB web app, in a web worker: GetDP runs here, in a
 // module of its own (the same WebAssembly code as the page's, compiled once),
 // as the graphical interface runs it in a process of its own, while the page
 // stays free to draw what it is sent and to answer its user. The messages
 // play the part of the ONELAB socket:
 //
-//   page -> worker: {type: 'init', module}, a compiled libgmsh.wasm
+//   page -> worker: {type: 'init', module, dir}, a compiled libgmsh.wasm and
+//                   the directory of its build (build/ or build64/)
 //                   {type: 'forget', dir}: a model's directory, to remove
 //                   {type: 'run', dir, cwd, files, db, args}: the files of the
 //                   model changed since they were last sent ([path, bytes]),
@@ -20,7 +36,6 @@
 //                   errors: 1, failed: true} if the run broke the worker)
 //                   {type: 'failed', text}: the worker could not start
 
-import createGmsh from './build/gmsh.mjs';
 import {listFiles, writeFile, removeDirectory} from './files.mjs';
 
 let gmsh, FS;
@@ -44,9 +59,11 @@ self.onmessage = async (e) => {
 
 async function handle(m) {
   if(m.type === 'init') {
+    const {default: createGmsh} = await import(m.dir + 'gmsh.mjs');
     gmsh = await createGmsh({
       instantiateWasm: (imports, done) => {
-        WebAssembly.instantiate(m.module, imports).then((i) => done(i, m.module));
+        WebAssembly.instantiate(m.module, imports).then((i) => done(i, m.module))
+          .catch((err) => post({type: 'failed', text: String(err)}));
         return {};
       },
       print: (text) => post({type: 'log', text}),

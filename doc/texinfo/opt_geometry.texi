@@ -232,7 +232,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.OCCBooleanPreserveNumbering
-Try to preserve the numbering of entities through OpenCASCADE boolean operations@*
+Preserve the numbering of entities through OpenCASCADE boolean operations (0: no, 1: for the arguments left unchanged or modified into a single entity, 2: also for the entities on their boundary, and the pieces of split entities get their physical groups and periodicity)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -271,13 +271,18 @@ Fix small faces when importing STEP, IGES and BREP models with the OpenCASCADE k
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Geometry.OCCFixTolerances
+Recompute the tolerances (to the smallest ones the geometry needs) when importing STEP, IGES and BREP models with the OpenCASCADE kernel@*
+Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Geometry.OCCExportOnlyVisible
 Only consider visible shapes when exporting STEP or BREP models with the OpenCASCADE kernel@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.OCCImportLabels
-Import labels and colors when importing STEP models with the OpenCASCADE kernel (0: no, 1: yes, 2: use slow workaround for bad shape locations)@*
+Import labels and colors when importing STEP models with the OpenCASCADE kernel@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -287,7 +292,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.OCCWriteSTEPNonManifold
-Enable non-manifold STEP exports with the OpenCASCADE kernel@*
+Enable non-manifold STEP exports with the OpenCASCADE kernel, in which the volumes and the surfaces keep the surfaces and the curves they share@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

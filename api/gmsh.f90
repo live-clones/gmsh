@@ -176,6 +176,8 @@ module gmsh
     contains
     procedure, nopass :: setNumber => &
         gmshPluginSetNumber
+    procedure, nopass :: setNumbers => &
+        gmshPluginSetNumbers
     procedure, nopass :: setString => &
         gmshPluginSetString
     procedure, nopass :: run => &
@@ -762,6 +764,10 @@ module gmsh
         gmshModelMeshSetSizeCallback
     procedure, nopass :: removeSizeCallback => &
         gmshModelMeshRemoveSizeCallback
+    procedure, nopass :: setMetricCallback => &
+        gmshModelMeshSetMetricCallback
+    procedure, nopass :: removeMetricCallback => &
+        gmshModelMeshRemoveMetricCallback
     procedure, nopass :: setTransfiniteCurve => &
         gmshModelMeshSetTransfiniteCurve
     procedure, nopass :: setTransfiniteSurface => &
@@ -1960,8 +1966,11 @@ module gmsh
   !! entities (if `combined' is false) or the boundary of the combined
   !! geometrical shape formed by all input entities (if `combined' is true).
   !! Return tags multiplied by the sign of the boundary entity if `oriented' is
-  !! true. Apply the boundary operator recursively down to dimension 0 (i.e. to
-  !! points) if `recursive' is true.
+  !! true: for a surface, positive if the curve is oriented counterclockwise
+  !! around the normal of the surface; for a volume, the sign of the surface in
+  !! the volume (with the OpenCASCADE kernel, positive if the normal of the
+  !! surface points out of the volume). Apply the boundary operator recursively
+  !! down to dimension 0 (i.e. to points) if `recursive' is true.
   subroutine gmshModelGetBoundary(dimTags, &
                                   outDimTags, &
                                   combined, &
@@ -3754,11 +3763,14 @@ module gmsh
   !! direct high-order mesh optimizer, "HighOrderElastic" for high-order elastic
   !! smoother, "HighOrderFastCurving" for fast curving algorithm, "Laplace2D"
   !! for Laplace smoothing, "Relocate2D" and "Relocate3D" for node relocation,
-  !! "QuadQuasiStructured" for quad mesh optimization, "UntangleMeshGeometry"
-  !! for untangling, "HXT" for tetrahedral optimisation). If `force' is set
-  !! apply the optimization also to discrete entities. If `dimTags' (given as a
-  !! vector of (dim, tag) pairs) is given, only apply the optimizer to the given
-  !! entities. For HXT optimizer, the `quality' argument should be specified
+  !! "OptimizeQuads" for the optimization of quadrangular surface meshes,
+  !! "UntangleMeshGeometry" for untangling, "HXT" for tetrahedral optimisation).
+  !! The methods other than the high-order ones optimize the first order mesh:
+  !! the high-order elements are then recreated, and optimized according to the
+  !! `Mesh.HighOrderOptimize' option. If `force' is set apply the optimization
+  !! also to discrete entities. If `dimTags' (given as a vector of (dim, tag)
+  !! pairs) is given, only apply the optimizer to the given entities. For HXT
+  !! optimizer, the `quality' argument should be specified
   subroutine gmshModelMeshOptimize(method, &
                                    force, &
                                    niter, &
@@ -4237,9 +4249,11 @@ module gmsh
   end subroutine gmshModelMeshGetNode
 
   !> Set the coordinates and the parametric coordinates (if any) of the node
-  !! with tag `tag'. This function relies on an internal cache (a vector in case
-  !! of dense node numbering, a map otherwise); for large meshes accessing nodes
-  !! in bulk is often preferable.
+  !! with tag `tag'. The simplices computed for the polygons and polyhedra using
+  !! the node are not computed again: reset them if need be with
+  !! `setPolytopeSimplices', giving 0 simplices. This function relies on an
+  !! internal cache (a vector in case of dense node numbering, a map otherwise);
+  !! for large meshes accessing nodes in bulk is often preferable.
   subroutine gmshModelMeshSetNode(nodeTag, &
                                   coord, &
                                   parametricCoord, &
@@ -4558,7 +4572,13 @@ module gmsh
   !! entry is a vector of length equal to the number of elements of the given
   !! type times the number N of nodes for this type of element, that contains
   !! the node tags of all the elements of the given type, concatenated: [e1n1,
-  !! e1n2, ..., e1nN, e2n1, ...].
+  !! e1n2, ..., e1nN, e2n1, ...]. For polygons and polyhedra (types 34 and 35)
+  !! the number of nodes differs from one element to the next: the nodes of an
+  !! element are its boundary nodes (the nodes returned by `getPolygons', in the
+  !! same order; each node of the faces returned by `getPolyhedra', once),
+  !! followed by the nodes that only its sub-simplices use, if they were given
+  !! (see `getPolytopeSimplices'). The number of nodes of each element thus
+  !! follows from `getPolygons' or `getPolyhedra', and `getPolytopeSimplices'.
   subroutine gmshModelMeshGetElements(elementTypes, &
                                       elementTags, &
                                       elementTags_n, &
@@ -4945,7 +4965,9 @@ module gmsh
   !! (`localNodeCoord' vector, of length `dim' times `numNodes') and number of
   !! primary (first order) nodes (`numPrimaryNodes'). Polygons and polyhedra
   !! have no reference element and a variable number of nodes: `numNodes' and
-  !! `numPrimaryNodes' are -1 and `localNodeCoord' is empty.
+  !! `numPrimaryNodes' are -1 and `localNodeCoord' is empty. Trihedra (type
+  !! 140), which link a quadrangle to two triangles in hex-dominant meshes, have
+  !! 4 nodes and no reference element: `localNodeCoord' is empty.
   subroutine gmshModelMeshGetElementProperties(elementType, &
                                                elementName, &
                                                dim, &
@@ -5008,9 +5030,16 @@ module gmsh
   !! elements of the corresponding type. `nodeTags' is a vector of length equal
   !! to the number of elements of the given type times the number N of nodes for
   !! this type of element, that contains the node tags of all the elements of
-  !! the given type, concatenated: [e1n1, e1n2, ..., e1nN, e2n1, ...]. If
-  !! `numTasks' > 1, only compute and return the part of the data indexed by
-  !! `task' (for C++ only; output vectors must be preallocated).
+  !! the given type, concatenated: [e1n1, e1n2, ..., e1nN, e2n1, ...]. For
+  !! polygons and polyhedra (types 34 and 35) the number of nodes differs from
+  !! one element to the next: the nodes of an element are its boundary nodes
+  !! (the nodes returned by `getPolygons', in the same order; each node of the
+  !! faces returned by `getPolyhedra', once), followed by the nodes that only
+  !! its sub-simplices use, if they were given (see `getPolytopeSimplices'). The
+  !! number of nodes of each element thus follows from `getPolygons' or
+  !! `getPolyhedra', and `getPolytopeSimplices'. If `numTasks' > 1, only compute
+  !! and return the part of the data indexed by `task' (for C++ only; output
+  !! vectors must be preallocated).
   subroutine gmshModelMeshGetElementsByType(elementType, &
                                             elementTags, &
                                             nodeTags, &
@@ -5438,9 +5467,12 @@ module gmsh
   !> Add polyhedra classified on the volume `tag'. `elementTags' contains the
   !! tags (unique, strictly positive identifiers) of the polyhedra; if empty,
   !! new tags are assigned automatically. `numFaces' contains the number of
-  !! faces of each polyhedron, `faceSizes' the number of nodes of each face, and
-  !! `nodeTags' the tags of the nodes of all the faces, concatenated. A sub-
-  !! tetrahedralization can be given with `setPolytopeSimplices'.
+  !! faces of each polyhedron: [nf1, nf2, ...]; `faceSizes' the number of nodes
+  !! of each face, polyhedron by polyhedron: [e1f1N, ..., e1f(nf1)N, e2f1N,
+  !! ...], of length sum(numFaces); and `nodeTags' the tags of the nodes of all
+  !! the faces, in the same order: [e1f1n1, ..., e1f1nN, e1f2n1, ..., e2f1n1,
+  !! ...], of length sum(faceSizes). A sub-tetrahedralization can be given with
+  !! `setPolytopeSimplices'.
   subroutine gmshModelMeshAddPolyhedra(tag, &
                                        elementTags, &
                                        numFaces, &
@@ -5490,11 +5522,13 @@ module gmsh
          ierr_=ierr)
   end subroutine gmshModelMeshAddPolyhedra
 
-  !> Get the polyhedra classified on the volume `tag': their tags `elementTags',
-  !! the number of faces `numFaces' of each polyhedron, the number of nodes
-  !! `faceSizes' of each face, and the tags of the nodes of all the faces
-  !! concatenated in `nodeTags'. If `tag' < 0, get the polyhedra of all the
-  !! volumes.
+  !> Get the polyhedra classified on the volume `tag': their tags `elementTags':
+  !! [e1, e2, ...], the number of faces `numFaces' of each polyhedron: [nf1,
+  !! nf2, ...], the number of nodes `faceSizes' of each face, polyhedron by
+  !! polyhedron: [e1f1N, ..., e1f(nf1)N, e2f1N, ...], and the tags of the nodes
+  !! of all the faces in the same order in `nodeTags': [e1f1n1, ..., e1f1nN,
+  !! e1f2n1, ..., e2f1n1, ...]. This is the layout taken by `addPolyhedra'. If
+  !! `tag' < 0, get the polyhedra of all the volumes.
   subroutine gmshModelMeshGetPolyhedra(elementTags, &
                                        numFaces, &
                                        faceSizes, &
@@ -6979,10 +7013,18 @@ module gmsh
   !! on the entity of tag `tag'. `nodeTags' contains the node tags of the edges
   !! for all the elements: [e1a1n1, e1a1n2, e1a2n1, ...]. Data is returned by
   !! element, with elements in the same order as in `getElements' and
-  !! `getElementsByType'. If `primary' is set, only the primary (begin/end)
-  !! nodes of the edges are returned. If `tag' < 0, get the edge nodes for all
-  !! entities. If `numTasks' > 1, only compute and return the part of the data
-  !! indexed by `task' (for C++ only; output vector must be preallocated).
+  !! `getElementsByType'. Except for polygons and polyhedra, the number of edges
+  !! is the same for all the elements of a given type (e.g. 3 for triangles, 6
+  !! for tetrahedra, 12 for hexahedra), and is equal to the number of edges
+  !! returned divided by the number of elements. A polygon has as many edges as
+  !! nodes: use `getPolygons' to get the number of nodes of each polygon. A
+  !! polyhedron has half as many edges as the sum of the sizes of its faces,
+  !! each edge being shared by two faces: use `getPolyhedra' to get the sizes of
+  !! the faces of each polyhedron. If `primary' is set, only the primary
+  !! (begin/end) nodes of the edges are returned. If `tag' < 0, get the edge
+  !! nodes for all entities. If `numTasks' > 1, only compute and return the part
+  !! of the data indexed by `task' (for C++ only; output vector must be
+  !! preallocated).
   subroutine gmshModelMeshGetElementEdgeNodes(elementType, &
                                               nodeTags, &
                                               tag, &
@@ -7037,11 +7079,16 @@ module gmsh
   !! for all elements: [e1f1n1, ..., e1f1nN, e1f2n1, ...], and `faceSizes' the
   !! number of nodes of each face: [e1f1N, e1f2N, ...]. Faces are returned for
   !! each element in their canonical order, with elements in the same order as
-  !! in `getElements' and `getElementsByType'. If `primary' is set, only the
-  !! primary (corner) nodes of the faces are returned. If `tag' < 0, get the
-  !! face nodes for all entities. If `numTasks' > 1, only compute and return the
-  !! part of the data indexed by `task' (for C++ only; output vectors must be
-  !! preallocated).
+  !! in `getElements' and `getElementsByType'. Except for polyhedra, the number
+  !! of faces is the same for all the elements of a given type (e.g. 4 for
+  !! tetrahedra, 5 for prisms, 6 for hexahedra, 1 for polygons), and is equal to
+  !! the length of `faceSizes' divided by the number of elements; faces of
+  !! different sizes (e.g. triangles and quadrangles for prisms and pyramids)
+  !! are thus returned in a single call. Use `getPolyhedra' to get the number of
+  !! faces of each polyhedron. If `primary' is set, only the primary (corner)
+  !! nodes of the faces are returned. If `tag' < 0, get the face nodes for all
+  !! entities. If `numTasks' > 1, only compute and return the part of the data
+  !! indexed by `task' (for C++ only; output vectors must be preallocated).
   subroutine gmshModelMeshGetElementFaceNodes(elementType, &
                                               nodeTags, &
                                               faceSizes, &
@@ -7168,16 +7215,17 @@ module gmsh
       api_nodeTags_n_)
   end subroutine gmshModelMeshGetElementFaceNodesByType
 
-  !> Get the ghost elements `elementTags' and their associated `partitions'
-  !! stored in the ghost entity of dimension `dim' and tag `tag'.
-  subroutine gmshModelMeshGetGhostElements(dim, &
-                                           tag, &
+  !> Get the tags `elementTags' of the ghost elements of the partition
+  !! `partition', i.e. of the elements of other partitions that share a node
+  !! with its elements (see the `Mesh.PartitionCreateGhostCells' option), and
+  !! the partitions `partitions' they belong to (0 for an element of an entity
+  !! shared by several partitions).
+  subroutine gmshModelMeshGetGhostElements(partition, &
                                            elementTags, &
                                            partitions, &
                                            ierr)
     interface
-    subroutine C_API(dim, &
-                     tag, &
+    subroutine C_API(partition, &
                      api_elementTags_, &
                      api_elementTags_n_, &
                      api_partitions_, &
@@ -7185,8 +7233,7 @@ module gmsh
                      ierr_) &
       bind(C, name="gmshModelMeshGetGhostElements")
       use, intrinsic :: iso_c_binding
-      integer(c_int), value, intent(in) :: dim
-      integer(c_int), value, intent(in) :: tag
+      integer(c_int), value, intent(in) :: partition
       type(c_ptr), intent(out) :: api_elementTags_
       integer(c_size_t), intent(out) :: api_elementTags_n_
       type(c_ptr), intent(out) :: api_partitions_
@@ -7194,8 +7241,7 @@ module gmsh
       integer(c_int), intent(out), optional :: ierr_
     end subroutine C_API
     end interface
-    integer, intent(in) :: dim
-    integer, intent(in) :: tag
+    integer, intent(in) :: partition
     integer(c_size_t), dimension(:), allocatable, intent(out) :: elementTags
     integer(c_int), dimension(:), allocatable, intent(out) :: partitions
     integer(c_int), intent(out), optional :: ierr
@@ -7203,8 +7249,7 @@ module gmsh
     integer(c_size_t) :: api_elementTags_n_
     type(c_ptr) :: api_partitions_
     integer(c_size_t) :: api_partitions_n_
-    call C_API(dim=int(dim, c_int), &
-         tag=int(tag, c_int), &
+    call C_API(partition=int(partition, c_int), &
          api_elementTags_=api_elementTags_, &
          api_elementTags_n_=api_elementTags_n_, &
          api_partitions_=api_partitions_, &
@@ -7334,16 +7379,19 @@ module gmsh
                                           ierr)
     interface
     subroutine C_API(callback, &
+                     callback_data, &
                      ierr_) &
       bind(C, name="gmshModelMeshSetSizeCallback")
       use, intrinsic :: iso_c_binding
       type(c_funptr), value, intent(in) :: callback
+      type(c_ptr), value, intent(in) :: callback_data
       integer(c_int), intent(out), optional :: ierr_
     end subroutine C_API
     end interface
     type(c_funptr), value, intent(in) :: callback
     integer(c_int), intent(out), optional :: ierr
     call C_API(callback=callback, &
+         callback_data=c_null_ptr, &
          ierr_=ierr)
   end subroutine gmshModelMeshSetSizeCallback
 
@@ -7360,10 +7408,61 @@ module gmsh
     call C_API(ierr_=ierr)
   end subroutine gmshModelMeshRemoveSizeCallback
 
+  !> Set a mesh metric callback for the current model. The callback function
+  !! should take seven arguments as input (`dim', `tag', `x', `y', `z', `lc' and
+  !! `metric'). The first two integer arguments correspond to the dimension
+  !! `dim' and tag `tag' of the entity being meshed. The next four double
+  !! precision arguments correspond to the coordinates `x', `y' and `z' around
+  !! which to prescribe the metric and to the (smallest) mesh size `lc' that
+  !! would be prescribed if the callback had not been called. The last argument
+  !! `metric' contains the 6 components of the symmetric metric tensor that
+  !! would be prescribed if the callback had not been called, given as [m11,
+  !! m21, m22, m31, m32, m33]. The callback function should modify `metric' in
+  !! place; in Python, Julia and JavaScript it can also return the desired
+  !! metric, as 6 components, a 3x3 matrix or a single mesh size. The metric
+  !! callback is called after the mesh size callback; meshing algorithms that do
+  !! not support anisotropic mesh sizes use the smallest size prescribed by the
+  !! metric.
+  subroutine gmshModelMeshSetMetricCallback(callback, &
+                                            ierr)
+    interface
+    subroutine C_API(callback, &
+                     callback_data, &
+                     ierr_) &
+      bind(C, name="gmshModelMeshSetMetricCallback")
+      use, intrinsic :: iso_c_binding
+      type(c_funptr), value, intent(in) :: callback
+      type(c_ptr), value, intent(in) :: callback_data
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    type(c_funptr), value, intent(in) :: callback
+    integer(c_int), intent(out), optional :: ierr
+    call C_API(callback=callback, &
+         callback_data=c_null_ptr, &
+         ierr_=ierr)
+  end subroutine gmshModelMeshSetMetricCallback
+
+  !> Remove the mesh metric callback from the current model.
+  subroutine gmshModelMeshRemoveMetricCallback(ierr)
+    interface
+    subroutine C_API(ierr_) &
+      bind(C, name="gmshModelMeshRemoveMetricCallback")
+      use, intrinsic :: iso_c_binding
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer(c_int), intent(out), optional :: ierr
+    call C_API(ierr_=ierr)
+  end subroutine gmshModelMeshRemoveMetricCallback
+
   !> Set a transfinite meshing constraint on the curve `tag', with `numNodes'
   !! nodes distributed according to `meshType' and `coef'. Currently supported
   !! types are "Progression" (geometrical progression with power `coef'), "Bump"
-  !! (refinement toward both extremities of the curve) and "Beta" (beta law).
+  !! (refinement toward both extremities of the curve), "Beta" (beta law), and
+  !! "ProgressionSize", "BumpSize" and "BetaSize" (the same laws, with `coef'
+  !! the size of the first element, or of the elements at both extremities for
+  !! "BumpSize"). A negative `coef' reverses the direction of the curve.
   subroutine gmshModelMeshSetTransfiniteCurve(tag, &
                                               numNodes, &
                                               meshType, &
@@ -7681,8 +7780,8 @@ module gmsh
 
   !> Set meshing constraints on the bounding surfaces of the volume of tag `tag'
   !! so that all surfaces are oriented with outward pointing normals; and if a
-  !! mesh already exists, reorient it. Currently only available with the
-  !! OpenCASCADE kernel, as it relies on the STL triangulation.
+  !! mesh already exists, reorient it. The orientation is computed from the
+  !! surface mesh, for any CAD kernel.
   subroutine gmshModelMeshSetOutwardOrientation(tag, &
                                                 ierr)
     interface
@@ -8153,8 +8252,16 @@ module gmsh
   !! basis functions for sorting purposes. For the hierarchical function spaces,
   !! the elements must be oriented with `periodic' set in
   !! `getBasisFunctionsOrientation': the basis function of each key is then the
-  !! basis function of its master key. On surfaces, the keys of "HdivLegendre"
-  !! function spaces are those of the face functions of the 3D elements.
+  !! basis function of its master key. The master keys are at the end of the
+  !! chains of periodic entities, so that they are never periodic themselves:
+  !! e.g. for a cell periodic in x and y, the master keys of the edges along the
+  !! corner x = 1, y = 1 are those of the edges along x = 0, y = 0, and not
+  !! those along x = 0, y = 1, which are periodic in y. Such a master key may
+  !! lie off the master entity `tagMaster': the location of its key (`coord') is
+  !! then that of the master key (`coordMaster') moved by a composition of the
+  !! periodic transformations (e.g. the sum of the translations in x and y). On
+  !! surfaces, the keys of "HdivLegendre" function spaces are those of the face
+  !! functions of the 3D elements.
   subroutine gmshModelMeshGetPeriodicKeys(elementType, &
                                           functionSpaceType, &
                                           tag, &
@@ -9394,9 +9501,11 @@ module gmsh
   !! by the curves `curveTags'. `curveTags' should contain (signed) tags of
   !! model entities of dimension 1 forming a closed loop: a negative tag
   !! signifies that the underlying curve is considered with reversed
-  !! orientation. If `tag' is positive, set the tag explicitly; otherwise a new
-  !! tag is selected automatically. If `reorient' is set, automatically reorient
-  !! the curves if necessary. Return the tag of the curve loop.
+  !! orientation. The curves can be given in any order, but their orientations
+  !! must be consistent, unless `reorient' is set: in that case the curves are
+  !! automatically reoriented if necessary. The curve loop is oriented according
+  !! to its first curve. If `tag' is positive, set the tag explicitly; otherwise
+  !! a new tag is selected automatically. Return the tag of the curve loop.
   function gmshModelGeoAddCurveLoop(curveTags, &
                                     tag, &
                                     reorient, &
@@ -10567,8 +10676,11 @@ module gmsh
   !> Set a transfinite meshing constraint on the curve `tag' in the built-in CAD
   !! kernel representation, with `numNodes' nodes distributed according to
   !! `meshType' and `coef'. Currently supported types are "Progression"
-  !! (geometrical progression with power `coef') and "Bump" (refinement toward
-  !! both extremities of the curve).
+  !! (geometrical progression with power `coef'), "Bump" (refinement toward both
+  !! extremities of the curve), "Beta" (beta law), and "ProgressionSize",
+  !! "BumpSize" and "BetaSize" (the same laws, with `coef' the size of the first
+  !! element, or of the elements at both extremities for "BumpSize"). A negative
+  !! `coef' reverses the direction of the curve.
   subroutine gmshModelGeoMeshSetTransfiniteCurve(tag, &
                                                  nPoints, &
                                                  meshType, &
@@ -11275,10 +11387,12 @@ module gmsh
   end function gmshModelOccAddBezier
 
   !> Add a wire (open or closed) in the OpenCASCADE CAD representation, formed
-  !! by the curves `curveTags'. Note that an OpenCASCADE wire can be made of
-  !! curves that share geometrically identical (but topologically different)
-  !! points. If `tag' is positive, set the tag explicitly; otherwise a new tag
-  !! is selected automatically. Return the tag of the wire.
+  !! by the curves `curveTags', given in any order and orientation: the wire is
+  !! oriented according to the orientation of its first curve, reversed if its
+  !! tag is negative. Note that an OpenCASCADE wire can be made of curves that
+  !! share geometrically identical (but topologically different) points. If
+  !! `tag' is positive, set the tag explicitly; otherwise a new tag is selected
+  !! automatically. Return the tag of the wire.
   function gmshModelOccAddWire(curveTags, &
                                tag, &
                                checkClosed, &
@@ -11313,13 +11427,13 @@ module gmsh
 
   !> Add a curve loop (a closed wire) in the OpenCASCADE CAD representation,
   !! formed by the curves `curveTags'. `curveTags' should contain tags of curves
-  !! forming a closed loop. Negative tags can be specified for compatibility
-  !! with the built-in kernel, but are simply ignored: the wire is oriented
-  !! according to the orientation of its first curve. Note that an OpenCASCADE
-  !! curve loop can be made of curves that share geometrically identical (but
-  !! topologically different) points. If `tag' is positive, set the tag
-  !! explicitly; otherwise a new tag is selected automatically. Return the tag
-  !! of the curve loop.
+  !! forming a closed loop, in any order and orientation: the curve loop is
+  !! oriented according to the orientation of its first curve, reversed if its
+  !! tag is negative (the signs of the other tags are ignored). Note that an
+  !! OpenCASCADE curve loop can be made of curves that share geometrically
+  !! identical (but topologically different) points. If `tag' is positive, set
+  !! the tag explicitly; otherwise a new tag is selected automatically. Return
+  !! the tag of the curve loop.
   function gmshModelOccAddCurveLoop(curveTags, &
                                     tag, &
                                     ierr)
@@ -12636,7 +12750,11 @@ module gmsh
   !! "DiscreteTrihedron", "CorrectedFrenet", "Fixed", "Frenet",
   !! "ConstantNormal", "Darboux", "GuideAC", "GuidePlan", "GuideACWithContact",
   !! "GuidePlanWithContact"). If `trihedron' is not provided,
-  !! "DiscreteTrihedron" is assumed. Return the pipe in `outDimTags'.
+  !! "DiscreteTrihedron" is assumed. Return the pipe in `outDimTags', as for
+  !! `extrude': for each entity, the entity at the end of the wire, the swept
+  !! entity and the lateral entities (if `Geometry.ExtrudeReturnLateralEntities'
+  !! is set). For a curve or a point along a wire of several curves, only the
+  !! swept entities are returned.
   subroutine gmshModelOccAddPipe(dimTags, &
                                  wireTag, &
                                  outDimTags, &
@@ -13388,13 +13506,12 @@ module gmsh
   !! vectors of (dim, tag) pairs) in the OpenCASCADE CAD representation, making
   !! all interfaces conformal. When applied to entities of different dimensions,
   !! the lower dimensional entities will be automatically embedded in the higher
-  !! dimensional entities if they are not on their boundary. In order to
-  !! preserve entity tags, entities should be provided in ascending dimension
-  !! order. Return the resulting entities in `outDimTags', and the
-  !! correspondance between input and resulting entities in `outDimTagsMap'. If
-  !! `tag' is positive, try to set the tag explicitly (only valid if the boolean
-  !! operation results in a single entity). Remove the object if `removeObject'
-  !! is set. Remove the tool if `removeTool' is set.
+  !! dimensional entities if they are not on their boundary. Return the
+  !! resulting entities in `outDimTags', and the correspondance between input
+  !! and resulting entities in `outDimTagsMap'. If `tag' is positive, try to set
+  !! the tag explicitly (only valid if the boolean operation results in a single
+  !! entity). Remove the object if `removeObject' is set. Remove the tool if
+  !! `removeTool' is set.
   subroutine gmshModelOccFragment(objectDimTags, &
                                   toolDimTags, &
                                   outDimTags, &
@@ -13819,8 +13936,14 @@ module gmsh
 
   !> Apply various healing procedures to the entities `dimTags' (given as a
   !! vector of (dim, tag) pairs), or to all the entities in the model if
-  !! `dimTags' is empty, in the OpenCASCADE CAD representation. Return the
-  !! healed entities in `outDimTags'.
+  !! `dimTags' is empty, in the OpenCASCADE CAD representation: recompute the
+  !! tolerances to the smallest ones the geometry needs (if `fixTolerances' is
+  !! set), fix the degenerated curves and surfaces, the small curves and the
+  !! small surfaces, sew the surfaces sharing geometrically identical curves
+  !! (with tolerance `tolerance'), and make volumes from the closed shells of
+  !! surfaces bounding no volume. The entities are healed together, the changes
+  !! applied to the rest of the model, and the entities keep their tag unless
+  !! they are removed or merged. Return the healed entities in `outDimTags'.
   subroutine gmshModelOccHealShapes(outDimTags, &
                                     dimTags, &
                                     tolerance, &
@@ -13829,6 +13952,7 @@ module gmsh
                                     fixSmallFaces, &
                                     sewFaces, &
                                     makeSolids, &
+                                    fixTolerances, &
                                     ierr)
     interface
     subroutine C_API(api_outDimTags_, &
@@ -13841,6 +13965,7 @@ module gmsh
                      fixSmallFaces, &
                      sewFaces, &
                      makeSolids, &
+                     fixTolerances, &
                      ierr_) &
       bind(C, name="gmshModelOccHealShapes")
       use, intrinsic :: iso_c_binding
@@ -13854,6 +13979,7 @@ module gmsh
       integer(c_int), value, intent(in) :: fixSmallFaces
       integer(c_int), value, intent(in) :: sewFaces
       integer(c_int), value, intent(in) :: makeSolids
+      integer(c_int), value, intent(in) :: fixTolerances
       integer(c_int), intent(out), optional :: ierr_
     end subroutine C_API
     end interface
@@ -13865,6 +13991,7 @@ module gmsh
     logical, intent(in), optional :: fixSmallFaces
     logical, intent(in), optional :: sewFaces
     logical, intent(in), optional :: makeSolids
+    logical, intent(in), optional :: fixTolerances
     integer(c_int), intent(out), optional :: ierr
     type(c_ptr) :: api_outDimTags_
     integer(c_size_t) :: api_outDimTags_n_
@@ -13878,6 +14005,7 @@ module gmsh
          fixSmallFaces=optval_c_bool(.true., fixSmallFaces), &
          sewFaces=optval_c_bool(.true., sewFaces), &
          makeSolids=optval_c_bool(.true., makeSolids), &
+         fixTolerances=optval_c_bool(.true., fixTolerances), &
          ierr_=ierr)
     outDimTags = ovectorpair_(api_outDimTags_, &
       api_outDimTags_n_)
@@ -17090,7 +17218,8 @@ module gmsh
   !! pairs of u, v coordinates, with (optional) constrained edges given in the
   !! `edges' vector as pairs of indexes (with numbering starting at 1), and
   !! return the triangles as concatenated triplets of point indexes (with
-  !! numbering starting at 1) in `triangles'.
+  !! numbering starting at 1), oriented counterclockwise in the (u, v) plane, in
+  !! `triangles'.
   subroutine gmshAlgorithmTriangulate(coordinates, &
                                       triangles, &
                                       edges, &
@@ -17135,8 +17264,13 @@ module gmsh
   !! triplets of x, y, z coordinates, with (optional) constrained triangles
   !! given in the `triangles' vector as triplets of indexes (with numbering
   !! starting at 1), and return the tetrahedra as concatenated quadruplets of
-  !! point indexes (with numbering starting at 1) in `tetrahedra'. Steiner
-  !! points might be added in the `steiner' vector.
+  !! point indexes (with numbering starting at 1) in `tetrahedra'. The
+  !! tetrahedra fill the convex hull of the points; a point with the coordinates
+  !! of another is in no tetrahedron. The points are tetrahedralized with the
+  !! Delaunay, parallel Delaunay or HXT algorithm depending on the
+  !! `Mesh.Algorithm3D' option. Steiner points might be added in the `steiner'
+  !! vector to recover the constrained triangles: they are numbered after the
+  !! given points.
   subroutine gmshAlgorithmTetrahedralize(coordinates, &
                                          tetrahedra, &
                                          steiner, &
@@ -17283,6 +17417,40 @@ module gmsh
          value=real(value, c_double), &
          ierr_=ierr)
   end subroutine gmshPluginSetNumber
+
+  !> Set the option `option', a list of numbers, to `values' for plugin `name'.
+  !! Plugins available in the official Gmsh release are listed in the "Gmsh
+  !! plugins" chapter of the Gmsh reference manual
+  !! (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-plugins).
+  subroutine gmshPluginSetNumbers(name, &
+                                  option, &
+                                  values, &
+                                  ierr)
+    interface
+    subroutine C_API(name, &
+                     option, &
+                     api_values_, &
+                     api_values_n_, &
+                     ierr_) &
+      bind(C, name="gmshPluginSetNumbers")
+      use, intrinsic :: iso_c_binding
+      character(len=1, kind=c_char), dimension(*), intent(in) :: name
+      character(len=1, kind=c_char), dimension(*), intent(in) :: option
+      real(c_double), dimension(*) :: api_values_
+      integer(c_size_t), value, intent(in) :: api_values_n_
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    character(len=*), intent(in) :: name
+    character(len=*), intent(in) :: option
+    real(c_double), dimension(:), intent(in) :: values
+    integer(c_int), intent(out), optional :: ierr
+    call C_API(name=istring_(name), &
+         option=istring_(option), &
+         api_values_=values, &
+         api_values_n_=size_gmsh_double(values), &
+         ierr_=ierr)
+  end subroutine gmshPluginSetNumbers
 
   !> Set the string option `option' to the value `value' for plugin `name'.
   !! Plugins available in the official Gmsh release are listed in the "Gmsh
@@ -17488,8 +17656,9 @@ module gmsh
   !> Run the event loop of the graphical user interface, i.e. repeatedly call
   !! `wait()'. First automatically create the user interface if it has not yet
   !! been initialized. If an `optionFileName' is given, load it before entering
-  !! the loop, and save all options and visibility information into it after
-  !! exiting the loop. Can only be called in the main thread.
+  !! the loop, and save all options, and the visibility and colors of the
+  !! entities, into it after exiting the loop. Can only be called in the main
+  !! thread.
   subroutine gmshFltkRun(optionFileName, &
                          ierr)
     interface

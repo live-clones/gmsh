@@ -235,11 +235,18 @@ private:
   char _visible;
 
 public:
-  // (after buildPartitionIndex())
+  // (after buildPartitionIndex()) a partition is shown when some of the
+  // entities it does not share with other partitions are: the interfaces
+  // are shown with any of the partitions they separate
   VisPartition(int tag) : _tag(tag), _visible(1)
   {
     auto it = _partitionIndex.find(tag);
-    if(it != _partitionIndex.end()) _visible = anyVisible(it->second);
+    if(it == _partitionIndex.end()) return;
+    std::vector<GEntity *> own;
+    std::vector<int> tmp;
+    for(GEntity *ge : it->second)
+      if(partitionsOf(ge, tmp)->size() == 1) own.push_back(ge);
+    _visible = anyVisible(own.empty() ? it->second : own);
   }
   ~VisPartition() {}
   int getTag() const { return _tag; }
@@ -391,7 +398,7 @@ public:
   }
   // get the number of entities in the list
   int getNumEntities() { return _entities.size(); }
-  // get the number of entities in the list
+  // the nth entity in the list
   Vis *getEntity(int i) { return _entities[i]; }
   // get the visibility information for the nth entity in the list
   char getVisibility(int n) { return _entities[n]->getVisibility(); }
@@ -472,7 +479,7 @@ static int _listStamp = -1, _treeStamp = -1;
 
 static void _rebuild_cb(void *)
 {
-  if(FlGui::available()) visibility_cb(nullptr, nullptr);
+  if(FlGui::available()) showVisibility();
 }
 
 static bool _changed(int stamp)
@@ -574,7 +581,7 @@ static void visibility_sort_cb(Fl_Widget *w, void *data)
     VisibilityList::instance()->setSortMode(str == "type"   ? 1 :
                                             str == "number" ? 2 :
                                                               3);
-    visibility_cb(nullptr, (void *)"list_only");
+    updateVisibilityList();
   }
 }
 
@@ -839,65 +846,30 @@ public:
   }
 };
 
-void visibility_cb(Fl_Widget *w, void *data)
+// the visibility info from the model, in the browsers (the list, and the tree
+// unless asked not to), the window raised unless asked not to
+static void readVisibility(bool raise, bool tree)
 {
-  // get the visibility info from the model, and update the browser accordingly
-  std::string tmp;
-  if(data) tmp = (const char *)data;
-  if(tmp.find("redraw_only") != std::string::npos)
-    FlGui::instance()->visibility->show(true);
-  else
-    FlGui::instance()->visibility->show(false);
-
+  FlGui::instance()->visibility->show(!raise);
   _rebuild_list_browser();
-
-  if(tmp.find("list_only") == std::string::npos) _rebuild_tree_browser(false);
-
+  if(tree) _rebuild_tree_browser(false);
   FlGui::instance()->visibility->updatePerWindow();
 }
 
-void visibility_save(const std::string &fileName)
-{
-  // get the whole visibility information in geo format
-  std::vector<int> state[4][2];
-  for(int dim = 0; dim < 4; dim++) {
-    std::vector<GEntity *> entities;
-    GModel::current()->getEntities(entities, dim);
-    for(GEntity *ge : entities)
-      state[dim][ge->getVisibility() ? 1 : 0].push_back(ge->tag());
-  }
-  std::vector<std::pair<int, int> > entities;
-  int mode = 0, on = 0, off = 0;
-  for(int i = 0; i < 4; i++) {
-    on += state[i][1].size();
-    off += state[i][0].size();
-  }
-  if(on > off) {
-    scriptSetVisibilityAll(1, fileName);
-    if(!off) return;
-    mode = 0;
-  }
-  else {
-    scriptSetVisibilityAll(0, fileName);
-    if(!on) return;
-    mode = 1;
-  }
-  for(int i = 0; i < 4; i++) {
-    if(state[i][mode].size()) {
-      for(std::size_t j = 0; j < state[i][mode].size(); j++) {
-        entities.push_back(std::make_pair(i, state[i][mode][j]));
-      }
-    }
-  }
-  scriptSetVisibility(mode, entities, fileName);
-}
+void showVisibility() { readVisibility(true, true); }
+
+void updateVisibility() { readVisibility(false, true); }
+
+void updateVisibilityList() { readVisibility(true, false); }
+
+static void list_only_cb(Fl_Widget *w, void *data) { updateVisibilityList(); }
 
 static void visibility_save_cb(Fl_Widget *w, void *data)
 {
-  Msg::StatusBar(true, "Appending visibility info to '%s'...",
+  Msg::StatusBar(true, "Appending visibility and colors to '%s'...",
                  GModel::current()->getFileName().c_str());
-  visibility_save(GModel::current()->getFileName());
-  Msg::StatusBar(true, "Done appending visibility info");
+  scriptSaveVisibilityAndColors(GModel::current()->getFileName());
+  Msg::StatusBar(true, "Done appending visibility and colors");
 }
 
 // The rows of the Numeric and Interactive tabs: the nodes and the elements,
@@ -971,12 +943,14 @@ static void _set_visibility_by_number(int row, int num, char val,
 // Interactive tab: hidden, shown alone, or shown again (the undo of a hide)
 enum pickAction { PickHide, PickShow, PickUndo };
 
-static void
-_apply_visibility(pickAction action, bool physical, bool pickElements,
-                  std::vector<GVertex *> &vertices, std::vector<GEdge *> &edges,
-                  std::vector<GFace *> &faces, std::vector<GRegion *> &regions,
-                  std::vector<MElement *> &elements)
+static void _apply_visibility(pickAction action, bool physical,
+                              bool pickElements, scenePicks &picks)
 {
+  auto &vertices = picks.vertices;
+  auto &edges = picks.edges;
+  auto &faces = picks.faces;
+  auto &regions = picks.regions;
+  auto &elements = picks.elements;
   bool recursive = recursiveVisibility();
   bool allmodels = allModelsVisibility();
 
@@ -1013,7 +987,7 @@ _apply_visibility(pickAction action, bool physical, bool pickElements,
     for(GRegion *r : regions) apply(r);
   }
   int pos = FlGui::instance()->visibility->browser->position();
-  visibility_cb(nullptr, (void *)"redraw_only");
+  updateVisibility();
   FlGui::instance()->visibility->browser->position(pos);
 }
 
@@ -1029,7 +1003,7 @@ static void _visibility_number(int row, char val)
   _set_visibility_by_number(row, num, val, recursive, allmodels);
 
   int pos = FlGui::instance()->visibility->browser->position();
-  visibility_cb(nullptr, (void *)"redraw_only");
+  updateVisibility();
   FlGui::instance()->visibility->browser->position(pos);
   drawContext::global()->draw();
 }
@@ -1071,11 +1045,7 @@ static void _visibility_interactive(int row, bool show)
   // what was picked last, for an undo, and when (the model or its mesh may
   // change meanwhile, and what an undo would show again be gone)
   struct picked {
-    std::vector<GVertex *> vertices;
-    std::vector<GEdge *> edges;
-    std::vector<GFace *> faces;
-    std::vector<GRegion *> regions;
-    std::vector<MElement *> elements;
+    scenePicks picks;
     modelStamps stamps;
   };
   auto last = std::make_shared<picked>();
@@ -1090,19 +1060,12 @@ static void _visibility_interactive(int row, bool show)
         if(last->stamps.changed()) *last = picked();
         last->stamps.record();
         if(ib == 'l') {
-          last->vertices = p.vertices;
-          last->edges = p.edges;
-          last->faces = p.faces;
-          last->regions = p.regions;
-          last->elements = p.elements;
+          last->picks = p;
           _apply_visibility(show ? PickShow : PickHide, physical, elements,
-                            last->vertices, last->edges, last->faces,
-                            last->regions, last->elements);
+                            last->picks);
         }
         if(ib == 'u' && !show) // undo only in hide mode
-          _apply_visibility(PickUndo, physical, elements, last->vertices,
-                            last->edges, last->faces, last->regions,
-                            last->elements);
+          _apply_visibility(PickUndo, physical, elements, last->picks);
         if(elements) CTX::instance()->meshChanged();
         return true;
       },
@@ -1304,11 +1267,10 @@ visibilityWindow::visibilityWindow(int deltaFontSize)
     }
 
     static Fl_Menu_Item browser_type_table[] = {
-      {"Models", 0, (Fl_Callback *)visibility_cb, (void *)"list_only"},
-      {"Elementary entities", 0, (Fl_Callback *)visibility_cb,
-       (void *)"list_only"},
-      {"Physical groups", 0, (Fl_Callback *)visibility_cb, (void *)"list_only"},
-      {"Mesh partitions", 0, (Fl_Callback *)visibility_cb, (void *)"list_only"},
+      {"Models", 0, list_only_cb},
+      {"Elementary entities", 0, list_only_cb},
+      {"Physical groups", 0, list_only_cb},
+      {"Mesh partitions", 0, list_only_cb},
       {nullptr}};
 
     double w1 = 1.7 * CC;
@@ -1321,8 +1283,7 @@ visibilityWindow::visibilityWindow(int deltaFontSize)
       2 * WB + w1 + WB, height - 2 * BH - 3 * WB, w2, BH, "Filter list",
       "Show only the entries matching the regular expression,\n"
       "whatever the case",
-      visibility_cb);
-    search->user_data((void *)"list_only");
+      list_only_cb);
 
     Fl_Return_Button *b1 = new Fl_Return_Button(
       width - 2 * WB - w3, height - 2 * BH - 3 * WB, w3, BH, "Apply");

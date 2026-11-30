@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <sstream>
 #include <FL/Fl.H>
 #include "GmshConfig.h"
 #include <cstdint>
@@ -25,6 +26,8 @@
 #include "fileDialogs.h"
 #include "editorWindow.h"
 #include "onelabGroup.h"
+#include "onelabActions.h"
+#include "onelabParameters.h"
 #include "FlGui.h"
 #include "gmshScheme.h"
 #include "icons.h"
@@ -35,6 +38,7 @@
 #include "StringUtils.h"
 #include "onelabUtils.h"
 #include "Actions.h"
+#include "fltkActions.h"
 #include "OpenFile.h"
 #include "CreateFile.h"
 #include "drawContext.h"
@@ -42,249 +46,11 @@
 #include "PViewOptions.h"
 #include "treeIcons.h"
 
-// This file contains the Gmsh/FLTK specific parts of the ONELAB
-// interface. You'll need to reimplement this if you plan to build a different
-// ONELAB server.
+// The ONELAB part of the FLTK graphical user interface: the tree of the
+// parameters (their widgets: onelabParameters.cpp) and of the modules, the
+// Check and Run buttons and the gear menu (what they do: onelabActions.cpp),
+// and the list of the solvers.
 
-// the graphs of the parameters made again, and the views they changed shown
-static void updateGraphs()
-{
-  if(onelabUtils::updateGraphs() && FlGui::available()) {
-    FlGui::instance()->updateViews(true);
-    drawContext::global()->draw();
-  }
-}
-
-// the loops over parameters started, or their next step taken (false when
-// they are over), with the values they set shown in the tree
-static void initializeLoops()
-{
-  onelabUtils::initializeLoops();
-  if(FlGui::available() && onelab::server::instance()->getChanged())
-    FlGui::instance()->rebuildTree();
-}
-
-static bool incrementLoops()
-{
-  bool more = onelabUtils::incrementLoops();
-  if(FlGui::available() && onelab::server::instance()->getChanged())
-    FlGui::instance()->rebuildTree();
-  return more;
-}
-
-bool solverBusy()
-{
-  if(!FlGui::available() || !FlGui::instance()->onelab ||
-     !FlGui::instance()->onelab->isBusy())
-    return false;
-  Msg::Info("I'm busy! Ask me that later...");
-  return true;
-}
-
-void solver_cb(Fl_Widget *w, void *data)
-{
-  if(!FlGui::available() || !FlGui::instance()->onelab) return;
-  // choosing a solver deletes the clients, among which the one running; one
-  // asked for by a file opened meanwhile is not launched by a later one
-  if(solverBusy()) {
-    CTX::instance()->launchSolverAtStartup = -1;
-    return;
-  }
-
-  int num = (intptr_t)data;
-  if(num >= 0) {
-    std::string name = opt_solver_name(num, GMSH_GET, "");
-    std::string exe = opt_solver_executable(num, GMSH_GET, "");
-    std::string host = opt_solver_remote_login(num, GMSH_GET, "");
-    FlGui::instance()->onelab->addSolver(name, exe, host, num);
-  }
-  else {
-    FlGui::instance()->onelab->rebuildSolverList();
-  }
-
-  if(CTX::instance()->solver.autoLoadDatabase) {
-    std::string db = onelabUtils::dbFileName();
-    if(!StatFile(db)) {
-      onelabUtils::loadDb(db);
-      CTX::instance()->launchSolverAtStartup = -1;
-    }
-  }
-
-  if(CTX::instance()->launchSolverAtStartup >= 0) {
-    onelab_cb(nullptr, (void *)"reset");
-    onelabUtils::setFirstComputationFlag(true);
-  }
-  else if(num >= 0)
-    onelab_cb(nullptr, (void *)"check");
-  else
-    onelab_cb(nullptr, (void *)"refresh");
-  // (the GUI may have been closed meanwhile)
-  if(FlGui::available()) FlGui::instance()->onelab->updateGearMenu();
-
-  CTX::instance()->launchSolverAtStartup = -1;
-}
-
-void onelab_cb(Fl_Widget *w, void *data)
-{
-  // not once the GUI is closed (by the events processed during a run that
-  // called this one), which FlGui::instance() would build again
-  if(!data || !FlGui::available()) return;
-
-  std::string action((const char *)data);
-
-  onelab::string o("ONELAB/Action", action);
-  o.setVisible(false);
-  o.setNeverChanged(true);
-  o.setAttribute("Persistent", "1");
-  onelab::server::instance()->set(o);
-
-  if(action == "reload") {
-    // for outside code that will want to rebuild the geometry
-    return;
-  }
-
-  if(action == "refresh") {
-    updateGraphs();
-    FlGui::instance()->rebuildTree();
-    return;
-  }
-
-  if(action == "stop") {
-    FlGui::instance()->onelab->stop(true);
-    FlGui::instance()->onelab->setRunState(onelabGroup::Stopping);
-    for(auto it = onelab::server::instance()->firstClient();
-        it != onelab::server::instance()->lastClient(); it++) {
-      onelab::string o((*it)->getName() + "/Action", "stop");
-      o.setVisible(false);
-      o.setNeverChanged(true);
-      onelab::server::instance()->set(o);
-    }
-    return;
-  }
-
-  if(action == "kill") {
-    FlGui::instance()->onelab->stop(true);
-    for(auto it = onelab::server::instance()->firstClient();
-        it != onelab::server::instance()->lastClient(); it++)
-      (*it)->kill();
-    return;
-  }
-
-  if(action == "save") {
-    std::string fileName = "onelab.db";
-
-    // special handling for metamodels: add user defined tag, if any
-    std::vector<onelab::string> ps;
-    onelab::server::instance()->get(ps, "0Metamodel/9Tag");
-    if(ps.size() && ps[0].getValue().size()) {
-      fileName.assign("onelab_" + ps[0].getValue() + ".db");
-    }
-
-    // special handling for metamodels: save db in "restore" mode"
-    double restoreMode = 0.;
-    std::vector<onelab::number> pn;
-    onelab::server::instance()->get(pn, "0Metamodel/9Use restored solution");
-    if(pn.size()) {
-      restoreMode = pn[0].getValue();
-      pn[0].setValue(2); // special value
-      onelab::server::instance()->set(pn[0]);
-    }
-
-    std::string db;
-    db.assign(SplitFileName(GModel::current()->getFileName())[0] + fileName);
-    if(fileChooser(FILE_CHOOSER_CREATE, "Save", "*.db", db.c_str())) {
-      if(!restoreMode) onelabUtils::archiveSolutionFiles(fileChooserGetName(1));
-      onelabUtils::saveDb(fileChooserGetName(1));
-    }
-
-    // special handling for metamodels: switch back to normal "run" mode"
-    onelab::server::instance()->get(pn, "0Metamodel/9Use restored solution");
-    if(pn.size()) {
-      pn[0].setValue(0);
-      onelab::server::instance()->set(pn[0]);
-    }
-    action = "check";
-  }
-
-  if(solverBusy()) return;
-  // the rest reads the project again or meshes it: not during another
-  // operation on the model
-  if(modelBusy()) return;
-
-  if(action == "load") {
-    std::string db =
-      SplitFileName(GModel::current()->getFileName())[0] + "onelab.db";
-    if(fileChooser(FILE_CHOOSER_SINGLE, "Load", "*.db", db.c_str()))
-      onelabUtils::loadDb(fileChooserGetName(1));
-    action = "check";
-  }
-
-  if(action == "reset") {
-    onelabUtils::resetDb(true);
-    action = "check";
-  }
-
-  // custom button behavior
-  std::vector<onelab::string> ps;
-  onelab::server::instance()->get(ps, "ONELAB/Button");
-  if(ps.size() && ps[0].getValues().size() == 2) {
-    // we have a custom onelab "Run" button, we're done
-    return;
-  }
-
-  Msg::ResetErrorCounter();
-
-  FlGui::instance()->onelab->setRunState(onelabGroup::Running);
-
-  if(action == "compute") initializeLoops();
-
-  do { // enter loop
-
-    // run Gmsh client for non-metamodels
-    if(onelabUtils::runGmshClient(action, CTX::instance()->solver.autoMesh))
-      drawContext::global()->draw();
-    // the GUI may have been closed while the events were processed (not
-    // FlGui::instance(), which would build it again)
-    if(!FlGui::available()) return;
-
-    if(action == "compute") FlGui::instance()->onelab->checkForErrors("Gmsh");
-    if(FlGui::instance()->onelab->stop()) break;
-
-    // iterate over the solvers (there should normally only be one)
-    for(auto it = onelab::server::instance()->firstClient();
-        it != onelab::server::instance()->lastClient(); it++) {
-      onelab::client *c = *it;
-      if(!onelabUtils::isAutoRunSolver(c)) continue;
-      onelabUtils::runSolver(c, action);
-      if(!FlGui::available()) return;
-      if(action == "compute")
-        FlGui::instance()->onelab->checkForErrors(c->getName());
-      if(FlGui::instance()->onelab->stop()) break;
-    }
-
-    if(action != "initialize") {
-      updateGraphs();
-      FlGui::instance()->rebuildTree();
-      if(!FlGui::available()) return;
-    }
-
-  } while(action == "compute" && !FlGui::instance()->onelab->stop() &&
-          incrementLoops());
-
-  if(action == "compute" && onelabUtils::afterCompute()) {
-    // (the archived files renamed in the tree)
-    if(!FlGui::available()) return;
-    FlGui::instance()->rebuildTree();
-    if(!FlGui::available()) return;
-  }
-
-  FlGui::instance()->onelab->stop(false);
-  FlGui::instance()->onelab->setRunState(onelabGroup::Idle);
-
-  Msg::StatusBar(true, "Done");
-
-  if(action != "initialize") FlGui::instance()->onelab->show();
-}
 
 // the automatic behaviours of the gear menu: the label, the field of
 // CTX::instance()->solver toggled, its value when checked, and what to update
@@ -324,11 +90,20 @@ static const std::vector<gearOption> &gearOptions()
   return options;
 }
 
-// data: the index of the option in gearOptions()
+// data: the index of the option in gearOptions(); checked again, an option
+// takes back the value it had (Solver.AutoMesh 1 stays 1), or `on'
 static void onelab_option_cb(Fl_Widget *w, void *data)
 {
-  const gearOption &o = gearOptions()[(intptr_t)data];
-  o.field() = ((Fl_Menu_ *)w)->mvalue()->value() ? o.on : 0;
+  std::size_t i = (intptr_t)data;
+  const gearOption &o = gearOptions()[i];
+  static std::vector<int> last(gearOptions().size(), 0);
+  int &field = o.field();
+  if(((Fl_Menu_ *)w)->mvalue()->value())
+    field = last[i] ? last[i] : o.on;
+  else {
+    if(field) last[i] = field;
+    field = 0;
+  }
   if(o.changed) o.changed();
 }
 
@@ -637,18 +412,20 @@ onelabGroup::onelabGroup(int x, int y, int w, int h, const char *l)
 
   _butt[0] =
     new Fl_Button(x + w - 3 * WB - 3 * BB2, y + h - WB - BH, BB2, BH, "Check");
-  _butt[0]->callback(onelab_cb, (void *)"check");
+  _butt[0]->callback([](Fl_Widget *, void *) { onelabCheck(); });
 
   _butt[1] =
     new Fl_Button(x + w - 2 * WB - 2 * BB2, y + h - WB - BH, BB2, BH, "Run");
-  _butt[1]->callback(onelab_cb, (void *)"compute");
+  _butt[1]->callback([](Fl_Widget *, void *) { onelabCompute(); });
 
   _gear = new Fl_Menu_Button(x + w - WB - BB2, y + h - WB - BH, BB2, BH);
   gmshIcon(_gear, "gear", FL_NORMAL_SIZE + 2);
   _gear->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
-  _gear->add("Reset database", 0, onelab_cb, (void *)"reset");
-  _gear->add("Save database...", 0, onelab_cb, (void *)"save");
-  _gear->add("_Load database...", 0, onelab_cb, (void *)"load");
+  _gear->add("Reset database", 0, [](Fl_Widget *, void *) { onelabReset(); });
+  _gear->add("Save database...", 0,
+             [](Fl_Widget *, void *) { onelabSaveDatabase(); });
+  _gear->add("_Load database...", 0,
+             [](Fl_Widget *, void *) { onelabLoadDatabase(); });
 
   _minWindowWidth = 3 * BB2 + 4 * WB;
   _minWindowHeight = 2 * BH + 3 * WB;
@@ -670,21 +447,6 @@ onelabGroup::onelabGroup(int x, int y, int w, int h, const char *l)
   resizable(resbox);
 
   rebuildSolverList();
-}
-
-bool getParameterColor(const std::string &str, Fl_Color &c)
-{
-  if(str == "1") {
-    c = FL_YELLOW;
-    return true;
-  }
-  int r, g, b;
-  if(str.size() && GetRGBForString(str.c_str(), r, g, b)) {
-    c = fl_rgb_color(r, g, b);
-    return true;
-  }
-  c = FL_BLACK;
-  return false;
 }
 
 int onelabGroup::_rowWidth(Fl_Tree_Item *n)
@@ -807,452 +569,6 @@ void onelabGroup::openCloseViewButton(int num)
       n->parent()->open();
     _tree->redraw();
   }
-}
-
-// after a parameter changed in the tree (onelabUtils::setParameter(), which
-// says what to do next)
-static void parameterChanged(int what)
-{
-  if(!FlGui::available()) return;
-  if(what & onelabUtils::ParameterRebuild) FlGui::instance()->rebuildTree();
-  if(what & onelabUtils::ParameterOption) drawContext::global()->draw();
-  if(what & onelabUtils::ParameterCheck) onelab_cb(nullptr, (void *)"check");
-}
-
-static void onelab_number_check_button_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string name((char *)data);
-  std::vector<onelab::number> numbers;
-  onelab::server::instance()->get(numbers, name);
-  if(numbers.size()) {
-    Fl_Check_Button *o = (Fl_Check_Button *)w;
-    numbers[0].setValue(o->value());
-    parameterChanged(onelabUtils::setParameter(numbers[0]));
-  }
-}
-
-static void onelab_number_choice_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string name((char *)data);
-  std::vector<onelab::number> numbers;
-  onelab::server::instance()->get(numbers, name);
-  if(numbers.size()) {
-    Fl_Choice *o = (Fl_Choice *)w;
-    std::vector<double> choices = numbers[0].getChoices();
-    if(o->value() < (int)choices.size())
-      numbers[0].setValue(choices[o->value()]);
-    parameterChanged(onelabUtils::setParameter(numbers[0]));
-  }
-}
-
-static void onelab_number_input_range_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string name((char *)data);
-  std::vector<onelab::number> numbers;
-  onelab::server::instance()->get(numbers, name);
-  if(numbers.size()) {
-    inputRange *o = (inputRange *)w;
-    if(o->doCallbackOnValues()) {
-      numbers[0].setValue(o->value());
-      numbers[0].setMin(o->minimum());
-      numbers[0].setMax(o->maximum());
-      numbers[0].setStep(o->step());
-      numbers[0].setChoices(o->choices());
-    }
-    o->doCallbackOnValues(true);
-    numbers[0].setAttribute("Loop", o->loop());
-    numbers[0].setAttribute("Graph", o->graph());
-    int what = onelabUtils::setParameter(numbers[0]);
-    updateGraphs();
-    parameterChanged(what);
-  }
-}
-
-static void onelab_number_output_range_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string name((char *)data);
-  std::vector<onelab::number> numbers;
-  onelab::server::instance()->get(numbers, name);
-  if(numbers.size()) {
-    outputRange *o = (outputRange *)w;
-    numbers[0].setAttribute("Graph", o->graph());
-    onelab::server::instance()->set(numbers[0]);
-    updateGraphs();
-  }
-}
-
-Fl_Widget *addParameterWidget(onelab::number &p, int xx, int yy, int ww, int hh,
-                              double labelRatio, const std::string &ppath,
-                              bool highlight, Fl_Color c, Fl_Color bgc,
-                              std::list<std::string> &strings)
-{
-  strings.push_back(ppath);
-  const char *path = strings.back().c_str();
-
-  // enumeration (display choices as value labels, not numbers)
-  if(p.getChoices().size() &&
-     p.getChoices().size() == p.getValueLabels().size()) {
-    Fl_Choice *but = new Fl_Choice(xx, yy, ww, hh);
-    std::vector<Fl_Menu_Item> menu;
-    std::vector<double> choices = p.getChoices();
-    std::map<double, std::string> labels(p.getValueLabels());
-    for(std::size_t i = 0; i < choices.size(); i++) {
-      strings.push_back(labels[choices[i]]);
-      Fl_Menu_Item menuItem = {strings.back().c_str(), 0, nullptr, nullptr, 0};
-      if(highlight) menuItem.labelcolor(adaptedText(c));
-      menu.push_back(menuItem);
-    }
-    Fl_Menu_Item it = {nullptr};
-    menu.push_back(it);
-    but->copy(&menu[0]);
-    for(std::size_t i = 0; i < choices.size(); i++) {
-      if(p.getValue() == choices[i]) {
-        but->value(i);
-        break;
-      }
-    }
-    but->callback(onelab_number_choice_cb, (void *)path);
-    but->align(FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
-    if(p.getReadOnly()) but->deactivate();
-    return but;
-  }
-
-  // check box (boolean choice)
-  if(p.getChoices().size() == 2 && p.getChoices()[0] == 0 &&
-     p.getChoices()[1] == 1) {
-    // n->labelsize(FL_NORMAL_SIZE + 2);
-    Fl_Check_Button *but = new Fl_Check_Button(xx, yy, ww / labelRatio, hh);
-    but->box(FL_FLAT_BOX);
-    but->color(bgc);
-    but->value(p.getValue());
-    but->callback(onelab_number_check_button_cb, (void *)path);
-    but->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
-    if(highlight) {
-      but->color(adaptedFill(c));
-      but->labelcolor(fl_contrast(FL_FOREGROUND_COLOR, adaptedFill(c)));
-    }
-    if(p.getReadOnly()) but->deactivate();
-    return but;
-  }
-
-  // non-editable value
-  if(p.getReadOnly()) {
-    outputRange *but = new outputRange(xx, yy, ww, hh,
-                                       onelab::parameter::maxNumber());
-    but->callback(onelab_number_output_range_cb, (void *)path);
-    but->numberFormat(p.getAttribute("NumberFormat"));
-    but->value(p.getValue());
-    but->minimum(p.getMin());
-    but->maximum(p.getMax());
-    but->step(p.getStep());
-    but->choices(p.getChoices());
-    but->align(FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
-    but->graph(p.getAttribute("Graph"));
-    if(highlight) but->color(adaptedFill(c));
-    return but;
-  }
-
-  // general number input
-  inputRange *but =
-    new inputRange(xx, yy, ww, hh, onelab::parameter::maxNumber(),
-                   p.getAttribute("ReadOnlyRange") == "1");
-  but->numberFormat(p.getAttribute("NumberFormat"));
-  but->value(p.getValue());
-  but->minimum(p.getMin());
-  but->maximum(p.getMax());
-  // (the step is kept even when the input does not scroll: see inputRange)
-  but->step(p.getStep());
-  but->choices(p.getChoices());
-  but->loop(p.getAttribute("Loop"));
-  but->graph(p.getAttribute("Graph"));
-  but->callback(onelab_number_input_range_cb, (void *)path);
-  but->when(FL_WHEN_RELEASE | FL_WHEN_ENTER_KEY);
-  but->align(FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
-  if(highlight) but->color(adaptedFill(c));
-  return but;
-}
-
-static void onelab_string_button_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string name((char *)data);
-  std::vector<onelab::string> strings;
-  onelab::server::instance()->get(strings, name);
-  if(strings.size()) {
-    // a script parsed or a file merged change the model: not during another
-    // operation on it
-    if(strings[0].getAttribute("Macro") != "Action" && modelBusy()) return;
-    if(strings[0].getAttribute("Macro") == "GmshParseString") {
-      // parse string directly
-      ParseString(strings[0].getValue());
-    }
-    else if(strings[0].getAttribute("Macro") == "Action") {
-      // set onelab Action for custom GUIs
-      onelab::string o("ONELAB/Action", strings[0].getValue());
-      o.setVisible(false);
-      o.setNeverChanged(true);
-      o.setAttribute("Persistent", "1");
-      onelab::server::instance()->set(o);
-      return; // otherwise autoCheck will set Action to "check"
-    }
-    else {
-      // merge file
-      std::string tmp = FixRelativePath(GModel::current()->getFileName(),
-                                        strings[0].getValue());
-      MergeFile(tmp);
-    }
-    // as the script or the file left it
-    onelab::server::instance()->get(strings, name);
-    if(strings.size())
-      parameterChanged(onelabUtils::setParameter(strings[0], true));
-    drawContext::global()->draw();
-  }
-}
-
-static void onelab_string_input_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string name((char *)data);
-  std::vector<onelab::string> strings;
-  onelab::server::instance()->get(strings, name);
-  if(strings.size()) {
-    Fl_Input *o = (Fl_Input *)w;
-    strings[0].setValue(o->value());
-    parameterChanged(onelabUtils::setParameter(strings[0]));
-  }
-}
-
-static void onelab_string_input_choice_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string name((char *)data);
-  std::vector<onelab::string> strings;
-  onelab::server::instance()->get(strings, name);
-  if(strings.size()) {
-    Fl_Input_Choice *o = (Fl_Input_Choice *)w;
-    strings[0].setValue(o->value());
-    std::string choices;
-    for(int i = 0; i < o->menubutton()->menu()->size(); i++) {
-      if(o->menubutton()->menu()[i].flags & FL_MENU_TOGGLE) {
-        if(o->menubutton()->menu()[i].flags & FL_MENU_VALUE)
-          choices += "1";
-        else
-          choices += "0";
-      }
-    }
-    if(choices.size()) strings[0].setAttribute("MultipleSelection", choices);
-    parameterChanged(onelabUtils::setParameter(strings[0]));
-  }
-}
-
-static void onelab_input_choice_file_chooser_cb(Fl_Widget *w, void *data)
-{
-  Fl_Input_Choice *but = (Fl_Input_Choice *)w->parent();
-  if(fileChooser(FILE_CHOOSER_SINGLE, "Choose", "", but->value())) {
-    but->value(fileChooserGetName(1).c_str());
-    but->do_callback();
-  }
-}
-
-static void onelab_input_choice_file_edit_cb(Fl_Widget *w, void *data)
-{
-  Fl_Input_Choice *but = (Fl_Input_Choice *)w->parent();
-  editFile(but->value());
-}
-
-static void onelab_input_choice_file_merge_cb(Fl_Widget *w, void *data)
-{
-  if(modelBusy()) return;
-  Fl_Input_Choice *but = (Fl_Input_Choice *)w->parent();
-  std::string file = FixWindowsPath(but->value());
-  MergeFile(file);
-  drawContext::global()->draw();
-}
-
-static void multiple_selection_menu_cb(Fl_Widget *w, void *data)
-{
-  Fl_Menu_Button *menu = (Fl_Menu_Button *)w;
-  std::string val;
-  for(int i = 0; i < menu->size() - 1; i++) {
-    const Fl_Menu_Item &item = menu->menu()[i];
-    if(item.value() && item.label()) {
-      if(val.size()) val += ", ";
-      val += item.label();
-    }
-  }
-  Fl_Input_Choice *but = (Fl_Input_Choice *)data;
-  but->value(val.c_str());
-  but->do_callback();
-}
-
-static void multiple_selection_menu_all_cb(Fl_Widget *w, void *data)
-{
-  Fl_Input_Choice *but = (Fl_Input_Choice *)data;
-  Fl_Menu_Button *menu = but->menubutton();
-  std::string val;
-  for(int i = 0; i < menu->size() - 1; i++) {
-    int mode = menu->mode(i);
-    if(mode & FL_MENU_TOGGLE) {
-      if(mode & FL_MENU_DIVIDER)
-        menu->mode(i, FL_MENU_TOGGLE | FL_MENU_VALUE | FL_MENU_DIVIDER);
-      else
-        menu->mode(i, FL_MENU_TOGGLE | FL_MENU_VALUE);
-      const Fl_Menu_Item &item = menu->menu()[i];
-      if(item.label()) {
-        if(val.size()) val += ", ";
-        val += item.label();
-      }
-    }
-  }
-  but->value(val.c_str());
-  but->do_callback();
-}
-
-static void multiple_selection_menu_none_cb(Fl_Widget *w, void *data)
-{
-  Fl_Input_Choice *but = (Fl_Input_Choice *)data;
-  Fl_Menu_Button *menu = but->menubutton();
-  std::string val;
-  for(int i = 0; i < menu->size() - 1; i++) {
-    int mode = menu->mode(i);
-    if(mode & FL_MENU_TOGGLE) {
-      if(mode & FL_MENU_DIVIDER)
-        menu->mode(i, FL_MENU_TOGGLE | FL_MENU_DIVIDER);
-      else
-        menu->mode(i, FL_MENU_TOGGLE);
-    }
-  }
-  but->value("");
-  but->do_callback();
-}
-
-Fl_Widget *addParameterWidget(onelab::string &p, int xx, int yy, int ww, int hh,
-                              double labelRatio, const std::string &ppath,
-                              bool highlight, Fl_Color c, Fl_Color bgc,
-                              std::list<std::string> &strings)
-{
-  strings.push_back(ppath);
-  const char *path = strings.back().c_str();
-
-  // macro button
-  if(p.getAttribute("Macro") == "Gmsh" ||
-     p.getAttribute("Macro") == "GmshMergeFile" ||
-     p.getAttribute("Macro") == "GmshParseString" ||
-     p.getAttribute("Macro") == "Action") {
-    Fl_Button *but;
-    if(p.getAttribute("Aspect") == "Button" ||
-       p.getAttribute("Aspect") == "LeftButton" ||
-       p.getAttribute("Aspect") == "MiddleButton" ||
-       p.getAttribute("Aspect") == "RightButton") {
-      but = new Fl_Button(xx, yy, ww, hh);
-      but->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
-    }
-    else if(p.getAttribute("Aspect") == "ReturnButton" ||
-            p.getAttribute("Aspect") == "LeftReturnButton" ||
-            p.getAttribute("Aspect") == "MiddleReturnButton" ||
-            p.getAttribute("Aspect") == "RightReturnButton") {
-      but = new Fl_Return_Button(xx, yy, ww, hh);
-      but->align(FL_ALIGN_CENTER | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
-    }
-    else {
-      but = new Fl_Button(xx, yy, ww / labelRatio, hh);
-      but->box(FL_FLAT_BOX);
-      but->color(bgc);
-      but->selection_color(bgc);
-      but->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
-    }
-    but->callback(onelab_string_button_cb, (void *)path);
-    if(highlight) {
-      but->color(adaptedFill(c));
-      but->labelcolor(fl_contrast(FL_FOREGROUND_COLOR, adaptedFill(c)));
-    }
-    return but;
-  }
-
-  // non-editable value
-  if(p.getReadOnly() && p.getKind() != "file") {
-    Fl_Output *but = new Fl_Output(xx, yy, ww, hh);
-    but->value(p.getValue().c_str());
-    but->align(FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
-    if(highlight) {
-      but->color(adaptedFill(c));
-      but->textcolor(fl_contrast(FL_FOREGROUND_COLOR, adaptedFill(c)));
-    }
-    return but;
-  }
-
-  // simple string (no menu)
-  if(p.getChoices().empty() && p.getKind() != "file") {
-    Fl_Input *but = new Fl_Input(xx, yy, ww, hh);
-    but->value(p.getValue().c_str());
-    but->callback(onelab_string_input_cb, (void *)path);
-    but->when(FL_WHEN_RELEASE | FL_WHEN_ENTER_KEY);
-    but->align(FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
-    if(highlight) {
-      but->color(adaptedFill(c));
-      but->textcolor(fl_contrast(FL_FOREGROUND_COLOR, adaptedFill(c)));
-    }
-    return but;
-  }
-
-  // general string input
-  Fl_Input_Choice *but = new Fl_Input_Choice(xx, yy, ww, hh);
-  std::string multipleSelection = p.getAttribute("MultipleSelection");
-  if(multipleSelection.size())
-    but->menubutton()->callback(multiple_selection_menu_cb, but);
-  std::vector<Fl_Menu_Item> menu;
-  for(std::size_t j = 0; j < p.getChoices().size(); j++) {
-    strings.push_back(p.getChoices()[j]);
-    const char *str = strings.back().c_str();
-    bool divider = ((p.getKind() == "file" || multipleSelection.size()) &&
-                    j == p.getChoices().size() - 1);
-    int choice = multipleSelection.size() ? FL_MENU_TOGGLE : 0;
-    if(multipleSelection.size() > j && multipleSelection[j] == '1')
-      choice |= FL_MENU_VALUE;
-    Fl_Menu_Item it = {str, 0, nullptr, nullptr,
-                       (int)(choice | (divider ? FL_MENU_DIVIDER : 0))};
-    menu.push_back(it);
-  }
-  if(multipleSelection.size()) {
-    Fl_Menu_Item it = {"Select All", 0, multiple_selection_menu_all_cb, but};
-    menu.push_back(it);
-    Fl_Menu_Item it2 = {"Select None", 0, multiple_selection_menu_none_cb, but};
-    menu.push_back(it2);
-  }
-  if(p.getKind() == "file") {
-    if(!p.getReadOnly()) {
-      Fl_Menu_Item it = {"Choose File...", 0,
-                         onelab_input_choice_file_chooser_cb};
-      menu.push_back(it);
-    }
-    Fl_Menu_Item it2 = {"Edit Selected File...", 0,
-                        onelab_input_choice_file_edit_cb};
-    menu.push_back(it2);
-    if(GuessFileFormatFromFileName(p.getValue()) >= 0) {
-      Fl_Menu_Item it3 = {"Merge Selected File...", 0,
-                          onelab_input_choice_file_merge_cb};
-      menu.push_back(it3);
-    }
-  }
-  Fl_Menu_Item it = {nullptr};
-  menu.push_back(it);
-  but->menubutton()->copy(&menu[0]);
-  but->value(p.getValue().c_str());
-  but->callback(onelab_string_input_choice_cb, (void *)path);
-  but->input()->when(FL_WHEN_RELEASE | FL_WHEN_ENTER_KEY);
-  // and the widget calls back on both: FLTK 1.5 passes on an Enter only with
-  // FL_WHEN_CHANGED (on the menu, its choices call back as before)
-  but->when(FL_WHEN_CHANGED | FL_WHEN_RELEASE);
-  but->align(FL_ALIGN_RIGHT | FL_ALIGN_CLIP);
-  if(highlight) {
-    but->input()->color(adaptedFill(c));
-    but->input()->textcolor(fl_contrast(FL_FOREGROUND_COLOR, adaptedFill(c)));
-  }
-  return but;
 }
 
 static void view_group_cb(Fl_Widget *w, void *data)
@@ -1613,7 +929,7 @@ void onelabGroup::setRunState(runState state)
                        _butt[1]->w() + diff, _butt[1]->h());
       _butt[1]->redraw();
     }
-    _butt[1]->callback(onelab_cb, (void *)action);
+    _butt[1]->callback(onelab_action_cb, (void *)action);
     return;
   }
 
@@ -1622,18 +938,20 @@ void onelabGroup::setRunState(runState state)
   if(state == Idle) {
     _butt[0]->activate();
     _butt[0]->label("Check");
-    _butt[0]->callback(onelab_cb, (void *)"check");
+    _butt[0]->callback([](Fl_Widget *, void *) { onelabCheck(); });
     _butt[1]->activate();
     _butt[1]->label("Run");
-    _butt[1]->callback(onelab_cb, (void *)"compute");
+    _butt[1]->callback([](Fl_Widget *, void *) { onelabCompute(); });
     _activateGearMenu(true);
   }
   else {
     _butt[0]->deactivate();
     _butt[1]->activate();
     _butt[1]->label(state == Running ? "Stop" : "Kill");
-    _butt[1]->callback(onelab_cb,
-                       state == Running ? (void *)"stop" : (void *)"kill");
+    if(state == Running)
+      _butt[1]->callback([](Fl_Widget *, void *) { onelabStop(); });
+    else
+      _butt[1]->callback([](Fl_Widget *, void *) { onelabKill(); });
     _activateGearMenu(false);
   }
 }
@@ -1752,11 +1070,11 @@ void onelabGroup::addSolver(const std::string &name,
   FlGui::instance()->onelab->rebuildSolverList();
 
   // initialize the client
-  onelab_cb(nullptr, (void *)"initialize");
+  onelabInitialize();
 }
 
 // The rows of the modules of the tree (Geometry, Mesh) from the action
-// registry (see Actions.h and actionMenus.cpp)
+// registry (see Actions.h and fltkActions.cpp)
 
 static void item_button_cb(Fl_Widget *w, void *data)
 { runItem(*(const actionItem *)data, -1); }
@@ -1765,7 +1083,7 @@ static void item_button_cb(Fl_Widget *w, void *data)
 // row that pops it up, its submenus as submenus
 void onelabGroup::_addModuleButtons(const std::string &module)
 {
-  for(const actionItem &row : GetActionMenu(module).items) {
+  for(const actionItem &row : GetActionMenu(module.c_str()).items) {
     for(const actionItem &b : row.items) {
       std::string path = "0Modules/" + module + "/" + b.label;
       if(b.kind != ItemMenu) {

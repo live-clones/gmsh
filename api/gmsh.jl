@@ -861,8 +861,12 @@ Get the boundary of the model entities `dimTags`, given as a vector of (dim,
 tag) pairs. Return in `outDimTags` the boundary of the individual entities (if
 `combined` is false) or the boundary of the combined geometrical shape formed by
 all input entities (if `combined` is true). Return tags multiplied by the sign
-of the boundary entity if `oriented` is true. Apply the boundary operator
-recursively down to dimension 0 (i.e. to points) if `recursive` is true.
+of the boundary entity if `oriented` is true: for a surface, positive if the
+curve is oriented counterclockwise around the normal of the surface; for a
+volume, the sign of the surface in the volume (with the OpenCASCADE kernel,
+positive if the normal of the surface points out of the volume). Apply the
+boundary operator recursively down to dimension 0 (i.e. to points) if
+`recursive` is true.
 
 Return `outDimTags`.
 
@@ -2098,11 +2102,14 @@ tetrahedral mesh optimizer, "Netgen" for Netgen optimizer, "HighOrder" for
 direct high-order mesh optimizer, "HighOrderElastic" for high-order elastic
 smoother, "HighOrderFastCurving" for fast curving algorithm, "Laplace2D" for
 Laplace smoothing, "Relocate2D" and "Relocate3D" for node relocation,
-"QuadQuasiStructured" for quad mesh optimization, "UntangleMeshGeometry" for
-untangling, "HXT" for tetrahedral optimisation). If `force` is set apply the
-optimization also to discrete entities. If `dimTags` (given as a vector of (dim,
-tag) pairs) is given, only apply the optimizer to the given entities. For HXT
-optimizer, the `quality` argument should be specified
+"OptimizeQuads" for the optimization of quadrangular surface meshes,
+"UntangleMeshGeometry" for untangling, "HXT" for tetrahedral optimisation). The
+methods other than the high-order ones optimize the first order mesh: the high-
+order elements are then recreated, and optimized according to the
+`Mesh.HighOrderOptimize` option. If `force` is set apply the optimization also
+to discrete entities. If `dimTags` (given as a vector of (dim, tag) pairs) is
+given, only apply the optimizer to the given entities. For HXT optimizer, the
+`quality` argument should be specified
 
 Types:
  - `method`: string
@@ -2448,9 +2455,11 @@ const get_node = getNode
     gmsh.model.mesh.setNode(nodeTag, coord, parametricCoord)
 
 Set the coordinates and the parametric coordinates (if any) of the node with tag
-`tag`. This function relies on an internal cache (a vector in case of dense node
-numbering, a map otherwise); for large meshes accessing nodes in bulk is often
-preferable.
+`tag`. The simplices computed for the polygons and polyhedra using the node are
+not computed again: reset them if need be with `setPolytopeSimplices`, giving 0
+simplices. This function relies on an internal cache (a vector in case of dense
+node numbering, a map otherwise); for large meshes accessing nodes in bulk is
+often preferable.
 
 Types:
  - `nodeTag`: size
@@ -2671,7 +2680,13 @@ elements of the corresponding type. `nodeTags` is also a vector of the same
 length as `elementTypes`; each entry is a vector of length equal to the number
 of elements of the given type times the number N of nodes for this type of
 element, that contains the node tags of all the elements of the given type,
-concatenated: [e1n1, e1n2, ..., e1nN, e2n1, ...].
+concatenated: [e1n1, e1n2, ..., e1nN, e2n1, ...]. For polygons and polyhedra
+(types 34 and 35) the number of nodes differs from one element to the next: the
+nodes of an element are its boundary nodes (the nodes returned by `getPolygons`,
+in the same order; each node of the faces returned by `getPolyhedra`, once),
+followed by the nodes that only its sub-simplices use, if they were given (see
+`getPolytopeSimplices`). The number of nodes of each element thus follows from
+`getPolygons` or `getPolyhedra`, and `getPolytopeSimplices`.
 
 Return `elementTypes`, `elementTags`, `nodeTags`.
 
@@ -2910,7 +2925,9 @@ Get the properties of an element of type `elementType`: its name
 (`localNodeCoord` vector, of length `dim` times `numNodes`) and number of
 primary (first order) nodes (`numPrimaryNodes`). Polygons and polyhedra have no
 reference element and a variable number of nodes: `numNodes` and
-`numPrimaryNodes` are -1 and `localNodeCoord` is empty.
+`numPrimaryNodes` are -1 and `localNodeCoord` is empty. Trihedra (type 140),
+which link a quadrangle to two triangles in hex-dominant meshes, have 4 nodes
+and no reference element: `localNodeCoord` is empty.
 
 Return `elementName`, `dim`, `order`, `numNodes`, `localNodeCoord`, `numPrimaryNodes`.
 
@@ -2951,9 +2968,15 @@ containing the tags (unique, strictly positive identifiers) of the elements of
 the corresponding type. `nodeTags` is a vector of length equal to the number of
 elements of the given type times the number N of nodes for this type of element,
 that contains the node tags of all the elements of the given type, concatenated:
-[e1n1, e1n2, ..., e1nN, e2n1, ...]. If `numTasks` > 1, only compute and return
-the part of the data indexed by `task` (for C++ only; output vectors must be
-preallocated).
+[e1n1, e1n2, ..., e1nN, e2n1, ...]. For polygons and polyhedra (types 34 and 35)
+the number of nodes differs from one element to the next: the nodes of an
+element are its boundary nodes (the nodes returned by `getPolygons`, in the same
+order; each node of the faces returned by `getPolyhedra`, once), followed by the
+nodes that only its sub-simplices use, if they were given (see
+`getPolytopeSimplices`). The number of nodes of each element thus follows from
+`getPolygons` or `getPolyhedra`, and `getPolytopeSimplices`. If `numTasks` > 1,
+only compute and return the part of the data indexed by `task` (for C++ only;
+output vectors must be preallocated).
 
 Return `elementTags`, `nodeTags`.
 
@@ -3167,9 +3190,12 @@ const get_polygons = getPolygons
 Add polyhedra classified on the volume `tag`. `elementTags` contains the tags
 (unique, strictly positive identifiers) of the polyhedra; if empty, new tags are
 assigned automatically. `numFaces` contains the number of faces of each
-polyhedron, `faceSizes` the number of nodes of each face, and `nodeTags` the
-tags of the nodes of all the faces, concatenated. A sub-tetrahedralization can
-be given with `setPolytopeSimplices`.
+polyhedron: [nf1, nf2, ...]; `faceSizes` the number of nodes of each face,
+polyhedron by polyhedron: [e1f1N, ..., e1f(nf1)N, e2f1N, ...], of length
+sum(numFaces); and `nodeTags` the tags of the nodes of all the faces, in the
+same order: [e1f1n1, ..., e1f1nN, e1f2n1, ..., e2f1n1, ...], of length
+sum(faceSizes). A sub-tetrahedralization can be given with
+`setPolytopeSimplices`.
 
 Types:
  - `tag`: integer
@@ -3191,10 +3217,13 @@ const add_polyhedra = addPolyhedra
 """
     gmsh.model.mesh.getPolyhedra(tag = -1)
 
-Get the polyhedra classified on the volume `tag`: their tags `elementTags`, the
-number of faces `numFaces` of each polyhedron, the number of nodes `faceSizes`
-of each face, and the tags of the nodes of all the faces concatenated in
-`nodeTags`. If `tag` < 0, get the polyhedra of all the volumes.
+Get the polyhedra classified on the volume `tag`: their tags `elementTags`: [e1,
+e2, ...], the number of faces `numFaces` of each polyhedron: [nf1, nf2, ...],
+the number of nodes `faceSizes` of each face, polyhedron by polyhedron: [e1f1N,
+..., e1f(nf1)N, e2f1N, ...], and the tags of the nodes of all the faces in the
+same order in `nodeTags`: [e1f1n1, ..., e1f1nN, e1f2n1, ..., e2f1n1, ...]. This
+is the layout taken by `addPolyhedra`. If `tag` < 0, get the polyhedra of all
+the volumes.
 
 Return `elementTags`, `numFaces`, `faceSizes`, `nodeTags`.
 
@@ -4038,11 +4067,17 @@ const get_barycenters = getBarycenters
 Get the nodes on the edges of all elements of type `elementType` classified on
 the entity of tag `tag`. `nodeTags` contains the node tags of the edges for all
 the elements: [e1a1n1, e1a1n2, e1a2n1, ...]. Data is returned by element, with
-elements in the same order as in `getElements` and `getElementsByType`. If
-`primary` is set, only the primary (begin/end) nodes of the edges are returned.
-If `tag` < 0, get the edge nodes for all entities. If `numTasks` > 1, only
-compute and return the part of the data indexed by `task` (for C++ only; output
-vector must be preallocated).
+elements in the same order as in `getElements` and `getElementsByType`. Except
+for polygons and polyhedra, the number of edges is the same for all the elements
+of a given type (e.g. 3 for triangles, 6 for tetrahedra, 12 for hexahedra), and
+is equal to the number of edges returned divided by the number of elements. A
+polygon has as many edges as nodes: use `getPolygons` to get the number of nodes
+of each polygon. A polyhedron has half as many edges as the sum of the sizes of
+its faces, each edge being shared by two faces: use `getPolyhedra` to get the
+sizes of the faces of each polyhedron. If `primary` is set, only the primary
+(begin/end) nodes of the edges are returned. If `tag` < 0, get the edge nodes
+for all entities. If `numTasks` > 1, only compute and return the part of the
+data indexed by `task` (for C++ only; output vector must be preallocated).
 
 Return `nodeTags`.
 
@@ -4075,10 +4110,15 @@ the entity of tag `tag`. `nodeTags` contains the node tags of the faces for all
 elements: [e1f1n1, ..., e1f1nN, e1f2n1, ...], and `faceSizes` the number of
 nodes of each face: [e1f1N, e1f2N, ...]. Faces are returned for each element in
 their canonical order, with elements in the same order as in `getElements` and
-`getElementsByType`. If `primary` is set, only the primary (corner) nodes of the
-faces are returned. If `tag` < 0, get the face nodes for all entities. If
-`numTasks` > 1, only compute and return the part of the data indexed by `task`
-(for C++ only; output vectors must be preallocated).
+`getElementsByType`. Except for polyhedra, the number of faces is the same for
+all the elements of a given type (e.g. 4 for tetrahedra, 5 for prisms, 6 for
+hexahedra, 1 for polygons), and is equal to the length of `faceSizes` divided by
+the number of elements; faces of different sizes (e.g. triangles and quadrangles
+for prisms and pyramids) are thus returned in a single call. Use `getPolyhedra`
+to get the number of faces of each polyhedron. If `primary` is set, only the
+primary (corner) nodes of the faces are returned. If `tag` < 0, get the face
+nodes for all entities. If `numTasks` > 1, only compute and return the part of
+the data indexed by `task` (for C++ only; output vectors must be preallocated).
 
 Return `nodeTags`, `faceSizes`.
 
@@ -4146,28 +4186,30 @@ end
 const get_element_face_nodes_by_type = getElementFaceNodesByType
 
 """
-    gmsh.model.mesh.getGhostElements(dim, tag)
+    gmsh.model.mesh.getGhostElements(partition)
 
-Get the ghost elements `elementTags` and their associated `partitions` stored in
-the ghost entity of dimension `dim` and tag `tag`.
+Get the tags `elementTags` of the ghost elements of the partition `partition`,
+i.e. of the elements of other partitions that share a node with its elements
+(see the `Mesh.PartitionCreateGhostCells` option), and the partitions
+`partitions` they belong to (0 for an element of an entity shared by several
+partitions).
 
 Return `elementTags`, `partitions`.
 
 Types:
- - `dim`: integer
- - `tag`: integer
+ - `partition`: integer
  - `elementTags`: vector of sizes
  - `partitions`: vector of integers
 """
-function getGhostElements(dim, tag)
+function getGhostElements(partition)
     api_elementTags_ = Ref{Ptr{Csize_t}}()
     api_elementTags_n_ = Ref{Csize_t}()
     api_partitions_ = Ref{Ptr{Cint}}()
     api_partitions_n_ = Ref{Csize_t}()
     ierr = Ref{Cint}()
     ccall((:gmshModelMeshGetGhostElements, gmsh.lib), Cvoid,
-          (Cint, Cint, Ptr{Ptr{Csize_t}}, Ptr{Csize_t}, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}),
-          dim, tag, api_elementTags_, api_elementTags_n_, api_partitions_, api_partitions_n_, ierr)
+          (Cint, Ptr{Ptr{Csize_t}}, Ptr{Csize_t}, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}),
+          partition, api_elementTags_, api_elementTags_n_, api_partitions_, api_partitions_n_, ierr)
     ierr[] != 0 && error(gmsh.logger.getLastError())
     elementTags = unsafe_wrap(Array, api_elementTags_[], api_elementTags_n_[], own = true)
     partitions = unsafe_wrap(Array, api_partitions_[], api_partitions_n_[], own = true)
@@ -4292,12 +4334,73 @@ end
 const remove_size_callback = removeSizeCallback
 
 """
+    gmsh.model.mesh.setMetricCallback(callback)
+
+Set a mesh metric callback for the current model. The callback function should
+take seven arguments as input (`dim`, `tag`, `x`, `y`, `z`, `lc` and `metric`).
+The first two integer arguments correspond to the dimension `dim` and tag `tag`
+of the entity being meshed. The next four double precision arguments correspond
+to the coordinates `x`, `y` and `z` around which to prescribe the metric and to
+the (smallest) mesh size `lc` that would be prescribed if the callback had not
+been called. The last argument `metric` contains the 6 components of the
+symmetric metric tensor that would be prescribed if the callback had not been
+called, given as [m11, m21, m22, m31, m32, m33]. The callback function should
+modify `metric` in place; in Python, Julia and JavaScript it can also return the
+desired metric, as 6 components, a 3x3 matrix or a single mesh size. The metric
+callback is called after the mesh size callback; meshing algorithms that do not
+support anisotropic mesh sizes use the smallest size prescribed by the metric.
+
+Types:
+ - `callback`: 
+"""
+function setMetricCallback(callback)
+    function api_callback__(dim, tag, x, y, z, lc, metric, data)
+        m = unsafe_wrap(Array, metric, 6)
+        r = callback(dim, tag, x, y, z, lc, m)
+        if r isa Number
+            m .= (1 / r^2, 0, 1 / r^2, 0, 0, 1 / r^2)
+        elseif r isa AbstractMatrix
+            m .= (r[1, 1], r[2, 1], r[2, 2], r[3, 1], r[3, 2], r[3, 3])
+        elseif r !== nothing
+            m .= r
+        end
+        return nothing
+    end
+    api_callback_ = @cfunction($api_callback__, Cvoid, (Cint, Cint, Cdouble, Cdouble, Cdouble, Cdouble, Ptr{Cdouble}, Ptr{Cvoid}))
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshSetMetricCallback, gmsh.lib), Cvoid,
+          (Ptr{Cvoid}, Ptr{Cvoid}, Ptr{Cint}),
+          api_callback_, C_NULL, ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const set_metric_callback = setMetricCallback
+
+"""
+    gmsh.model.mesh.removeMetricCallback()
+
+Remove the mesh metric callback from the current model.
+"""
+function removeMetricCallback()
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshRemoveMetricCallback, gmsh.lib), Cvoid,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const remove_metric_callback = removeMetricCallback
+
+"""
     gmsh.model.mesh.setTransfiniteCurve(tag, numNodes, meshType = "Progression", coef = 1.)
 
 Set a transfinite meshing constraint on the curve `tag`, with `numNodes` nodes
 distributed according to `meshType` and `coef`. Currently supported types are
 "Progression" (geometrical progression with power `coef`), "Bump" (refinement
-toward both extremities of the curve) and "Beta" (beta law).
+toward both extremities of the curve), "Beta" (beta law), and "ProgressionSize",
+"BumpSize" and "BetaSize" (the same laws, with `coef` the size of the first
+element, or of the elements at both extremities for "BumpSize"). A negative
+`coef` reverses the direction of the curve.
 
 Types:
  - `tag`: integer
@@ -4527,8 +4630,8 @@ const set_compound = setCompound
 
 Set meshing constraints on the bounding surfaces of the volume of tag `tag` so
 that all surfaces are oriented with outward pointing normals; and if a mesh
-already exists, reorient it. Currently only available with the OpenCASCADE
-kernel, as it relies on the STL triangulation.
+already exists, reorient it. The orientation is computed from the surface mesh,
+for any CAD kernel.
 
 Types:
  - `tag`: integer
@@ -4843,9 +4946,16 @@ space type `functionSpaceType`. If `returnCoord` is set, the `coord` and
 `coordMaster` vectors contain the x, y, z coordinates locating basis functions
 for sorting purposes. For the hierarchical function spaces, the elements must be
 oriented with `periodic` set in `getBasisFunctionsOrientation`: the basis
-function of each key is then the basis function of its master key. On surfaces,
-the keys of "HdivLegendre" function spaces are those of the face functions of
-the 3D elements.
+function of each key is then the basis function of its master key. The master
+keys are at the end of the chains of periodic entities, so that they are never
+periodic themselves: e.g. for a cell periodic in x and y, the master keys of the
+edges along the corner x = 1, y = 1 are those of the edges along x = 0, y = 0,
+and not those along x = 0, y = 1, which are periodic in y. Such a master key may
+lie off the master entity `tagMaster`: the location of its key (`coord`) is then
+that of the master key (`coordMaster`) moved by a composition of the periodic
+transformations (e.g. the sum of the translations in x and y). On surfaces, the
+keys of "HdivLegendre" function spaces are those of the face functions of the 3D
+elements.
 
 Return `tagMaster`, `typeKeys`, `typeKeysMaster`, `entityKeys`, `entityKeysMaster`, `coord`, `coordMaster`.
 
@@ -5768,9 +5878,11 @@ const add_compound_bspline = addCompoundBSpline
 Add a curve loop (a closed wire) in the built-in CAD representation, formed by
 the curves `curveTags`. `curveTags` should contain (signed) tags of model
 entities of dimension 1 forming a closed loop: a negative tag signifies that the
-underlying curve is considered with reversed orientation. If `tag` is positive,
-set the tag explicitly; otherwise a new tag is selected automatically. If
-`reorient` is set, automatically reorient the curves if necessary. Return the
+underlying curve is considered with reversed orientation. The curves can be
+given in any order, but their orientations must be consistent, unless `reorient`
+is set: in that case the curves are automatically reoriented if necessary. The
+curve loop is oriented according to its first curve. If `tag` is positive, set
+the tag explicitly; otherwise a new tag is selected automatically. Return the
 tag of the curve loop.
 
 Return an integer.
@@ -6509,7 +6621,11 @@ const set_size = setSize
 Set a transfinite meshing constraint on the curve `tag` in the built-in CAD
 kernel representation, with `numNodes` nodes distributed according to `meshType`
 and `coef`. Currently supported types are "Progression" (geometrical progression
-with power `coef`) and "Bump" (refinement toward both extremities of the curve).
+with power `coef`), "Bump" (refinement toward both extremities of the curve),
+"Beta" (beta law), and "ProgressionSize", "BumpSize" and "BetaSize" (the same
+laws, with `coef` the size of the first element, or of the elements at both
+extremities for "BumpSize"). A negative `coef` reverses the direction of the
+curve.
 
 Types:
  - `tag`: integer
@@ -6967,8 +7083,10 @@ const add_bezier = addBezier
     gmsh.model.occ.addWire(curveTags, tag = -1, checkClosed = false)
 
 Add a wire (open or closed) in the OpenCASCADE CAD representation, formed by the
-curves `curveTags`. Note that an OpenCASCADE wire can be made of curves that
-share geometrically identical (but topologically different) points. If `tag` is
+curves `curveTags`, given in any order and orientation: the wire is oriented
+according to the orientation of its first curve, reversed if its tag is
+negative. Note that an OpenCASCADE wire can be made of curves that share
+geometrically identical (but topologically different) points. If `tag` is
 positive, set the tag explicitly; otherwise a new tag is selected automatically.
 Return the tag of the wire.
 
@@ -6994,10 +7112,10 @@ const add_wire = addWire
 
 Add a curve loop (a closed wire) in the OpenCASCADE CAD representation, formed
 by the curves `curveTags`. `curveTags` should contain tags of curves forming a
-closed loop. Negative tags can be specified for compatibility with the built-in
-kernel, but are simply ignored: the wire is oriented according to the
-orientation of its first curve. Note that an OpenCASCADE curve loop can be made
-of curves that share geometrically identical (but topologically different)
+closed loop, in any order and orientation: the curve loop is oriented according
+to the orientation of its first curve, reversed if its tag is negative (the
+signs of the other tags are ignored). Note that an OpenCASCADE curve loop can be
+made of curves that share geometrically identical (but topologically different)
 points. If `tag` is positive, set the tag explicitly; otherwise a new tag is
 selected automatically. Return the tag of the curve loop.
 
@@ -7716,7 +7834,10 @@ type of sweep can be specified with `trihedron` (possible values:
 "DiscreteTrihedron", "CorrectedFrenet", "Fixed", "Frenet", "ConstantNormal",
 "Darboux", "GuideAC", "GuidePlan", "GuideACWithContact",
 "GuidePlanWithContact"). If `trihedron` is not provided, "DiscreteTrihedron" is
-assumed. Return the pipe in `outDimTags`.
+assumed. Return the pipe in `outDimTags`, as for `extrude`: for each entity, the
+entity at the end of the wire, the swept entity and the lateral entities (if
+`Geometry.ExtrudeReturnLateralEntities` is set). For a curve or a point along a
+wire of several curves, only the swept entities are returned.
 
 Return `outDimTags`.
 
@@ -8161,12 +8282,11 @@ the entities `objectDimTags` and `toolDimTags` (given as vectors of (dim, tag)
 pairs) in the OpenCASCADE CAD representation, making all interfaces conformal.
 When applied to entities of different dimensions, the lower dimensional entities
 will be automatically embedded in the higher dimensional entities if they are
-not on their boundary. In order to preserve entity tags, entities should be
-provided in ascending dimension order. Return the resulting entities in
-`outDimTags`, and the correspondance between input and resulting entities in
-`outDimTagsMap`. If `tag` is positive, try to set the tag explicitly (only valid
-if the boolean operation results in a single entity). Remove the object if
-`removeObject` is set. Remove the tool if `removeTool` is set.
+not on their boundary. Return the resulting entities in `outDimTags`, and the
+correspondance between input and resulting entities in `outDimTagsMap`. If `tag`
+is positive, try to set the tag explicitly (only valid if the boolean operation
+results in a single entity). Remove the object if `removeObject` is set. Remove
+the tool if `removeTool` is set.
 
 Return `outDimTags`, `outDimTagsMap`.
 
@@ -8428,11 +8548,18 @@ end
 const remove_all_duplicates = removeAllDuplicates
 
 """
-    gmsh.model.occ.healShapes(dimTags = Tuple{Cint,Cint}[], tolerance = 1e-8, fixDegenerated = true, fixSmallEdges = true, fixSmallFaces = true, sewFaces = true, makeSolids = true)
+    gmsh.model.occ.healShapes(dimTags = Tuple{Cint,Cint}[], tolerance = 1e-8, fixDegenerated = true, fixSmallEdges = true, fixSmallFaces = true, sewFaces = true, makeSolids = true, fixTolerances = true)
 
 Apply various healing procedures to the entities `dimTags` (given as a vector of
 (dim, tag) pairs), or to all the entities in the model if `dimTags` is empty, in
-the OpenCASCADE CAD representation. Return the healed entities in `outDimTags`.
+the OpenCASCADE CAD representation: recompute the tolerances to the smallest
+ones the geometry needs (if `fixTolerances` is set), fix the degenerated curves
+and surfaces, the small curves and the small surfaces, sew the surfaces sharing
+geometrically identical curves (with tolerance `tolerance`), and make volumes
+from the closed shells of surfaces bounding no volume. The entities are healed
+together, the changes applied to the rest of the model, and the entities keep
+their tag unless they are removed or merged. Return the healed entities in
+`outDimTags`.
 
 Return `outDimTags`.
 
@@ -8445,16 +8572,17 @@ Types:
  - `fixSmallFaces`: boolean
  - `sewFaces`: boolean
  - `makeSolids`: boolean
+ - `fixTolerances`: boolean
 """
-function healShapes(dimTags = Tuple{Cint,Cint}[], tolerance = 1e-8, fixDegenerated = true, fixSmallEdges = true, fixSmallFaces = true, sewFaces = true, makeSolids = true)
+function healShapes(dimTags = Tuple{Cint,Cint}[], tolerance = 1e-8, fixDegenerated = true, fixSmallEdges = true, fixSmallFaces = true, sewFaces = true, makeSolids = true, fixTolerances = true)
     api_outDimTags_ = Ref{Ptr{Cint}}()
     api_outDimTags_n_ = Ref{Csize_t}()
     api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
     api_dimTags_n_ = length(api_dimTags_)
     ierr = Ref{Cint}()
     ccall((:gmshModelOccHealShapes, gmsh.lib), Cvoid,
-          (Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Cdouble, Cint, Cint, Cint, Cint, Cint, Ptr{Cint}),
-          api_outDimTags_, api_outDimTags_n_, api_dimTags_, api_dimTags_n_, tolerance, fixDegenerated, fixSmallEdges, fixSmallFaces, sewFaces, makeSolids, ierr)
+          (Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Cdouble, Cint, Cint, Cint, Cint, Cint, Cint, Ptr{Cint}),
+          api_outDimTags_, api_outDimTags_n_, api_dimTags_, api_dimTags_n_, tolerance, fixDegenerated, fixSmallEdges, fixSmallFaces, sewFaces, makeSolids, fixTolerances, ierr)
     ierr[] != 0 && error(gmsh.logger.getLastError())
     tmp_api_outDimTags_ = unsafe_wrap(Array, api_outDimTags_[], api_outDimTags_n_[], own = true)
     outDimTags = [ (tmp_api_outDimTags_[i], tmp_api_outDimTags_[i+1]) for i in 1:2:length(tmp_api_outDimTags_) ]
@@ -10543,7 +10671,7 @@ Triangulate the points given in the `coordinates` vector as concatenated pairs
 of u, v coordinates, with (optional) constrained edges given in the `edges`
 vector as pairs of indexes (with numbering starting at 1), and return the
 triangles as concatenated triplets of point indexes (with numbering starting at
-1) in `triangles`.
+1), oriented counterclockwise in the (u, v) plane, in `triangles`.
 
 Return `triangles`.
 
@@ -10571,8 +10699,12 @@ Tetrahedralize the points given in the `coordinates` vector as concatenated
 triplets of x, y, z coordinates, with (optional) constrained triangles given in
 the `triangles` vector as triplets of indexes (with numbering starting at 1),
 and return the tetrahedra as concatenated quadruplets of point indexes (with
-numbering starting at 1) in `tetrahedra`. Steiner points might be added in the
-`steiner` vector.
+numbering starting at 1) in `tetrahedra`. The tetrahedra fill the convex hull of
+the points; a point with the coordinates of another is in no tetrahedron. The
+points are tetrahedralized with the Delaunay, parallel Delaunay or HXT algorithm
+depending on the `Mesh.Algorithm3D` option. Steiner points might be added in the
+`steiner` vector to recover the constrained triangles: they are numbered after
+the given points.
 
 Return `tetrahedra`, `steiner`.
 
@@ -10663,6 +10795,29 @@ function setNumber(name, option, value)
     return nothing
 end
 const set_number = setNumber
+
+"""
+    gmsh.plugin.setNumbers(name, option, values)
+
+Set the option `option`, a list of numbers, to `values` for plugin `name`.
+Plugins available in the official Gmsh release are listed in the "Gmsh plugins"
+chapter of the Gmsh reference manual
+(https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-plugins).
+
+Types:
+ - `name`: string
+ - `option`: string
+ - `values`: vector of doubles
+"""
+function setNumbers(name, option, values)
+    ierr = Ref{Cint}()
+    ccall((:gmshPluginSetNumbers, gmsh.lib), Cvoid,
+          (Ptr{Cchar}, Ptr{Cchar}, Ptr{Cdouble}, Csize_t, Ptr{Cint}),
+          name, option, convert(Vector{Cdouble}, values), length(values), ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const set_numbers = setNumbers
 
 """
     gmsh.plugin.setString(name, option, value)
@@ -10883,8 +11038,8 @@ end
 Run the event loop of the graphical user interface, i.e. repeatedly call
 `wait()`. First automatically create the user interface if it has not yet been
 initialized. If an `optionFileName` is given, load it before entering the loop,
-and save all options and visibility information into it after exiting the loop.
-Can only be called in the main thread.
+and save all options, and the visibility and colors of the entities, into it
+after exiting the loop. Can only be called in the main thread.
 
 Types:
  - `optionFileName`: string

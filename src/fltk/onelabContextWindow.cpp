@@ -13,6 +13,8 @@
 #include "paletteWindow.h"
 #include "onelab.h"
 #include "onelabGroup.h"
+#include "onelabActions.h"
+#include "onelabParameters.h"
 #include "onelabContextWindow.h"
 #include "drawContext.h"
 
@@ -143,7 +145,7 @@ static void choice_cb(Fl_Widget *w, void *data)
   // allow the solver code to react to the selection of the elementary or
   // physical group
   if(CTX::instance()->solver.autoCheck)
-     onelab_cb(nullptr, (void *)"check");
+     onelabCheck();
 }
 
 onelabContextWindow::onelabContextWindow(int deltaFontSize)
@@ -182,7 +184,6 @@ onelabContextWindow::~onelabContextWindow()
 
 void onelabContextWindow::show(int dim, int tag)
 {
-  FlGui::instance()->lastContextWindow = win;
 
   _dim = dim;
   _tag = tag;
@@ -241,6 +242,7 @@ void onelabContextWindow::rebuild()
   });
 }
 
+// (run at each rebuild of the tree, see FlGui::rebuildTree())
 void onelabContextWindow::_rebuild()
 {
   // no entity selected, or not any more: its parameters go with it
@@ -267,7 +269,6 @@ void onelabContextWindow::_rebuild()
     if(!*alive) return;
   }
 
-  // (this is called every time the main ONELAB tree is rebuilt)
   for(auto w : del) Fl::delete_widget(w);
   _onelabWidgets.clear();
 

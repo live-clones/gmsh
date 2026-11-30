@@ -149,6 +149,8 @@ public:
 class FieldManager : public std::map<int, Field *> {
 private:
   int _backgroundField;
+  // the PACK guiding field (-1 if none: 0 is a valid user field id)
+  int _guidingField;
   std::vector<int> _boundaryLayerFields;
 
 public:
@@ -180,6 +182,14 @@ public:
       addBoundaryLayerFieldId(tags[i]);
   }
   inline int getBackgroundField() { return _backgroundField; }
+  // scaled cross field of the PACK mesher, kept apart from the
+  // background (size) field, under an id no user field is expected to use
+  void setGuidingField(int iView);
+  void clearGuidingField();
+  inline int getGuidingField() { return _guidingField; }
+  // the guiding field if any, else the background field if it is a vector
+  // field, else nullptr
+  Field *getDirectionField();
   inline int getNumBoundaryLayerFields()
   {
     return (int)_boundaryLayerFields.size();

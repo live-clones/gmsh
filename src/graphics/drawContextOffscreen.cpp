@@ -50,12 +50,15 @@ bool drawContextOffscreen::begin(int width, int height, double scale,
   _screen = screen;
   // the view of the options (a window takes it from them when it is made);
   // with the context current, as what the previous view holds (images) goes
-  // with it
-  if(!screen || !_ctx || _viewFromOptions) {
+  // with it. On the screen the view is reset in place: the scene of the web
+  // page keeps a pointer to it
+  if(!screen || !_ctx) {
     delete _ctx;
     _ctx = new drawContext();
-    _viewFromOptions = false;
   }
+  else if(_viewFromOptions)
+    _ctx->initView();
+  _viewFromOptions = false;
   // line widths and point sizes in pixels of the screen, as on the desktop;
   // scaled in a picture
   glImmediate::pixelScale(screen ? 1. : scale);
@@ -94,7 +97,7 @@ void drawContextOffscreen::drawCurrentOpenglWindow(bool make_current,
   _ctx->viewport[2] = (int)(_width / _scale + 0.5);
   _ctx->viewport[3] = (int)(_height / _scale + 0.5);
   _ctx->setHighResolutionPixelFactor(_scale);
-  glViewport(0, 0, _width, _height);
+  gmshViewport(0, 0, _width, _height);
   setPixelFactor(_scale);
 
   drawContext::setClearColor();
@@ -108,6 +111,7 @@ void drawContextOffscreen::drawCurrentOpenglWindow(bool make_current,
     _ctx->draw3d();
     memcpy(_frameView, _ctx->model, sizeof(_frameView));
   }
+  if(afterScene) afterScene(_width, _height);
   _ctx->draw2d();
   // all the frames of the studio shading, as a print of a window has them; on
   // the screen, they are added a few at a time (see drawStudioFrames())
@@ -128,7 +132,7 @@ bool drawContextOffscreen::drawStudioFrames(double budget)
   if(!_ctx || !_screen || !glShader::enabled() || ctx->shading < 1) return false;
   int n = ctx->studioSamples;
   if(_ctx->studioSample + 1 >= n) return false;
-  glViewport(0, 0, _width, _height);
+  gmshViewport(0, 0, _width, _height);
   setPixelFactor(_scale);
   if(!_ctx->drawStudioFrames(_ctx->studioSample + 1, _width, _height,
                              _frameView, budget))

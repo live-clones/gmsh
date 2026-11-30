@@ -32,9 +32,13 @@
 #include <Geom_SphericalSurface.hxx>
 #include <Geom_SurfaceOfRevolution.hxx>
 #include <Geom_ToroidalSurface.hxx>
+#include <IntTools_FClass2d.hxx>
 #include <IntTools_Context.hxx>
 #include <ShapeAnalysis.hxx>
 #include <BRep_Tool.hxx>
+#include <ShapeAnalysis_Surface.hxx>
+#include <Precision.hxx>
+#include <gp_Pnt2d.hxx>
 #include <ShapeFix_Wire.hxx>
 #include <Standard_Version.hxx>
 #include <TopExp_Explorer.hxx>
@@ -55,8 +59,22 @@ OCCFace::OCCFace(GModel *m, TopoDS_Face s, int num)
     writeBREP("debugSurface.brep");
 }
 
+OCCFace::~OCCFace()
+{
+  _clearClassifiers();
+  for(std::size_t i = 0; i < _projectors.size(); i++) delete _projectors[i];
+}
+
+void OCCFace::_clearClassifiers()
+{
+  for(std::size_t i = 0; i < _classifiers.size(); i++)
+    delete _classifiers[i];
+  _classifiers.clear();
+}
+
 void OCCFace::_setup()
 {
+  _clearClassifiers();
   edgeLoops.clear();
   l_edges.clear();
   l_dirs.clear();
@@ -117,7 +135,11 @@ void OCCFace::_setup()
       el.recompute(edges);
     }
     if(!el.check()) {
-      Msg::Error("Could not fix wire in surface %d", tag());
+      // the surface is kept (meshing it will fail with its own error): don't
+      // abort the import of the rest of the model (#3090)
+      Msg::Warning("Could not fix wire in surface %d (healing the shapes, "
+                   "e.g. with Geometry.OCCFixDegenerated, may help)",
+                   tag());
       el.print();
     }
 
@@ -145,8 +167,32 @@ void OCCFace::_setup()
     if(!v) { Msg::Error("Unknown point in surface %d", tag()); }
     else if(vertex.Orientation() == TopAbs_INTERNAL &&
             CTX::instance()->geom.occAutoEmbed) {
-      Msg::Debug("Adding embedded point %d in surface %d", v->tag(), tag());
-      embedded_vertices.insert(v);
+      // A point with a large tolerance can be given as internal to a surface
+      // it is far from: OpenCASCADE takes a point for a ball of the radius of
+      // its tolerance, and the boolean operations find it on every surface
+      // that the ball touches. Embedding it would drag the mesh of the
+      // surface to the point. (Only such a point can be far from the surface,
+      // so the others, i.e. all of them in a sound model, cost nothing.)
+      double tol = BRep_Tool::Tolerance(vertex), dist = 0.;
+      bool far = false;
+      if(tol > 1e-5) {
+        gp_Pnt pnt = BRep_Tool::Pnt(vertex);
+        ShapeAnalysis_Surface sas(BRep_Tool::Surface(_s));
+        gp_Pnt2d uv = sas.ValueOfUV(pnt, Precision::Confusion());
+        dist = sas.Value(uv).Distance(pnt);
+        Bnd_Box box;
+        BRepBndLib::Add(_s, box);
+        far = dist > 1e-4 * (box.IsVoid() ? 0. : sqrt(box.SquareExtent()));
+      }
+      if(far) {
+        Msg::Warning("Point %d is internal to surface %d for OpenCASCADE but "
+                     "at distance %g from it (the tolerance of the point is "
+                     "%g): not embedding it", v->tag(), tag(), dist, tol);
+      }
+      else {
+        Msg::Debug("Adding embedded point %d in surface %d", v->tag(), tag());
+        embedded_vertices.insert(v);
+      }
     }
   }
 
@@ -186,6 +232,7 @@ void OCCFace::_setup()
   _projectorBounds[3] = vmax;
   _projectors.resize(std::max(1, Msg::GetMaxThreads()), nullptr);
   _localProjectors.resize(_projectors.size());
+  _classifiers.resize(_projectors.size(), nullptr);
   _tolerance = BRep_Tool::Tolerance(_s);
 
   if(OCCFace::geomType() == GEntity::Sphere) {
@@ -264,8 +311,7 @@ SVector3 OCCFace::normal(const SPoint2 &param) const
   SVector3 t2(dv.X(), dv.Y(), dv.Z());
   SVector3 n(crossprod(t1, t2));
   n.normalize();
-  if(_s.Orientation() == TopAbs_REVERSED) return n * (-1.);
-  return n;
+  return n * (double)normalOrientation();
 }
 
 std::pair<SVector3, SVector3> OCCFace::firstDer(const SPoint2 &param) const
@@ -329,8 +375,24 @@ const Handle(ShapeAnalysis_Surface) & OCCFace::_localProjector() const
   return _localProjectors[t];
 }
 
+IntTools_FClass2d *OCCFace::_classifier() const
+{
+  const std::size_t t = (std::size_t)Msg::GetThreadNum();
+  if(t >= _classifiers.size()) return nullptr;
+  if(!_classifiers[t]) {
+    try {
+      _classifiers[t] = new IntTools_FClass2d(_s, _tolerance);
+    } catch(Standard_Failure &err) {
+      Msg::Debug("Could not initialize OpenCASCADE 2D classifier for surface "
+                 "%d: %s",
+                 tag(), err.GetMessageString());
+    }
+  }
+  return _classifiers[t];
+}
+
 bool OCCFace::_project(const double p[3], double uv[2], double xyz[3],
-                       const double *initialGuess) const
+                       const double *initialGuess, bool trustedGuess) const
 {
   gp_Pnt pnt(p[0], p[1], p[2]);
 
@@ -340,7 +402,8 @@ bool OCCFace::_project(const double p[3], double uv[2], double xyz[3],
   // is very slow on B-splines. NextValueOfUV() falls back on the global search
   // by itself if the local search does not converge.
   const Handle(ShapeAnalysis_Surface) &localProjector = _localProjector();
-  if(initialGuess && CTX::instance()->geom.occFastProjection &&
+  if(initialGuess &&
+     (trustedGuess || CTX::instance()->geom.occFastProjection) &&
      !localProjector.IsNull()) {
     try {
       gp_Pnt2d uvGuess(initialGuess[0], initialGuess[1]);
@@ -407,15 +470,55 @@ GPoint OCCFace::closestPoint(const SPoint3 &qp,
   }
 }
 
+GPoint OCCFace::closestPointFromTrustedGuess(
+  const SPoint3 &qp, const double initialGuess[2]) const
+{
+  if(CTX::instance()->geom.occUseGenericClosestPoint)
+    return GFace::closestPoint(qp, initialGuess);
+  double uv[2], xyz[3];
+  if(_project(qp.data(), uv, xyz, initialGuess, true))
+    return GPoint(xyz[0], xyz[1], xyz[2], this, uv);
+  return GFace::closestPoint(qp, initialGuess);
+}
+
+// the size of the surface (the diagonal of its bounding box), computed once
+double OCCFace::_size() const
+{
+  double diag = _diag;
+  if(diag < 0.) {
+    diag = 0.;
+    try {
+      Bnd_Box b;
+      BRepBndLib::Add(_s, b, false);
+      if(!b.IsVoid()) diag = sqrt(b.SquareExtent());
+    } catch(Standard_Failure &err) {
+      Msg::Debug("OpenCASCADE exception %s", err.GetMessageString());
+    }
+    _diag = diag;
+  }
+  return diag;
+}
+
 SPoint2 OCCFace::parFromPoint(const SPoint3 &qp, bool onSurface,
                               bool convTestXYZ) const
 {
   // less robust but can be much faster
   if(CTX::instance()->geom.occUseGenericClosestPoint)
     return GFace::parFromPoint(qp, onSurface, convTestXYZ);
-  double uv[2];
-  if(_project(qp.data(), uv, nullptr))
+  double uv[2], xyz[3];
+  if(_project(qp.data(), uv, xyz)) {
+    // the point is meant to be on the surface: OpenCASCADE can miss it when
+    // the model is small, e.g. on an extruded B-spline a few millimetres long
+    // (#2421) - then try the generic inversion, and keep the closest result
+    const double d = qp.distance(SPoint3(xyz[0], xyz[1], xyz[2]));
+    if(!onSurface || d <= _tolerance || d <= 1e-6 * _size())
+      return SPoint2(uv[0], uv[1]);
+    SPoint2 uv2 = GFace::parFromPoint(qp, true, true);
+    GPoint p2 = point(uv2.x(), uv2.y());
+    if(p2.succeeded() && qp.distance(SPoint3(p2.x(), p2.y(), p2.z())) < d)
+      return uv2;
     return SPoint2(uv[0], uv[1]);
+  }
   else // fallback: force convergence test in XYZ coordinates
     return GFace::parFromPoint(qp, true, true);
 }
@@ -556,6 +659,13 @@ double OCCFace::curvatures(const SPoint2 &param, SVector3 &dirMax,
 bool OCCFace::containsPoint(const SPoint3 &pt) const
 {
   const double tolerance = BRep_Tool::Tolerance(_s);
+  // the point must be on the surface: the classifier below only classifies its
+  // projection on the surface, at whatever distance (e.g. a point on the top
+  // face of a box is "inside" all the faces of the box)
+  double uv[2], xyz[3];
+  if(!_project(pt.data(), uv, xyz) ||
+     pt.distance(SPoint3(xyz[0], xyz[1], xyz[2])) > tolerance)
+    return false;
   BRepClass_FaceClassifier faceClassifier;
   faceClassifier.Perform(_s, gp_Pnt{pt.x(), pt.y(), pt.z()}, tolerance);
   const TopAbs_State state = faceClassifier.State();
@@ -564,9 +674,22 @@ bool OCCFace::containsPoint(const SPoint3 &pt) const
 
 bool OCCFace::containsParam(const SPoint2 &pt)
 {
-  const double tolerance = BRep_Tool::Tolerance(_s);
+  if(IntTools_FClass2d *classifier = _classifier()) {
+    try {
+      const TopAbs_State state =
+        classifier->Perform(gp_Pnt2d{pt.x(), pt.y()});
+      if(state != TopAbs_UNKNOWN)
+        return (state == TopAbs_IN || state == TopAbs_ON);
+    } catch(Standard_Failure &err) {
+      delete classifier;
+      _classifiers[Msg::GetThreadNum()] = nullptr;
+      Msg::Debug("OpenCASCADE 2D classifier failed on surface %d: %s; using "
+                 "the face classifier",
+                 tag(), err.GetMessageString());
+    }
+  }
   BRepClass_FaceClassifier faceClassifier;
-  faceClassifier.Perform(_s, gp_Pnt2d{pt.x(), pt.y()}, tolerance);
+  faceClassifier.Perform(_s, gp_Pnt2d{pt.x(), pt.y()}, _tolerance);
   const TopAbs_State state = faceClassifier.State();
   return (state == TopAbs_IN || state == TopAbs_ON);
 }

@@ -46,53 +46,15 @@
 
 #ifndef SWIG
 #include "petsc.h"
+#if(PETSC_VERSION_MAJOR < 3) ||                                                \
+  ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR < 12))
+#error "Gmsh requires PETSc 3.12 or newer"
+#endif
 #include "petscksp.h"
 #else
 typedef struct _p_Mat *Mat;
 typedef struct _p_Vec *Vec;
 typedef struct _p_KSP *KSP;
-#endif
-
-// support old PETSc version, try to avoid using PETSC_VERSION in other places
-#if PETSC_VERSION_RELEASE != 0 &&                                              \
-  (PETSC_VERSION_MAJOR < 3 ||                                                  \
-   (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 2))
-#define KSPDestroy(k) KSPDestroy(*(k))
-#define MatDestroy(m) MatDestroy(*(m))
-#define VecDestroy(v) VecDestroy(*(v))
-#define PetscViewerDestroy(v) PetscViewerDestroy(*(v))
-#define PetscBool PetscTruth
-#define PetscOptionsGetBool PetscOptionsGetTruth
-#endif
-
-// The petsc3.5 change log says:
-// "KSPSetOperators() no longer has the MatStructure argument. The Mat objects
-// now track that information themselves. Use KPS/PCSetReusePreconditioner() to
-// prevent the recomputation of the preconditioner if the operator changed in
-// the way that SAME_PRECONDITIONER did with KSPSetOperators()" So I guess this
-// should be called with PETSC_TRUE as second argument only for
-// SAME_PRECONDITIONER and false otherwise (i.e. for SAME_NONZERO_PATTERN,
-// DIFFRENT_NONZERO_PATTERN) but it is a guess...
-#if(PETSC_VERSION_MAJOR < 3 ||                                                 \
-    (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 5))
-#define KSPSetOperators(_ksp, _a, _b, SAME_PRECONDITIONER)                     \
-  KSPSetOperators(_ksp, _a, _b, SAME_PRECONDITIONER)
-#else
-#define SAME_PRECONDITIONER 999
-#define KSPSetOperators(_ksp, _a, _b, OPT_PRECON)                              \
-  (KSPSetOperators(_ksp, _a, _b),                                              \
-   KSPSetReusePreconditioner(_ksp,                                             \
-                             PetscBool(OPT_PRECON == SAME_PRECONDITIONER)))
-#endif
-
-// Deprecated method PetscViewerSetFormat starts 3.7 the only instance we use
-// can be replaced by PetscViewerPushFormat as we do not change the format of
-// the same viewer in such a case PetscViewerPopFormat should be used and the
-// following will not work
-#if(PETSC_VERSION_MAJOR < 3 ||                                                 \
-    (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 7))
-#define PetscViewerPushFormat(viewer, format)                                  \
-  PetscViewerSetFormat(viewer, format)
 #endif
 
 template <class scalar> class linearSystemPETSc : public linearSystem<scalar> {

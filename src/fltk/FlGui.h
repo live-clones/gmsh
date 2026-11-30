@@ -12,7 +12,9 @@
 #include <vector>
 #include <thread>
 #include "SPoint2.h"
+#include "scenePicks.h"
 #include "gmshScheme.h"
+#include "GuiListener.h"
 
 #define GMSH_WINDOW_BOX FL_FLAT_BOX
 #define GMSH_SIMPLE_RIGHT_BOX (Fl_Boxtype)(FL_FREE_BOXTYPE + 1)
@@ -36,8 +38,9 @@ class paletteWindow;
 class Fl_Window;
 class graphicWindow;
 
-// the FLTK code of the shortcut of an action of the table in Shortcuts.h, for
-// the menus; 0 for one not bound on the macOS system menu bar
+// the FLTK code of the shortcut of an action (see GetShortcuts() in
+// Shortcuts.h: the keys declared on the items of Actions.cpp), for the menus;
+// 0 for one not bound on the macOS system menu bar
 int fltkShortcut(const char *action, bool systemBar = false);
 class openglWindow;
 class optionWindow;
@@ -74,7 +77,9 @@ class GRegion;
 class MElement;
 class PView;
 
-class FlGui {
+// The FLTK graphical user interface: a guiListener, the core tells it what
+// changed (see GuiListener.h)
+class FlGui : public guiListener {
 private:
   static FlGui *_instance;
   static std::string _openedThroughMacFinder;
@@ -99,13 +104,8 @@ private:
   std::vector<paletteWindow *> _tools;
 
 public:
-  std::vector<GVertex *> selectedVertices;
-  std::vector<GEdge *> selectedEdges;
-  std::vector<GFace *> selectedFaces;
-  std::vector<GRegion *> selectedRegions;
-  std::vector<MElement *> selectedElements;
-  std::vector<SPoint2> selectedPoints;
-  std::vector<PView *> selectedViews;
+  // what the last selectEntity() picked
+  scenePicks selected;
 
 public:
   std::vector<graphicWindow *> graph;
@@ -138,9 +138,6 @@ public:
   meshContextWindow *meshContext;
   physicalContextWindow *physicalContext;
   onelabContextWindow *onelabContext;
-  // the context window shown last, whose place is stored (see
-  // storeWindowState())
-  Fl_Window *lastContextWindow;
   helpWindow *help;
   onelabGroup *onelab;
   openglWindow *fullscreen;
@@ -205,7 +202,8 @@ public:
   static bool getFinishedProcessingCommandLine();
   // test application-level keyboard shortcuts
   int testGlobalShortcuts(int event);
-  // runs an action of the shortcut table (src/common/Shortcuts.h) by name
+  // runs the item of the registry named by a shortcut (see Actions.h), as a
+  // click on it does; 0 if there is none or it is not available now
   int runShortcut(const std::string &action);
   // test the shortcuts of the arrows and Page Up/Down, where they override
   // the navigation between widgets (the 3D view)
@@ -254,7 +252,7 @@ public:
   // toggles the module open or closed based on its current state
   void toggleModule(const std::string &name);
   // open module in tree
-  void openModule(const std::string &name);
+  void openModule(const std::string &name) override;
   // open tree item
   void openTreeItem(const std::string &name);
   // close tree item
@@ -267,9 +265,55 @@ public:
   bool quitShouldExit() { return _quitShouldExit; }
   // show onelab context window for the given entity
   void showOnelabContext(int dim, int tag);
+
+  // what the core tells the interface (see GuiListener.h)
+  bool running() override;
+  drawContext *scene() override;
+  int desktopDark() override;
+  void optionsChanged() override;
+  void beforeOptionsSaved() override;
+  void backgroundImageChanged() override;
+  void floatingToolsChanged() override;
+  void colorSchemeChanged() override;
+  void openglModeChanged() override;
+  void shadersChanged() override;
+  void tooltipsChanged() override;
+  void mouseSelectionChanged() override;
+  void graphicSizeChanged() override;
+  void messageFontSizeChanged() override;
+  void menuAttachedChanged() override;
+  void menuWidthChanged() override;
+  void sceneTransformChanged() override;
+  void clippingChanged() override;
+  void lightChanged() override;
+  void snapChanged() override;
+  void animationChanged() override;
+  void viewTimeStepChanged(int num) override;
+  void viewRenamed(int num) override;
+  void viewVisibilityChanged(int num) override;
+  void viewOpenedOrClosed(int num) override;
+  void viewColorMapChanged(int num) override;
+  void viewsChanged(bool numberChanged) override;
+  void fieldsChanged() override;
+  void entitiesChanged() override;
+  void parametersChanged() override;
+  void setCurrentWindow(int index) override;
+  void splitCurrentWindow(char how, double ratio) override;
 };
 
+// the engine that draws text, chosen by name (General.GraphicsFontEngine):
+// given to the core at startup (see GmshGlobal.cpp), as a batch run draws too
+void fltkFontEngine(const std::string &engine);
+
 void redraw_cb(Fl_Widget *w, void *data);
-void window_cb(Fl_Widget *w, void *data);
+// The windows, as the Window menu has them (see fltkActions.cpp): all of
+// them minimized (the docked tools with the main window), the main window
+// maximized or back, the scene full screen or back (and whether it is), and
+// all of them brought to the front
+void minimizeWindows();
+void zoomMainWindow();
+void toggleFullScreen();
+bool isFullScreen();
+void bringAllToFront();
 
 #endif

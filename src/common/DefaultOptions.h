@@ -32,12 +32,12 @@
 // STRINGS
 
 StringXString GeneralOptions_String[] = {
-  { F|O, "AxesFormatX" , opt_general_axes_format0 , "%.3g" ,
-    "Number format for X-axis (in standard C form)" },
-  { F|O, "AxesFormatY" , opt_general_axes_format1 , "%.3g" ,
-    "Number format for Y-axis (in standard C form)" },
-  { F|O, "AxesFormatZ" , opt_general_axes_format2 , "%.3g" ,
-    "Number format for Z-axis (in standard C form)" },
+  { F|O, "AxesFormatX" , opt_general_axes_format0 , "" ,
+    "Number format for X-axis (in standard C form); use adaptive automatic default if empty" },
+  { F|O, "AxesFormatY" , opt_general_axes_format1 , "" ,
+    "Number format for Y-axis (in standard C form); use adaptive automatic default if empty" },
+  { F|O, "AxesFormatZ" , opt_general_axes_format2 , "" ,
+    "Number format for Z-axis (in standard C form); use adaptive automatic default if empty" },
   { F|O, "AxesLabelX" , opt_general_axes_label0 , "" ,
     "X-axis label" },
   { F|O, "AxesLabelY" , opt_general_axes_label1 , "" ,
@@ -615,6 +615,16 @@ StringXNumber GeneralOptions_Number[] = {
     "working on a remote host without GLX)" },
   { F|O, "DrawBoundingBoxes" , opt_general_draw_bounding_box, 0. ,
     "Draw bounding boxes" },
+  { F|S, "EditorOffsetX" , opt_general_editor_offset0 , 150. ,
+    "Horizontal offset (in pixels) of the upper left corner of the editor "
+    "window, relative to the upper left corner of the graphic window" },
+  { F|S, "EditorOffsetY" , opt_general_editor_offset1 , 50. ,
+    "Vertical offset (in pixels) of the upper left corner of the editor "
+    "window, relative to the upper left corner of the graphic window" },
+  { F|S, "EditorHeight" , opt_general_editor_size1 , 0. ,
+    "Height (in pixels) of the editor window (0: 36 times the font size)" },
+  { F|S, "EditorWidth" , opt_general_editor_size0 , 0. ,
+    "Width (in pixels) of the editor window (0: 48 times the font size)" },
 
   { F|O, "ExpertMode" , opt_general_expert_mode, 0. ,
     "Enable expert mode (to disable all the messages meant for inexperienced "
@@ -1149,7 +1159,10 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O, "OCCBooleanNonDestructive" , opt_geometry_occ_boolean_non_destructive , 0. ,
     "Do not modify the argument shapes during boolean operations?" },
   { F|O, "OCCBooleanPreserveNumbering" , opt_geometry_occ_boolean_preserve_numbering , 1. ,
-    "Try to preserve the numbering of entities through OpenCASCADE boolean operations" },
+    "Preserve the numbering of entities through OpenCASCADE boolean operations "
+    "(0: no, 1: for the arguments left unchanged or modified into a single entity, "
+    "2: also for the entities on their boundary, and the pieces of split entities "
+    "get their physical groups and periodicity)" },
   { F|O, "OCCBooleanSimplify" , opt_geometry_occ_boolean_simplify , 1. ,
     "Try to simplify the shape resulting from boolean operations (0: none, "
     "1: only for unions, 2: for all boolean operations" },
@@ -1169,16 +1182,20 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O, "OCCFixSmallFaces" , opt_geometry_occ_fix_small_faces , 0. ,
     "Fix small faces when importing STEP, IGES and BREP models with the "
     "OpenCASCADE kernel" },
+  { F|O, "OCCFixTolerances" , opt_geometry_occ_fix_tolerances , 0. ,
+    "Recompute the tolerances (to the smallest ones the geometry needs) when "
+    "importing STEP, IGES and BREP models with the OpenCASCADE kernel" },
   { F|O, "OCCExportOnlyVisible" , opt_geometry_occ_export_only_visible , 0. ,
     "Only consider visible shapes when exporting STEP or BREP models with the "
     "OpenCASCADE kernel" },
   { F|O, "OCCImportLabels" , opt_geometry_occ_import_labels , 1. ,
     "Import labels and colors when importing STEP models with the OpenCASCADE "
-    "kernel (0: no, 1: yes, 2: use slow workaround for bad shape locations)" },
+    "kernel" },
   { F|O, "OCCWriteParametricCurves" , opt_geometry_occ_write_parametric_curves , 1. ,
     "Write parametric curves in STEP exports with the OpenCASCADE kernel" },
   { F|O, "OCCWriteSTEPNonManifold" , opt_geometry_occ_write_step_non_manifold , 1. ,
-    "Enable non-manifold STEP exports with the OpenCASCADE kernel" },
+    "Enable non-manifold STEP exports with the OpenCASCADE kernel, in which the "
+    "volumes and the surfaces keep the surfaces and the curves they share" },
   { F|O, "OCCMakeSolids" , opt_geometry_occ_make_solids , 0. ,
     "Fix shells and make solids when importing STEP, IGES and BREP models with the "
     "OpenCASCADE kernel" },
@@ -1444,8 +1461,7 @@ StringXNumber MeshOptions_Number[] = {
     "optimization, or number of element layers to consider in the boundary "
     "layer mesh for high-order fast curving"},
   { F|O, "HighOrderOptimize" , opt_mesh_ho_optimize , 0.,
-    "Optimize high-order meshes? (0: none, 1: optimization, 2: elastic+optimization, "
-    "3: elastic, 4: fast curving)" },
+    "Optimize high-order meshes" },
   { F|O, "HighOrderPassMax", opt_mesh_ho_pass_max, 25,
     "Maximum number of high-order optimization passes (moving barrier)"},
   { F|O, "HighOrderPeriodic" , opt_mesh_ho_periodic , 0.,
@@ -1528,6 +1544,11 @@ StringXNumber MeshOptions_Number[] = {
     "Maximum number of times meshing is retried on curves and surfaces with a "
     "pending mesh; also controls maximum number of recursive subdivisions when "
     "self-intersecting 1D meshes are detected"},
+  { F|O, "RepairSelfIntersecting1DMesh" ,
+    opt_mesh_repair_self_intersecting_1d_mesh, 1 ,
+    "Subdivide the curve meshes and retry when the surface meshers cannot "
+    "recover them, or when a surface fails to mesh (0: keep the curve meshes "
+    "and mark the surface as failed)" },
   { F|O, "MeshOnlyVisible" , opt_mesh_mesh_only_visible, 0. ,
     "Mesh only visible entities" },
   { F|O, "MeshOnlyEmpty" , opt_mesh_mesh_only_empty, 0. ,
@@ -1557,6 +1578,9 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "MetisAlgorithm" , opt_mesh_partition_metis_algorithm, 2. ,
     "METIS partitioning algorithm 'ptype' (1: Recursive, 2: K-way, 3: Multithreaded "
     "k-way with mt-metis, if available)" },
+  { F|O, "MetisContiguous" , opt_mesh_partition_metis_contiguous, 0. ,
+    "Make METIS create contiguous partitions with the K-way algorithm, if the "
+    "mesh is connected ('contig')" },
   { F|O, "MetisEdgeMatching" , opt_mesh_partition_metis_edge_matching, 2. ,
     "METIS edge matching type 'ctype' (1: Random, 2: Sorted Heavy-Edge)" },
   { F|O, "MetisMaxLoadImbalance" , opt_mesh_partition_metis_max_load_imbalance, -1. ,
@@ -1593,8 +1617,11 @@ StringXNumber MeshOptions_Number[] = {
     "[Deprecated]" },
   { F|O, "MshFileVersion" , opt_mesh_msh_file_version , 4.2 ,
     "Version of the MSH file format to use" },
-  { F|O, "MedFileMinorVersion" , opt_mesh_med_file_minor_version , -1. ,
-    "Minor version of the MED file format to use (-1: use minor version of the MED library)" },
+  { F|O|D, "MedFileMinorVersion" , opt_mesh_med_file_minor_version , -1. ,
+    "[Deprecated]" },
+  { F|O, "MedFileVersion" , opt_mesh_med_file_version , 0. ,
+    "Version of the MED file format to use, e.g. 4.1 or 3.3 (0: version of the "
+    "MED library)" },
   { F|O, "MedImportGroupsOfNodes" , opt_mesh_med_import_groups_of_nodes , 0. ,
     "Import groups of nodes (0: no; 1: create geometrical point for each node)?" },
   { F|O, "MedSingleModel" , opt_mesh_med_single_model , 0. ,
@@ -1676,6 +1703,10 @@ StringXNumber MeshOptions_Number[] = {
     "Weight of hexahedral element for METIS load balancing (-1: automatic)" },
   { F|O, "PartitionLineWeight" , opt_mesh_partition_line_weight , -1 ,
     "Weight of line element for METIS load balancing (-1: automatic)" },
+  { F|O, "PartitionPeriodic" , opt_mesh_partition_periodic , 0 ,
+    "Partition periodic meshes as if glued along the periodic entities: the "
+    "partition entities on all the copies of a periodic entity are cut the "
+    "same way, have the partitions of all the copies, and are periodic" },
   { F|O, "PartitionPrismWeight" , opt_mesh_partition_pri_weight , -1 ,
     "Weight of prismatic element (wedge) for METIS load balancing (-1: automatic)" },
   { F|O, "PartitionPyramidWeight" , opt_mesh_partition_pyr_weight , -1 ,
@@ -1693,13 +1724,13 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "PartitionCreatePhysicals" , opt_mesh_partition_create_physicals , 1 ,
     "Create physical groups for partitions, based on existing physical groups" },
   { F|O, "PartitionCreateGhostCells" , opt_mesh_partition_create_ghost_cells , 0 ,
-    "Create ghost cells, i.e. create for each partition a ghost entity containing "
-    "elements connected to neighboring partitions by at least one node." },
+    "Create ghost cells, i.e. find for each partition the elements of the "
+    "other partitions, of all dimensions, that share a node with its elements" },
   { F|O, "PartitionSplitMeshFiles" , opt_mesh_partition_split_mesh_files , 0 ,
     "Write one file for each mesh partition" },
   { F|O, "PartitionSplitLocalBrep" , opt_mesh_partition_split_local_brep , 0. ,
-    "Only export the subset of the topology (BRep) that is relevant when "
-    "splitting mesh files per partition" },
+    "Only save, in the file of each partition (Mesh.PartitionSplitMeshFiles), "
+    "the entities of the partition and their parents" },
   { F|O, "PartitionTopologyFile" , opt_mesh_partition_save_topology_file , 0 ,
     "Write a .pro file with the partition topology" },
   { F|O, "PartitionOldStyleMsh2" , opt_mesh_partition_old_style_msh2 , 1 ,
@@ -1732,25 +1763,34 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "Pyramids" , opt_mesh_pyramids , 1. ,
     "Display mesh pyramids?" },
 
-  { F|O, "QuadqsSizemapMethod" , opt_mesh_quadqs_sizemap_method, 3 ,
-    "Size map method in QuadQuasiStructured. 0: default, 1: cross-field,"
-      "2: cross-field + CAD small features adaptation,"
-      "3: from background mesh (e.g. sizes in current triangulation),"
+  // the options of the former quasi-structured quad mesher do nothing: they
+  // are still accepted, but neither documented nor saved
+  { F|O|D, "QuadqsSizemapMethod" , opt_mesh_quadqs_sizemap_method, 3 ,
+    "[Deprecated]" },
+  { F|O, "PackOptimize" , opt_mesh_pack_optimize, 1 ,
+    "Optimize the quadrangles obtained by recombining the mesh of the packing "
+      "of parallelograms?" },
+  { F|O, "PackSizemapMethod", opt_mesh_pack_sizemap_method, 3,
+    "Size map for the PACK guiding field. 0: default, 1: cross-field, "
+      "2: cross-field + CAD small features adaptation, "
+      "3: from background mesh (e.g. sizes in current triangulation), "
       "4: cross-field + CAD small features adaptation (clamped by background mesh)" },
-  { F|O, "QuadqsTopologyOptimizationMethods" , opt_mesh_quadqs_topo_optim_methods, 0. ,
-    "Topology optimization methods in QuadQuasiStructured. 0: default (all),"
-      "100: pattern-based CAD faces,"
-      "010: disk quadrangulation remeshing,"
-      "001: cavity remeshing,"
-      "xxx: combination of multiple methods (e.g. 111 for all)" },
-  { F|O, "QuadqsRemeshingBoldness" , opt_mesh_quadqs_remeshing_boldness, 0.66 ,
-    "Controls how much cavity remeshing is allowed to distort"
-      " the quad mesh. From 0 (no quality decrease during remeshing) to 1"
-      " (quality can tend to 0 during remeshing)." },
-  { F|O, "QuadqsScalingOnTriangulation" , opt_mesh_quadqs_scaling_on_triangulation, 0.75,
-    "Ratio on the edge length between the triangulation and the quadrangulation."
-      " Use a small ratio (e.g. 0.5) to get a background triangulation finer"
-      " than the quad mesh. Useful to get a more accurate cross-field." },
+  { F|O, "PackIntrinsicEdgeLengthFactor" ,
+    opt_mesh_pack_intrinsic_edge_length_factor, 0. ,
+    "Maximum intrinsic triangulation edge length divided by the local target "
+      "size before local splitting and Delaunay legalization. Opt-in refinement: "
+      "inserted midpoints do not obey the packing exclusion or cross field "
+      "(non-positive: preserve packed points, no intrinsic long-edge splitting)" },
+  { F|O, "PackPatterns" , opt_mesh_pack_patterns, 0 ,
+    "Remesh the simple surfaces recombined after the packing of parallelograms "
+      "with quad patterns? (More regular, but the patterns do not follow the "
+      "size map inside the surfaces)" },
+  { F|O|D, "QuadqsTopologyOptimizationMethods" , opt_mesh_quadqs_topo_optim_methods, 0. ,
+    "[Deprecated]" },
+  { F|O|D, "QuadqsRemeshingBoldness" , opt_mesh_quadqs_remeshing_boldness, 0.66 ,
+    "[Deprecated]" },
+  { F|O|D, "QuadqsScalingOnTriangulation" , opt_mesh_quadqs_scaling_on_triangulation, 0.75,
+    "[Deprecated]" },
   { F|O, "Quadrangles" , opt_mesh_quadrangles , 1. ,
     "Display mesh quadrangles?" },
   { F|O, "QualityInf" , opt_mesh_quality_inf , 0.0 ,
@@ -1798,13 +1838,25 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "Recombine3DAll" , opt_mesh_recombine3d_all , 0 ,
     "Apply recombination3D algorithm to all volumes, ignoring per-volume spec "
     "(experimental)" },
-  { F|O, "Recombine3DLevel" , opt_mesh_recombine3d_level , 0 ,
-    "3d recombination level (0: hex, 1: hex+prisms, 2: hex+prism+pyramids) "
-    "(experimental)" },
-  { F|O, "Recombine3DConformity" , opt_mesh_recombine3d_conformity , 0 ,
-    "3d recombination conformity type (0: nonconforming, 1: trihedra, "
-    "2: pyramids+trihedra, 3:pyramids+hexSplit+trihedra, 4:hexSplit+trihedra)"
-    "(experimental)" },
+  { F|O|D, "Recombine3DLevel" , opt_mesh_recombine3d_level , 0 ,
+    "[Deprecated]" },
+  { F|O|D, "Recombine3DConformity" , opt_mesh_recombine3d_conformity , 1 ,
+    "[Deprecated]" },
+  { F|O, "Recombine3DMinimumQuality" , opt_mesh_recombine3d_minimum_quality , 0.2 ,
+    "Minimum quality of the candidate hexahedra of the 3d recombination: "
+    "fewer candidates take less time and memory, but the worse hexahedra the "
+    "selection could still use are left as tetrahedra (experimental)" },
+  { F|O, "Recombine3DPrisms" , opt_mesh_recombine3d_prisms , 0 ,
+    "Also combine tetrahedra into prisms in the 3d recombination, besides "
+    "hexahedra (experimental)" },
+  { F|O, "Recombine3DPyramids" , opt_mesh_recombine3d_pyramids , 0 ,
+    "Replace by a pyramid each pair of tetrahedra forming one on an unmatched "
+    "quadrangular face of the 3d recombination (the two tetrahedra stand on "
+    "the two triangles of the face and share their fourth vertex); the other "
+    "unmatched faces get trihedra (experimental)" },
+  { F|O, "Recombine3DSmoothing" , opt_mesh_recombine3d_smoothing , 1 ,
+    "Number of vertex relocation steps after the 3d recombination (2 more "
+    "passes are made) (experimental)" },
   { F|O, "RefineSteps" , opt_mesh_refine_steps , 10 ,
     "Number of refinement steps in the MeshAdapt-based 2D algorithms" },
   { F|O, "Renumber" , opt_mesh_renumber , 1 ,
@@ -2192,7 +2244,8 @@ StringXNumber ViewOptions_Number[] = {
   { F|O, "Explode" , opt_view_explode , 1. ,
     "Element shrinking factor (between 0 and 1)" },
   { F|O, "ExternalView" , opt_view_external_view , -1. ,
-    "Index of the view used to color vector fields (-1: self)" },
+    "Index of the view used to color vector fields, with its components and "
+    "range (-1: self)" },
 
   { F|O, "ForceNumComponents" , opt_view_force_num_components , 0. ,
     "Force the number of components to display, mapped by View.ComponentMapN" },
@@ -2775,17 +2828,16 @@ OptionChoices = {
    {{ALGO_2D_AUTO, "Automatic"}, {ALGO_2D_MESHADAPT, "MeshAdapt"},
     {ALGO_2D_DELAUNAY, "Delaunay"}, {ALGO_2D_FRONTAL, "Frontal-Delaunay"},
     {ALGO_2D_BAMG, "BAMG"},
-    {ALGO_2D_FRONTAL_QUAD, "Frontal-Delaunay for Quads (experimental)"},
-    {ALGO_2D_PACK_PRLGRMS, "Packing of parallelograms (experimental)"},
-    {ALGO_2D_QUAD_QUASI_STRUCT, "Quasi-Structured Quad (experimental)"},
+    {ALGO_2D_FRONTAL_QUAD, "Frontal-Delaunay for Quads"},
+    {ALGO_2D_PACK_PRLGRMS, "Packing of parallelograms"},
     {ALGO_2D_FRONTAL_SCAFFOLD,
      "Frontal-Delaunay on the triangulation (discrete surfaces, experimental)"},
     {ALGO_2D_INITIAL_ONLY, "Initial Mesh Only"}}},
   {"Mesh.Algorithm3D",
    {{ALGO_3D_DELAUNAY, "Delaunay"}, {ALGO_3D_PDEL3D, "Parallel Delaunay"},
-    {ALGO_3D_FRONTAL, "Frontal"}, {ALGO_3D_HXT, "HXT (experimental)"},
+    {ALGO_3D_FRONTAL, "Frontal"}, {ALGO_3D_HXT, "HXT"},
     {ALGO_3D_MMG3D, "MMG3D (experimental)"},
-    {ALGO_3D_INITIAL_ONLY, "Initial Mesh Only (no node insertion)"},
+    {ALGO_3D_INITIAL_ONLY, "Initial Mesh Only"},
     {ALGO_3D_RTREE, "R-tree"}}},
   {"Mesh.BdfFieldFormat",
    {{0, "Free field"}, {1, "Small field"}, {2, "Long field"}}},
@@ -2796,6 +2848,9 @@ OptionChoices = {
   {"Mesh.DrawSkinOnly",
    {{0, "Show interior faces"}, {1, "Hide interior faces"},
     {2, "Hide partition faces"}}},
+  {"Mesh.HighOrderOptimize",
+   {{0, "None"}, {1, "Optimization"}, {2, "Elastic and optimization"},
+    {3, "Elastic"}, {4, "Fast curving"}}},
   {"Mesh.LabelType",
    {{0, "Node/element tag"}, {1, "Elementary entity tag"},
     {2, "Physical group tag(s)"}, {3, "Mesh partition"}, {4, "Coordinates"}}},
@@ -2873,9 +2928,6 @@ std::vector<std::pair<std::string, double> > UnlistedOptionChoices = {
 #if !defined(HAVE_BAMG)
   {"Mesh.Algorithm", ALGO_2D_BAMG},
 #endif
-#if !defined(HAVE_QUADMESHINGTOOLS)
-  {"Mesh.Algorithm", ALGO_2D_QUAD_QUASI_STRUCT},
-#endif
 #if !defined(HAVE_HXT)
   {"Mesh.Algorithm3D", ALGO_3D_HXT},
 #endif
@@ -2915,6 +2967,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"General.ShininessExponent", {0, 128, 1}},
   {"General.SmallAxesPositionX", {-2000, 2000, 1}},
   {"General.SmallAxesPositionY", {-2000, 2000, 1}},
+  {"General.StudioFloorOffset", {-10, 10, 0.01}},
   {"General.StudioLightSpread", {0, 90, 0.1}},
   {"General.StudioSamples", {1, 256, 1}},
   {"General.Verbosity", {0, 10, 1}},
@@ -2931,6 +2984,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"Mesh.Explode", {0, 1, 0.01}},
   {"Mesh.LabelSampling", {1, 100, 1}},
   {"Mesh.LineWidth", {0.1, 50, 0.1}},
+  {"Mesh.MeshSizeFactor", {0.001, 1000, 0.01}},
   {"Mesh.MeshSizeFromCurvature", {0, 50, 1}},
   {"Mesh.Normals", {0, 500, 1}},
   {"Mesh.NumSubEdges", {1, 10, 1}},
@@ -2951,6 +3005,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"View.AxesTicksX", {0.0, 100, 1}},
   {"View.AxesTicksY", {0.0, 100, 1}},
   {"View.AxesTicksZ", {0.0, 100, 1}},
+  {"View.DisplacementFactor", {0.0, 1.0, 0.01}},
   {"View.Explode", {0.0, 1.0, 0.01}},
   {"View.Height", {0, 2000, 0.5}},
   {"View.LineWidth", {0.1, 50, 0.1}},
@@ -2964,6 +3019,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"View.PositionY", {-2000, 2000, 0.5}},
   {"View.Sampling", {1, 100, 1}},
   {"View.Tangents", {0, 500, 1}},
+  {"View.TargetError", {-1e-4, 1e-1, 1e-4}},
   {"View.Width", {0, 2000, 0.5}},
   {"Print.Height", {-1, 5000, 1}},
   {"Print.JpegQuality", {1, 100, 1}},

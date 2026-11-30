@@ -2,12 +2,12 @@
 
 @ftable @code
 @item Mesh.Algorithm
-2D mesh algorithm (1: MeshAdapt, 2: Automatic, 3: Initial Mesh Only, 5: Delaunay, 6: Frontal-Delaunay, 7: BAMG, 8: Frontal-Delaunay for Quads (experimental), 9: Packing of parallelograms (experimental), 11: Quasi-Structured Quad (experimental))@*
+2D mesh algorithm (1: MeshAdapt, 2: Automatic, 3: Initial Mesh Only, 5: Delaunay, 6: Frontal-Delaunay, 7: BAMG, 8: Frontal-Delaunay for Quads, 9: Packing of parallelograms)@*
 Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Algorithm3D
-3D mesh algorithm (1: Delaunay, 3: Initial Mesh Only (no node insertion), 4: Frontal, 7: MMG3D (experimental), 9: R-tree, 10: HXT (experimental), 11: Parallel Delaunay)@*
+3D mesh algorithm (1: Delaunay, 3: Initial Mesh Only, 4: Frontal, 7: MMG3D (experimental), 9: R-tree, 10: HXT, 11: Parallel Delaunay)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -227,7 +227,7 @@ Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.HighOrderOptimize
-Optimize high-order meshes? (0: none, 1: optimization, 2: elastic+optimization, 3: elastic, 4: fast curving)@*
+Optimize high-order meshes (0: None, 1: Optimization, 2: Elastic and optimization, 3: Elastic, 4: Fast curving)@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -391,6 +391,11 @@ Maximum number of times meshing is retried on curves and surfaces with a pending
 Default value: @code{10}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.RepairSelfIntersecting1DMesh
+Subdivide the curve meshes and retry when the surface meshers cannot recover them, or when a surface fails to mesh (0: keep the curve meshes and mark the surface as failed)@*
+Default value: @code{1}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.MeshOnlyVisible
 Mesh only visible entities@*
 Default value: @code{0}@*
@@ -446,6 +451,11 @@ METIS partitioning algorithm 'ptype' (1: Recursive, 2: K-way, 3: Multithreaded k
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.MetisContiguous
+Make METIS create contiguous partitions with the K-way algorithm, if the mesh is connected ('contig')@*
+Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.MetisEdgeMatching
 METIS edge matching type 'ctype' (1: Random, 2: Sorted Heavy-Edge)@*
 Default value: @code{2}@*
@@ -496,9 +506,9 @@ Version of the MSH file format to use@*
 Default value: @code{4.2}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.MedFileMinorVersion
-Minor version of the MED file format to use (-1: use minor version of the MED library)@*
-Default value: @code{-1}@*
+@item Mesh.MedFileVersion
+Version of the MED file format to use, e.g. 4.1 or 3.3 (0: version of the MED library)@*
+Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.MedImportGroupsOfNodes
@@ -671,6 +681,11 @@ Weight of line element for METIS load balancing (-1: automatic)@*
 Default value: @code{-1}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.PartitionPeriodic
+Partition periodic meshes as if glued along the periodic entities: the partition entities on all the copies of a periodic entity are cut the same way, have the partitions of all the copies, and are periodic@*
+Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.PartitionPrismWeight
 Weight of prismatic element (wedge) for METIS load balancing (-1: automatic)@*
 Default value: @code{-1}@*
@@ -712,7 +727,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.PartitionCreateGhostCells
-Create ghost cells, i.e. create for each partition a ghost entity containing elements connected to neighboring partitions by at least one node.@*
+Create ghost cells, i.e. find for each partition the elements of the other partitions, of all dimensions, that share a node with its elements@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -722,7 +737,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.PartitionSplitLocalBrep
-Only export the subset of the topology (BRep) that is relevant when splitting mesh files per partition@*
+Only save, in the file of each partition (Mesh.PartitionSplitMeshFiles), the entities of the partition and their parents@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -756,24 +771,24 @@ Display mesh pyramids?@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.QuadqsSizemapMethod
-Size map method in QuadQuasiStructured. 0: default, 1: cross-field,2: cross-field + CAD small features adaptation,3: from background mesh (e.g. sizes in current triangulation),4: cross-field + CAD small features adaptation (clamped by background mesh)@*
+@item Mesh.PackOptimize
+Optimize the quadrangles obtained by recombining the mesh of the packing of parallelograms?@*
+Default value: @code{1}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.PackSizemapMethod
+Size map for the PACK guiding field. 0: default, 1: cross-field, 2: cross-field + CAD small features adaptation, 3: from background mesh (e.g. sizes in current triangulation), 4: cross-field + CAD small features adaptation (clamped by background mesh)@*
 Default value: @code{3}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.QuadqsTopologyOptimizationMethods
-Topology optimization methods in QuadQuasiStructured. 0: default (all),100: pattern-based CAD faces,010: disk quadrangulation remeshing,001: cavity remeshing,xxx: combination of multiple methods (e.g. 111 for all)@*
+@item Mesh.PackIntrinsicEdgeLengthFactor
+Maximum intrinsic triangulation edge length divided by the local target size before local splitting and Delaunay legalization. Opt-in refinement: inserted midpoints do not obey the packing exclusion or cross field (non-positive: preserve packed points, no intrinsic long-edge splitting)@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.QuadqsRemeshingBoldness
-Controls how much cavity remeshing is allowed to distort the quad mesh. From 0 (no quality decrease during remeshing) to 1 (quality can tend to 0 during remeshing).@*
-Default value: @code{0.66}@*
-Saved in: @code{General.OptionsFileName}
-
-@item Mesh.QuadqsScalingOnTriangulation
-Ratio on the edge length between the triangulation and the quadrangulation. Use a small ratio (e.g. 0.5) to get a background triangulation finer than the quad mesh. Useful to get a more accurate cross-field.@*
-Default value: @code{0.75}@*
+@item Mesh.PackPatterns
+Remesh the simple surfaces recombined after the packing of parallelograms with quad patterns? (More regular, but the patterns do not follow the size map inside the surfaces)@*
+Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Quadrangles
@@ -861,14 +876,24 @@ Apply recombination3D algorithm to all volumes, ignoring per-volume spec (experi
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.Recombine3DLevel
-3d recombination level (0: hex, 1: hex+prisms, 2: hex+prism+pyramids) (experimental)@*
+@item Mesh.Recombine3DMinimumQuality
+Minimum quality of the candidate hexahedra of the 3d recombination: fewer candidates take less time and memory, but the worse hexahedra the selection could still use are left as tetrahedra (experimental)@*
+Default value: @code{0.2}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.Recombine3DPrisms
+Also combine tetrahedra into prisms in the 3d recombination, besides hexahedra (experimental)@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.Recombine3DConformity
-3d recombination conformity type (0: nonconforming, 1: trihedra, 2: pyramids+trihedra, 3:pyramids+hexSplit+trihedra, 4:hexSplit+trihedra)(experimental)@*
+@item Mesh.Recombine3DPyramids
+Replace by a pyramid each pair of tetrahedra forming one on an unmatched quadrangular face of the 3d recombination (the two tetrahedra stand on the two triangles of the face and share their fourth vertex); the other unmatched faces get trihedra (experimental)@*
 Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.Recombine3DSmoothing
+Number of vertex relocation steps after the 3d recombination (2 more passes are made) (experimental)@*
+Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.RefineSteps

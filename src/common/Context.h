@@ -38,9 +38,13 @@ struct contextMeshOptions {
   int nbSmoothing, algo2d, algo3d, algoSubdivide, algoSwitchOnFailure;
   int mmg3dCombineDomains;
   int algoRecombine, recombineAll, recombineOptimizeTopology;
+  int repairSelfIntersecting1dMesh;
+  int packSizemapMethod;
   int recombineNodeRepositioning;
   double recombineMinimumQuality;
-  int recombine3DAll, recombine3DLevel, recombine3DConformity;
+  int recombine3DAll, recombine3DPrisms, recombine3DPyramids;
+  int recombine3DSmoothing;
+  double recombine3DMinimumQuality;
   int flexibleTransfinite, quasiTransfinite, transfiniteTri, maxRetries;
   int order, secondOrderLinear, secondOrderIncomplete;
   int meshOnlyVisible, meshOnlyEmpty;
@@ -65,10 +69,12 @@ struct contextMeshOptions {
   double gradation;
   int quadqsSizemapMethod, quadqsTopoOptimMethods;
   double quadqsRemeshingBoldness, quadqsScalingOnTriangulation;
+  int packOptimize, packPatterns;
+  double packIntrinsicEdgeLengthFactor;
   int oldInitialDelaunay2D;
   // mesh IO
   int fileFormat, firstElementTag, firstNodeTag;
-  double mshFileVersion, medFileMinorVersion, scalingFactor;
+  double mshFileVersion, medFileVersion, medFileMinorVersion, scalingFactor;
   double permasThicknessStep;
   int medImportGroupsOfNodes, medSingleModel;
   int saveAll, saveViews, saveGroupsOfNodes, saveGroupsOfElements;
@@ -85,13 +91,14 @@ struct contextMeshOptions {
   int createEdges, createFaces;
   // partitioning
   int numPartitions, partitionCreateTopology, partitionCreateGhostCells;
+    int partitionPeriodic;
   int partitionCreatePhysicals, partitionSplitMeshFiles, partitionSplitLocalBrep;
   int partitionSaveTopologyFile, partitionTriWeight, partitionQuaWeight;
   int partitionTetWeight, partitionHexWeight, partitionLinWeight;
   int partitionPriWeight, partitionPyrWeight, partitionTrihWeight;
   int partitionOldStyleMsh2, partitionConvertMsh2;
   int metisAlgorithm, metisEdgeMatching, metisRefinementAlgorithm;
-  int metisObjective, metisMinConn;
+  int metisObjective, metisMinConn, metisContiguous;
   double metisMaxLoadImbalance;
   int overlapLayers;
   // mesh display
@@ -113,6 +120,10 @@ struct contextMeshOptions {
   double timer[3];
   // records minimal and average mesh quality after 2D and 3D mesh generation
   double minQuality, avgQuality;
+  // hex-dominant meshing (Mesh.Algorithm3D = 9), which also changes the
+  // surface meshes: they keep their cross-field directions, and the quads of
+  // PACK are matched for the combination into hexahedra
+  bool hexDominant() const { return algo3d == ALGO_3D_RTREE; }
 };
 
 struct contextGeometryOptions {
@@ -134,7 +145,7 @@ struct contextGeometryOptions {
   double discreteTolerance, discreteCreaseLength;
   int occAutoFix, occAutoEmbed, occFastUnbind;
   int occFixDegenerated, occFixSmallEdges, occFixSmallFaces;
-  int occSewFaces, occMakeSolids, occParallel;
+  int occSewFaces, occMakeSolids, occFixTolerances, occParallel;
   int occBoundsUseSTL, occDisableSTL, occImportLabels, occExportOnlyVisible;
   int occWriteParametricCurves, occWriteSTEPNonManifold;
   int occBooleanCheckInverted, occBooleanGlue, occBooleanNonDestructive;
@@ -274,6 +285,9 @@ public:
   // how many threads a loop over num items runs on: General.NumThreads (all
   // there are if 0), or 1 if there are fewer items than are worth it
   int numThreadsFor(std::size_t num, std::size_t worthIt) const;
+  // how many threads the 3D meshing stages run on: Mesh.MaxNumThreads3D if
+  // set, else General.NumThreads (all there are if 0)
+  int numThreads3D() const;
   // detached processes (WIN32)?
   int detachedProcess;
   // number of graphical windows/tiles
@@ -300,6 +314,7 @@ public:
     reclassifyOffset[2];
   int pluginOffset[2], pluginSize[2], fieldOffset[2], fieldSize[2], optHeight;
   int fileChooserOffset[2], extraOffset[2], extraSize[2];
+  int editorOffset[2], editorSize[2];
   // use the system menu bar on macOS?
   int systemMenuBar;
   // use the native file chooser?

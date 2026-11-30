@@ -7,6 +7,7 @@
 #include <FL/Fl_Scroll.H>
 #include <FL/Fl_Box.H>
 #include <FL/Fl_Return_Button.H>
+#include "GmshConfig.h"
 #include "FlGui.h"
 #include "accentTabs.h"
 #include "drawContext.h"
@@ -35,11 +36,6 @@ enum QM_HISTO {
   QMH_SIGE_XY,
   QMH_SIGE_3D
 };
-
-void statistics_cb(Fl_Widget *w, void *data)
-{
-  FlGui::instance()->stats->show();
-}
 
 static void statistics_update_cb(Fl_Widget *w, void *data)
 {

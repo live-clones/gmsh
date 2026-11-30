@@ -23,6 +23,9 @@ void GVertex::deleteMesh()
     model()->destroyMeshCaches();
   for(auto v : mesh_vertices) delete v;
   mesh_vertices.clear();
+  // (they hold the nodes just deleted, and are only filled when empty)
+  correspondingVertices.clear();
+  correspondingHighOrderVertices.clear();
   removeElements(true);
   deleteVertexArrays();
 }

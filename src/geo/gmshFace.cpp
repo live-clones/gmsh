@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <stdlib.h>
+#include "GmshConfig.h"
 #include "GModel.h"
 #include "gmshFace.h"
 #include "Geo.h"
@@ -107,6 +108,33 @@ void gmshFace::resetNativePtr(Surface *s)
   // the bounding vertices)
   if(_s->Typ == MSH_SURF_PLAN) computeMeanPlane();
 
+  // the mean plane does not respect the orientation of the surface: orient its
+  // normal like the vector area of the bounding loops, which has the direction
+  // of the outer loop whatever the orientation of the holes
+  _planeNormal = SVector3(0., 0., 0.);
+  if(_s->Typ == MSH_SURF_PLAN) {
+    SVector3 n(meanPlane.a, meanPlane.b, meanPlane.c), area(0., 0., 0.);
+    n.normalize();
+    for(int i = 0; i < List_Nbr(_s->Generatrices); i++) {
+      Curve *c;
+      List_Read(_s->Generatrices, i, &c);
+      int N = (c->Typ == MSH_SEGM_LINE && List_Nbr(c->Control_Points) == 2) ?
+                1 :
+                20;
+      for(int j = 0; j < N; j++) {
+        Vertex p1 = InterpolateCurve(c, (double)j / (double)N, 0);
+        Vertex p2 = InterpolateCurve(c, (double)(j + 1) / (double)N, 0);
+        area += crossprod(SVector3(p1.Pos.X, p1.Pos.Y, p1.Pos.Z),
+                          SVector3(p2.Pos.X, p2.Pos.Y, p2.Pos.Z));
+      }
+    }
+    double sign = dot(area, n);
+    if(sign != 0.)
+      _planeNormal = (sign > 0) ? n : -n;
+    else
+      Msg::Warning("Could not orient normal of surface %d", tag());
+  }
+
   // compute parametric bounds for plane surfaces
   _parBounds[0] = Range<double>(0., 1.);
   _parBounds[1] = Range<double>(0., 1.);
@@ -175,52 +203,10 @@ SVector3 gmshFace::normal(const SPoint2 &param) const
     return SVector3(n.Pos.X, n.Pos.Y, n.Pos.Z);
   }
   else {
-    // We cannot use InterpolateSurface() for plane surfaces since it
-    // relies on the mean plane, which does not respect the
-    // orientation
-
-    // FIXME: move this test at the end of the MeanPlane computation
-    // routine--and store the correct normal, damn it!
-
-    double n[3] = {meanPlane.a, meanPlane.b, meanPlane.c};
-    norme(n);
-    GPoint pt = point(param.x(), param.y());
-    double v[3] = {pt.x(), pt.y(), pt.z()};
-    int NP = 10, tries = 0;
-    while(1) {
-      tries++;
-      double angle = 0.;
-      for(int i = 0; i < List_Nbr(_s->Generatrices); i++) {
-        Curve *c;
-        List_Read(_s->Generatrices, i, &c);
-        int N = (c->Typ == MSH_SEGM_LINE && List_Nbr(c->Control_Points) == 2) ?
-                  1 :
-                  NP;
-        for(int j = 0; j < N; j++) {
-          double u1 = (double)j / (double)N;
-          double u2 = (double)(j + 1) / (double)N;
-          Vertex p1 = InterpolateCurve(c, u1, 0);
-          Vertex p2 = InterpolateCurve(c, u2, 0);
-          double v1[3] = {p1.Pos.X, p1.Pos.Y, p1.Pos.Z};
-          double v2[3] = {p2.Pos.X, p2.Pos.Y, p2.Pos.Z};
-          angle += angle_plan(v, v1, v2, n);
-        }
-      }
-      if(fabs(angle) < 0.5) { // we're outside
-        NP *= 2;
-        Msg::Debug(
-          "Could not compute normal of surface %d - retrying with %d points",
-          tag(), NP);
-        if(tries > 10) {
-          Msg::Warning("Could not orient normal of surface %d", tag());
-          return SVector3(n[0], n[1], n[2]);
-        }
-      }
-      else if(angle > 0)
-        return SVector3(n[0], n[1], n[2]);
-      else
-        return SVector3(-n[0], -n[1], -n[2]);
-    }
+    // InterpolateSurface() relies on the mean plane, which does not respect
+    // the orientation (see resetNativePtr)
+    if(_planeNormal.normSq() > 0.) return _planeNormal;
+    return SVector3(meanPlane.a, meanPlane.b, meanPlane.c).unit();
   }
 }
 
@@ -330,7 +316,18 @@ void gmshFace::geomProperties(std::vector<int> &integers,
 
 bool gmshFace::haveParametrization()
 {
-  return geomType() != BoundaryLayerSurface;
+  // (as a discrete curve of the built-in kernel, see gmshEdge; a surface
+  // interpolated between its curves, e.g. extruded from a discrete curve, has
+  // no geometry either if one of them is discrete)
+  if(geomType() == BoundaryLayerSurface || geomType() == DiscreteSurface)
+    return false;
+  if(_s->Typ == MSH_SURF_PLAN) return true;
+  for(int i = 0; i < List_Nbr(_s->Generatrices); i++) {
+    Curve *c;
+    List_Read(_s->Generatrices, i, &c);
+    if(c->Typ == MSH_SEGM_DISCRETE) return false;
+  }
+  return true;
 }
 
 bool gmshFace::containsPoint(const SPoint3 &pt) const
@@ -339,7 +336,13 @@ bool gmshFace::containsPoint(const SPoint3 &pt) const
     // OK to use the normal from the mean plane here: we compensate for the
     // (possibly wrong) orientation at the end
     double n[3] = {meanPlane.a, meanPlane.b, meanPlane.c};
-    norme(n);
+    double nn = norme(n);
+    // the point must be on the plane: the test below only checks its
+    // projection on the plane
+    if(fabs(meanPlane.a * pt.x() + meanPlane.b * pt.y() +
+            meanPlane.c * pt.z() - meanPlane.d) >
+       nn * CTX::instance()->geom.tolerance * CTX::instance()->lc)
+      return false;
     double angle = 0.;
     double v[3] = {pt.x(), pt.y(), pt.z()};
     for(int i = 0; i < List_Nbr(_s->Generatrices); i++) {

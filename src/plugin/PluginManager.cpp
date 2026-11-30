@@ -11,6 +11,9 @@
 #include "GmshConfig.h"
 #include "StringUtils.h"
 #include "Context.h"
+#include "GmshMessage.h"
+#include "PView.h"
+#include "PViewData.h"
 #include "Plugin.h"
 #include "PluginManager.h"
 #include "Isosurface.h"
@@ -77,6 +80,14 @@
 #include "BoundaryLayer.h"
 #endif
 
+#if defined(HAVE_NONCONFORMAL_REFINEMENT)
+#include "NonConformalRefinement.h"
+#endif
+
+#if defined(HAVE_DUAL_MESH)
+#include "DualMesh.h"
+#endif
+
 #if defined(HAVE_DISCRETECAD)
 #include "DiscreteCADWindingPlugin.h"
 #endif
@@ -128,6 +139,63 @@ int PluginManager::action(const std::string &pluginName,
                              pluginName + ")");
 }
 
+void PluginManager::runOnViews(GMSH_Plugin *p, const std::vector<int> &views,
+                               const std::function<void(PView *)> &after)
+{
+  auto attempt = [p](const std::function<void()> &f) {
+    try {
+      f();
+    } catch(const std::exception &e) {
+      Msg::Error("Plugin(%s) failed: %s", p->getName().c_str(), e.what());
+    }
+  };
+  if(p->getType() != GMSH_Plugin::GMSH_POST_PLUGIN) {
+    attempt([p] { p->run(); });
+    return;
+  }
+  GMSH_PostPlugin *pp = (GMSH_PostPlugin *)p;
+  auto execute = [&](PView *view) {
+    attempt([&] {
+      pp->execute(view);
+      if(after) after(view);
+    });
+  };
+  if(views.empty()) execute(nullptr);
+  StringXNumber *opt = pp->findOption("View");
+  for(int i : views) {
+    if(i < 0 || i >= (int)PView::list.size()) {
+      execute(nullptr);
+      continue;
+    }
+    PView *view = PView::list[i];
+    if(view->getData()->isRemote()) {
+      attempt([&] { pp->executeRemote(view); });
+      continue;
+    }
+    // the view the plugin runs on, whatever the View option says
+    double old = opt ? opt->def : 0.;
+    if(opt) opt->def = view->getIndex();
+    execute(view);
+    if(opt) opt->def = old;
+  }
+}
+
+// the option is unknown, or is not of the type of the value given
+static void throwUnknownOption(GMSH_Plugin *plugin,
+                               const std::string &pluginName,
+                               const std::string &option)
+{
+  const char *type = plugin->findOption(option)     ? "a number" :
+                     plugin->findOptionStr(option)  ? "a string" :
+                     plugin->findOptionList(option) ? "a list of numbers" :
+                                                      nullptr;
+  if(type)
+    throw std::runtime_error("Option '" + option + "' of Plugin(" + pluginName +
+                             ") is " + type);
+  throw std::runtime_error("Unknown option '" + option + "' of Plugin(" +
+                           pluginName + ")");
+}
+
 void PluginManager::setPluginOption(const std::string &pluginName,
                                     const std::string &option,
                                     const std::string &value)
@@ -140,8 +208,36 @@ void PluginManager::setPluginOption(const std::string &pluginName,
     sxs->def = value;
     return;
   }
-  throw std::runtime_error("Unknown option '" + option + "' of Plugin(" +
-                           pluginName + ")");
+  // a list option that used to be a string of numbers separated by commas
+  StringXNumbers *sxl = plugin->findOptionList(option);
+  if(sxl && sxl->wasString) {
+    std::vector<double> list;
+    if(!GMSH_Plugin::stringToList(value, list))
+      throw std::runtime_error("Could not read the value '" + value +
+                               "' of option '" + option + "' of Plugin(" +
+                               pluginName + ") as a list of numbers");
+    Msg::Warning("Option '%s' of Plugin(%s) is now a list of numbers: giving "
+                 "it as a string is deprecated",
+                 option.c_str(), pluginName.c_str());
+    sxl->def = list;
+    return;
+  }
+  throwUnknownOption(plugin, pluginName, option);
+}
+
+void PluginManager::setPluginOption(const std::string &pluginName,
+                                    const std::string &option,
+                                    const std::vector<double> &value)
+{
+  GMSH_Plugin *plugin = find(pluginName);
+  if(!plugin) throw std::runtime_error("Unknown plugin '" + pluginName + "'");
+
+  StringXNumbers *sxl = plugin->findOptionList(option);
+  if(sxl) {
+    sxl->def = value;
+    return;
+  }
+  throwUnknownOption(plugin, pluginName, option);
 }
 
 void PluginManager::setPluginOption(const std::string &pluginName,
@@ -156,8 +252,12 @@ void PluginManager::setPluginOption(const std::string &pluginName,
     sxn->def = value;
     return;
   }
-  throw std::runtime_error("Unknown option '" + option + "' of Plugin(" +
-                           pluginName + ")");
+  StringXNumbers *sxl = plugin->findOptionList(option);
+  if(sxl) {
+    sxl->def = {value};
+    return;
+  }
+  throwUnknownOption(plugin, pluginName, option);
 }
 
 PluginManager *PluginManager::instance()
@@ -238,6 +338,12 @@ void PluginManager::registerDefaultPlugins()
 #if defined(HAVE_BOUNDARY_LAYERS)
     add(new GMSH_BoundaryLayerPlugin());
 #endif
+#if defined(HAVE_NONCONFORMAL_REFINEMENT)
+    add(new GMSH_NonConformalRefinementPlugin());
+#endif
+#if defined(HAVE_DUAL_MESH)
+    add(new GMSH_DualMeshPlugin());
+#endif
 #if defined(HAVE_DISCRETECAD)
     add(new GMSH_WindingNumberPlugin());
 #endif
@@ -303,14 +409,15 @@ bool PluginManager::addPlugin(const std::string &fileName)
   if(!version || !create) {
     Msg::Error("'%s' is not a Gmsh plugin (it does not define "
                "GMSH_PluginApiVersion() and GMSH_RegisterPlugin(), which "
-               "GMSH_PLUGIN() in Plugin.h defines)", fileName.c_str());
+               "GMSH_PLUGIN() in Plugin.h defines)",
+               fileName.c_str());
     dlclose(lib);
     return false;
   }
   if(version() != GMSH_PLUGIN_API_VERSION) {
     Msg::Error("Plugin '%s' was built for version %d of the plugin interface, "
-               "this Gmsh has version %d: rebuild it", fileName.c_str(),
-               version(), GMSH_PLUGIN_API_VERSION);
+               "this Gmsh has version %d: rebuild it",
+               fileName.c_str(), version(), GMSH_PLUGIN_API_VERSION);
     dlclose(lib);
     return false;
   }

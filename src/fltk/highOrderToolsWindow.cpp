@@ -40,12 +40,9 @@ static void highordertools_runp_cb(Fl_Widget *w, void *data)
   bool incomplete = (bool)o->butt[0]->value();
   bool onlyVisible = (bool)o->butt[1]->value();
 
-  if(order == 1)
-    SetOrder1(GModel::current());
-  else
-    SetOrderN(GModel::current(), order, linear, incomplete, onlyVisible);
-
-  FixPeriodicMesh(GModel::current());
+  // (as the API and the SetOrder command: also fixes periodic meshes and
+  // renumbers)
+  GModel::current()->setOrderN(order, linear, incomplete, onlyVisible);
 
   /*
   distanceFromMeshToGeometry_t dist;
@@ -63,22 +60,23 @@ static void highordertools_runp_cb(Fl_Widget *w, void *data)
 }
 
 // the fields of the algorithm chosen: all of them for the optimization (the
-// last three only with its second strategy), the distance (value[2]) for fast
-// curving, none for the elastic analogy
+// last three only with its second strategy), the number of layers (value[2])
+// for fast curving, none for the elastic analogy
 static void chooseopti_cb(Fl_Widget *w, void *data)
 {
   highOrderToolsWindow *o = FlGui::instance()->highordertools;
   int algo = o->choice[2]->value();
   bool optimization = (algo == 0);
   bool fastCurving = (algo == 2 || algo == 3);
-  bool strategy = optimization && o->choice[3]->value() != 0;
+  bool strategy = optimization && o->choice[3]->value() == 1;
   auto set = [](Fl_Widget *w, bool on) {
     if(on)
       w->activate();
     else
       w->deactivate();
   };
-  for(Fl_Widget *w : {(Fl_Widget *)o->choice[0], (Fl_Widget *)o->choice[3],
+  set(o->choice[0], optimization && o->CAD);
+  for(Fl_Widget *w : {(Fl_Widget *)o->choice[3],
                       (Fl_Widget *)o->value[1], (Fl_Widget *)o->value[3],
                       (Fl_Widget *)o->value[4], (Fl_Widget *)o->value[5],
                       (Fl_Widget *)o->value[7], (Fl_Widget *)o->value[8]})
@@ -458,9 +456,6 @@ void highOrderToolsWindow::show(bool redrawOnly)
   }
 }
 
-void highordertools_cb(Fl_Widget *w, void *data)
-{ FlGui::instance()->highordertools->show(false); }
-
 #else // HAVE_MESH
 
 highOrderToolsWindow::highOrderToolsWindow(int deltaFontSize)
@@ -487,10 +482,6 @@ highOrderToolsWindow::highOrderToolsWindow(int deltaFontSize)
 }
 
 void highOrderToolsWindow::show(bool redrawOnly)
-{
-}
-
-void highordertools_cb(Fl_Widget *w, void *data)
 {
 }
 

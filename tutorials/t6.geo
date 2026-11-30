@@ -50,6 +50,12 @@ Transfinite Curve{l3} = 10;
 // (reversed) and on curve 3:
 Transfinite Curve{-1, 3} = 30 Using Progression 1.2;
 
+// Instead of the ratio of the progression, the size of the first element can
+// be prescribed with `ProgressionSize' (`BumpSize' and `BetaSize' do the same
+// for the `Bump' and `Beta' laws). Try e.g.
+//
+// Transfinite Curve{-1, 3} = 30 Using ProgressionSize 0.0005;
+
 // The `Transfinite Surface' meshing constraint uses a transfinite interpolation
 // algorithm in the parametric plane of the surface to connect the nodes on the
 // boundary using a structured grid. If the surface has more than 4 corner

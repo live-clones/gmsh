@@ -5,6 +5,7 @@
 //
 // Contributed by Gilles Marckmann <gilles.marckmann@ec-nantes.fr>
 
+#include <iostream>
 #include <stdio.h>
 #include <algorithm>
 #include "Navigator.h"
@@ -43,8 +44,8 @@ void Navigator::drawIcons()
   gmshColor4ubv((GLubyte *)&CTX::instance()->color.smallAxes);
 
   double scale = l / 100.;
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  gmshBlend(true);
+  gmshBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glEnable(GL_LINE_SMOOTH);
 
   switch(mode) {
@@ -577,7 +578,7 @@ void Navigator::drawIcons()
   default: break;
   }
 
-  glDisable(GL_BLEND);
+  gmshBlend(false);
   glDisable(GL_LINE_SMOOTH);
   gmshPopMatrix();
 }
@@ -596,8 +597,9 @@ void Navigator::move()
     ctx->camera.lookAtCg();
     reference_speed = 1.5 * frequency * (ctx->camera.Lc) / 100.;
   }
-  // change the plane
+  // look at the centre of gravity (1:1)
   if(pad->toggle(pad->button_map[0])) ctx->camera.lookAtCg();
+  // change the plane: the next axis
   if(pad->toggle(pad->button_map[1])) {
     switch(along) {
     case AXE_X:

@@ -54,11 +54,12 @@
 #endif
 #endif
 
+#include "GuiListener.h"
 #if defined(HAVE_FLTK)
 #include "FlGui.h"
 #include "graphicWindow.h"
 #include "drawContext.h"
-#include "onelabGroup.h"
+#include "onelabActions.h"
 
 #endif
 
@@ -72,6 +73,8 @@ int GmshInitialize(int argc, char **argv, bool readConfigFiles,
 
 #if defined(HAVE_FLTK)
   RedirectIOToConsole();
+  // the engines that draw text, whether or not the interface runs
+  SetFontEngineMaker(fltkFontEngine);
 #endif
   SetCrashReport(true);
 
@@ -523,7 +526,7 @@ int GmshFLTK(int argc, char **argv)
   }
 
   // launch solver (if requested) and fill onelab tree
-  solver_cb(nullptr, (void *)(intptr_t)CTX::instance()->launchSolverAtStartup);
+  selectSolver(CTX::instance()->launchSolverAtStartup);
 
   // loop
   return FlGui::instance()->run();

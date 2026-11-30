@@ -22,6 +22,12 @@ class MLine;
 class ExtrudeParams;
 class closestPointFinder;
 
+// The laws of transfinite curve meshes (meshAttributes.typeTransfinite): the
+// type of a law from its name ("Progression", "BumpSize", ...; 0 if unknown),
+// and the name of a type
+int transfiniteCurveType(const std::string &name);
+std::string transfiniteCurveTypeName(int type);
+
 // A model edge.
 class GEdge : public GEntity {
 private:
@@ -82,6 +88,11 @@ public:
 
   // specify mesh master and edgeCounterparts, deduce transformation
   void setMeshMaster(GEdge *master, int sign);
+
+  // orientation (1 or -1) of this closed curve with respect to its closed
+  // master transformed by tfo
+  int closedMasterOrientation(GEdge *master,
+                              const std::vector<double> &tfo) const;
 
   void reverse();
 

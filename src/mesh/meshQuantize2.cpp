@@ -11,7 +11,9 @@
 #include <numeric>
 #include <unordered_map>
 #include "GmshMessage.h"
-#include "gmsh.h"
+#include "GModel.h"
+#include "GEdge.h"
+#include "GFace.h"
 
 using namespace std;
 
@@ -145,7 +147,8 @@ struct Solution {
     double cost = 0.0; // sum w_i z_i
 };
 
-// decreasing weights in N; only unmeshed (degenerate) curves are locked: a
+// decreasing weights in N; only unmeshed (degenerate) curves are locked,
+// besides the ones the caller fixes (transfinite curves): a
 // single-segment curve can still be flipped up to 2 segments, and must be
 // allowed to, or a face bounded only by such curves stays odd forever (and,
 // since odd faces always come in pairs, forces another odd face elsewhere)
@@ -155,7 +158,8 @@ static inline double weight_from_N(int Ni) {
 }
 
 Solution compute_weighted_even_faces(const vector<int>& N,
-                                     const vector<vector<int>>& faces)
+                                     const vector<vector<int>>& faces,
+                                     const vector<int>& fixed)
 {
     const int m = (int)N.size();
     const int f = (int)faces.size();
@@ -178,7 +182,7 @@ Solution compute_weighted_even_faces(const vector<int>& N,
     vector<double> w(m, 0.0);
     for (int i = 0; i < m; ++i) {
         w[i] = weight_from_N(N[i]);
-        if (!isfinite(w[i])) locked[i] = 1; // N_i in {0,1}
+        if (!isfinite(w[i]) || fixed[i]) locked[i] = 1;
     }
 
     // Columns allowed for pivoting: U = not locked
@@ -238,8 +242,10 @@ Solution compute_weighted_even_faces(const vector<int>& N,
     for (int i = 0; i < m; ++i) {
         if (!z[i]) continue;
         ++flips;
-        if (N[i] > 1) n[i] = N[i] - 1;   // prefer flipping down if possible
-        else          n[i] = N[i] + 1;   // never down to 0 segments
+        // prefer flipping down, but never down to a single segment: a curve
+        // of 2 elements between curves of many would leave a sliver
+        if (N[i] > 2) n[i] = N[i] - 1;
+        else          n[i] = N[i] + 1;
     }
 
     return {n, true, flips, bestCost};
@@ -252,10 +258,12 @@ Solution compute_weighted_even_faces(const vector<int>& N,
 void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<int> &N) {
     // --- 1. Lister toutes les surfaces (dim=2) et toutes les courbes (dim=1)
   vector<vector<int>> faces;
-  gmsh::initialize();
+  GModel *m = GModel::current();
   vector<pair<int,int>> surfaces, curves;
-  gmsh::model::getEntities(surfaces, 2);
-  gmsh::model::getEntities(curves,   1);
+  for(auto it = m->firstFace(); it != m->lastFace(); ++it)
+    surfaces.push_back({2, (*it)->tag()});
+  for(auto it = m->firstEdge(); it != m->lastEdge(); ++it)
+    curves.push_back({1, (*it)->tag()});
 
   //    printf("%lu %lu\n",surfaces.size(),curves.size());
 
@@ -268,13 +276,30 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   tag2idx.reserve(curveTags.size());
   for (size_t i = 0; i < curveTags.size(); ++i) tag2idx[curveTags[i]] = (int)i;
 
+  // A periodic curve is meshed as a copy of its master: both have the same
+  // number of elements, i.e. they are the same unknown (the one of the master)
+  auto master = [&](int tag) {
+    GEdge *ge = m->getEdgeByTag(tag);
+    for(int depth = 0; ge && ge->getMeshMaster() != ge && depth < 100; depth++)
+      ge = dynamic_cast<GEdge *>(ge->getMeshMaster());
+    return ge ? ge->tag() : tag;
+  };
+  vector<int> masterIdx(curveTags.size());
+  for (size_t i = 0; i < curveTags.size(); ++i) {
+    auto it = tag2idx.find(master(curveTags[i]));
+    masterIdx[i] = (it != tag2idx.end()) ? it->second : (int)i;
+  }
+
   // --- 3. faces: pour chaque surface, récupérer le bord "courbes" (dim=1)
   faces.clear();
   faces.reserve(surfaces.size());
   for (const auto &s : surfaces) {
+    // the transfinite surfaces are structured: their curves need no even total
+    GFace *gf = m->getFaceByTag(s.second);
+    if(gf && gf->meshAttributes.method == MESH_TRANSFINITE) continue;
     vector<pair<int,int>> boundary;
     // combined=true (pas de doublons), oriented=false, recursive=false
-    gmsh::model::getBoundary({s}, boundary);
+    m->getBoundaryTags({s}, boundary, true, true, false);
     //    printf("face %d %lu bnd\n",s.second,boundary.size());
     vector<int> f;
     f.reserve(boundary.size());
@@ -282,8 +307,17 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
       //      printf("%d ",b.second);
       if (b.first != 1) continue; // on ne garde que les entités 1D
       auto it = tag2idx.find(std::abs(b.second));
-      if (it != tag2idx.end()) f.push_back(it->second);
+      if (it != tag2idx.end()) f.push_back(masterIdx[it->second]);
     }
+    // an unknown present twice in a face (a curve and its periodic copy) does
+    // not change its parity: drop the pair
+    std::sort(f.begin(), f.end());
+    vector<int> odd;
+    for (size_t i = 0; i < f.size(); ++i) {
+      if (i + 1 < f.size() && f[i] == f[i + 1]) i++;
+      else odd.push_back(f[i]);
+    }
+    f.swap(odd);
     //    printf("\n");
     faces.push_back(std::move(f));
   }
@@ -295,15 +329,8 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   for (size_t i = 0; i < curveTags.size(); ++i) {
     int ctag = curveTags[i];
 
-    // Ces conteneurs seront remplis par Gmsh (par type d'élément)
-    vector<int> elemTypes;
-    vector<vector<std::size_t>> elemTags, nodeTags;
-
-    gmsh::model::mesh::getElements(elemTypes, elemTags, nodeTags,
-				   /*dim=*/1, /*tag=*/ctag);
-
-    std::size_t count = 0;
-    for (const auto &etags : elemTags) count += etags.size();
+    GEdge *ge = m->getEdgeByTag(ctag);
+    std::size_t count = ge ? ge->getNumMeshElements() : 0;
 
     N[i] = static_cast<int>(count);
   }
@@ -315,7 +342,16 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   //    printf("\n");
   //  }
 
-  auto sol = compute_weighted_even_faces(N, faces);
+  // the transfinite curves keep their number of elements (as in
+  // makeCurveMeshesEven), and so do their periodic masters
+  vector<int> fixed(curveTags.size(), 0);
+  for (size_t i = 0; i < curveTags.size(); ++i) {
+    GEdge *ge = m->getEdgeByTag(curveTags[i]);
+    if(ge && ge->meshAttributes.method == MESH_TRANSFINITE)
+      fixed[masterIdx[i]] = 1;
+  }
+
+  auto sol = compute_weighted_even_faces(N, faces, fixed);
   if(!sol.ok) {
     Msg::Warning("Curve quantization for even surface subdivision failed, "
                  "keeping the current curve meshes");
@@ -324,6 +360,7 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   Msg::Debug("Curve quantization: flips=%d, weighted cost=%g",
              sol.flips, sol.cost);
   N = sol.n;
+  for (size_t i = 0; i < curveTags.size(); ++i) N[i] = N[masterIdx[i]];
 }
 /*
 int main(int argc, char **argv) {

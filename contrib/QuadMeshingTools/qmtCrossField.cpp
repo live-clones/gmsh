@@ -5,6 +5,7 @@
 //
 // Author: Maxence Reberol
 
+#include "GmshConfig.h"
 #include "qmtCrossField.h"
 
 /* System includes */
@@ -22,7 +23,6 @@
 #include "MVertex.h"
 #include "MLine.h"
 #include "MTriangle.h"
-#include "gmsh.h"
 
 /* Linear algebra solver */
 #if defined(HAVE_EIGEN)
@@ -48,11 +48,8 @@
 #include "arrayGeometry.h"
 #include "cppUtils.h"
 #include "qmtMeshUtils.h"
-#include "geolog.h"
 
-#if defined(HAVE_PETSC) && defined(PETSC_HAVE_MUMPS) && \
-    (PETSC_VERSION_MAJOR > 3 || \
-     (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR >= 9))
+#if defined(HAVE_PETSC) && defined(PETSC_HAVE_MUMPS)
 #define QMT_CROSS_FIELD_MUMPS
 #endif
 
@@ -99,6 +96,8 @@ namespace QMT {
   class CrossFieldLinearSystem {
   protected:
     size_t N = 0;
+    // PETSc/MUMPS when available and asked for, Eigen otherwise
+    bool mumps = false;
 #if defined(QMT_CROSS_FIELD_MUMPS)
     Mat matrix = nullptr;
     Vec solution = nullptr, rhs = nullptr;
@@ -115,16 +114,28 @@ namespace QMT {
                  static_cast<int>(code));
       return false;
     }
-#elif defined(HAVE_EIGEN)
+#endif
+#if defined(HAVE_EIGEN)
     Eigen::VectorXd x, b;
     Eigen::SparseMatrix<double> A;
-    Eigen::SparseLU<Eigen::SparseMatrix<double> > solver;
+    // (the system is symmetric positive definite, see below)
+    Eigen::SimplicialLDLT<Eigen::SparseMatrix<double> > solver;
 #endif
 
   public:
-    CrossFieldLinearSystem(size_t N_) : N(N_)
+    CrossFieldLinearSystem(size_t N_, bool useMumps) : N(N_)
     {
 #if defined(QMT_CROSS_FIELD_MUMPS)
+      mumps = useMumps;
+#else
+      (void)useMumps;
+#endif
+    }
+
+    bool initialize()
+    {
+#if defined(QMT_CROSS_FIELD_MUMPS)
+      if(!mumps) return initializeEigen();
       PetscBool initialized = PETSC_FALSE, finalized = PETSC_FALSE;
       ready = N > 0 && N <= static_cast<size_t>(std::numeric_limits<PetscInt>::max());
       ready = ready && check(PetscInitialized(&initialized), "runtime query") &&
@@ -132,30 +143,40 @@ namespace QMT {
       if(!ready) {
         Msg::Error("Cross field MUMPS requires an initialized PETSc runtime "
                    "and valid system size");
-        return;
+        return false;
       }
 #if defined(PETSC_HAVE_MPIUNI)
       const int mainThread = Msg::GetThreadNum() == 0;
 #else
       int mainThread = 0;
-      if(!check(MPI_Is_thread_main(&mainThread), "MPI thread query")) return;
+      if(!check(MPI_Is_thread_main(&mainThread), "MPI thread query")) return false;
 #endif
       if(!mainThread) {
         ready = false;
         Msg::Error("Cross field MUMPS must run on the host MPI thread");
-        return;
+        return false;
       }
       Msg::Debug("Cross field linear solver: PETSc/MUMPS, %zu unknowns", N);
-#elif defined(HAVE_EIGEN)
-      Msg::Info("Cross field linear solver: Eigen SparseLU, %zu unknowns (PETSc/MUMPS unavailable)", N);
-      Msg::Debug("Eigen call: initialize sparse matrix, vectors and solver");
+      return true;
+#else
+      return initializeEigen();
+#endif
+    }
+
+    bool initializeEigen()
+    {
+#if defined(HAVE_EIGEN)
+      Msg::Debug("Cross field linear solver: Eigen SimplicialLDLT, %zu unknowns",
+                 N);
       x.resize(N);
       x.fill(0.);
       b.resize(N);
       b.fill(0.);
       A.resize(N, N);
+      return true;
 #else
       Msg::Error("Linear solver Eigen required");
+      return false;
 #endif
     }
 
@@ -180,6 +201,7 @@ namespace QMT {
     {
       if(columns.size() != N || values.size() != N) return false;
 #if defined(QMT_CROSS_FIELD_MUMPS)
+      if(mumps) {
       if(!ready) return false;
       if(firstTime) {
         if(matrix) return false;
@@ -221,7 +243,9 @@ namespace QMT {
         }
       }
       return check(MatSeqAIJRestoreArray(matrix, &data), "matrix update") && valid;
-#elif defined(HAVE_EIGEN)
+      }
+#endif
+#if defined(HAVE_EIGEN)
       // Msg::Debug("Eigen call: add coefficients");
       std::vector<Eigen::Triplet<double, size_t> > triplets;
       triplets.reserve(values.size());
@@ -255,12 +279,15 @@ namespace QMT {
     {
       if(rhs.size() != N) return false;
 #if defined(QMT_CROSS_FIELD_MUMPS)
+      if(mumps) {
       if(!ready || !this->rhs) return false;
       PetscScalar *data = nullptr;
       if(!check(VecGetArray(this->rhs, &data), "right hand side access")) return false;
       for(size_t i = 0; i < N; ++i) data[i] = rhs[i];
       return check(VecRestoreArray(this->rhs, &data), "right hand side update");
-#elif defined(HAVE_EIGEN)
+      }
+#endif
+#if defined(HAVE_EIGEN)
       // Every entry must be overwritten, including a component returning to zero.
       for(size_t i = 0; i < N; ++i) b[i] = rhs[i];
       return true;
@@ -273,6 +300,7 @@ namespace QMT {
     bool preprocess_sparsity_pattern()
     {
 #if defined(QMT_CROSS_FIELD_MUMPS)
+      if(mumps) {
       if(!ready || !matrix) return false;
       PC pc = nullptr;
       // the system is symmetric positive definite (the Crouzeix-Raviart
@@ -289,9 +317,11 @@ namespace QMT {
         check(PCSetType(pc, PCCHOLESKY), "symmetric factorization selection") &&
         check(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS), "MUMPS selection") &&
         check(PCFactorSetReuseOrdering(pc, PETSC_TRUE), "ordering reuse") &&
-        check((KSPSetOperators)(ksp, matrix, matrix), "operator selection") &&
+        check(KSPSetOperators(ksp, matrix, matrix), "operator selection") &&
         setOrdering(pc);
-#elif defined(HAVE_EIGEN)
+      }
+#endif
+#if defined(HAVE_EIGEN)
       Msg::Debug("Eigen call: analyse sparse matrix sparsity pattern");
       solver.analyzePattern(A);
       return true;
@@ -319,12 +349,13 @@ namespace QMT {
     bool factorize()
     {
 #if defined(QMT_CROSS_FIELD_MUMPS)
+      if(mumps) {
       if(!ready || !ksp) return false;
       const double start = TimeOfDay();
       Msg::Debug("Cross field MUMPS factorization begin (%zu unknowns)", N);
       // Changing only values keeps symbolic analysis reusable, but every dt
       // requires a fresh numeric factor. RHS-only solves reuse that factor.
-      bool ok = check((KSPSetOperators)(ksp, matrix, matrix), "operator update") &&
+      bool ok = check(KSPSetOperators(ksp, matrix, matrix), "operator update") &&
         check(KSPSetUp(ksp), "factorization");
       // PETSc can return success while recording a numerical PC failure.
       KSPConvergedReason reason = KSP_CONVERGED_ITERATING;
@@ -339,7 +370,9 @@ namespace QMT {
       Msg::Debug("Cross field MUMPS factorization %s in %.3f s", ok ? "done" : "failed",
                  TimeOfDay() - start);
       return ok;
-#elif defined(HAVE_EIGEN)
+      }
+#endif
+#if defined(HAVE_EIGEN)
       Msg::Debug("Eigen call: factorize sparse matrix");
       solver.factorize(A);
       return solver.info() == Eigen::Success;
@@ -352,6 +385,7 @@ namespace QMT {
     bool solve(std::vector<double> &slt)
     {
 #if defined(QMT_CROSS_FIELD_MUMPS)
+      if(mumps) {
       if(!ready || !ksp || !check(KSPSolve(ksp, rhs, solution), "solve")) return false;
       KSPConvergedReason reason;
       if(!check(KSPGetConvergedReason(ksp, &reason), "solve status") || reason <= 0) return false;
@@ -364,12 +398,14 @@ namespace QMT {
         finite = finite && std::isfinite(slt[i]);
       }
       return check(VecRestoreArrayRead(solution, &data), "solution release") && finite;
-#elif defined(HAVE_EIGEN)
+      }
+#endif
+#if defined(HAVE_EIGEN)
       Msg::Debug("Eigen call: solve linear system");
       x = solver.solve(b);
       if(solver.info() != Eigen::ComputationInfo::Success) {
         Msg::Warning(
-          "Eigen: failed to solve linear system with SparseLU (%li variables)",
+          "Eigen: failed to solve cross field linear system (%li variables)",
           N);
         return false;
       }
@@ -898,7 +934,20 @@ namespace QMT {
       steps.push_back(dtFinal);
     }
 
-    {
+    // the diffusion, with PETSc/MUMPS when available: 1 if done, 0 if the
+    // solver failed or diverged (done again with Eigen), -1 on an error
+    const vector<double> x0 = x;
+    const vector<double> steps0 = steps;
+    auto diffuse = [&](bool useMumps) -> int {
+      x = x0;
+      steps = steps0;
+      auto fail = [&](const char *what) {
+        if(useMumps)
+          Msg::Debug("Cross field MUMPS: %s, solving again with Eigen", what);
+        else
+          Msg::Error("Cross field: %s", what);
+        return useMumps ? 0 : -1;
+      };
       /* Initialize system (S M/dt + S L) x_(i+1) = S M/dt * x_i - S L_D x_D
        * (Ax = B): (I/dt + M^-1 * L) x_(i+1) = 1/dt * x_i with its rows
        * multiplied by the (diagonal) mass M and the normalization S of the
@@ -922,7 +971,8 @@ namespace QMT {
       vector<double> norms(uIEdges.size(), 0.);
       vector<double> prevNorms = norms;
 
-      CrossFieldLinearSystem solver(2 * uIEdges.size());
+      CrossFieldLinearSystem solver(2 * uIEdges.size(), useMumps);
+      if(!solver.initialize()) return fail("solver initialization failed");
 
       vector<double> diag_sum(2 * uIEdges.size(), 0.);
       for(size_t i = 0; i < Acol.size(); ++i) {
@@ -937,21 +987,21 @@ namespace QMT {
           Aval_add[i] = {1.};
         }
       }
-      if(!solver.add_sparse_coefficients(Acol, Aval_add, true)) {
-        Msg::Error("failed to assemble cross field linear system");
-        return false;
-      }
+      if(!solver.add_sparse_coefficients(Acol, Aval_add, true))
+        return fail("failed to assemble the linear system");
       for(size_t i = 0; i < Aval_add.size(); ++i) Aval_add[i].clear();
       for(size_t i = 0; i < Acol.size(); ++i) Acol[i].clear();
-      bool okp = solver.preprocess_sparsity_pattern();
-      if(!okp) {
-        Msg::Error("linear solver analysis failed");
-        return false;
-      }
+      if(!solver.preprocess_sparsity_pattern())
+        return fail("linear solver analysis failed");
 
       /* Loop over the changing timesteps */
       double prev_dt = DBL_MAX;
-      for(size_t iter = 0; iter < steps.size(); ++iter) {
+      // a solve whose norms blow up is retried with a smaller time step, a
+      // limited number of times
+      size_t reductions = 0;
+      constexpr size_t reductions_max = 20;
+      bool stop = false;
+      for(size_t iter = 0; iter < steps.size() && !stop; ++iter) {
         if(iter > 0 && steps[iter] > prev_dt) continue;
         double dt = steps[iter];
         prev_dt = dt;
@@ -968,15 +1018,10 @@ namespace QMT {
             diag_sum[i] = 1. / dt;
           }
         }
-        bool oku = solver.add_sparse_coefficients(Acol, Aval_add, false);
-        if(!oku) {
-          Msg::Error("failed to update linear system");
-          return false;
-        }
-        if(!solver.factorize()) {
-          Msg::Error("failed to factorize cross field linear system");
-          return false;
-        }
+        if(!solver.add_sparse_coefficients(Acol, Aval_add, false))
+          return fail("failed to update the linear system");
+        if(!solver.factorize())
+          return fail("failed to factorize the linear system");
 
         /* Loop at fixed time step */
         constexpr size_t subiter_max = 25;
@@ -988,16 +1033,9 @@ namespace QMT {
           for(size_t i = 0; i < B.size(); ++i)
             if(!dirichletEdge[i / 2])
               B[i] = Mass[i] * rowScale[i] * B[i] / dt + dirichletRhs[i];
-          if(!solver.set_rhs_values(B)) {
-            Msg::Error("failed to set cross field right hand side");
-            return false;
-          }
-
-          bool oks = solver.solve(x);
-          if(!oks) {
-            Msg::Error("failed to solve linear system");
-            return false;
-          }
+          if(!solver.set_rhs_values(B))
+            return fail("failed to set the right hand side");
+          if(!solver.solve(x)) return fail("failed to solve the linear system");
 
           /* Normalize cross field and gather norm stats */
           double nmi = DBL_MAX;
@@ -1015,6 +1053,13 @@ namespace QMT {
           // Msg::Info("            |   norm, min = {}, max = {}", nmi, nma);
           const double EPS_NORM = 1.e-1;
           if(nma > 1. + EPS_NORM) {
+            if(++reductions > reductions_max) {
+              if(useMumps) return fail("the diffusion diverged");
+              Msg::Warning("Cross field diffusion did not converge (max norm "
+                           "%g), keeping the current field", nma);
+              stop = true;
+              break;
+            }
             steps[iter] /= 10;
             dt = steps[iter];
             iter -= 1;
@@ -1041,7 +1086,11 @@ namespace QMT {
           }
         }
       }
-    }
+      return 1;
+    };
+    int done = diffuse(crossFieldHeatSolverUsesMumps());
+    if(!done) done = diffuse(false);
+    if(done < 0) return false;
     double et = TimeOfDay() - wti;
     if(verbosity >= 2) Msg::Info("- cross field elapsed time: %.3f", et);
 
@@ -1356,11 +1405,16 @@ inline void cross_normalize(int Ns, double &a)
     a = DBL_MAX;
     return;
   }
-  double D = M_PI * .5;
-  if(a < 0)
-    while(a < 0) a += D;
-  if(a >= D)
-    while(a >= D) a -= D;
+  // (fmod rather than repeated subtractions, which never end on a huge or
+  // infinite angle)
+  if(!std::isfinite(a)) {
+    a = 0.;
+    return;
+  }
+  const double D = M_PI * .5;
+  a = std::fmod(a, D);
+  if(a < 0) a += D;
+  if(a >= D) a = 0.;
 }
 
 inline double cross_lifting(int Ns, double _a, double a)
@@ -1579,12 +1633,6 @@ int computeCrossFieldConformalScaling(
   delete _lsys;
   delete myAssembler;
 
-  if(false) {
-    std::vector<MElement *> elts =
-      dynamic_cast_vector<MTriangle *, MElement *>(triangles);
-    GeoLog::add(elts, scaling, "h=exp(-H)");
-    GeoLog::flush();
-  }
 
 #else
   Msg::Error("Computing cross field scaling requires the SOLVER module");

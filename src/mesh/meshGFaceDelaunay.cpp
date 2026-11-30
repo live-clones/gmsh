@@ -8,6 +8,7 @@
 #include <map>
 #include <algorithm>
 #include <numeric>
+#include <functional>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "OS.h"
@@ -27,9 +28,11 @@
 #include "intersectCurveSurface.h"
 #include "HilbertCurve.h"
 #include "fullMatrix.h"
+#if defined(HAVE_QUADMESHINGTOOLS)
+#include "intrinsicTriangulation.h"
+#endif
 
 #if defined(HAVE_DOMHEX)
-#include "pointInsertion.h"
 #include "surfaceFiller.h"
 #endif
 
@@ -492,7 +495,7 @@ static int insertVertexB(std::vector<edgeXface> &shell,
                          MTri3 **oneNewTriangle,
                          bool verifyStarShapeness = true)
 {
-  if(cavity.size() == 1) return -1;
+  if(cavity.size() == 1 && !force) return -1;
 
   if(shell.size() != cavity.size() + 2) return -2;
 
@@ -723,7 +726,8 @@ insertAPoint(GFace *gf, std::set<MTri3 *, compareTri3Ptr>::iterator it,
              std::set<MTri3 *, compareTri3Ptr> &AllTris,
              std::set<MTri3 *, compareTri3Ptr> *ActiveTris = nullptr,
              MTri3 *worst = nullptr, MTri3 **oneNewTriangle = nullptr,
-             bool testStarShapeness = false)
+             bool testStarShapeness = false, bool forceInsertion = false,
+             const SPoint3 *physicalPoint = nullptr)
 {
   if(worst) {
     it = AllTris.find(worst);
@@ -763,10 +767,37 @@ insertAPoint(GFace *gf, std::set<MTri3 *, compareTri3Ptr>::iterator it,
     }
   }
 
+  if(!ptin && forceInsertion) {
+    // A cavity grown from the heap's current worst triangle need not contain
+    // the candidate, even though the candidate is inside another live
+    // triangle. Restore that speculative cavity and perform a global,
+    // tolerance-controlled location before declaring the point lost.
+    for(MTri3 *triangle : cavity) triangle->setDeleted(false);
+    cavity.clear();
+    shell.clear();
+    const double tolerances[2] = {1.e-8, 1.e-6};
+    for(double tolerance : tolerances) {
+      for(MTri3 *triangle : AllTris) {
+        if(!triangle->isDeleted() &&
+           invMapUV(triangle->tri(), center, data, uv, tolerance)) {
+          ptin = triangle;
+          break;
+        }
+      }
+      if(ptin) break;
+    }
+    if(ptin)
+      recurFindCavityAniso(gf, shell, cavity, metric, center, ptin, data);
+  }
+
   if(ptin) {
-    // we use here local coordinates as real coordinates x,y and z will be
-    // computed hereafter
-    GPoint p = gf->point(center[0], center[1]);
+    // (physicalPoint: PACK already projected the point on the surface; that
+    // position is kept rather than evaluated again from the parameters,
+    // which can be singular in a compressed discrete parametrization)
+    GPoint p = physicalPoint ?
+      GPoint(physicalPoint->x(), physicalPoint->y(), physicalPoint->z(), gf,
+             center) :
+      gf->point(center[0], center[1]);
 
     MVertex *v = new MFaceVertex(p.x(), p.y(), p.z(), gf, center[0], center[1]);
 
@@ -785,8 +816,9 @@ insertAPoint(GFace *gf, std::set<MTri3 *, compareTri3Ptr>::iterator it,
 
     int result = -9;
     if(p.succeeded()) {
-      result = insertVertexB(shell, cavity, false, gf, v, center, ptin, AllTris,
-                             ActiveTris, data, metric, oneNewTriangle,
+      result = insertVertexB(shell, cavity, forceInsertion, gf, v, center,
+                             ptin, AllTris, ActiveTris, data, metric,
+                             oneNewTriangle,
                              testStarShapeness);
     }
     if(result != 1) {
@@ -1258,10 +1290,14 @@ static double optimalPointFrontal(GFace *gf, MTri3 *worst, int active_edge,
    and the edge length
 */
 
-static bool optimalPointFrontalB(GFace *gf, MTri3 *worst, int active_edge,
-                                 bidimMeshData &data, double newPoint[2],
-                                 double metric[3])
+static bool optimalPointFrontalB(
+  GFace *gf, MTri3 *worst, int active_edge, bidimMeshData &data,
+  double newPoint[2], double metric[3],
+  const std::function<bool(double, double)> &inside = nullptr)
 {
+  // (true if the point is inside the parametric domain, when a test is given)
+  auto found = [&]() { return !inside || inside(newPoint[0], newPoint[1]); };
+
   // as a starting point, let us use the "fast algo"
   double d =
     optimalPointFrontal(gf, worst, active_edge, data, newPoint, metric);
@@ -1277,7 +1313,7 @@ static bool optimalPointFrontalB(GFace *gf, MTri3 *worst, int active_edge,
   SVector3 tmp(v3->x() - middle.x(), v3->y() - middle.y(),
                v3->z() - middle.z());
   SVector3 n1 = crossprod(v1v2, tmp);
-  if(n1.norm() < 1.e-12) return true;
+  if(n1.norm() < 1.e-12) return found();
 
   SVector3 n2 = crossprod(n1, v1v2);
   n1.normalize();
@@ -1292,25 +1328,20 @@ static bool optimalPointFrontalB(GFace *gf, MTri3 *worst, int active_edge,
     discreteFace *ddf = dynamic_cast<discreteFace *>(gf);
     if(ddf) {
       GPoint gp = ddf->intersectionWithCircle(n1, n2, middle, d, newPoint);
-      if(gp.succeeded()) return true;
+      if(gp.succeeded()) return found();
       return false;
     }
   }
 #endif
 
-  double uvt[3] = {newPoint[0], newPoint[1], 0.0};
-  curveFunctorCircle cc(n2, n1, middle, d);
-  surfaceFunctorGFace ss(gf);
-
-  if(intersectCurveSurface(cc, ss, uvt, d * 1.e-8)) {
-    // if(gf->containsParam(SPoint2(uvt[0], uvt[1]))) {
-    newPoint[0] = uvt[0];
-    newPoint[1] = uvt[1];
+  // (if no point is found, keep the estimate of the fast algo)
+  const int i1 = data.getIndex(v1), i2 = data.getIndex(v2);
+  const double uvMiddle[2] = {0.5 * (data.Us[i1] + data.Us[i2]),
+                              0.5 * (data.Vs[i1] + data.Vs[i2])};
+  if(intersectCircleSurface(gf, n2, n1, middle, uvMiddle, d, newPoint,
+                            inside))
     return true;
-    // }
-  }
-
-  return true;
+  return found();
 }
 
 void bowyerWatsonFrontal(GFace *gf, std::map<MVertex *, MVertex *> *equivalence,
@@ -1343,6 +1374,14 @@ void bowyerWatsonFrontal(GFace *gf, std::map<MVertex *, MVertex *> *equivalence,
   //  SPoint2 FAR(2 * RU.high(), 2 * RV.high());
   /// This is better !
   SPoint2 FAR(RU.high() + (RU.high()-RU.low()), RV.high() + (RV.high()-RV.low()));
+  // the parametric domain test of the new points
+  std::function<bool(double, double)> inside = nullptr;
+  if(true_boundary)
+    inside = [&](double u, double v) {
+      SPoint2 NP(u, v);
+      int nnnn;
+      return pointInsideParametricDomain(*true_boundary, NP, FAR, nnnn);
+    };
 
 
   // insert points
@@ -1370,13 +1409,10 @@ void bowyerWatsonFrontal(GFace *gf, std::map<MVertex *, MVertex *> *equivalence,
         Msg::Debug("%7d points created -- Worst tri radius is %8.3f",
                    gf->mesh_vertices.size(), worst->getRadius());
       double newPoint[2], metric[3];
-      if(optimalPointFrontalB(gf, worst, active_edge, DATA, newPoint, metric)) {
-        SPoint2 NP(newPoint[0], newPoint[1]);
-        int nnnn;
-        if(!true_boundary ||
-           pointInsideParametricDomain(*true_boundary, NP, FAR, nnnn))
-          insertAPoint(gf, AllTris.end(), newPoint, metric, DATA, AllTris,
-                       &ActiveTris, worst, nullptr, testStarShapeness);
+      if(optimalPointFrontalB(gf, worst, active_edge, DATA, newPoint, metric,
+                              inside)) {
+        insertAPoint(gf, AllTris.end(), newPoint, metric, DATA, AllTris,
+                     &ActiveTris, worst, nullptr, testStarShapeness);
       }
       else {
         Msg::Debug("no point found");
@@ -1485,9 +1521,6 @@ void buildBackgroundMesh(GFace *gf, bool crossFieldClosestPoint,
                          std::map<MVertex *, MVertex *> *equivalence,
                          std::map<MVertex *, SPoint2> *parametricCoordinates)
 {
-#if defined(HAVE_DOMHEX)
-  if(!old_algo_hexa()) return;
-#endif
   Msg::Debug("build background mesh (Bowyer Watson, fixed size) ...");
 
   quadsToTriangles(gf, 100000);
@@ -1656,7 +1689,6 @@ void bowyerWatsonParallelograms(
   std::set<MTri3 *, compareTri3Ptr> AllTris;
   bidimMeshData DATA(equivalence, parametricCoordinates);
   std::vector<MVertex *> packed;
-  std::vector<SMetric3> metrics;
 
   Msg::Debug("- Face %i: bowyerWatsonParallelograms ...", gf->tag());
   if(!gf->haveParametrization()) {
@@ -1668,20 +1700,13 @@ void bowyerWatsonParallelograms(
 
 
 #if defined(HAVE_DOMHEX)
-  if(old_algo_hexa()) {
-    Msg::Debug("bowyerWatsonParallelograms: call packingOfParallelograms()");
-    packingOfParallelograms(gf, packed, metrics);
-  }
-  else {
-    Msg::Debug("bowyerWatsonParallelograms: call Filler2D::pointInsertion2D()");
-    Filler2D f;
-    f.pointInsertion2D(gf, packed, metrics);
-  }
+  Msg::Debug("bowyerWatsonParallelograms: 3D point placement and exclusion");
+  packingOfParallelograms(gf, packed);
 #else
   Msg::Error("Packing of parallelograms algorithm requires DOMHEX");
 #endif
 
-  Msg::Info("%zu Nodes created --> now staring insertion", packed.size());
+  Msg::Debug("%zu nodes created, now starting insertion", packed.size());
 
   if(!buildMeshGenerationDataStructures(gf, AllTris, DATA)) {
     Msg::Error("Invalid meshing data structure");
@@ -1695,6 +1720,8 @@ void bowyerWatsonParallelograms(
              packed.size());
 
   MTri3 *oneNewTriangle = nullptr;
+  std::size_t rejectedPackedPoints = 0;
+  std::size_t singularPackedMetrics = 0;
   for(std::size_t i = 0; i < packed.size();) {
     MTri3 *worst = *AllTris.begin();
     if(worst->isDeleted()) {
@@ -1703,17 +1730,48 @@ void bowyerWatsonParallelograms(
       AllTris.erase(AllTris.begin());
     }
     else {
-      double newPoint[2];
-      packed[i]->getParameter(0, newPoint[0]);
-      packed[i]->getParameter(1, newPoint[1]);
+      double newPoint[2] = {0., 0.};
+      const bool haveParameters =
+        packed[i]->getParameter(0, newPoint[0]) &&
+        packed[i]->getParameter(1, newPoint[1]);
+      const SPoint3 physicalPoint = packed[i]->point();
       delete packed[i];
+      if(!haveParameters || !std::isfinite(newPoint[0]) ||
+         !std::isfinite(newPoint[1]) || !std::isfinite(physicalPoint.x()) ||
+         !std::isfinite(physicalPoint.y()) ||
+         !std::isfinite(physicalPoint.z())) {
+        oneNewTriangle = nullptr;
+        ++rejectedPackedPoints;
+        ++i;
+        continue;
+      }
       double metric[3];
       buildMetric(gf, newPoint, metric);
+      if(gf->geomType() == GEntity::DiscreteSurface) {
+        const double determinant =
+          metric[0] * metric[2] - metric[1] * metric[1];
+        if(!std::isfinite(metric[0]) || !std::isfinite(metric[1]) ||
+           !std::isfinite(metric[2]) || !std::isfinite(determinant) ||
+           !(metric[0] > 0.) || !(determinant > 0.)) {
+          // This metric selects a UV Delaunay cavity; it does not place or
+          // space the points. PACK has already done that in XYZ, and the
+          // following intrinsic pass uses physical edge lengths. A singular
+          // inverse chart must not replace the known finite XYZ candidate.
+          metric[0] = metric[2] = 1.;
+          metric[1] = 0.;
+          ++singularPackedMetrics;
+        }
+      }
 
       bool success =
         insertAPoint(gf, AllTris.begin(), newPoint, metric, DATA, AllTris,
-                     nullptr, oneNewTriangle, &oneNewTriangle);
-      if(!success) oneNewTriangle = nullptr;
+                     nullptr, oneNewTriangle, &oneNewTriangle, false,
+                     true, &physicalPoint); // located over the whole
+                                            // triangulation if needed
+      if(!success) {
+        oneNewTriangle = nullptr;
+        ++rejectedPackedPoints;
+      }
       i++;
     }
 
@@ -1730,13 +1788,34 @@ void bowyerWatsonParallelograms(
     }
   }
 
-#if 0
-   char name[256];
-   sprintf(name,"RawTriangulation%d.pos",gf->tag());
-   _printTris (name, AllTris.begin(), AllTris.end(),nullptr);
-#endif
+  if(singularPackedMetrics)
+    Msg::Warning("3D packing used an identity UV insertion metric for %zu "
+                 "candidate%s with a singular discrete metric on face %d; "
+                 "physical candidate positions were preserved",
+                 singularPackedMetrics, singularPackedMetrics == 1 ? "" : "s",
+                 gf->tag());
+
+  if(rejectedPackedPoints) {
+    // Rejection of a packed candidate does not invalidate the triangulation:
+    // insertion is transactional and the remaining mesh is still usable.
+    // Report the loss, but do not make the complete meshing operation fail.
+    Msg::Warning("3D packing lost %zu of %zu points during triangulation of "
+                 "face %d; continuing with the resulting triangulation",
+                 rejectedPackedPoints, packed.size(), gf->tag());
+  }
 
   transferDataStructure(gf, AllTris, DATA);
+
+  // The intrinsic metric belongs to the progressive/MVC chart of a discrete
+  // face. Native CAD faces already have their own valid parametrization: a
+  // UV midpoint there is generally not the geometric midpoint of an edge and
+  // repeatedly splitting it can refine away from the intended location.
+#if defined(HAVE_QUADMESHINGTOOLS)
+  if(gf->geomType() == GEntity::DiscreteSurface)
+    QuadOpt::intrinsicDelaunayizePackedSurface(
+      gf, DATA, CTX::instance()->mesh.packIntrinsicEdgeLengthFactor);
+#endif
+
   backgroundMesh::unset();
 
   Msg::Debug(

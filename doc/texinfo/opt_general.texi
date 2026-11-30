@@ -2,18 +2,18 @@
 
 @ftable @code
 @item General.AxesFormatX
-Number format for X-axis (in standard C form)@*
-Default value: @code{"%.3g"}@*
+Number format for X-axis (in standard C form); use adaptive automatic default if empty@*
+Default value: @code{""}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.AxesFormatY
-Number format for Y-axis (in standard C form)@*
-Default value: @code{"%.3g"}@*
+Number format for Y-axis (in standard C form); use adaptive automatic default if empty@*
+Default value: @code{""}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.AxesFormatZ
-Number format for Z-axis (in standard C form)@*
-Default value: @code{"%.3g"}@*
+Number format for Z-axis (in standard C form); use adaptive automatic default if empty@*
+Default value: @code{""}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.AxesLabelX
@@ -38,12 +38,12 @@ Saved in: @code{General.OptionsFileName}
 
 @item General.BuildInfo
 Gmsh build information (read-only)@*
-Default value: @code{"Version: 5.0.0-git-9445a481a; License: GNU General Public License; Build OS: MacOSARM-sdk; Build date: 20261109; Build host: cg.local; Build options: 64Bit Bamg Blossom BoundaryLayers Cgns Dlopen DomHex Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh ONELAB ONELABMetamodel OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader; FLTK version: 1.5.0; OCC version: 8.1.0; MED version: 6.0.1; Packaged by: geuzaine; Web site: https://gmsh.info; Issue tracker: https://gitlab.onelab.info/gmsh/gmsh/issues"}@*
+Default value: @code{"Version: 5.0.0-git-9445a481a; License: GNU General Public License; Build OS: MacOSARM-sdk; Build date: 20261109; Build host: cg.local; Build options: 64Bit Bamg Blossom BoundaryLayers Cgns Dlopen DomHex Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh ONELAB OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader; FLTK version: 1.5.0; OCC version: 8.1.0; MED version: 6.0.1; Packaged by: geuzaine; Web site: https://gmsh.info; Issue tracker: https://gitlab.onelab.info/gmsh/gmsh/issues"}@*
 Saved in: @code{-}
 
 @item General.BuildOptions
 Gmsh build options (read-only)@*
-Default value: @code{"64Bit Bamg Blossom BoundaryLayers Cgns Dlopen DomHex Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh ONELAB ONELABMetamodel OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader"}@*
+Default value: @code{"64Bit Bamg Blossom BoundaryLayers Cgns Dlopen DomHex Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh ONELAB OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader"}@*
 Saved in: @code{-}
 
 @item General.DefaultFileName
@@ -585,6 +585,26 @@ Saved in: @code{General.OptionsFileName}
 Draw bounding boxes@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
+
+@item General.EditorOffsetX
+Horizontal offset (in pixels) of the upper left corner of the editor window, relative to the upper left corner of the graphic window@*
+Default value: @code{150}@*
+Saved in: @code{General.SessionFileName}
+
+@item General.EditorOffsetY
+Vertical offset (in pixels) of the upper left corner of the editor window, relative to the upper left corner of the graphic window@*
+Default value: @code{50}@*
+Saved in: @code{General.SessionFileName}
+
+@item General.EditorHeight
+Height (in pixels) of the editor window (0: 36 times the font size)@*
+Default value: @code{0}@*
+Saved in: @code{General.SessionFileName}
+
+@item General.EditorWidth
+Width (in pixels) of the editor window (0: 48 times the font size)@*
+Default value: @code{0}@*
+Saved in: @code{General.SessionFileName}
 
 @item General.ExpertMode
 Enable expert mode (to disable all the messages meant for inexperienced users)@*
