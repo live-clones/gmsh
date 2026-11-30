@@ -7,7 +7,8 @@ MeshSize {214, 216, 215, 213, 212, 210, 218, 217, 211, 219, 202, 199, 200, 205, 
 MeshSize {222, 226, 225, 223, 221, 224, 227, 220} = 30;
 
 Mesh.MeshSizeFromCurvature = 27;
-
+Mesh.Algorithm3D = 11;
+General.NumThreads = 0;
 Mesh 3;
 
 Plugin(BoundaryLayer).Volumes = {1};
