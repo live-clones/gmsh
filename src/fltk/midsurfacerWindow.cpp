@@ -1427,16 +1427,16 @@ void midsurfacerWindow::meshMidSurface()
   const bool meshed = meshMidSurfaceModel(s.mid, size, error, recipe.quads);
   if(!FlGui::available()) return;
   if(!meshed) Msg::Error("Midsurfacer: %s", error.c_str());
-  // the local thickness at its nodes: node data on the model of the
-  // mid-surface, the thickness of its export as a PERMAS .dat
-  std::vector<std::size_t> nodes;
+  // the local thickness of each element (that of its wall): element data on
+  // the model of the mid-surface, the thickness of its export as a PERMAS .dat
+  std::vector<std::size_t> elements;
   std::vector<double> values;
-  midSurfaceThickness(s.mid, s.prepared, nodes, values);
+  midSurfaceThickness(s.mid, s.prepared, elements, values);
   std::map<int, std::vector<double> > thicknessAt;
-  for(std::size_t i = 0; i < nodes.size() && i < values.size(); i++)
-    if(std::isfinite(values[i])) thicknessAt[(int)nodes[i]] = {values[i]};
+  for(std::size_t i = 0; i < elements.size() && i < values.size(); i++)
+    if(std::isfinite(values[i])) thicknessAt[(int)elements[i]] = {values[i]};
   if(!thicknessAt.empty()) {
-    PView *view = new PView("MAT mid-surface thickness", "NodeData", s.mid.model,
+    PView *view = new PView("MAT mid-surface thickness", "ElementData", s.mid.model,
                             thicknessAt, 0., 1);
     view->getOptions()->visible = 0;
     s.tag[MeshThickness] = view->getTag();
