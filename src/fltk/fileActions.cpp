@@ -130,6 +130,7 @@ static const char *input_formats =
   "Mesh - VTK\t*.vtk\n"
   "Mesh - VTK XML Unstructured Grid\t*.{vtu,pvtu,pvd}\n"
   "Mesh - VRML Surface\t*.{wrl,vrml}\n"
+  "Mesh - PLY Surface\t*.ply\n"
   "Mesh - PLY2 Surface\t*.ply2\n"
   "Post-processing - Gmsh POS\t*.pos\n"
 #if defined(HAVE_MED)
@@ -383,6 +384,8 @@ static int exportFile(const char *name, int format)
     return genericMeshFileDialog(name, "VRML Options", format, false, false);
   case FORMAT_PLY2:
     return genericMeshFileDialog(name, "PLY2 Options", format, false, false);
+  case FORMAT_PLY:
+    return genericMeshFileDialog(name, "PLY Options", format, true, false);
   case FORMAT_NEU:
     return genericMeshFileDialog(name, "NEU Options", format, false, false);
   case FORMAT_X3D:
@@ -468,6 +471,7 @@ void fileExport()
     {"Mesh - VTK\t*.vtk", FORMAT_VTK},
     {"Mesh - VTK XML Unstructured Grid\t*.vtu", FORMAT_VTU},
     {"Mesh - Tochnog\t*.dat", FORMAT_TOCHNOG},
+    {"Mesh - PLY Surface\t*.ply", FORMAT_PLY},
     {"Mesh - PLY2 Surface\t*.ply2", FORMAT_PLY2},
     {"Mesh - SU2\t*.su2", FORMAT_SU2},
     {"Mesh - GAMBIT Neutral File\t*.neu", FORMAT_NEU},

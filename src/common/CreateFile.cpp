@@ -118,6 +118,7 @@ int GetFileFormatFromExtension(const std::string &ext, double *version)
   else if(ext == ".wrl")      return FORMAT_VRML;
   else if(ext == ".vrml")     return FORMAT_VRML;
   else if(ext == ".ply2")     return FORMAT_PLY2;
+  else if(ext == ".ply")      return FORMAT_PLY;
   else if(ext == ".gif")      return FORMAT_GIF;
   else if(ext == ".jpg")      return FORMAT_JPEG;
   else if(ext == ".jpeg")     return FORMAT_JPEG;
@@ -188,6 +189,7 @@ std::string GetDefaultFileExtension(int format, bool onlyMeshFormats)
   case FORMAT_P3D:     name = ".p3d"; mesh = true; break;
   case FORMAT_VRML:    name = ".wrl"; mesh = true; break;
   case FORMAT_PLY2:    name = ".ply2"; mesh = true; break;
+  case FORMAT_PLY:     name = ".ply"; mesh = true; break;
   case FORMAT_GIF:     name = ".gif"; break;
   case FORMAT_JPEG:    name = ".jpg"; break;
   case FORMAT_MPEG:    name = ".mpg"; break;
@@ -699,6 +701,7 @@ static bool checkPolytopes(int format)
     break;
   case FORMAT_OBJ:
   case FORMAT_OFF:
+  case FORMAT_PLY:
     if(polyhedra)
       Msg::Warning("%zu polyhedra are not saved in this format", polyhedra);
     break;
@@ -856,6 +859,12 @@ void CreateOutputFile(const std::string &fileName, int format,
 
   case FORMAT_PLY2:
     GModel::current()->writePLY2(name);
+    break;
+
+  case FORMAT_PLY:
+    GModel::current()->writePLY
+      (name, CTX::instance()->mesh.binary, CTX::instance()->mesh.saveAll,
+       CTX::instance()->mesh.scalingFactor);
     break;
 
   case FORMAT_UNV:

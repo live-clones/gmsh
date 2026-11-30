@@ -60,6 +60,8 @@ transfinite curve laws prescribing the size of the first element are renamed
 ProgressionSize, BumpSize and BetaSize (formerly *_HWall) and documented; the
 windows are placed at offsets from the graphic window (General.*OffsetX/Y), the
 absolute General.*PositionX/Y being deprecated; removed View.FakeTransparency;
+new PLY mesh export (ASCII or binary), and PLY import of quadrangles, polygons,
+any property type and node properties as model-based views;
 Gmsh now requires C++17, CMake 3.10, FLTK 1.4.0 and PETSc 3.12, supports OCC 8,
 and uses Eigen 5.0 by default; official binary builds now use FLTK 1.5-dev, OCC
 8.0.1, HDF5 1.14.6, CGNS 4.5.2 and MED 6.0.1; bug fixes.

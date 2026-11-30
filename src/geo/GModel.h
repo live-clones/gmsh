@@ -1005,6 +1005,8 @@ public:
   int readPLY(const std::string &name);
   int readPLY2(const std::string &name);
   int writePLY2(const std::string &name);
+  int writePLY(const std::string &name, bool binary = false,
+               bool saveAll = false, double scalingFactor = 1.0);
 
   // Inventor/VRML format
   int readVRML(const std::string &name);
