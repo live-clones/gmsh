@@ -695,6 +695,14 @@ void OCC_Internals::_unbind(TopoDS_Shape shape, int dim, int tag,
 
 void OCC_Internals::_unbindWithoutChecks(TopoDS_Shape shape)
 {
+  // the maximum tag of a dimension only needs to be recomputed (which visits
+  // all its entities) when the maximum itself is unbound
+  bool recompute[6] = {false, false, false, false, false, false};
+  auto unbound = [&](int dim, int tag) {
+    _toRemove.insert(std::make_pair(dim, tag));
+    _changed = true;
+    if(tag >= _maxTag[dim + 2]) recompute[dim + 2] = true;
+  };
   TopExp_Explorer exp0;
   for(exp0.Init(shape, TopAbs_SOLID); exp0.More(); exp0.Next()) {
     TopoDS_Solid solid = TopoDS::Solid(exp0.Current());
@@ -702,8 +710,7 @@ void OCC_Internals::_unbindWithoutChecks(TopoDS_Shape shape)
       int tag = _solidTag.Find(solid);
       _solidTag.UnBind(solid);
       _tagSolid.UnBind(tag);
-      _toRemove.insert(std::make_pair(3, tag));
-      _changed = true;
+      unbound(3, tag);
     }
   }
   for(exp0.Init(shape, TopAbs_SHELL); exp0.More(); exp0.Next()) {
@@ -712,8 +719,7 @@ void OCC_Internals::_unbindWithoutChecks(TopoDS_Shape shape)
       int tag = _shellTag.Find(shell);
       _shellTag.UnBind(shell);
       _tagShell.UnBind(tag);
-      _toRemove.insert(std::make_pair(-2, tag));
-      _changed = true;
+      unbound(-2, tag);
     }
   }
   for(exp0.Init(shape, TopAbs_FACE); exp0.More(); exp0.Next()) {
@@ -722,8 +728,7 @@ void OCC_Internals::_unbindWithoutChecks(TopoDS_Shape shape)
       int tag = _faceTag.Find(face);
       _faceTag.UnBind(face);
       _tagFace.UnBind(tag);
-      _toRemove.insert(std::make_pair(2, tag));
-      _changed = true;
+      unbound(2, tag);
     }
   }
   for(exp0.Init(shape, TopAbs_WIRE); exp0.More(); exp0.Next()) {
@@ -732,8 +737,7 @@ void OCC_Internals::_unbindWithoutChecks(TopoDS_Shape shape)
       int tag = _wireTag.Find(wire);
       _wireTag.UnBind(wire);
       _tagWire.UnBind(tag);
-      _toRemove.insert(std::make_pair(-1, tag));
-      _changed = true;
+      unbound(-1, tag);
     }
   }
   for(exp0.Init(shape, TopAbs_EDGE); exp0.More(); exp0.Next()) {
@@ -742,8 +746,7 @@ void OCC_Internals::_unbindWithoutChecks(TopoDS_Shape shape)
       int tag = _edgeTag.Find(edge);
       _edgeTag.UnBind(edge);
       _tagEdge.UnBind(tag);
-      _toRemove.insert(std::make_pair(1, tag));
-      _changed = true;
+      unbound(1, tag);
     }
   }
   for(exp0.Init(shape, TopAbs_VERTEX); exp0.More(); exp0.Next()) {
@@ -752,11 +755,11 @@ void OCC_Internals::_unbindWithoutChecks(TopoDS_Shape shape)
       int tag = _vertexTag.Find(vertex);
       _vertexTag.UnBind(vertex);
       _tagVertex.UnBind(tag);
-      _toRemove.insert(std::make_pair(0, tag));
-      _changed = true;
+      unbound(0, tag);
     }
   }
-  for(int d = -2; d <= 3; d++) _recomputeMaxTag(d);
+  for(int d = -2; d <= 3; d++)
+    if(recompute[d + 2]) _recomputeMaxTag(d);
 }
 
 void OCC_Internals::_unbind()
