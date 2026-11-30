@@ -1089,15 +1089,22 @@ static void Mesh3D(GModel *m)
   std::vector<std::vector<GRegion *>> connected;
   FindConnectedRegions(delaunay, connected);
 
-  // remove quads elements for volumes that are recombined
+  // remove quads elements for volumes that are recombined, except on the
+  // surfaces shared with a volume already meshed (e.g. extruded with hexahedra
+  // or prisms), which the tetrahedra must then join with pyramids
   for(std::size_t i = 0; i < connected.size(); i++) {
     for(std::size_t j = 0; j < connected[i].size(); j++) {
       GRegion *gr = connected[i][j];
       if(CTX::instance()->mesh.recombine3DAll ||
          gr->meshAttributes.recombine3D) {
         std::vector<GFace *> f = gr->faces();
-        for(auto it = f.begin(); it != f.end(); ++it)
+        for(auto it = f.begin(); it != f.end(); ++it) {
+          GRegion *other =
+            ((*it)->getRegion(0) == gr) ? (*it)->getRegion(1) :
+                                          (*it)->getRegion(0);
+          if(other && other != gr && other->getNumMeshElements()) continue;
           quadsToTriangles(*it, 1000000);
+        }
       }
     }
   }
