@@ -159,8 +159,11 @@ void Msg::Initialize(int argc, char **argv)
       sargv[sargc++] = argv[i];
   }
   sargv[sargc] = nullptr;
+  // do not let PETSc install its signal handlers: popping them afterwards
+  // would not restore the ones of the host application (e.g. Julia, which uses
+  // SIGSEGV internally and handles Ctrl-C)
+  PetscOptionsSetValue(nullptr, "-no_signal_handler", nullptr);
   PetscInitialize(&sargc, &sargv, nullptr, nullptr);
-  PetscPopSignalHandler();
 #if defined(HAVE_SLEPC)
   SlepcInitialize(&sargc, &sargv, nullptr, nullptr);
 #endif
