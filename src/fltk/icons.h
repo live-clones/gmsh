@@ -13,7 +13,7 @@ class Fl_Widget;
 // size asked in the label colour of the widget, in every theme. A widget given
 // one keeps it through the changes of colours; a null name takes it off.
 // Names: sidebar, models, quick, cube, rotate, loop, query, measure, rewind,
-// back, play, pause, forward, gear, search, graph, eye.
+// back, play, pause, forward, gear, search, graph, eye, section, sections.
 void gmshIcon(Fl_Widget *w, const char *name, int size);
 // the icon of a widget drawn again, after a change of its label colour
 void gmshIconRecolor(Fl_Widget *w);

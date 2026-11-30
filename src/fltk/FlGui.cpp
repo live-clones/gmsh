@@ -1249,6 +1249,11 @@ void FlGui::tooltipsChanged()
     Fl_Tooltip::disable();
 }
 
+void FlGui::optionSectionsChanged()
+{
+  if(options) options->layout(true);
+}
+
 void FlGui::mouseSelectionChanged() { updateModeButtons(); }
 
 void FlGui::graphicSizeChanged()

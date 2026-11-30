@@ -312,6 +312,8 @@ public:
     manipOffset[2], statOffset[2], ctxOffset[2], partOffset[2],
     reclassifyOffset[2];
   int pluginOffset[2], pluginSize[2], fieldOffset[2], fieldSize[2], optHeight;
+  // a single section of the option window open at a time
+  int optSingleSection;
   int fileChooserOffset[2], extraOffset[2], extraSize[2];
   int editorOffset[2], editorSize[2];
   // use the system menu bar on macOS?

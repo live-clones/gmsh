@@ -1321,11 +1321,10 @@ void drawContext::drawTextBox(const std::string &text, double x, double y,
   gmshBlend(true);
   gmshBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   // the tint, when there is one, so that the box is told at a glance from a
-  // box that has none; and it hides what it is on rather than taking the
-  // colour of it, as a note stuck on the picture would
+  // box that has none
   unsigned int bg = tint ? tint : ctx->color.bg;
   gmshColor4ub(ctx->unpackRed(bg), ctx->unpackGreen(bg), ctx->unpackBlue(bg),
-               tint ? 255 : 240);
+               240);
   // written in the text colour of the picture, unless the box has a colour
   // of its own: whichever of black and white is read on it then, as that
   // colour is the same whatever the colour scheme

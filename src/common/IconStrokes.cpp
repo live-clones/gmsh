@@ -51,5 +51,13 @@ const char *IconStrokes(const std::string &name)
   if(name == "eye")
     return "<path d='M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z'/>"
            "<circle cx='12' cy='12' r='3'/>";
+  // the sections of the option window: one unfolded between folded ones, or
+  // several unfolded
+  if(name == "section")
+    return "<path d='M4 4h16M4 20h16'/>"
+           "<rect x='4' y='8' width='16' height='8' rx='1'/>";
+  if(name == "sections")
+    return "<rect x='4' y='3' width='16' height='7' rx='1'/>"
+           "<rect x='4' y='14' width='16' height='7' rx='1'/>";
   return "";
 }

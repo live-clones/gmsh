@@ -41,6 +41,7 @@ public:
   virtual void openglModeChanged() {} // the double buffer, antialiasing...
   virtual void shadersChanged() {}
   virtual void tooltipsChanged() {}
+  virtual void optionSectionsChanged() {}
   virtual void mouseSelectionChanged() {}
   virtual void graphicSizeChanged() {}
   virtual void messageFontSizeChanged() {}

@@ -865,6 +865,8 @@ StringXNumber GeneralOptions_Number[] = {
     "window, relative to the upper left corner of the graphic window" },
   { F|S|D, "OptionsPositionY" , opt_general_window_position_deprecated , 150. ,
     "[Deprecated]" },
+  { F|S, "OptionsSingleSection" , opt_general_option_single_section , 1. ,
+    "Open a single section of the option window at a time" },
   { F|O, "OrderIndependentTransparency" ,
     opt_general_order_independent_transparency , 1. ,
     "Use order-independent (weighted blended) transparency instead of "

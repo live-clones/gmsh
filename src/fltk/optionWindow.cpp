@@ -25,6 +25,7 @@
 #include "optionWindow.h"
 #include "sceneTool.h"
 #include "hintInput.h"
+#include "icons.h"
 #include "gamepadWindow.h"
 #include "graphicWindow.h"
 #include "openglWindow.h"
@@ -391,6 +392,13 @@ static void options_section_cb(Fl_Widget *w, void *data)
 {
   int i = (intptr_t)data;
   FlGui::instance()->options->toggleSection(i / 100, i % 100);
+}
+
+static void options_single_cb(Fl_Widget *w, void *data)
+{
+  double val = CTX::instance()->optSingleSection ? 0. : 1.;
+  NumberOption(GMSH_SET | GMSH_GUI, "General", 0, "OptionsSingleSection", val);
+  FlGui::instance()->options->showOptions();
 }
 
 static void options_search_cb(Fl_Widget *w, void *data)
@@ -1052,6 +1060,7 @@ optionWindow::optionWindow(int deltaFontSize) : gmpdoption(nullptr)
   _buttonWidth = BB;
   _width = width;
   _current = 0;
+  _singleShown = false;
 
   // the scroll ends L inside the frame of the tabs: its scrollbar, shown when
   // needed, lines up with the right edge of the search field and the tabs
@@ -1074,10 +1083,16 @@ optionWindow::optionWindow(int deltaFontSize) : gmpdoption(nullptr)
 
   // the search goes through all the categories, hence above them
   search =
-    searchBox(WB, WB, winWidth - 2 * WB, BH, "Search options",
+    searchBox(WB, WB, winWidth - 3 * WB - BH, BH, "Search options",
               "Show only the options whose label, name or choices match the\n"
               "regular expression, whatever the case",
               options_search_cb);
+  // by the search: several sections open at once, or one at a time as tabs
+  single = new Fl_Button(winWidth - WB - BH, WB, BH, BH);
+  single->box(FL_FLAT_BOX);
+  single->down_box(FL_FLAT_BOX);
+  single->clear_visible_focus();
+  single->callback(options_single_cb);
 
   // the categories as tabs, empty: what they show is placed by layout()
   {
@@ -1519,6 +1534,27 @@ void optionWindow::layout(bool keepPosition)
   _filter.set(search);
   bool searching = !_filter.empty();
 
+  // the frame of the search field and the button by it follow the width
+  search->parent()->resize(WB, WB, ww - 3 * WB - bh, bh);
+  single->resize(ww - WB - bh, WB, bh, bh);
+  bool one = CTX::instance()->optSingleSection;
+  if(single->image() == nullptr || one != _singleShown) {
+    gmshIcon(single, one ? "section" : "sections", FL_NORMAL_SIZE + 2);
+    _singleShown = one;
+  }
+  single->tooltip(one ? "A single section is open at a time: click to let "
+                        "several be open at once" :
+                        "Several sections can be open at once: click to open "
+                        "a single one at a time");
+  // a single section open: the first of those that are
+  if(one)
+    for(int c = 0; c < 6; c++)
+      for(std::size_t i = 0; i < _sections[c].size(); i++)
+        if(_sections[c][i].open) {
+          _closeOthers(c, i);
+          break;
+        }
+
   // widgets hidden by the previous search are shown again
   for(Fl_Widget *w : _hiddenBySearch) w->show();
   _hiddenBySearch.clear();
@@ -1682,12 +1718,20 @@ void optionWindow::categoryChosen()
     showGroup(6 + std::max(0, std::min(view.index, n - 1)), true, true);
 }
 
+void optionWindow::_closeOthers(int c, int i)
+{
+  if(!CTX::instance()->optSingleSection) return;
+  for(std::size_t k = 0; k < _sections[c].size(); k++)
+    if((int)k != i) _sections[c][k].open = false;
+}
+
 void optionWindow::toggleSection(int c, int i)
 {
   section &sec = _sections[c][i];
   if(_searching()) {
     // a result leads to its section, in full, scrolled to it
     sec.open = true;
+    _closeOthers(c, i);
     _current = -1;
     int n = PView::list.size();
     showGroup(c < 5 ? c + 1 : 6 + std::max(0, std::min(view.index, n - 1)),
@@ -1701,6 +1745,7 @@ void optionWindow::toggleSection(int c, int i)
     return;
   }
   sec.open = !sec.open;
+  if(sec.open) _closeOthers(c, i);
   layout(true);
 }
 

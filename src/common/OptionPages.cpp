@@ -46,6 +46,8 @@ static optionPage generalPage()
        {{choice("General.FltkColorScheme", "Interface")},
         {choice("General.ColorScheme", "Graphics")},
         {check("General.Tooltips", "Show tooltips and hover information box")},
+        {check("General.OptionsSingleSection",
+               "Open a single option section at a time")},
         {check("General.MouseHoverHighlight", "Highlight hovered entity"),
          check("General.MouseHoverMeshes", "Hover mesh and views")},
         {check("General.DrawBoundingBoxes", "Show bounding boxes")},

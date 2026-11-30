@@ -62,11 +62,17 @@ private:
   std::vector<Fl_Widget *> _hiddenBySearch;
   searchFilter _filter;
   void _finishSections(int category);
+  // the icon of the button shows a single section
+  bool _singleShown;
   bool _searching();
+  // the other sections of the category closed, if a single one may be open
+  void _closeOthers(int category, int section);
 
 public:
   Fl_Window *win;
   Fl_Input *search;
+  // one section open at a time, or several
+  Fl_Button *single;
   Fl_Scroll *scroll;
   targetList *viewList;
   Fl_Return_Button *redraw;

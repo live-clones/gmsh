@@ -2239,6 +2239,15 @@ double opt_general_option_height(OPT_ARGS_NUM)
   return CTX::instance()->optHeight;
 }
 
+double opt_general_option_single_section(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) {
+    CTX::instance()->optSingleSection = (int)val;
+    Gui()->optionSectionsChanged();
+  }
+  return CTX::instance()->optSingleSection;
+}
+
 double opt_general_plugin_offset0(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->pluginOffset[0] = (int)val;
