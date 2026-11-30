@@ -898,6 +898,24 @@ static void Mesh2D(GModel *m)
       // compound job reads and replaces the meshes of the others
       std::vector<GFace *> temp, members;
       for(GFace *gf : f) (gf->compound.empty() ? temp : members).push_back(gf);
+      if(nthreads > 1) {
+        // start with the most expensive surfaces, so that a large one does not
+        // end up alone on one thread at the end; the cost grows as the square
+        // of the number of boundary elements
+        std::vector<std::pair<std::size_t, GFace *>> cost;
+        for(GFace *gf : temp) {
+          std::size_t n = 0;
+          for(GEdge *ge : gf->edges()) n += ge->lines.size();
+          for(GEdge *ge : gf->embeddedEdges()) n += ge->lines.size();
+          cost.push_back({n, gf});
+        }
+        std::stable_sort(cost.begin(), cost.end(),
+                         [](const std::pair<std::size_t, GFace *> &a,
+                            const std::pair<std::size_t, GFace *> &b) {
+                           return a.first > b.first;
+                         });
+        for(std::size_t i = 0; i < cost.size(); i++) temp[i] = cost[i].second;
+      }
       auto meshOne = [&](GFace *gf) {
         if(exceptions) return;
         int localPending = 0;
