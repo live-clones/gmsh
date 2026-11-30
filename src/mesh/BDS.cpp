@@ -818,6 +818,12 @@ bool BDS_Mesh::split_edge(BDS_Edge *e, BDS_Point *mid, bool check_area_param)
   BDS_Edge *op1_p2 = find_edge(op[0], p2, e->faces(0));
   BDS_Edge *p1_op2 = find_edge(p1, op[1], e->faces(1));
   BDS_Edge *op2_p2 = find_edge(op[1], p2, e->faces(1));
+  // (a degenerate configuration: do not split, rather than build faces on
+  // missing edges)
+  if(!p1_op1 || !op1_p2 || !p1_op2 || !op2_p2) return false;
+  // (a degenerate neighbouring face, whose opposite node is an end of e, would
+  // give e itself, which is deleted below)
+  if(p1_op1 == e || op1_p2 == e || p1_op2 == e || op2_p2 == e) return false;
 
   if(e->faces(0)) {
     g1 = e->faces(0)->g;
@@ -1094,6 +1100,10 @@ bool BDS_Mesh::swap_edge(BDS_Edge *e, const BDS_SwapEdgeTest &theTest,
   BDS_Edge *op2_p2 = find_edge(op[1], p2, e->faces(1));
 
   // degenerate
+  if(!p1_op1 || !op1_p2 || !p1_op2 || !op2_p2) return false;
+  // (a degenerate neighbouring face, whose opposite node is an end of e, would
+  // give e itself, which is deleted below)
+  if(p1_op1 == e || op1_p2 == e || p1_op2 == e || op2_p2 == e) return false;
   if(p1_op1 == p1_op2 || op2_p2 == op1_p2) return false;
 
   if(e->faces(0)) {

@@ -110,8 +110,11 @@ public:
   }
 
   ~BDS_Edge() { delete _moreFaces; }
+  // (null past the number of faces: del() leaves stale pointers in _f, and the
+  // callers test faces(1) to know if there is a second face)
   BDS_Face *faces(std::size_t const i) const
   {
+    if(i >= (std::size_t)_nf) return nullptr;
     return i < 2 ? _f[i] : (*_moreFaces)[i - 2];
   }
   double length() const
