@@ -22,35 +22,33 @@
 #include <FL/Fl_Value_Input.H>
 
 // The mid-surface of a thin-walled solid, one stage of the pipeline of
-// contrib/MatGmsh at a time:
+// contrib/MatGmsh at a time, with the recipe of gmshMat (see
+// matgmsh_native::MidSurfaceOptions):
 //
 //   1. skin        the surface mesh the medial axis is computed from
 //   2. medial axis the raw MAT, with its certificate
 //   3. filter      the MAT without its wings and its thin sheets
-//   4. projection  (optional) onto the local mid-surface
-//   5. extension   branch by branch: a flat branch in its plane, any branch
-//                  by a ribbon along its free boundary
-//   6. mesh        the extended MAT in a discrete model of its own, meshed by
+//   4. extension   every branch at once: the flat ones in their plane, the
+//                  others by a band along their free boundary, all cut
+//                  together by the skin and by each other
+//   5. mesh        the extended MAT in a discrete model of its own, meshed by
 //                  Gmsh (Mesh.Algorithm 12, on its triangulation)
 //
 // Each stage has its parameters, a button that runs it, a line that says what
 // it gave and a view of its result. A button also runs the earlier stages
 // that are missing or out of date; the raw MAT is kept (see
-// matgmsh_native::Session), so that the filter, the projection and the
-// extension run again without a new tetrahedrization.
+// matgmsh_native::Session), so that the filter and the extension run again
+// without a new tetrahedrization.
 class midsurfacerWindow {
 public:
-  enum { Skin, Raw, Filter, Projection, Extension, Mesh, NumStages };
+  enum { Skin, Raw, Filter, Extension, Mesh, NumStages };
   // more views: the raw MAT colored by the angle of its branches, the branch
-  // selected, what would extend it (the fragments of its plane, or its
-  // ribbon before it is cut), of the last Extend all at once the surfaces
-  // that extend the branches before they are cut and their pieces after, and
-  // the local thickness of the MAT on the extended MAT and on the mesh of the
-  // mid-surface
+  // selected, of the extension the surfaces that extend the branches before
+  // they are cut and their pieces after, and the local thickness of the MAT
+  // on the extended MAT and on the mesh of the mid-surface
   enum {
     Angles = NumStages,
     Selected,
-    Preview,
     Surfaces,
     Pieces,
     Thickness,
@@ -59,16 +57,20 @@ public:
   };
   Fl_Window *win;
   Fl_Value_Input *thickness, *meshSize, *threshold, *length, *layers, *surfaceSize;
-  Fl_Choice *method;
-  // the branches of the MAT being extended, and how the selected one is
+  // the branches of the MAT, filtered or extended (one is shown alone)
   Fl_Hold_Browser *browser;
-  Fl_Choice *how;
-  Fl_Button *preview, *all, *undo, *reset, *saveAs;
+  Fl_Button *reset, *saveAs;
   // the filter removes the wing branches of the raw MAT whole: the branches
   // that touch its free boundary and are seen under less than the angle
   Fl_Check_Button *branches, *angles;
-  // Extend all cuts the surfaces of all the branches together, once
-  Fl_Check_Button *together;
+  // the junction lines of the raw MAT as curves of the mid-surface model
+  Fl_Check_Button *rawLines;
+  // the elements of the mesh of the mid-surface: triangles, or quadrangles
+  // (quad-dominant)
+  Fl_Choice *elements;
+  // the extension first flattens the cusps of the walls that stay under the
+  // flat branches standing on them (see flattenCusps)
+  Fl_Check_Button *cusps;
   // the extended MAT and the mesh of the mid-surface colored by the local
   // thickness of the MAT (twice the radius of its ball), or by branch
   Fl_Check_Button *byThickness;
@@ -91,18 +93,16 @@ public:
   void showAngles();
   // the branch chosen in the list is shown alone
   void selectBranch();
-  // shows what would extend the selected branch, without changing the MAT
-  void previewBranch();
-  // extends the selected branch, or all of them (the flat ones in their
-  // plane, largest first, then the others by ribbons)
-  void extendBranch(bool all);
-  // takes back the last extension, or all of them (the filtered MAT again)
-  void undoExtension(bool everything);
+  // extends every branch of the filtered MAT at once (filtered first if it
+  // is not)
+  void extend();
+  // takes the extension back: the filtered MAT again
+  void resetExtension();
   // saves the MAT as it is now, with its branches and classified edges, in the
   // file given or in one asked for
   void save(const std::string &name = "");
-  // puts the MAT as it is now (extended, all at once, first if it is not) in
-  // a discrete model of its own, made current, and meshes it
+  // puts the extended MAT (extended first if it is not) in a discrete model
+  // of its own, made current, and meshes it
   void meshMidSurface();
 
 private:
@@ -112,15 +112,14 @@ private:
   void _say(int stage, const std::string &text, const std::string &more = "");
   void _view(int stage);
   void _listBranches(bool reset);
-  bool _extend(int branch, bool planar, bool apply, std::string &what);
-  bool _extendTogether(std::string &what);
+  bool _extendAll(std::string &what);
   void _forget(int fromStage);
   void _showOnly(int stage);
   // the mid-surface model deleted (its mesh is that of a MAT gone)
   void _dropMid();
   // the skin and the mesh of the mid-surface shown as their boxes say
   void _showModels();
-  // the view of the local thickness on the MAT being extended
+  // the view of the local thickness on the extended MAT
   void _thicknessView();
 };
 

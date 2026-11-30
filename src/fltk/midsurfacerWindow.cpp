@@ -4,16 +4,19 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include "midsurfacerWindow.h"
+#include "gmsh.h"
 
 #if defined(HAVE_MIDSURFACER)
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <FL/Fl_Box.H>
@@ -25,7 +28,9 @@
 #include "graphicWindow.h"
 #include "drawContext.h"
 #include "GModel.h"
+#include "GModelIO_OCC.h"
 #include "GFace.h"
+#include "GRegion.h"
 #include "MTriangle.h"
 #include "Context.h"
 #include "Options.h"
@@ -39,7 +44,7 @@
 
 namespace {
 const char *const stageName[midsurfacerWindow::NumStages] = {
-  "skin", "raw", "filtered", "projected", "extended", "mesh"};
+  "skin", "raw", "filtered", "extended", "mesh"};
 
 std::string text(const char *fmt, ...)
 {
@@ -61,6 +66,63 @@ void countSkin(GModel *model, std::size_t &faces, std::size_t &meshed,
     if(!(*it)->triangles.empty()) meshed++;
     triangles += (*it)->triangles.size();
   }
+}
+
+// The surfaces of separate solids already form their exterior skin. For an
+// assembly in contact, a complete surface mesh can still include interfaces:
+// distinct CAD faces may occupy the same place before OCC fragmentation.
+// This query does not change the CAD or its mesh.
+std::string assemblySkinPreparation(GModel *model)
+{
+  for(auto face = model->firstFace(); face != model->lastFace(); ++face)
+    if((*face)->regions().size() >= 2)
+      return text("internal interface on surface %d", (*face)->tag());
+  if(!model->getOCCInternals() || model->getNumRegions() < 2) return {};
+
+  struct Solid {
+    int tag;
+    std::array<double, 6> box;
+  };
+  std::vector<Solid> solids;
+  for(auto region = model->firstRegion(); region != model->lastRegion(); ++region) {
+    Solid solid;
+    solid.tag = (*region)->tag();
+    SBoundingBox3d box = (*region)->bounds();
+    if(box.empty())
+      throw std::runtime_error(text("Could not bound volume %d", solid.tag));
+    for(int k = 0; k < 3; ++k) {
+      solid.box[k] = box.min()[k];
+      solid.box[k + 3] = box.max()[k];
+    }
+    solids.push_back(solid);
+  }
+  std::sort(solids.begin(), solids.end(), [](const Solid &a, const Solid &b) {
+    return a.box[0] < b.box[0];
+  });
+  const double tolerance = std::max(CTX::instance()->geom.tolerance,
+                                    CTX::instance()->geom.toleranceBoolean);
+  for(std::size_t i = 0; i < solids.size(); ++i) {
+    const auto &a = solids[i];
+    for(std::size_t j = i + 1; j < solids.size(); ++j) {
+      const auto &b = solids[j];
+      if(b.box[0] > a.box[3] + tolerance) break;
+      if(b.box[1] > a.box[4] + tolerance || a.box[1] > b.box[4] + tolerance ||
+         b.box[2] > a.box[5] + tolerance || a.box[2] > b.box[5] + tolerance)
+        continue;
+      double distance = -1., x1, y1, z1, x2, y2, z2;
+      const bool found = model->getOCCInternals()->getDistance(
+        3, a.tag, 3, b.tag, distance, x1, y1, z1, x2, y2, z2);
+      if(!found || !std::isfinite(distance) || distance < 0.)
+        throw std::runtime_error(text("Could not check the separation of volumes %d and %d",
+                                      a.tag, b.tag));
+      // OCC gives zero also for intersecting or contained solids. Their
+      // skins are not the exterior boundary of the union either.
+      if(distance <= tolerance)
+        return text("volumes %d and %d touch or overlap (distance %g)",
+                    a.tag, b.tag, distance);
+    }
+  }
+  return {};
 }
 
 void run_cb(Fl_Widget *w, void *data)
@@ -94,14 +156,11 @@ void angles_cb(Fl_Widget *w, void *data)
 void select_cb(Fl_Widget *w, void *data)
 { FlGui::instance()->midsurfacer->selectBranch(); }
 
-void preview_cb(Fl_Widget *w, void *data)
-{ FlGui::instance()->midsurfacer->previewBranch(); }
-
 void extend_cb(Fl_Widget *w, void *data)
-{ FlGui::instance()->midsurfacer->extendBranch(data != nullptr); }
+{ FlGui::instance()->midsurfacer->extend(); }
 
-void undo_cb(Fl_Widget *w, void *data)
-{ FlGui::instance()->midsurfacer->undoExtension(data != nullptr); }
+void reset_cb(Fl_Widget *w, void *data)
+{ FlGui::instance()->midsurfacer->resetExtension(); }
 
 void save_cb(Fl_Widget *w, void *data)
 { FlGui::instance()->midsurfacer->save(); }
@@ -119,6 +178,24 @@ void thickness_cb(Fl_Widget *w, void *data)
 bool inList(const GModel *m)
 {
   return m && std::find(GModel::list.begin(), GModel::list.end(), m) != GModel::list.end();
+}
+
+// the recipe of gmshMat with the values of the window
+matgmsh_native::MidSurfaceOptions recipeOf(const midsurfacerWindow &w)
+{
+  matgmsh_native::MidSurfaceOptions o;
+  o.thickness = w.thickness->value();
+  o.skinSize = std::max(0., w.meshSize->value());
+  o.wingBranches = w.branches->value() != 0;
+  o.branchAngle = std::min(180., std::max(1., w.angle->value()));
+  o.collapseThreshold = std::max(0., w.threshold->value());
+  o.flattenCusps = w.cusps->value() != 0;
+  o.reach = std::max(0., w.length->value());
+  o.layers = std::max(1, (int)w.layers->value());
+  o.rawLines = w.rawLines->value() != 0;
+  o.quads = w.elements->value() == 1;
+  o.meshSize = std::max(0., w.surfaceSize->value());
+  return o;
 }
 
 // The mesh of the skin, the classification of the tetrahedra and the mesh of
@@ -184,6 +261,75 @@ PView *meshView(const matgmsh_native::Mesh &mesh, const std::string &name,
   return view;
 }
 
+// The mesh a view shows, for the display only: the triangles shown (all if
+// null), and above a million of them, coarser: each node replaced by the first
+// node of its cell in a grid of cells of `cell' (a quarter of the thickness),
+// the triangles left without area or found twice left out, the others with
+// their branch and parent. A view holds twelve doubles per triangle and its
+// drawing as many numbers again: at the resolution of the skin (a tenth of
+// the thickness) the raw MAT of a large part, 61 million triangles, took some
+// 10 GB in one view; on that grid it looks the same.
+const matgmsh_native::Mesh &displayed(const matgmsh_native::Mesh &mesh, double cell,
+                                      matgmsh_native::Mesh &coarse,
+                                      const std::function<bool(std::size_t)> &shown = nullptr)
+{
+  const std::size_t nt = mesh.triangles.size() / 3, nodes = mesh.xyz.size() / 3;
+  std::size_t count = nt;
+  if(shown) {
+    count = 0;
+    for(std::size_t t = 0; t < nt; ++t) count += shown(t);
+  }
+  if(count <= 1000000 || !(cell > 0.)) {
+    if(!shown) return mesh;
+    cell = 0.; // (the triangles shown, as they are)
+  }
+  std::vector<int> index(nodes, -1); // the node of the coarse mesh of each node
+  coarse = matgmsh_native::Mesh{};
+  if(cell > 0.) {
+    std::vector<std::pair<std::array<std::int64_t, 3>, int> > cells(nodes);
+    for(std::size_t n = 0; n < nodes; ++n) {
+      std::array<std::int64_t, 3> c;
+      for(int k = 0; k < 3; ++k) c[k] = (std::int64_t)std::floor(mesh.xyz[3 * n + k] / cell);
+      cells[n] = {c, int(n)};
+    }
+    std::sort(cells.begin(), cells.end());
+    for(std::size_t i = 0; i < nodes; ++i) {
+      if(!i || cells[i].first != cells[i - 1].first) {
+        const std::size_t n = std::size_t(cells[i].second);
+        coarse.xyz.insert(coarse.xyz.end(), {mesh.xyz[3 * n], mesh.xyz[3 * n + 1], mesh.xyz[3 * n + 2]});
+      }
+      index[cells[i].second] = int(coarse.xyz.size() / 3) - 1;
+    }
+  }
+  else {
+    coarse.xyz = mesh.xyz;
+    for(std::size_t n = 0; n < nodes; ++n) index[n] = int(n);
+  }
+  // (sorted nodes, triangle): the first triangle on given nodes kept
+  std::vector<std::pair<std::array<int, 3>, std::size_t> > kept;
+  kept.reserve(count);
+  for(std::size_t t = 0; t < nt; ++t) {
+    if(shown && !shown(t)) continue;
+    std::array<int, 3> v = {index[mesh.triangles[3 * t]], index[mesh.triangles[3 * t + 1]],
+                            index[mesh.triangles[3 * t + 2]]};
+    if(v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) continue;
+    std::sort(v.begin(), v.end());
+    kept.push_back({v, t});
+  }
+  std::sort(kept.begin(), kept.end());
+  for(std::size_t i = 0; i < kept.size(); ++i) {
+    if(i && kept[i].first == kept[i - 1].first) continue;
+    const std::size_t t = kept[i].second;
+    for(int k = 0; k < 3; ++k) coarse.triangles.push_back(index[mesh.triangles[3 * t + k]]);
+    coarse.branch.push_back(t < mesh.branch.size() ? mesh.branch[t] : 0);
+    coarse.parent.push_back(t < mesh.parent.size() ? mesh.parent[t] : -1);
+  }
+  if(cell > 0.)
+    Msg::Info("Midsurfacer: %zu triangles shown as %zu (nodes on a grid of %g)", count,
+              coarse.triangles.size() / 3, cell);
+  return coarse;
+}
+
 void display_cb(Fl_Widget *w, void *data)
 { FlGui::instance()->midsurfacer->display((int)(intptr_t)data, true); }
 } // namespace
@@ -194,10 +340,10 @@ void midsurfacer_cb(Fl_Widget *w, void *data)
 struct midsurfacerWindow::State {
   matgmsh_native::Session session;
   // what the stages kept were computed with: the model and its stamps, the
-  // method of the raw MAT, the thickness and the threshold of the filter
+  // thickness and the parameters of the filter
   GModel *model = nullptr;
   modelStamps stamps;
-  int method = -1, branches = -1;
+  int branches = -1;
   double thickness = 0., threshold = -1., angle = -1.;
   // the view of each stage: its tag, and its data, to tell it from a view
   // that took the tag since
@@ -205,16 +351,15 @@ struct midsurfacerWindow::State {
   PViewData *data[NumViews];
   // the warnings of the stages already said for this raw MAT
   std::set<std::string> said;
-  // the MAT being extended (the filtered or projected one, then with the
-  // branches extended so far), its branches as listed, the one selected and
-  // those already extended
+  // the MAT shown in the list (the filtered one, or the extended one), its
+  // branches as listed and the one selected
   matgmsh_native::Mesh work;
-  bool hasWork = false;
+  bool hasWork = false, extended = false;
   std::vector<matgmsh_native::BranchPlane> planes;
   int selected = -1;
-  std::set<int> extended;
-  // the MAT and the branches extended before each of the last extensions
-  std::vector<std::pair<matgmsh_native::Mesh, std::set<int> > > history;
+  // the filtered MAT as the extension prepared it (see prepareMidSurface):
+  // the local thickness is read on it
+  matgmsh_native::Mesh prepared;
   // the mid-surface in a discrete model of its own, and its mesh
   matgmsh_native::MidSurfaceModel mid;
   GModel *midModel() const { return inList(mid.model) ? mid.model : nullptr; }
@@ -245,14 +390,16 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   FL_NORMAL_SIZE -= deltaFontSize;
 
   const int section = WB + 2 + BH; // a line, then a title
-  int width = TW;
-  int height = 2 * WB + 27 * BH + 7 * section;
+  const int bar = Fl::scrollbar_size();
+  // TW already includes the scrollbar: keep the whole window within the
+  // default dock width, otherwise the dock hides its contents as too wide.
+  int width = TW - bar;
+  int height = 2 * WB + 25 * BH + 6 * section;
 
-  // The widgets in a scroll, laid out for the width TW, the scrollbar to
+  // The widgets in a scroll, laid out inside TW, the scrollbar to
   // their right: the window takes the height the dock leaves it (it is too
   // tall for a screen of a laptop, where the dock folds a window of fixed
   // height that does not fit), and scrolls when it is shorter than them.
-  const int bar = Fl::scrollbar_size();
   win = new paletteWindow(width + bar, height,
                           CTX::instance()->nonModalWindows ? true : false,
                           "Midsurfacer");
@@ -315,18 +462,9 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
          "The next stages use the surface mesh of the model, whoever made it");
 
   title("2. Medial axis");
-  static Fl_Menu_Item methods[] = {{"Tetrahedra", 0, nullptr, nullptr},
-                                   {"Legacy", 0, nullptr, nullptr},
-                                   {nullptr}};
-  method = new Fl_Choice(x, y, IW, BH, "Method");
-  method->menu(methods);
-  method->align(FL_ALIGN_RIGHT);
-  method->tooltip(
-    "Tetrahedra: the dual of the Delaunay tetrahedra inside the skin, with "
-    "a certificate of their boundary, then the filter by collapse. Legacy: circumcentres classified by winding number, then the "
-    "filter by CAD patches");
-  y += BH;
-  action(Raw, "Compute", "Compute the raw medial axis of the skin");
+  action(Raw, "Compute",
+         "Compute the raw medial axis of the skin: the dual of the Delaunay "
+         "tetrahedra inside it, with a certificate of their boundary");
 
   title("3. Filter");
   threshold =
@@ -370,12 +508,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   action(Filter, "Filter",
          "Filter the medial axis; the raw medial axis is not computed again");
 
-  title("4. Projection (optional)");
-  action(Projection, "Project",
-         "Project the filtered medial axis onto the local mid-surface; a "
-         "projection that fails its checks changes nothing");
-
-  title("5. Extension, branch by branch");
+  title("4. Extension");
   {
     static int widths[] = {0, 0, 0};
     widths[0] = full / 4;
@@ -384,92 +517,90 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
     browser->column_widths(widths);
     browser->callback(select_cb);
     browser->tooltip(
-      "The branches of the filtered medial axis, largest first: number, "
-      "area, and how far 95% of the area is from the plane of the branch. "
-      "A branch chosen here is shown alone");
+      "The branches of the medial axis, filtered or extended, largest "
+      "first: number, area, and how far 95% of the area is from the plane of "
+      "the branch. A branch chosen here is shown alone");
     y += 5 * BH;
   }
-  static Fl_Menu_Item hows[] = {{"In its plane", 0, nullptr, nullptr},
-                                {"Ribbon", 0, nullptr, nullptr},
-                                {nullptr}};
-  how = new Fl_Choice(x, y, IW, BH, "How the branch is extended");
-  how->menu(hows);
-  how->align(FL_ALIGN_RIGHT);
-  how->tooltip(
-    "In its plane, for a flat branch: a rectangle of the plane around the "
-    "whole part is cut by the skin and by the other branches, and the "
-    "fragments that hold a triangle of the branch replace it (with the "
-    "other branches lying in the same plane inside them). Ribbon, for any "
-    "branch: a ribbon is drawn from its free boundary, tangent to the "
-    "branch and normal to the boundary, then cut by the skin, by the other "
-    "branches and where it crosses itself; the pieces attached to the "
-    "boundary are added");
-  y += BH;
   length = input("Reach (0: 2 x thickness)", 0., 0., 1.e22, .01,
-                 "How far a branch is extended: the length of the ribbon, and "
+                 "How far a branch is extended: the length of its band, and "
                  "in its plane the distance to the branch beyond which the "
-                 "fragments are dropped");
-  layers = input("Layers of the ribbon", 4., 1., 100., 1.,
-                 "Number of rows of triangles across the ribbon");
+                 "pieces are dropped");
+  // (12, as gmshMat and the corpus of benchmarks/MAT)
+  layers = input("Layers of the bands", 12., 1., 100., 1.,
+                 "Number of rows of triangles across the band that extends a "
+                 "branch that is not flat");
+  cusps = new Fl_Check_Button(x, y, full, BH, "Flatten the cusps under the ribs");
+  cusps->value(0);
+  cusps->tooltip(
+    "Where a flat branch (a rib, a gusset) stands on a wall that is not flat "
+    "(a bend, a cylinder), the fillets at its foot raise the sheet of the "
+    "wall towards it (a cusp, up to a quarter of the thickness); ticked, "
+    "these cusps are put back on the chord of the wall before the extension "
+    "(bands wider than 1.1 thickness on a side, or higher than a third of "
+    "it, are left). Better mid-surfaces of bent and curved walls with ribs, "
+    "but slivers in the mesh of the mid-surface, and walls lifted off the "
+    "planes they meet, where several junctions cross on a wall (Doghouse, "
+    "DoubleShellCage): not ticked by default");
+  y += BH;
   action(Extension, "Extend",
-         "Extend the selected branch: the result replaces it in the view "
-         "\"MAT extended\"");
+         "Extend every branch of the filtered medial axis at once, as gmshMat "
+         "does: the flat part of each plate made a branch of its own, the "
+         "cusps flattened if ticked; then every branch gets the surface that "
+         "extends it, not cut (the plane of the flat branches, a band along "
+         "the free boundary of the others; view \"MAT surfaces before the "
+         "cut\"), all these surfaces and the skin are cut together, once, "
+         "and each branch keeps the pieces attached to it (view \"MAT pieces "
+         "after the cut\", -1 on what is dropped). The branches stop exactly "
+         "on each other and share their vertices where they meet");
   push[Extension]->callback(extend_cb, nullptr);
-  preview = new Fl_Button(width - 2 * BB - 3 * WB, y - BH, BB, BH, "Preview");
-  preview->callback(preview_cb);
-  preview->tooltip(
-    "Show what would extend the selected branch, without changing "
-    "anything: the fragments of its plane (0 on those kept), or its ribbon "
-    "before it is cut, colored by the distance to the boundary");
-  // the status of this stage goes on its own line, under the buttons
-  status[Extension]->resize(x, y, full - BB - WB, BH);
-  all = new Fl_Button(width - BB - 2 * WB, y, BB, BH, "Extend all");
-  all->callback(extend_cb, (void *)1);
-  all->tooltip(
-    "Extend every branch (those already extended one by one stay as they "
-    "are), all at once or one after the other, as the box below says");
-  y += BH;
-  together = new Fl_Check_Button(x, y, full, BH, "Extend all at once");
-  together->value(1);
-  together->tooltip(
-    "Ticked: every branch first gets the surface that extends it, not cut "
-    "(the plane of the flat branches, a ribbon for the others; view \"MAT "
-    "surfaces before the cut\"), then all these surfaces and the skin are "
-    "cut together, once, and each branch keeps the pieces attached to it "
-    "(view \"MAT pieces after the cut\", -1 on what is dropped). The "
-    "result does not depend on an order, the branches stop exactly on each "
-    "other and share their vertices where they meet; a wall with cusps "
-    "along its junctions is replaced by its plane. Not ticked: the flat "
-    "branches in their plane, largest first, then the others by ribbons, "
-    "each one cut by the MAT as it is then");
-  y += BH;
   saveAs = new Fl_Button(x, y, BB, BH, "Save...");
   saveAs->callback(save_cb);
   saveAs->tooltip(
-    "Save the medial axis as it is now (filtered, with the branches extended "
-    "so far) as an MSH file: one surface per branch, and its edges in four "
-    "groups of lines: on the skin, inside the part, junctions, and along "
-    "another branch (where an extended branch stops on a sheet without "
-    "sharing its vertices)");
-  undo = new Fl_Button(width - 2 * BB - 3 * WB, y, BB, BH, "Undo");
-  undo->callback(undo_cb, nullptr);
-  undo->tooltip("Take back the last extension (Extend, or the whole of Extend all)");
+    "Save the medial axis as it is now (filtered, or extended) as an MSH "
+    "file: one surface per branch, and its edges in four groups of lines: "
+    "on the skin, inside the part, junctions, and along another branch "
+    "(where an extended branch stops on a sheet without sharing its "
+    "vertices)");
   reset = new Fl_Button(width - BB - 2 * WB, y, BB, BH, "Reset");
-  reset->callback(undo_cb, (void *)1);
-  reset->tooltip("Take back every extension: back to the filtered medial axis");
+  reset->callback(reset_cb, nullptr);
+  reset->tooltip("Take the extension back: back to the filtered medial axis");
   y += BH;
 
-  title("6. Mesh of the mid-surface");
+  title("5. Mesh of the mid-surface");
   surfaceSize = input("Mesh size (0: thickness)", 0., 0., 1.e22, .01,
                       "The largest size of the triangles of the mesh of the "
                       "mid-surface (Mesh.MeshSizeMax for this mesh); the "
                       "smaller sizes asked for by the other mesh size options "
                       "of Gmsh apply. 0 for the thickness");
+  rawLines = new Fl_Check_Button(x, y, full, BH, "Keep the junction lines of the raw MAT");
+  rawLines->tooltip(
+    "Curves of the model, besides its boundaries and its junctions: the "
+    "junction lines of the raw medial axis that the filter made inner (a wing "
+    "removed there: the ridge of a roof, a thickness step, a corner), at "
+    "least as long as the thickness, where the extension keeps their sheet "
+    "(not in a branch replaced by its plane)");
+  y += BH;
+  {
+    static Fl_Menu_Item kinds[] = {{"Triangles", 0, nullptr, nullptr},
+                                   {"Quadrangles (quad-dominant)", 0, nullptr, nullptr},
+                                   {nullptr}};
+    elements = new Fl_Choice(x, y, IW, BH, "Elements");
+    elements->menu(kinds);
+    elements->align(FL_ALIGN_RIGHT);
+    elements->tooltip(
+      "Triangles: the Frontal-Delaunay algorithm on the triangulation of each "
+      "surface (Mesh.Algorithm 12). Quadrangles: its triangles placed along "
+      "the cross field of the boundary and recombined (Blossom), then "
+      "improved by the quad optimizer of Gmsh (QuadOpt); a few triangles may "
+      "remain");
+    y += BH;
+  }
   action(Mesh, "Mesh",
-         "Put the MAT as it is now (extended: Extend all first if no branch is) in "
+         "Put the extended MAT (Extend first if it is not) in "
          "a discrete model of its own, \"MAT mid-surface\", made current: one "
-         "surface per branch (and per piece of it), its curves along its "
-         "boundary, the planes recognized; and mesh it with the Frontal-Delaunay "
+         "surface per branch (and per piece of it), its curves its boundaries and "
+         "its junctions, no threshold of angle; and mesh it with the Frontal-Delaunay "
          "algorithm on the triangulation (Mesh.Algorithm 12) and the size map "
          "of Gmsh. The menus of Gmsh then act on it (mesh it again, save it)");
   push[Mesh]->callback(mesh_cb);
@@ -477,9 +608,9 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   title("Show");
   {
     static const char *labels[NumStages] = {"Skin", "Raw", "Filtered",
-                                            "Projected", "Extended", "Mesh"};
+                                            "Extended", "Mesh"};
     // twenty-fourths of the row, for labels of unequal lengths
-    static const int share[NumStages + 1] = {0, 3, 6, 10, 15, 20, 24};
+    static const int share[NumStages + 1] = {0, 4, 8, 13, 19, 24};
     Fl_Group *row = new Fl_Group(x, y, full, BH);
     for(int i = 0; i < NumStages; i++) {
       int x0 = x + share[i] * full / 24, x1 = x + share[i + 1] * full / 24;
@@ -559,8 +690,8 @@ void midsurfacerWindow::_forget(int fromStage)
     visible[i]->value(0);
     visible[i]->deactivate();
   }
-  // the branches listed are those of the filtered or projected MAT
-  if(fromStage <= Projection) {
+  // the branches listed are those of the filtered MAT
+  if(fromStage <= Filter) {
     for(int i : {(int)Surfaces, (int)Pieces}) {
       if(PView *v = _state->view(i)) delete v;
       _state->tag[i] = -1;
@@ -568,7 +699,6 @@ void midsurfacerWindow::_forget(int fromStage)
     }
     _listBranches(true);
   }
-  if(fromStage > Projection && fromStage <= Extension) status[Extension]->copy_label("");
   // the angles of the branches are those of the raw MAT
   if(fromStage <= Raw) {
     if(PView *v = _state->view(Angles)) delete v;
@@ -584,28 +714,28 @@ void midsurfacerWindow::_view(int stage)
   const matgmsh_native::Result &r = _state->session.result();
   const matgmsh_native::Mesh &mesh = stage == Raw ? r.raw :
                                      stage == Filter ? r.filtered :
-                                     stage == Projection ? r.projected :
-                                                           _state->work;
+                                                       _state->work;
   if(mesh.triangles.empty()) return;
   if(PView *old = _state->view(stage)) delete old;
+  matgmsh_native::Mesh coarse;
+  const matgmsh_native::Mesh &shown = displayed(mesh, .25 * thickness->value(), coarse);
   PView *view =
-    meshView(mesh, std::string("MAT ") + stageName[stage], [&](std::size_t t) {
-      return t < mesh.branch.size() ? (double)mesh.branch[t] : 0.;
+    meshView(shown, std::string("MAT ") + stageName[stage], [&](std::size_t t) {
+      return t < shown.branch.size() ? (double)shown.branch[t] : 0.;
     });
   _state->tag[stage] = view->getTag();
   _state->data[stage] = view->getData();
   visible[stage]->activate();
 }
 
-// The branches of the MAT being extended: forgotten (reset without a filtered
-// MAT), taken again from the filtered or projected MAT (reset), or listed
-// again after an extension.
+// The branches of the MAT shown in the list: forgotten (reset: the filtered
+// MAT is to be given again), or listed again.
 void midsurfacerWindow::_listBranches(bool reset)
 {
   State &s = *_state;
   if(reset) {
     _dropMid();
-    for(int i : {(int)Selected, (int)Preview, (int)Extension, (int)Thickness}) {
+    for(int i : {(int)Selected, (int)Extension, (int)Thickness}) {
       if(PView *v = s.view(i)) delete v;
       s.tag[i] = -1;
       s.data[i] = nullptr;
@@ -613,10 +743,9 @@ void midsurfacerWindow::_listBranches(bool reset)
     visible[Extension]->value(0);
     visible[Extension]->deactivate();
     s.work = matgmsh_native::Mesh{};
-    s.hasWork = false;
+    s.prepared = matgmsh_native::Mesh{};
+    s.hasWork = s.extended = false;
     s.selected = -1;
-    s.extended.clear();
-    s.history.clear();
     s.planes.clear();
   }
   browser->clear();
@@ -626,9 +755,8 @@ void midsurfacerWindow::_listBranches(bool reset)
   int line = 0, chosen = 0;
   for(const matgmsh_native::BranchPlane &p : s.planes) {
     line++;
-    browser->add(text("%d\t%.6g\t%s (%.2g)%s", p.branch, p.area,
-                      p.deviation <= flat ? "flat" : "curved", p.deviation,
-                      s.extended.count(p.branch) ? ", extended" : "")
+    browser->add(text("%d\t%.6g\t%s (%.2g)", p.branch, p.area,
+                      p.deviation <= flat ? "flat" : "curved", p.deviation)
                    .c_str());
     if(p.branch == s.selected) chosen = line;
   }
@@ -641,11 +769,9 @@ void midsurfacerWindow::_listBranches(bool reset)
 void midsurfacerWindow::selectBranch()
 {
   State &s = *_state;
-  for(int i : {(int)Selected, (int)Preview}) {
-    if(PView *v = s.view(i)) delete v;
-    s.tag[i] = -1;
-    s.data[i] = nullptr;
-  }
+  if(PView *v = s.view(Selected)) delete v;
+  s.tag[Selected] = -1;
+  s.data[Selected] = nullptr;
   const int line = browser->value();
   if(line < 1 || line > (int)s.planes.size()) {
     s.selected = -1;
@@ -656,10 +782,11 @@ void midsurfacerWindow::selectBranch()
   const matgmsh_native::BranchPlane &p = s.planes[line - 1];
   s.selected = p.branch;
   const bool flat = p.deviation <= .1 * thickness->value();
-  how->value(flat ? 0 : 1);
-  PView *view = meshView(
-    s.work, "MAT branch", [](std::size_t) { return 1.; },
-    [&](std::size_t t) { return t < s.work.branch.size() && s.work.branch[t] == p.branch; });
+  matgmsh_native::Mesh coarse;
+  const matgmsh_native::Mesh &shown =
+    displayed(s.work, .25 * thickness->value(), coarse,
+              [&](std::size_t t) { return t < s.work.branch.size() && s.work.branch[t] == p.branch; });
+  PView *view = meshView(shown, "MAT branch", [](std::size_t) { return 1.; });
   view->getOptions()->showScale = 0;
   s.tag[Selected] = view->getTag();
   s.data[Selected] = view->getData();
@@ -680,224 +807,31 @@ void midsurfacerWindow::selectBranch()
   drawContext::global()->draw();
 }
 
-// What extends a branch, in the view Preview; applied to the MAT being
-// extended if asked. A ribbon that is only shown is not cut.
-bool midsurfacerWindow::_extend(int branch, bool planar, bool apply,
-                                std::string &what)
-{
-  using namespace matgmsh_native;
-  State &s = *_state;
-  const Result &r = s.session.result();
-  const double t = thickness->value();
-  const BranchPlane *p = nullptr;
-  for(const BranchPlane &candidate : s.planes)
-    if(candidate.branch == branch) p = &candidate;
-  if(!p) {
-    what = "this branch is no longer there";
-    return false;
-  }
-  if(PView *v = s.view(Preview)) delete v;
-  s.tag[Preview] = -1;
-  s.data[Preview] = nullptr;
-  std::string error;
-  PView *view = nullptr;
-  if(planar) {
-    PlaneExtension e;
-    const double reach = length->value() > 0. ? length->value() : 2. * t;
-    if(!extendBranchInPlane(s.work, r.skin, *p, .1 * t, .25 * t, reach, e, error)) {
-      what = error;
-      return false;
-    }
-    what = text("%zu fragments of the plane, %zu kept; area %.6g for %.6g "
-                "(%.6g before the reach), %zu triangles, %zu other branches "
-                "in the same plane, %zu faces prolonged at the %zu reentrant "
-                "corners of the section, %zu sheets of other branches "
-                "prolonged to what they stop short of (%.2g s)",
-                e.fragments, e.keptFragments, e.addedArea, p->area, e.keptArea,
-                e.addedTriangles, e.merged.size(), e.fences, e.corners,
-                e.closures, e.seconds);
-    if(e.reachesFrame) {
-      what = "the skin does not close the fragment of the plane around "
-             "this branch: " + what;
-      apply = false;
-    }
-    view = meshView(e.plane, "MAT plane fragments", [&](std::size_t i) {
-      return (double)e.plane.branch[i];
-    });
-    if(apply) {
-      s.work = std::move(e.result);
-      s.extended.insert(branch);
-      for(int merged : e.merged) s.extended.erase(merged);
-    }
-    else if(e.reachesFrame) {
-      s.tag[Preview] = view->getTag();
-      s.data[Preview] = view->getData();
-      return false;
-    }
-  }
-  else {
-    Ribbon ribbon;
-    const double l = length->value() > 0. ? length->value() : 2. * t;
-    const matgmsh_native::Mesh &original =
-      s.session.hasProjected() && r.projectionStatus == "applied" ? r.projected : r.filtered;
-    if(!branchRibbon(s.work, branch, l, std::max(1, (int)layers->value()),
-                     ribbon, error, &original)) {
-      what = error;
-      return false;
-    }
-    what = text("ribbon along %zu free edges of %zu, in %zu chains of "
-                "length %.6g; so that it does not fold, directions turned "
-                "at %zu vertices and ribbon shortened at %zu (%zu spans "
-                "still fold)",
-                ribbon.freeEdges, ribbon.boundaryEdges, ribbon.loops,
-                ribbon.boundaryLength, ribbon.smoothedVertices,
-                ribbon.shortenedVertices, ribbon.foldedEdges);
-    if(!apply)
-      view = meshView(ribbon.mesh, "MAT ribbon", [&](std::size_t i) {
-        return (ribbon.v[ribbon.mesh.triangles[3 * i]] +
-                ribbon.v[ribbon.mesh.triangles[3 * i + 1]] +
-                ribbon.v[ribbon.mesh.triangles[3 * i + 2]]) / 3.;
-      });
-    else {
-      PlaneExtension e;
-      if(!extendBranchByRibbon(s.work, r.skin, branch, ribbon, e, error)) {
-        what = error;
-        return false;
-      }
-      what += text(": %zu rows stopped by the face that stops their "
-                   "neighbours; %zu fragments, %zu kept (area %.6g, %zu "
-                   "triangles)%s (%.2g s)",
-                   e.stoppedRows, e.fragments, e.keptFragments, e.keptArea,
-                   e.addedTriangles,
-                   e.reachesFrame ? ", some reach the end of the ribbon" : "",
-                   e.seconds);
-      view = meshView(e.plane, "MAT ribbon pieces", [&](std::size_t i) {
-        return (double)e.plane.branch[i];
-      });
-      s.work = std::move(e.result);
-      s.extended.insert(branch);
-    }
-  }
-  s.tag[Preview] = view->getTag();
-  s.data[Preview] = view->getData();
-  return true;
-}
-
-void midsurfacerWindow::previewBranch()
-{
-  modelLock lock(modelLock::ifFree);
-  if(!lock) return;
-  State &s = *_state;
-  if(s.selected < 0) {
-    Msg::Warning("Midsurfacer: choose a branch in the list first");
-    return;
-  }
-  std::string what;
-  const bool planar = how->value() == 0;
-  const bool ok = _extend(s.selected, planar, false, what);
-  status[Extension]->copy_label(what.c_str());
-  status[Extension]->copy_tooltip(what.c_str());
-  if(ok)
-    Msg::Info("Midsurfacer, branch %d: %s", s.selected, what.c_str());
-  else
-    Msg::Warning("Midsurfacer, branch %d: %s", s.selected, what.c_str());
-  FlGui::instance()->updateViews(true);
-  // the fragments of the plane lie on the branch: they are shown without it
-  if(PView *v = s.view(Selected))
-    opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, planar && s.view(Preview) ? 0 : 1);
-  if(PView *v = s.view(Preview))
-    opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, 1);
-  drawContext::global()->draw();
-}
-
-void midsurfacerWindow::extendBranch(bool everyBranch)
+void midsurfacerWindow::extend()
 {
   State &s = *_state;
-  if(!s.session.hasFiltered()) run(Filter);
+  if(!s.session.hasFiltered() || s.stamps.changed()) run(Filter);
+  if(!FlGui::available()) return;
   modelLock lock(modelLock::ifFree);
   if(!lock) return;
   if(!s.hasWork) {
     Msg::Warning("Midsurfacer: filter the medial axis first");
     return;
   }
-  const double flat = .1 * thickness->value();
-  // the branches to extend, with how: one, or the flat ones in their plane
-  // then the others by ribbons
-  std::vector<std::pair<int, bool> > todo;
-  std::size_t specks = 0;
-  if(!everyBranch) {
-    if(s.selected < 0) {
-      Msg::Warning("Midsurfacer: choose a branch in the list first");
-      return;
-    }
-    todo.push_back({s.selected, how->value() == 0});
-  }
-  else {
-    // A branch of less than a hundredth of the thickness squared is a speck
-    // left by the filter, a few triangles that hang on the rest by an edge:
-    // it has no plane of its own, and extended it gives a sheet in any
-    // direction through the others. Extend all leaves it as it is (it can
-    // still be chosen in the list and extended alone).
-    const double speck = .01 * thickness->value() * thickness->value();
-    for(const matgmsh_native::BranchPlane &p : s.planes)
-      specks += p.area < speck && !s.extended.count(p.branch);
-    for(const matgmsh_native::BranchPlane &p : s.planes)
-      if(p.area >= speck && p.deviation <= flat && !s.extended.count(p.branch))
-        todo.push_back({p.branch, true});
-    for(const matgmsh_native::BranchPlane &p : s.planes)
-      if(p.area >= speck && p.deviation > flat && !s.extended.count(p.branch))
-        todo.push_back({p.branch, false});
-  }
+  EveryCore everyCore;
   _dropMid();
-  // what Undo gives back (the last 10 extensions)
-  s.history.push_back({s.work, s.extended});
-  if(s.history.size() > 10) s.history.erase(s.history.begin());
-  std::size_t done = 0, failed = 0;
+  status[Extension]->copy_label("Extending all the branches at once...");
+  win->redraw();
+  FlGui::check();
+  if(!FlGui::available()) return;
   std::string what;
-  const bool atOnce = everyBranch && together->value();
-  if(atOnce) {
-    status[Extension]->copy_label("Extending all the branches at once...");
-    win->redraw();
-    FlGui::check();
-    if(!FlGui::available()) return;
-    if(_extendTogether(what))
-      done = 1;
-    else
-      Msg::Warning("Midsurfacer: %s", what.c_str());
+  if(!_extendAll(what)) {
+    Msg::Warning("Midsurfacer: %s", what.c_str());
+    _say(Extension, "Failed (see the messages)", what);
+    return;
   }
-  for(std::size_t i = 0; i < todo.size() && !atOnce; i++) {
-    if(everyBranch) {
-      status[Extension]->copy_label(
-        text("Branch %d (%zu of %zu)...", todo[i].first, i + 1, todo.size()).c_str());
-      win->redraw();
-      FlGui::check();
-      if(!FlGui::available()) return;
-    }
-    // a branch can have gone with another one lying in the same plane
-    bool there = false;
-    for(const matgmsh_native::BranchPlane &p : s.planes) there = there || p.branch == todo[i].first;
-    if(!there) continue;
-    if(_extend(todo[i].first, todo[i].second, true, what)) {
-      done++;
-      Msg::Info("Midsurfacer, branch %d: %s", todo[i].first, what.c_str());
-      s.planes = matgmsh_native::branchPlanes(s.work);
-    }
-    else {
-      failed++;
-      Msg::Warning("Midsurfacer, branch %d: %s", todo[i].first, what.c_str());
-    }
-  }
-  if(!done) s.history.pop_back();
-  if(everyBranch && !atOnce) {
-    what = text("%zu branches extended, %zu not (see the messages)", done, failed);
-    if(specks)
-      what += text("; %zu branches of less than %.3g (a hundredth of the "
-                   "thickness squared) left as they are",
-                   specks, .01 * thickness->value() * thickness->value());
-  }
-  status[Extension]->copy_label(what.c_str());
-  status[Extension]->copy_tooltip(what.c_str());
-  // the MAT with its branches extended, alone
+  _say(Extension, what);
+  // the extended MAT, alone
   if(PView *v = s.view(Selected)) delete v;
   s.tag[Selected] = -1;
   s.data[Selected] = nullptr;
@@ -905,8 +839,6 @@ void midsurfacerWindow::extendBranch(bool everyBranch)
   _thicknessView();
   _listBranches(false);
   FlGui::instance()->updateViews(true);
-  if(PView *v = s.view(Preview))
-    opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, 0);
   for(int i = Raw; i < NumStages; i++) {
     visible[i]->value(i == Extension && s.view(Extension));
     display(i, false);
@@ -914,21 +846,20 @@ void midsurfacerWindow::extendBranch(bool everyBranch)
   drawContext::global()->draw();
 }
 
-// every branch at once: the surfaces that extend them, one cut, the pieces
-// that each one keeps
-bool midsurfacerWindow::_extendTogether(std::string &what)
+// every branch of the filtered MAT at once, with the recipe of gmshMat: the
+// MAT prepared (its plates, its cusps), the surfaces that extend its
+// branches, one cut, the pieces that each one keeps
+bool midsurfacerWindow::_extendAll(std::string &what)
 {
   using namespace matgmsh_native;
   State &s = *_state;
   const Result &r = s.session.result();
-  const double t = thickness->value();
-  const double reach = length->value() > 0. ? length->value() : 2. * t;
-  const matgmsh_native::Mesh &original = s.session.hasProjected() ? r.projected : r.filtered;
+  const MidSurfaceOptions recipe = recipeOf(*this);
+  matgmsh_native::Mesh prepared = r.filtered;
+  const PreparedMat how = prepareMidSurface(prepared, recipe);
   GlobalExtension g;
   std::string error;
-  if(!extendAllBranches(s.work, r.skin, .1 * t, .25 * t, reach,
-                        std::max(1, (int)layers->value()), .01 * t * t,
-                        s.extended, g, error, &original, &s.planes)) {
+  if(!extendMidSurface(prepared, r.skin, recipe, g, error, &how)) {
     what = error;
     return false;
   }
@@ -946,23 +877,24 @@ bool midsurfacerWindow::_extendTogether(std::string &what)
                 e.corners,
                 e.reachesEnd ? "; a kept piece reaches the end of the plane" : "");
     else
-      Msg::Info("Midsurfacer, branch %d: ribbon, %zu rows stopped by the "
-                "face that stops their neighbours, %zu pieces of %zu kept, "
-                "area %.6g added to %.6g, %zu triangles%s",
-                e.branch, e.stoppedRows, e.keptFragments, e.fragments,
-                e.addedArea, e.area, e.addedTriangles,
-                e.reachesEnd ? "; a kept piece reaches the end of the ribbon" : "");
+      Msg::Info("Midsurfacer, branch %d: band, %zu pieces of %zu kept, area "
+                "%.6g added to %.6g, %zu triangles%s",
+                e.branch, e.keptFragments, e.fragments, e.addedArea, e.area,
+                e.addedTriangles,
+                e.reachesEnd ? "; a kept piece reaches the end of the band" : "");
   }
   what = text("%zu branches extended at once: %zu surfaces cut together "
               "(%.2g s), kept pieces found in %d rounds%s",
               g.extended.size(), g.report.size(), g.seconds, g.rounds,
               g.settled ? "" : " (they alternate between two sets: the smaller one is taken)");
   if(g.specks)
-    what += text("; %zu branches of less than %.3g left as they are", g.specks, .01 * t * t);
+    what += text("; %zu branches of less than %.3g left as they are", g.specks,
+                 recipe.minArea());
   if(g.unextended)
     what += text("; %zu branches neither flat nor with a free boundary left as they are",
                  g.unextended);
-  Msg::Info("Midsurfacer: %s", what.c_str());
+  if(g.leftOut)
+    what += text("; %zu surfaces that are not walls left out", g.leftOut);
   // the views of what happened: the surfaces before the cut, the pieces after
   const struct {
     int slot;
@@ -972,14 +904,17 @@ bool midsurfacerWindow::_extendTogether(std::string &what)
                {Pieces, &g.pieces, "MAT pieces after the cut"}};
   for(const auto &v : views) {
     if(PView *old = s.view(v.slot)) delete old;
-    PView *view = meshView(*v.mesh, v.name, [&](std::size_t i) {
-      return (double)v.mesh->branch[i];
+    matgmsh_native::Mesh coarse;
+    const matgmsh_native::Mesh &shown = displayed(*v.mesh, recipe.gridSize(), coarse);
+    PView *view = meshView(shown, v.name, [&](std::size_t i) {
+      return i < shown.branch.size() ? (double)shown.branch[i] : 0.;
     });
     s.tag[v.slot] = view->getTag();
     s.data[v.slot] = view->getData();
   }
   s.work = std::move(g.result);
-  for(int b : g.extended) s.extended.insert(b);
+  s.prepared = std::move(prepared);
+  s.extended = true;
   return true;
 }
 
@@ -1019,14 +954,15 @@ void midsurfacerWindow::showAngles()
     return;
   }
   if(!_state->session.hasFiltered() || r.contactAngle.empty()) {
-    Msg::Warning("Midsurfacer: filter the medial axis first (method "
-                 "Tetrahedra) to see the angle of its wings");
+    Msg::Warning("Midsurfacer: filter the medial axis first to see the angle "
+                 "of its wings");
     angles->value(0);
     return;
   }
   bool created = false;
   if(!_state->view(Angles)) {
-    const matgmsh_native::Mesh &mesh = r.raw;
+    matgmsh_native::Mesh coarse;
+    const matgmsh_native::Mesh &mesh = displayed(r.raw, .25 * thickness->value(), coarse);
     PViewDataList *data = new PViewDataList();
     for(std::size_t t = 0; t < mesh.triangles.size() / 3; t++) {
       std::vector<double> *values = data->incrementList(1, TYPE_TRI);
@@ -1138,9 +1074,8 @@ void midsurfacerWindow::_thicknessView()
   if(PView *v = s.view(Thickness)) delete v;
   s.tag[Thickness] = -1;
   s.data[Thickness] = nullptr;
-  if(!s.hasWork || s.work.triangles.empty() || !s.session.hasFiltered()) return;
-  const std::vector<double> t =
-    matgmsh_native::localThickness(s.work, s.session.result().filtered);
+  if(!s.extended || s.work.triangles.empty()) return;
+  const std::vector<double> t = matgmsh_native::localThickness(s.work, s.prepared);
   std::vector<std::size_t> triangles(s.work.triangles.begin(), s.work.triangles.end());
   PView *view = nodeView(s.work.xyz, triangles, t, "MAT local thickness");
   s.tag[Thickness] = view->getTag();
@@ -1156,8 +1091,23 @@ bool midsurfacerWindow::_skin()
     _say(Skin, "No surface in the model");
     return false;
   }
-  double size =
-    meshSize->value() > 0. ? meshSize->value() : .1 * thickness->value();
+  // an assembly: the faces between two of its volumes left out first (the
+  // MAT assumes one solid, or several apart: see leaveInnerFacesOut)
+  {
+    std::size_t volumes = 0, inner = 0;
+    const bool assembly = model->getNumRegions() > 1 && model->getOCCInternals();
+    if(matgmsh_native::leaveInnerFacesOut(volumes, inner)) {
+      model = GModel::current();
+      Msg::Info("Midsurfacer: assembly of %zu volumes, the %zu faces between two of them left out of the skin",
+                volumes, inner);
+    }
+    else if(assembly) {
+      _say(Skin, "Exterior skin preparation failed");
+      Msg::Error("Midsurfacer: could not prepare the exterior skin of the assembly");
+      return false;
+    }
+  }
+  const double size = recipeOf(*this).skinMeshSize();
   status[Skin]->copy_label("Meshing...");
   win->redraw();
   FlGui::check();
@@ -1209,21 +1159,14 @@ void midsurfacerWindow::run(int target)
   GModel *model = GModel::current();
   EveryCore everyCore;
 
-  Options options;
-  options.thickness = thickness->value();
-  if(!(options.thickness > 0.)) {
+  const MidSurfaceOptions recipe = recipeOf(*this);
+  if(!(recipe.thickness > 0.)) {
     Msg::Error("Midsurfacer: give the thickness of the thickest wall first");
     return;
   }
-  const bool legacy = method->value() == 1;
-  options.raw = legacy ? RawMode::Legacy : RawMode::Tet;
-  options.filter = legacy ? FilterMode::Legacy : FilterMode::Collapse;
-  options.collapseThreshold = threshold->value();
-  options.wingBranches = branches->value() != 0;
-  options.branchAngle = std::min(180., std::max(1., angle->value()));
-  options.extensionLength = length->value();
-  options.extensionLayers = std::max(1, (int)layers->value());
-  options.project = true;
+  // (the raw MAT kept as a mesh, which the window shows, and what it needs
+  // to be filtered again)
+  const Options options = recipe.mat();
 
   bool viewsChanged = false;
   auto busy = [&](int stage) {
@@ -1240,7 +1183,7 @@ void midsurfacerWindow::run(int target)
     drawContext::global()->draw();
   };
   // A stage is shown as soon as it is computed, the later ones included: a
-  // click on Extend all in a model without mesh shows the skin, the raw MAT
+  // click on Extend in a model without mesh shows the skin, the raw MAT
   // and the filtered MAT one after the other before the extension.
   auto done = [&](int stage) {
     if(!FlGui::available()) return;
@@ -1259,7 +1202,45 @@ void midsurfacerWindow::run(int target)
   // 1. the skin: meshed if asked for, or if a surface has no triangle
   std::size_t faces, meshed, triangles;
   countSkin(model, faces, meshed, triangles);
-  if(target == Skin || meshed < faces || !faces) {
+  // Reuse a complete exterior skin. An assembly in contact still needs the
+  // original exterior-skin preparation, even if its unfragmented interfaces
+  // are represented by distinct CAD faces. Once prepared, it is reused too.
+  bool prepareAssembly = false;
+  if(target != Skin && faces && meshed == faces) {
+    std::string preparation, preparationError;
+    try {
+      preparation = assemblySkinPreparation(model);
+    }
+    catch(const std::exception &e) {
+      preparationError = e.what();
+    }
+    catch(...) {
+      preparationError = "Could not check the exterior skin of the assembly";
+    }
+    if(!preparation.empty() && !model->getOCCInternals())
+      preparationError = "The existing skin contains an " + preparation +
+        ". Prepare its exterior skin before computing the medial axis.";
+    if(!preparationError.empty()) {
+      _forget(Raw);
+      // The views and work mesh are gone; discard the cached raw/filter
+      // results too, so that Show angles cannot revive an earlier model.
+      (void)s.session.take();
+      s.model = model;
+      // Dropping an earlier mid-surface can make its source current.
+      if(GModel::current() != model) {
+        GModel::setCurrent(model);
+        FlGui::instance()->rebuildTree();
+      }
+      failed(Skin, preparationError);
+      return;
+    }
+    if(!preparation.empty()) {
+      prepareAssembly = true;
+      Msg::Info("Midsurfacer: preparing and meshing the exterior skin because %s",
+                preparation.c_str());
+    }
+  }
+  if(target == Skin || meshed < faces || !faces || prepareAssembly) {
     _forget(Raw);
     viewsChanged = true;
     if(!_skin()) {
@@ -1273,10 +1254,10 @@ void midsurfacerWindow::run(int target)
   }
   if(target == Skin) return;
 
-  // 2. the raw MAT: kept, unless it is asked for, or the model, its mesh or
-  // the method changed
+  // 2. the raw MAT: kept, unless it is asked for, or the model or its mesh
+  // changed
   if(target == Raw || !s.session.hasRaw() || s.model != model ||
-     s.stamps.changed() || s.method != method->value()) {
+     s.stamps.changed()) {
     _forget(Raw);
     viewsChanged = true;
     busy(Raw);
@@ -1288,23 +1269,18 @@ void midsurfacerWindow::run(int target)
     }
     s.model = model;
     s.stamps.record();
-    s.method = method->value();
     s.threshold = -1.;
     s.said.clear();
     const Result &r = s.session.result();
-    if(r.tet.computed)
-      _say(Raw,
-           text("Certificate %s (%.3g s)",
-                r.tet.certified ? "passed" : "FAILED", r.rawSeconds),
-           text("%zu sites, %zu tetrahedra of which %zu are interior, %zu "
-                "polygons. The certificate (the interior tetrahedra are "
-                "bounded by a closed surface through every site, with the "
-                "Euler characteristic of the skin) %s",
-                r.tet.sites, r.tet.tetrahedra, r.tet.interior, r.tet.polygons,
-                r.tet.certified ? "passed" : "FAILED"));
-    else
-      _say(Raw, text("%zu triangles (%.3g s)", r.raw.triangles.size() / 3,
-                     r.rawSeconds));
+    _say(Raw,
+         text("Certificate %s (%.3g s)",
+              r.tet.certified ? "passed" : "FAILED", r.rawSeconds),
+         text("%zu sites, %zu tetrahedra of which %zu are interior, %zu "
+              "polygons. The certificate (the interior tetrahedra are "
+              "bounded by a closed surface through every site, with the "
+              "Euler characteristic of the skin) %s",
+              r.tet.sites, r.tet.tetrahedra, r.tet.interior, r.tet.polygons,
+              r.tet.certified ? "passed" : "FAILED"));
     _view(Raw);
     warn();
     done(Raw);
@@ -1355,89 +1331,35 @@ void midsurfacerWindow::run(int target)
     _listBranches(false);
     done(Filter);
   }
-  if(target == Filter) return;
-
-  // 4. the projection, when asked for
-  if(target == Projection) {
-    _forget(Projection);
-    viewsChanged = true;
-    busy(Projection);
-    bool ok = s.session.project(model, options, error);
-    if(!FlGui::available()) return;
-    if(!ok) {
-      failed(Projection, error);
-      return;
-    }
-    const Result &r = s.session.result();
-    const bool applied = r.projectionStatus == "applied";
-    _say(Projection,
-         text("%s (%.3g s)", applied ? "Applied" : "Unchanged",
-              r.projectionSeconds),
-         r.projectionMessage);
-    if(applied) _view(Projection);
-    s.work = applied ? r.projected : r.filtered;
-    s.hasWork = true;
-    _listBranches(false);
-    done(applied ? Projection : Filter);
-    return;
-  }
-
-  // 5. the extension has its own buttons (see extendBranch)
+  // 4. and 5., the extension and the mesh, have their own buttons (see
+  // extend and meshMidSurface)
 }
 
-// Takes back the last extension, or all of them: the MAT being extended is
-// the one before, or the filtered (or projected) MAT again.
-void midsurfacerWindow::undoExtension(bool everything)
+// Takes the extension back: the filtered MAT again.
+void midsurfacerWindow::resetExtension()
 {
   modelLock lock(modelLock::ifFree);
   if(!lock) return;
   State &s = *_state;
-  if(!s.hasWork || s.history.empty()) {
+  if(!s.extended) {
     Msg::Info("Midsurfacer: no extension to take back");
     return;
   }
-  _dropMid();
-  const std::size_t back = everything ? s.history.size() : 1;
-  s.work = std::move(s.history[s.history.size() - back].first);
-  s.extended = std::move(s.history[s.history.size() - back].second);
-  s.history.resize(s.history.size() - back);
-  const bool filteredAgain = s.extended.empty();
-  for(int i : {(int)Selected, (int)Preview}) {
-    if(PView *v = s.view(i)) delete v;
-    s.tag[i] = -1;
-    s.data[i] = nullptr;
-  }
-  if(filteredAgain) {
-    for(int i : {(int)Extension, (int)Thickness}) {
-      if(PView *v = s.view(i)) delete v;
-      s.tag[i] = -1;
-      s.data[i] = nullptr;
-    }
-    visible[Extension]->value(0);
-    visible[Extension]->deactivate();
-  }
-  else {
-    _view(Extension);
-    _thicknessView();
-  }
+  _listBranches(true);
+  s.work = s.session.result().filtered;
+  s.hasWork = true;
   _listBranches(false);
-  const std::string what =
-    filteredAgain ? "Back to the filtered medial axis" :
-                    text("Last extension taken back (%zu left)", s.history.size());
-  status[Extension]->copy_label(what.c_str());
-  status[Extension]->copy_tooltip(what.c_str());
-  Msg::Info("Midsurfacer: %s", what.c_str());
+  _say(Extension, "Back to the filtered medial axis");
   FlGui::instance()->updateViews(true);
-  const int shown = filteredAgain ? (s.view(Projection) ? (int)Projection : (int)Filter) : (int)Extension;
   for(int i = Raw; i < NumStages; i++) {
-    visible[i]->value(i == shown && s.view(i));
+    visible[i]->value(i == Filter && s.view(i));
     display(i, false);
   }
   drawContext::global()->draw();
 }
 
-// The MAT being extended, or the filtered one before any extension, with its
-// branches and its classified edges.
+// The MAT as it is now, filtered or extended, with its branches and its
+// classified edges.
 void midsurfacerWindow::save(const std::string &name)
 {
   State &s = *_state;
@@ -1455,8 +1377,7 @@ void midsurfacerWindow::save(const std::string &name)
   matgmsh_native::ClassifiedEdges c;
   std::string error;
   const std::vector<double> thickness =
-    s.session.hasFiltered() ? matgmsh_native::localThickness(s.work, s.session.result().filtered) :
-                              std::vector<double>();
+    matgmsh_native::localThickness(s.work, s.extended ? s.prepared : s.session.result().filtered);
   if(!matgmsh_native::writeClassifiedMesh(s.work, s.session.result().skin, file, c, error,
                                           &thickness, "MAT local thickness")) {
     Msg::Error("Midsurfacer: %s", error.c_str());
@@ -1476,22 +1397,24 @@ void midsurfacerWindow::meshMidSurface()
   using namespace matgmsh_native;
   State &s = *_state;
   // the earlier stages first: the filter if it is missing or out of date,
-  // then every branch extended if none is
+  // then the extension if it is not made
   if(!s.session.hasFiltered() || s.stamps.changed()) run(Filter);
   if(!s.hasWork || !FlGui::available()) return;
-  if(!s.view(Extension)) extendBranch(true);
-  if(!s.view(Extension) || !FlGui::available()) return;
+  if(!s.extended) extend();
+  if(!s.extended || !FlGui::available()) return;
   modelLock lock(modelLock::ifFree);
   if(!lock) return;
   EveryCore everyCore;
   _dropMid();
-  const double t = thickness->value();
-  const double size = surfaceSize->value() > 0. ? surfaceSize->value() : t;
+  const MidSurfaceOptions recipe = recipeOf(*this);
+  const double size = recipe.meshMaxSize();
   std::string error;
   status[Mesh]->copy_label("Building the discrete model...");
   win->redraw();
   FlGui::check();
-  if(!buildMidSurfaceModel(s.work, "MAT mid-surface", M_PI, M_PI, .01 * t * t, s.mid, error)) {
+  // (its triangulation made coarser, edges under a quarter of the thickness:
+  // it has the resolution of the skin, the mesh that of the thickness)
+  if(!buildMidSurfaceModel(s.work, recipe, s.mid, error)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
     status[Mesh]->copy_label("Failed (see the messages)");
     status[Mesh]->copy_tooltip(error.c_str());
@@ -1501,14 +1424,14 @@ void midsurfacerWindow::meshMidSurface()
   status[Mesh]->copy_label("Meshing...");
   win->redraw();
   FlGui::check();
-  const bool meshed = meshMidSurfaceModel(s.mid, size, error);
+  const bool meshed = meshMidSurfaceModel(s.mid, size, error, recipe.quads);
   if(!FlGui::available()) return;
   if(!meshed) Msg::Error("Midsurfacer: %s", error.c_str());
   // the local thickness at its nodes: node data on the model of the
   // mid-surface, the thickness of its export as a PERMAS .dat
   std::vector<std::size_t> nodes;
   std::vector<double> values;
-  midSurfaceThickness(s.mid, s.session.result().filtered, nodes, values);
+  midSurfaceThickness(s.mid, s.prepared, nodes, values);
   std::map<int, std::vector<double> > thicknessAt;
   for(std::size_t i = 0; i < nodes.size() && i < values.size(); i++)
     if(std::isfinite(values[i])) thicknessAt[(int)nodes[i]] = {values[i]};
@@ -1521,23 +1444,28 @@ void midsurfacerWindow::meshMidSurface()
   }
   s.stamps.record();
   const MidSurfaceModel &m = s.mid;
-  std::string what = text("%zu triangles of size %g on %zu surfaces (%.3g s)", m.triangles,
-                          size, m.surfaces, m.buildSeconds + m.meshSeconds);
+  std::string what =
+    m.quadrangles ?
+      text("%zu quadrangles and %zu triangles of size %g on %zu surfaces (%.3g s)",
+           m.quadrangles, m.triangles, size, m.surfaces, m.buildSeconds + m.meshSeconds) :
+      text("%zu triangles of size %g on %zu surfaces (%.3g s)", m.triangles, size,
+           m.surfaces, m.buildSeconds + m.meshSeconds);
   std::string more =
     text("The discrete model \"MAT mid-surface\": %zu surfaces of %zu branches, %zu "
          "curves (%zu at junctions, %zu on the boundary), built in %.3g s; %zu nodes "
          "merged into a neighbor closer than %.3g, %zu slits "
          "closed, %zu holes and %zu surfaces of less than %.3g filled and left out; "
-         "meshed in %.3g s: %zu triangles, %zu nodes, %zu surfaces without triangles",
+         "meshed in %.3g s: %zu triangles, %zu quadrangles, %zu nodes, %zu surfaces "
+         "without elements",
          m.surfaces, m.branches, m.curves, m.junctions, m.boundaries, m.buildSeconds,
-         m.merged, m.mergeLength, m.slits, m.holes, m.specks, .01 * t * t, m.meshSeconds,
-         m.triangles, m.nodes,
+         m.merged, m.mergeLength, m.slits, m.holes, m.specks, recipe.minArea(), m.meshSeconds,
+         m.triangles, m.quadrangles, m.nodes,
          m.failed);
   if(m.branches > 1 && !m.junctions)
     more += ". The branches share no curve: where one stops on another, their "
             "meshes are not connected (the edges \"along another branch\" of "
             "Save...)";
-  if(m.failed) what += text(", %zu surfaces without triangles", m.failed);
+  if(m.failed) what += text(", %zu surfaces without elements", m.failed);
   _say(Mesh, what, more);
   visible[Mesh]->activate();
   FlGui::instance()->updateViews(true);
