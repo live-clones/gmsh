@@ -2608,6 +2608,25 @@ public:
             }
           }
           int NNN = _sampling - e->mesh_vertices.size();
+          if(!e->haveParametrization()) {
+            // (e.g. a discrete curve read from a mesh file: point(t) would
+            // return the origin) sample its mesh lines instead
+            std::size_t nl = e->lines.size();
+            int perLine = nl ? std::max(1, (int)((NNN + nl - 1) / nl)) : 0;
+            for(std::size_t l = 0; l < nl; l++) {
+              MVertex *v0 = e->lines[l]->getVertex(0);
+              MVertex *v1 = e->lines[l]->getVertex(1);
+              for(int i = 0; i <= perLine; i++) {
+                if(i == perLine && l + 1 < nl) break;
+                double u = (double)i / perLine;
+                _pc.pts.push_back(SPoint3((1 - u) * v0->x() + u * v1->x(),
+                                          (1 - u) * v0->y() + u * v1->y(),
+                                          (1 - u) * v0->z() + u * v1->z()));
+                _infos.push_back(AttractorInfo(*it, 1, 0, 0));
+              }
+            }
+            continue;
+          }
           for(int i = 1; i < NNN - 1; i++) {
             double u = (double)i / (NNN - 1);
             Range<double> b = e->parBounds(0);
