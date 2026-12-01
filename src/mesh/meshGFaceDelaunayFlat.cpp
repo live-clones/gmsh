@@ -441,24 +441,20 @@ double computeRadius(const flatMeshData &data,
         backgroundMesh::current()->getAngle(midpoint[0], midpoint[1], 0) :
         0.0;
     const double ca = std::cos(quadAngle), sa = std::sin(quadAngle);
+    double J[4];
+    buildTangentFrame(gf, midpoint, J);
+    double xmin = 1e200, xmax = -1e200, ymin = 1e200, ymax = -1e200;
+    for(const double *q : {p1, p2, p3}) {
+      const double X = J[0] * q[0] + J[1] * q[1];
+      const double Y = J[2] * q[0] + J[3] * q[1];
+      const double x = X * ca + Y * sa, y = -X * sa + Y * ca;
+      xmin = std::min(xmin, x);
+      xmax = std::max(xmax, x);
+      ymin = std::min(ymin, y);
+      ymax = std::max(ymax, y);
+    }
 
-    double x0 = p1[0] * ca + p1[1] * sa;
-    double y0 = -p1[0] * sa + p1[1] * ca;
-    double x1 = p2[0] * ca + p2[1] * sa;
-    double y1 = -p2[0] * sa + p2[1] * ca;
-    double x2 = p3[0] * ca + p3[1] * sa;
-    double y2 = -p3[0] * sa + p3[1] * ca;
-    double xmax = std::max(std::max(x0, x1), x2);
-    double ymax = std::max(std::max(y0, y1), y2);
-    double xmin = std::min(std::min(x0, x1), x2);
-    double ymin = std::min(std::min(y0, y1), y2);
-
-    double metric[3];
-    buildMetric(gf, midpoint, metric);
-    double RATIO =
-      std::pow(metric[0] * metric[2] - metric[1] * metric[1], -0.25);
-
-    radius = std::max(xmax - xmin, ymax - ymin) / (RATIO * lc);
+    radius = std::max(xmax - xmin, ymax - ymin) / lc;
   }
 
   if(gf && source) {
