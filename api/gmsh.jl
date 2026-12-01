@@ -3784,6 +3784,40 @@ end
 const create_faces = createFaces
 
 """
+    gmsh.model.mesh.clearEdges()
+
+Remove all the mesh edges, e.g. created by `createEdges()`, `getKeys()` or
+`addEdges()`, without changing the mesh. The edges created afterwards are
+numbered from 1 again.
+"""
+function clearEdges()
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshClearEdges, gmsh.lib), Cvoid,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const clear_edges = clearEdges
+
+"""
+    gmsh.model.mesh.clearFaces()
+
+Remove all the mesh faces, e.g. created by `createFaces()`, `getKeys()` or
+`addFaces()`, without changing the mesh. The faces created afterwards are
+numbered from 1 again.
+"""
+function clearFaces()
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshClearFaces, gmsh.lib), Cvoid,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const clear_faces = clearFaces
+
+"""
     gmsh.model.mesh.getAllEdges()
 
 Get the global unique identifiers `edgeTags` and the nodes `edgeNodes` of the

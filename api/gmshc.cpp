@@ -1961,6 +1961,28 @@ GMSH_API void gmshModelMeshCreateFaces(const int * dimTags, const size_t dimTags
   }
 }
 
+GMSH_API void gmshModelMeshClearEdges(int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::model::mesh::clearEdges();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
+GMSH_API void gmshModelMeshClearFaces(int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::model::mesh::clearFaces();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
 GMSH_API void gmshModelMeshGetAllEdges(size_t ** edgeTags, size_t * edgeTags_n, size_t ** edgeNodes, size_t * edgeNodes_n, int * ierr)
 {
   if(ierr) *ierr = 0;

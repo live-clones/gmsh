@@ -362,6 +362,11 @@ public:
   void createMFaces(const std::vector<std::pair<int, int>> &dimTags =
                     std::vector<std::pair<int, int>>());
 
+  // remove all the mesh edges or faces (their numbering restarts at 1); they
+  // refer to mesh nodes, so they must be cleared before the nodes are deleted
+  void clearMEdges() { _meshEdges.clear(); }
+  void clearMFaces() { _meshFaces.clear(); }
+
   // add a mesh edge or face with the global number "num", or the next number
   // if num == 0; return its number (the one it already has if it is there)
   std::size_t addMEdge(MEdge &&edge, std::size_t num = 0)
@@ -389,14 +394,6 @@ public:
   MFaceSet::const_iterator lastMFace() { return _meshFaces.end(); }
   const MEdgeSet &getMEdges() const { return _meshEdges; }
   const MFaceSet &getMFaces() const { return _meshFaces; }
-
-  // Invalidate explicitly numbered mesh edges/faces after a topology change.
-  // These maps contain vertex pointers and must be cleared before deletion.
-  void clearMeshEdgeAndFaceMaps()
-  {
-    _meshEdges.clear();
-    _meshFaces.clear();
-  }
 
   // renumber mesh vertices and elements in a continuous sequence (this
   // invalidates the mesh caches)

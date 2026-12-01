@@ -704,6 +704,10 @@ module gmsh
         gmshModelMeshCreateEdges
     procedure, nopass :: createFaces => &
         gmshModelMeshCreateFaces
+    procedure, nopass :: clearEdges => &
+        gmshModelMeshClearEdges
+    procedure, nopass :: clearFaces => &
+        gmshModelMeshClearFaces
     procedure, nopass :: getAllEdges => &
         gmshModelMeshGetAllEdges
     procedure, nopass :: getAllFaces => &
@@ -6496,6 +6500,36 @@ module gmsh
          api_dimTags_n_=size_gmsh_pair(dimTags), &
          ierr_=ierr)
   end subroutine gmshModelMeshCreateFaces
+
+  !> Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()' or
+  !! `addEdges()', without changing the mesh. The edges created afterwards are
+  !! numbered from 1 again.
+  subroutine gmshModelMeshClearEdges(ierr)
+    interface
+    subroutine C_API(ierr_) &
+      bind(C, name="gmshModelMeshClearEdges")
+      use, intrinsic :: iso_c_binding
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer(c_int), intent(out), optional :: ierr
+    call C_API(ierr_=ierr)
+  end subroutine gmshModelMeshClearEdges
+
+  !> Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()' or
+  !! `addFaces()', without changing the mesh. The faces created afterwards are
+  !! numbered from 1 again.
+  subroutine gmshModelMeshClearFaces(ierr)
+    interface
+    subroutine C_API(ierr_) &
+      bind(C, name="gmshModelMeshClearFaces")
+      use, intrinsic :: iso_c_binding
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer(c_int), intent(out), optional :: ierr
+    call C_API(ierr_=ierr)
+  end subroutine gmshModelMeshClearFaces
 
   !> Get the global unique identifiers `edgeTags' and the nodes `edgeNodes' of
   !! the edges in the mesh. Mesh edges are created e.g. by `createEdges()',

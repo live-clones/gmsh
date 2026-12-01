@@ -1308,7 +1308,8 @@ namespace QuadOpt {
       }
     }
     // the numbered mesh edges and faces of the model hold nodes
-    model->clearMeshEdgeAndFaceMaps();
+    model->clearMEdges();
+    model->clearMFaces();
     for(GFace *gf : faces) {
       if(gf->quadrangles.empty()) continue;
       const char *why = sources.count(gf) ? "extruded" : constrained(gf, masters);

@@ -4245,6 +4245,18 @@ GMSH_API void gmsh::model::mesh::createFaces(const vectorpair &dimTags)
   GModel::current()->createMFaces(dimTags);
 }
 
+GMSH_API void gmsh::model::mesh::clearEdges()
+{
+  if(!_checkInit()) return;
+  GModel::current()->clearMEdges();
+}
+
+GMSH_API void gmsh::model::mesh::clearFaces()
+{
+  if(!_checkInit()) return;
+  GModel::current()->clearMFaces();
+}
+
 GMSH_API void
 gmsh::model::mesh::getAllEdges(std::vector<std::size_t> &edgeTags,
                                std::vector<std::size_t> &edgeNodes)

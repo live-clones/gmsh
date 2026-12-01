@@ -3486,6 +3486,42 @@ export function wrapGmsh(Module) {
   };
 
   /**
+   * gmsh.model.mesh.clearEdges()
+   *
+   * Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()'
+   * or `addEdges()', without changing the mesh. The edges created afterwards
+   * are numbered from 1 again.
+   */
+  gmsh.model.mesh.clearEdges = function() {
+    const tmp = [];
+    try {
+      M._gmshModelMeshClearEdges(_P(ierr));
+      _check();
+    }
+    finally {
+      tmp.forEach((p) => M._free(p));
+    }
+  };
+
+  /**
+   * gmsh.model.mesh.clearFaces()
+   *
+   * Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()'
+   * or `addFaces()', without changing the mesh. The faces created afterwards
+   * are numbered from 1 again.
+   */
+  gmsh.model.mesh.clearFaces = function() {
+    const tmp = [];
+    try {
+      M._gmshModelMeshClearFaces(_P(ierr));
+      _check();
+    }
+    finally {
+      tmp.forEach((p) => M._free(p));
+    }
+  };
+
+  /**
    * gmsh.model.mesh.getAllEdges()
    *
    * Get the global unique identifiers `edgeTags' and the nodes `edgeNodes' of

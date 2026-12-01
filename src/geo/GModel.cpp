@@ -202,8 +202,8 @@ void GModel::destroy(bool keepName)
   _lastMeshEntityError.clear();
   _lastMeshVertexError.clear();
   // (the mesh edges and faces hold nodes about to be deleted)
-  _meshEdges.clear();
-  _meshFaces.clear();
+  clearMEdges();
+  clearMFaces();
 
   for(auto it = firstRegion(); it != lastRegion(); ++it) delete *it;
   regions.clear();
@@ -274,8 +274,8 @@ void GModel::deleteMesh()
   for(auto it = firstVertex(); it != lastVertex(); ++it) (*it)->deleteMesh();
   destroyMeshCaches();
   _ghostCells.clear();
-  _meshEdges.clear();
-  _meshFaces.clear();
+  clearMEdges();
+  clearMFaces();
   _currentMeshEntity = nullptr;
   _lastMeshEntityError.clear();
   _lastMeshVertexError.clear();
@@ -3581,8 +3581,8 @@ int GModel::removeDuplicateMeshVertices(double tolerance,
 
   destroyMeshCaches();
   // (the numbered mesh edges and faces refer to the nodes deleted below)
-  _meshEdges.clear();
-  _meshFaces.clear();
+  clearMEdges();
+  clearMFaces();
   _associateEntityWithMeshVertices();
   _storeVerticesInEntities(vertices);
 

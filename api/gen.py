@@ -473,6 +473,12 @@ mesh.add('createEdges', doc, None, ivectorpair('dimTags', 'gmsh::vectorpair()', 
 doc = '''Create unique mesh faces for the entities `dimTags', given as a vector of (dim, tag) pairs.'''
 mesh.add('createFaces', doc, None, ivectorpair('dimTags', 'gmsh::vectorpair()', '[]', '[]'))
 
+doc = '''Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()' or `addEdges()', without changing the mesh. The edges created afterwards are numbered from 1 again.'''
+mesh.add('clearEdges', doc, None)
+
+doc = '''Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()' or `addFaces()', without changing the mesh. The faces created afterwards are numbered from 1 again.'''
+mesh.add('clearFaces', doc, None)
+
 doc = '''Get the global unique identifiers `edgeTags' and the nodes `edgeNodes' of the edges in the mesh. Mesh edges are created e.g. by `createEdges()', `getKeys()' or addEdges().'''
 mesh.add('getAllEdges', doc, None, ovectorsize('edgeTags'), ovectorsize('edgeNodes'))
 

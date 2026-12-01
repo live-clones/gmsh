@@ -1441,6 +1441,16 @@ GMSH_API void gmshModelMeshCreateEdges(const int * dimTags, const size_t dimTags
 GMSH_API void gmshModelMeshCreateFaces(const int * dimTags, const size_t dimTags_n,
                                        int * ierr);
 
+/* Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()' or
+ * `addEdges()', without changing the mesh. The edges created afterwards are
+ * numbered from 1 again. */
+GMSH_API void gmshModelMeshClearEdges(int * ierr);
+
+/* Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()' or
+ * `addFaces()', without changing the mesh. The faces created afterwards are
+ * numbered from 1 again. */
+GMSH_API void gmshModelMeshClearFaces(int * ierr);
+
 /* Get the global unique identifiers `edgeTags' and the nodes `edgeNodes' of
  * the edges in the mesh. Mesh edges are created e.g. by `createEdges()',
  * `getKeys()' or addEdges(). */

@@ -4353,6 +4353,38 @@ class model:
         create_faces = createFaces
 
         @staticmethod
+        def clearEdges():
+            """
+            gmsh.model.mesh.clearEdges()
+
+            Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()' or
+            `addEdges()', without changing the mesh. The edges created afterwards are
+            numbered from 1 again.
+            """
+            ierr = c_int()
+            lib.gmshModelMeshClearEdges(
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+        clear_edges = clearEdges
+
+        @staticmethod
+        def clearFaces():
+            """
+            gmsh.model.mesh.clearFaces()
+
+            Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()' or
+            `addFaces()', without changing the mesh. The faces created afterwards are
+            numbered from 1 again.
+            """
+            ierr = c_int()
+            lib.gmshModelMeshClearFaces(
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+        clear_faces = clearFaces
+
+        @staticmethod
         def getAllEdges():
             """
             gmsh.model.mesh.getAllEdges()

@@ -1612,6 +1612,20 @@ namespace gmsh { // Top-level functions
       // (dim, tag) pairs.
       GMSH_API void createFaces(const gmsh::vectorpair & dimTags = gmsh::vectorpair());
 
+      // gmsh::model::mesh::clearEdges
+      //
+      // Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()' or
+      // `addEdges()', without changing the mesh. The edges created afterwards are
+      // numbered from 1 again.
+      GMSH_API void clearEdges();
+
+      // gmsh::model::mesh::clearFaces
+      //
+      // Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()' or
+      // `addFaces()', without changing the mesh. The faces created afterwards are
+      // numbered from 1 again.
+      GMSH_API void clearFaces();
+
       // gmsh::model::mesh::getAllEdges
       //
       // Get the global unique identifiers `edgeTags' and the nodes `edgeNodes' of
