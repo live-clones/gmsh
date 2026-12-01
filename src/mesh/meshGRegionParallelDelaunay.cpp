@@ -3639,6 +3639,11 @@ namespace pdel3d {
                   toInsert.size(), TimeOfDay() - t1);
       }
       if(stats.inserted == before) break;
+      if(opt.maxInserted && totalInserted >= opt.maxInserted) {
+        Msg::Info("Refinement stopped: maximum number of inserted nodes "
+                  "reached (%zu)", opt.maxInserted);
+        break;
+      }
     }
     if(opt.verbosity > 0)
       Msg::Info("Refinement: %zu nodes inserted out of %zu candidates in %zu "
@@ -3900,7 +3905,8 @@ namespace {
 
   // the coordinates of the vertices of s and their mesh size: prescribed at
   // the embedded points, otherwise the mean length of their edges in the
-  // triangles and lines
+  // triangles and lines (the smallest length with
+  // Mesh.MeshSizeExtendFromBoundary = 2)
   void setVertices(const SurfaceMesh &s, pdel3d::Mesh &m, double factor)
   {
     const std::size_t nv = s.vertices.size();
@@ -3919,16 +3925,23 @@ namespace {
             gv->prescribedMeshSizeAtVertex() / factor;
       }
     }
+    const bool smallest = CTX::instance()->mesh.lcExtendFromBoundary == 2;
     std::vector<double> sum(nv, 0.), count(nv, 0.);
     auto addEdge = [&](pdel3d::vIdx a, pdel3d::vIdx b) {
       const double l =
         std::sqrt(std::pow(m.xyz[4 * a] - m.xyz[4 * b], 2) +
                   std::pow(m.xyz[4 * a + 1] - m.xyz[4 * b + 1], 2) +
                   std::pow(m.xyz[4 * a + 2] - m.xyz[4 * b + 2], 2));
-      sum[a] += l;
-      sum[b] += l;
-      count[a] += 1.;
-      count[b] += 1.;
+      for(pdel3d::vIdx v : {a, b}) {
+        if(smallest) {
+          if(count[v] == 0. || l < sum[v]) sum[v] = l;
+          count[v] = 1.;
+        }
+        else {
+          sum[v] += l;
+          count[v] += 1.;
+        }
+      }
     };
     for(std::size_t i = 0; i < s.triNode.size() / 3; i++)
       for(int j = 0; j < 3; j++)
@@ -5135,6 +5148,8 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
     opt.sizeMin = CTX::instance()->mesh.lcMin;
     opt.sizeMax = CTX::instance()->mesh.lcMax;
     opt.sizeFactor = sizeFactor;
+    opt.maxInserted =
+      (std::size_t)std::max(0, CTX::instance()->mesh.maxIterDelaunay3D);
     SizeData sd = {&regions, nthreads, false};
     opt.sizeCallback = sizeCallback;
     opt.sizeData = &sd;
@@ -5156,6 +5171,7 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
     opt.numVolumes = (std::uint32_t)regions.size();
     // all the vertices fixed with the given points: they stay where they are
     opt.numFixedVertices = points ? m.numVertices() : numFixed;
+    opt.steinerPoints = !points;
     opt.qualityMin = CTX::instance()->mesh.optimizeThreshold;
     opt.sprQualityFactor = CTX::instance()->mesh.optimizeReconnectionThreshold;
     opt.sprMaxPoints = CTX::instance()->mesh.optimizeReconnectionPoints;

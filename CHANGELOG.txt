@@ -1,5 +1,6 @@
 5.0.0 (Work-in-progress): improved performance of default meshing algorithms;
-new parallel 3D Delaunay algorithm (Mesh.Algorithm3D = 11 or -algo pdel3d);
+new parallel 3D Delaunay algorithm, used by default (the previous default is
+available with Mesh.Algorithm3D = 1 or -algo del3d);
 improved graphics performance and entity selection, with new shader rendering
 pipeline supporting order-independent transparency and studio shading;
 redesigned GUI, with tools docked to the right of the graphics window by default

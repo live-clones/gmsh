@@ -572,7 +572,7 @@ tetrahedra are stored in flat arrays, and the points are inserted and
 the mesh is optimized by threads working on separate pieces of a
 space-filling curve.
 @item
-The ``Parallel Delaunay'' algorithm is an experimental parallel
+The ``Parallel Delaunay'' algorithm, used by default, is a parallel
 algorithm that follows the data layout and the parallelization strategy
 of HXT, with the point insertion strategy of the ``Delaunay''
 algorithm. The surface mesh is
@@ -596,9 +596,10 @@ The 3D algorithm is selected with the @code{Mesh.Algorithm3D} option
 del3d}, @code{front3d}, @code{mmg3d}, @code{hxt} or @code{pdel3d} on the
 command line (@pxref{Gmsh command-line interface}).
 
-The ``Delaunay'' algorithm is currently the most robust. It and the
-``Parallel Delaunay'' algorithm are the only ones that support the
-automatic generation of hybrid meshes with pyramids. Embedded model
+The ``Parallel Delaunay'' algorithm is the default; when it fails Gmsh
+falls back to the ``Delaunay'' algorithm. These two algorithms are the
+only ones that support the automatic generation of hybrid meshes with
+pyramids. Embedded model
 entities and general mesh size fields (@pxref{Specifying mesh element
 sizes}) are currently only supported by the ``Delaunay'', ``HXT'' and
 ``Parallel Delaunay'' algorithms. For large meshes, the ``HXT'' and

@@ -246,6 +246,9 @@ namespace pdel3d {
                          std::size_t n, void *data) = nullptr;
     void *sizeData = nullptr;
     int curveFilterWindow = 16;
+    // stop after the round that brings the vertices inserted to this number
+    // (0: no limit)
+    std::size_t maxInserted = 0;
     int verbosity = 0;
   };
 

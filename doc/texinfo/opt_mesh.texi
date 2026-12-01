@@ -8,7 +8,7 @@ Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Algorithm3D
 3D mesh algorithm (1: Delaunay, 3: Initial Mesh Only, 4: Frontal, 7: MMG3D (experimental), 9: R-tree, 10: HXT, 11: Parallel Delaunay)@*
-Default value: @code{1}@*
+Default value: @code{11}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.AlgorithmSwitchOnFailure
@@ -367,7 +367,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.MaxIterDelaunay3D
-Maximum number of point insertion iterations in 3D Delaunay mesher (0: unlimited)@*
+Maximum number of point insertion iterations in 3D Delaunay meshers (0: unlimited); Parallel Delaunay stops after the round of insertions that reaches it@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -407,7 +407,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.MeshSizeExtendFromBoundary
-Extend computation of mesh element sizes from the boundaries into the interior (0: never; 1: for surfaces and volumes; 2: for surfaces and volumes, but use smallest surface element edge length instead of longest length in 3D Delaunay; -2: only for surfaces; -3: only for volumes)@*
+Extend computation of mesh element sizes from the boundaries into the interior (0: never; 1: for surfaces and volumes; 2: for surfaces and volumes, but use smallest surface element edge length instead of longest (Delaunay) or mean (Parallel Delaunay) length in 3D; -2: only for surfaces; -3: only for volumes)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

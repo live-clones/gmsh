@@ -1318,7 +1318,7 @@ StringXNumber GeometryOptions_Number[] = {
 StringXNumber MeshOptions_Number[] = {
   { F|O, "Algorithm" , opt_mesh_algo2d , ALGO_2D_FRONTAL ,
     "2D mesh algorithm" },
-  { F|O, "Algorithm3D" , opt_mesh_algo3d , ALGO_3D_DELAUNAY ,
+  { F|O, "Algorithm3D" , opt_mesh_algo3d , ALGO_3D_PDEL3D ,
     "3D mesh algorithm" },
   { F|O, "AlgorithmSwitchOnFailure" , opt_mesh_algo_switch_on_failure , 1 ,
     "Switch meshing algorithm on failure? (Currently only for 2D Delaunay-based "
@@ -1528,8 +1528,9 @@ StringXNumber MeshOptions_Number[] = {
     "Display width of mesh lines (in pixels)" },
 
   { F|O, "MaxIterDelaunay3D" , opt_mesh_max_iter_delaunay_3d, 0,
-    "Maximum number of point insertion iterations in 3D Delaunay mesher "
-    "(0: unlimited)" },
+    "Maximum number of point insertion iterations in 3D Delaunay meshers "
+    "(0: unlimited); Parallel Delaunay stops after the round of insertions "
+    "that reaches it" },
   { F|O, "MaxNumThreads1D" , opt_mesh_max_num_threads_1d , 0. ,
     "Maximum number of threads for 1D meshing (0: use General.NumThreads)" },
   { F|O, "MaxNumThreads2D" , opt_mesh_max_num_threads_2d , 0. ,
@@ -1552,8 +1553,8 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "MeshSizeExtendFromBoundary" , opt_mesh_lc_extend_from_boundary, 1. ,
     "Extend computation of mesh element sizes from the boundaries into the interior "
     "(0: never; 1: for surfaces and volumes; 2: for surfaces and volumes, but use "
-    "smallest surface element edge length instead of longest length in 3D Delaunay; "
-    "-2: only for surfaces; -3: only for volumes)"},
+    "smallest surface element edge length instead of longest (Delaunay) or mean "
+    "(Parallel Delaunay) length in 3D; -2: only for surfaces; -3: only for volumes)"},
   { F|O, "MeshSizeFactor" , opt_mesh_lc_factor , 1.0 ,
     "Factor applied to all mesh element sizes" },
   { F|O, "MeshSizeMin" , opt_mesh_lc_min, 0.0 ,

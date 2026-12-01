@@ -127,6 +127,8 @@ namespace pdel3d {
       std::atomic<std::size_t> ntet;
       std::size_t cap;
       static constexpr std::size_t BLOCK = 1024;
+      // below this a tet is reported as ill-shaped
+      static constexpr double illQuality = 0.001;
 
       Optimizer(Mesh &_m, const OptimizeOptions &_opt)
         : m(_m), opt(_opt), ntet(_m.ntet), cap(_m.tetCapacity())
@@ -468,6 +470,122 @@ namespace pdel3d {
           }
         }
         L.swaps++;
+        return OK;
+      }
+
+      // Steiner point
+
+      // An ill-shaped tet that nothing else improves gets a point inside the
+      // ring of tets of one of its edges, the point whose new tets (the point
+      // with each facet around the ring) are the best. A flat tet on two
+      // triangles of a planar or cylindrical structured surface mesh, left
+      // by the boundary recovery when the Delaunay tetrahedralization chose
+      // the other diagonal of the four cocircular nodes, has no other
+      // remedy when the nodes around it are all on surfaces. Not thread
+      // safe: the vertices grow
+      Status steinerPoint(Local &L, tIdx t)
+      {
+        EdgeCavity best;
+        double bestWorst = illQuality, bestXyz[4] = {0., 0., 0., 0.};
+        for(int e = 0; e < 6; e++) {
+          EdgeCavity C;
+          if(buildEdgeCavity(L, t, e, C) != OK) continue;
+          // the centroid of the ring
+          double c[3] = {0., 0., 0.}, vol = 0.;
+          for(int i = 0; i < C.n; i++) {
+            const vIdx *n = &m.node[4 * C.tet[i]];
+            const double v =
+              -orient3dFast(&m.xyz[4 * n[0]], &m.xyz[4 * n[1]],
+                            &m.xyz[4 * n[2]], &m.xyz[4 * n[3]]);
+            for(int k = 0; k < 4; k++)
+              for(int j = 0; j < 3; j++) c[j] += 0.25 * v * m.xyz[4 * n[k] + j];
+            vol += v;
+          }
+          if(vol <= 0.) continue;
+          // the middle of the edge sees the whole ring, from its boundary:
+          // points from the centroid, which may not, towards the middle
+          const double *pa = &m.xyz[4 * C.a], *pb = &m.xyz[4 * C.b];
+          for(double w = 1.; w > 0.05; w *= 0.5) {
+            double x[3];
+            for(int j = 0; j < 3; j++)
+              x[j] = w * c[j] / vol + (1. - w) * 0.5 * (pa[j] + pb[j]);
+            double worst = 2.;
+            for(int i = 0; i < C.n && worst > bestWorst; i++) {
+              const vIdx *n = &m.node[4 * C.tet[i]];
+              for(int side = 0; side < 2; side++) {
+                const double *q[4];
+                for(int k = 0; k < 4; k++)
+                  q[k] = (n[k] == (side ? C.b : C.a)) ? x : &m.xyz[4 * n[k]];
+                worst =
+                  std::min(worst, gammaQuality(q[0], q[1], q[2], q[3],
+                                               orient3dFast(q[0], q[1], q[2],
+                                                            q[3])));
+              }
+            }
+            if(worst > bestWorst) {
+              bestWorst = worst;
+              best = C;
+              for(int j = 0; j < 3; j++) bestXyz[j] = x[j];
+            }
+          }
+        }
+        if(bestWorst <= illQuality) return NOT_BETTER;
+        const EdgeCavity &C = best;
+        if(!ensureFreeSlots(L, 2 * C.n)) return CONFLICT;
+        const vIdx p = (vIdx)m.numVertices();
+        bestXyz[3] = 0.5 * (m.xyz[4 * C.a + 3] + m.xyz[4 * C.b + 3]);
+        m.xyz.insert(m.xyz.end(), bestXyz, bestXyz + 4);
+        m.dist.resize(m.numVertices(), 0);
+        fixedV.push_back(0);
+        // each tet of the ring becomes two, with the point in place of a
+        // node of the edge: the facets and the edges keep their positions,
+        // and with them their constraints and their neighbors outside
+        FacetKey facets[56];
+        int nf = 0;
+        for(int i = 0; i < C.n; i++) {
+          const tIdx old = C.tet[i];
+          for(int side = 0; side < 2; side++) {
+            const tIdx s = newSlot(L);
+            vIdx *n = &m.node[4 * s];
+            unsigned kept = 0; // the facet opposite the point
+            for(unsigned k = 0; k < 4; k++) {
+              n[k] = m.node[4 * old + k];
+              if(n[k] == (side ? C.b : C.a)) {
+                n[k] = p;
+                kept = k;
+              }
+            }
+            // the edges of the kept facet are those without node `kept`
+            std::uint16_t f = m.flag[old] & (F_FACET0 << kept);
+            for(int k = 0; k < 6; k++) {
+              unsigned n0, n1;
+              edgeNodes(k, n0, n1);
+              if(n0 != kept && n1 != kept) f |= m.flag[old] & (1 << k);
+            }
+            m.flag[s] = f;
+            m.color[s] = m.color[old];
+            qual[s] = computeQuality(s);
+            for(unsigned k = 0; k < 4; k++) {
+              if(k == kept) {
+                const tRef out = m.neigh[4 * old + k];
+                m.neigh[4 * s + k] = out;
+                m.neigh[out] = 4 * s + k;
+                const tIdx o = out >> 2;
+                if(!m.isGhost(o)) m.flag[o] &= ~(F_PROCESSED | F_SPR_TRIED);
+              }
+              else {
+                m.neigh[4 * s + k] = NO_ADJ;
+                facets[nf++] = FacetKey(n[facetNode0(k)], n[facetNode1(k)],
+                                        n[facetNode2(k)], 4 * s + k);
+              }
+            }
+          }
+        }
+        linkFacets(m.neigh, facets, nf);
+        for(int i = 0; i < C.n; i++) {
+          m.flag[C.tet[i]] |= F_DELETED;
+          L.deleted.push_back(C.tet[i]);
+        }
         return OK;
       }
 
@@ -1326,7 +1444,7 @@ namespace pdel3d {
     const int maxThreads = std::max(1, opt.numThreads);
     Optimizer K(m, opt);
     K.qual.resizeNoInit(m.tetCapacity()); // written below
-    const std::size_t nv = m.numVertices();
+    std::size_t nv = m.numVertices();
     K.fixedV.assign(nv, 0);
     for(std::size_t v = 0; v < std::min(nv, opt.numFixedVertices); v++)
       K.fixedV[v] = 1;
@@ -1549,17 +1667,51 @@ namespace pdel3d {
     // long), then reconnections of the tets they gave up on, which may
     // unlock them again (as HXT alternates its two kinds of rounds); each
     // cycle gets up to maxPasses passes
-    for(int cycle = 0; cycle < 5; cycle++) {
-      std::size_t lastBad = std::numeric_limits<std::size_t>::max();
-      for(int p = 0; p < opt.maxPasses; p++) {
+    auto runCycles = [&]() {
+      for(int cycle = 0; cycle < 5; cycle++) {
+        std::size_t lastBad = std::numeric_limits<std::size_t>::max();
+        for(int p = 0; p < opt.maxPasses; p++) {
+          std::size_t numBad = 0;
+          const std::size_t mods = runPass(false, numBad);
+          if(!mods || numBad >= lastBad || 50 * mods < numBad) break;
+          lastBad = numBad;
+        }
+        if(!haveSPR) break;
         std::size_t numBad = 0;
-        const std::size_t mods = runPass(false, numBad);
-        if(!mods || numBad >= lastBad || 50 * mods < numBad) break;
-        lastBad = numBad;
+        if(!runPass(true, numBad)) break;
       }
-      if(!haveSPR) break;
-      std::size_t numBad = 0;
-      if(!runPass(true, numBad)) break;
+    };
+    runCycles();
+    // a Steiner point for each ill-shaped tet left, one tet after the other,
+    // then the cycles again, which relocate the new points
+    std::size_t totalSteiner = 0;
+    if(opt.steinerPoints) {
+      std::vector<tIdx> ill;
+      for(std::size_t t = 0; t < m.ntet; t++)
+        if(K.inVolume((tIdx)t) && K.qual[t] < Optimizer::illQuality)
+          ill.push_back((tIdx)t);
+      if(ill.size()) {
+        const std::size_t need =
+          K.ntet + 14 * ill.size() + 2 * Optimizer::BLOCK;
+        if(need > m.tetCapacity()) {
+          m.reserveTets(need);
+          K.cap = m.tetCapacity();
+          K.qual.resize(K.cap, 0.);
+        }
+        Local &L = locals[0];
+        L.partition = Partition();
+        if(m.dist.size() < nv) m.dist.resize(nv);
+        for(tIdx t : ill)
+          if(K.inVolume(t) && K.qual[t] < Optimizer::illQuality &&
+             K.steinerPoint(L, t) == OK)
+            totalSteiner++;
+        if(K.ntet > K.cap) K.ntet = K.cap;
+        m.ntet = K.ntet;
+      }
+      if(totalSteiner) {
+        nv = m.numVertices();
+        runCycles();
+      }
     }
     std::size_t totalSwaps = 0, totalRelocations = 0, totalInvalid = 0,
                 totalReconnections = 0, totalFailed = 0, stopped = 0;
@@ -1585,14 +1737,14 @@ namespace pdel3d {
 #pragma omp parallel for schedule(static) num_threads(maxThreads)              \
   reduction(+ : ill)
     for(std::size_t t = 0; t < m.ntet; t++)
-      if(K.inVolume((tIdx)t) && K.qual[t] < 0.001) ill++;
+      if(K.inVolume((tIdx)t) && K.qual[t] < Optimizer::illQuality) ill++;
     // (verbosity 0: an intermediate mesh, as the tets of a hex-dominant mesh
     // before their combination)
     if(ill && opt.verbosity > 0)
       Msg::Warning("%zu ill-shaped tets are still in the mesh", ill);
     Msg::Info("Optimization: %zu edge swaps, %zu node relocations, %zu "
-              "reconnections (Wall %gs)",
-              totalSwaps, totalRelocations, totalReconnections,
+              "reconnections, %zu Steiner points (Wall %gs)",
+              totalSwaps, totalRelocations, totalReconnections, totalSteiner,
               TimeOfDay() - t0);
     if(opt.verbosity > 1)
       Msg::Info("  %zu swaps rejected on volume, %zu reconnections failed, "
