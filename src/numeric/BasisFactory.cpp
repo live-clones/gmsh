@@ -11,6 +11,8 @@
 #include "miniBasis.h"
 #include "CondNumBasis.h"
 #include "JacobianBasis.h"
+#include "THex.h"
+#include "THexBasis.h"
 #include <map>
 #include <cstddef>
 
@@ -32,6 +34,8 @@ const nodalBasis *BasisFactory::getNodalBasis(int tag)
     F = new miniBasisTri();
   else if(tag == MSH_TET_MINI)
     F = new miniBasisTet();
+  else if(THex::isTHex(tag))
+    F = new THexBasis(tag);
   else {
     int parentType = ElementType::getParentType(tag);
     switch(parentType) {

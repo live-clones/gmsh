@@ -23,6 +23,8 @@
 #include "MQuadrangle.h"
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
+#include "MTHexahedron.h"
+#include "THex.h"
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "GmshMessage.h"
@@ -1521,6 +1523,11 @@ static void setFirstOrder(GEntity *e, std::vector<T *> &elements,
   std::vector<T *> elements1;
   for(std::size_t i = 0; i < elements.size(); i++) {
     T *ele = elements[i];
+    // a THex (hexahedron with split faces) is a first order element already
+    if(THex::isTHex(ele->getTypeForMSH())) {
+      elements1.push_back(ele);
+      continue;
+    }
     std::size_t n = ele->getNumPrimaryVertices();
     std::vector<MVertex *> v1;
     v1.reserve(n);
@@ -1844,6 +1851,18 @@ void SetOrderN(GModel *m, int order, bool linear, bool incomplete,
       Msg::Warning("%zu polygons and polyhedra are left as they are: the mesh "
                    "is not conforming where they touch the elements that get "
                    "new nodes", numPolytopes);
+    // the THex (hexahedra with split faces) are first order elements only
+    std::size_t numTHex = 0;
+    if(MTHexahedron::getNumInstances())
+      for(auto gr : m->getRegions())
+        for(auto h : gr->hexahedra) numTHex += THex::isTHex(h->getTypeForMSH());
+    if(numTHex) {
+      Msg::Error("Elements of order %d not available with THex (%zu "
+                 "hexahedra with split faces, first order elements only): "
+                 "the mesh is left of order 1",
+                 order, numTHex);
+      return;
+    }
   }
 
   // replace all the elements in the mesh with second order elements

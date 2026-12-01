@@ -225,7 +225,60 @@
 #define MSH_TRI_MINI 138
 #define MSH_TET_MINI 139
 #define MSH_TRIH_4   140 // Tri hedron -- One quad face and two triangular faces -- made for connecting hexes and tets
-#define MSH_MAX_NUM  140 // keep this up-to-date when adding new type
+// THex: triangular-faced hexahedra, i.e. 8-node hexahedra some faces of which
+// are split into two triangles, one type per class of configurations of split
+// faces up to the rotations (see src/numeric/THex.h); family TYPE_HEX
+#define MSH_THEX_F1_1  141
+#define MSH_THEX_F2_1  142
+#define MSH_THEX_F2_2  143
+#define MSH_THEX_F2_3  144
+#define MSH_THEX_F2_4  145
+#define MSH_THEX_F2_5  146
+#define MSH_THEX_F3_1  147
+#define MSH_THEX_F3_2  148
+#define MSH_THEX_F3_3  149
+#define MSH_THEX_F3_4  150
+#define MSH_THEX_F3_5  151
+#define MSH_THEX_F3_6  152
+#define MSH_THEX_F3_7  153
+#define MSH_THEX_F3_8  154
+#define MSH_THEX_F3_9  155
+#define MSH_THEX_F3_10 156
+#define MSH_THEX_F4_1  157
+#define MSH_THEX_F4_2  158
+#define MSH_THEX_F4_3  159
+#define MSH_THEX_F4_4  160
+#define MSH_THEX_F4_5  161
+#define MSH_THEX_F4_6  162
+#define MSH_THEX_F4_7  163
+#define MSH_THEX_F4_8  164
+#define MSH_THEX_F4_9  165
+#define MSH_THEX_F4_10 166
+#define MSH_THEX_F4_11 167
+#define MSH_THEX_F4_12 168
+#define MSH_THEX_F4_13 169
+#define MSH_THEX_F4_14 170
+#define MSH_THEX_F4_15 171
+#define MSH_THEX_F4_16 172
+#define MSH_THEX_F5_1  173
+#define MSH_THEX_F5_2  174
+#define MSH_THEX_F5_3  175
+#define MSH_THEX_F5_4  176
+#define MSH_THEX_F5_5  177
+#define MSH_THEX_F5_6  178
+#define MSH_THEX_F5_7  179
+#define MSH_THEX_F5_8  180
+#define MSH_THEX_F5_9  181
+#define MSH_THEX_F5_10 182
+#define MSH_THEX_F6_1  183
+#define MSH_THEX_F6_2  184
+#define MSH_THEX_F6_3  185
+#define MSH_THEX_F6_4  186
+#define MSH_THEX_F6_5  187
+#define MSH_THEX_F6_6  188
+#define MSH_THEX_F6_7  189
+#define MSH_THEX_F6_8  190
+#define MSH_MAX_NUM  190 // keep this up-to-date when adding new type
 
 // Geometric entities
 #define ENT_NONE    0

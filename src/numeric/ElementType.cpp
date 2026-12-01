@@ -6,9 +6,12 @@
 #include "ElementType.h"
 #include "GmshDefines.h"
 #include "GmshMessage.h"
+#include "THex.h"
 
 int ElementType::getParentType(int mshtype)
 {
+  // the THex (50 types, see THex.h) are hexahedra
+  if(THex::isTHex(mshtype)) return TYPE_HEX;
   switch(mshtype) {
   case(MSH_PNT): return TYPE_PNT;
   case(MSH_LIN_2):
@@ -153,6 +156,7 @@ int ElementType::getParentType(int mshtype)
 
 int ElementType::getOrder(int mshtype)
 {
+  if(THex::isTHex(mshtype)) return 1;
   switch(mshtype) {
   case MSH_PNT: return 0;
   case MSH_LIN_1: return 0;
@@ -291,6 +295,7 @@ int ElementType::getOrder(int mshtype)
 
 int ElementType::getDimension(int mshtype)
 {
+  if(THex::isTHex(mshtype)) return 3;
   switch(mshtype) {
   case(MSH_PNT):
   case(MSH_PNT_SUB): return 0;
@@ -446,6 +451,7 @@ int ElementType::getDimension(int mshtype)
 // Give the number of node corresponding to a msh type.
 int ElementType::getNumVertices(int mshtype)
 {
+  if(THex::isTHex(mshtype)) return 8;
   switch(mshtype) {
   case MSH_PNT: return 1;
   case MSH_LIN_1: return 1;
@@ -586,6 +592,7 @@ int ElementType::getNumVertices(int mshtype)
 // 1 is for element that is either Serendipity or not !
 int ElementType::getSerendipity(int mshtype)
 {
+  if(THex::isTHex(mshtype)) return 1; // as MSH_HEX_8
   switch(mshtype) {
   case MSH_PNT:
   case MSH_LIN_1:

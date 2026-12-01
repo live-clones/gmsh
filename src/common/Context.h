@@ -42,7 +42,7 @@ struct contextMeshOptions {
   int packSizemapMethod;
   int recombineNodeRepositioning;
   double recombineMinimumQuality;
-  int recombine3DAll, recombine3DPrisms, recombine3DPyramids;
+  int recombine3DAll, recombine3DPrisms, recombine3DPyramids, recombine3DTHex;
   int recombine3DSmoothing;
   double recombine3DMinimumQuality;
   int flexibleTransfinite, quasiTransfinite, transfiniteTri, maxRetries;

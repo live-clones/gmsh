@@ -1235,9 +1235,14 @@ GMSH_API void gmshModelMeshCreatePolytopeSimplices(const int * dimTags, const si
  * scheme when available (i.e. with a minimal number of points), and falls
  * back to "CompositeGauss" otherwise. Note that integration points for the
  * "Gauss" family can fall outside of the reference element for high-order
- * rules. `localCoord' contains the u, v, w coordinates of the G integration
- * points in the reference element: [g1u, g1v, g1w, ..., gGu, gGv, gGw].
- * `weights' contains the associated weights: [g1q, ..., gGq]. */
+ * rules. On the THex (element types 141 to 190), whose basis functions have
+ * kinks inside the element, the rules of a given order are those of that
+ * order on each piece of the element between the kinks; the rules of the
+ * study of their quadrature are available under the temporary names
+ * "TemporaryTHexA", "TemporaryTHexB", "TemporaryTHexLA" and
+ * "TemporaryTHexLB". `localCoord' contains the u, v, w coordinates of the G
+ * integration points in the reference element: [g1u, g1v, g1w, ..., gGu, gGv,
+ * gGw]. `weights' contains the associated weights: [g1q, ..., gGq]. */
 GMSH_API void gmshModelMeshGetIntegrationPoints(const int elementType,
                                                 const char * integrationType,
                                                 double ** localCoord, size_t * localCoord_n,
@@ -1953,6 +1958,20 @@ GMSH_API void gmshModelMeshRemoveDuplicateElements(const int * dimTags, const si
 GMSH_API void gmshModelMeshSplitQuadrangles(const double quality,
                                             const int tag,
                                             int * ierr);
+
+/* Make the hybrid hexahedral-tetrahedral mesh conforming with THex
+ * (triangular-faced hexahedra, element types 141 to 190, one per class of
+ * configurations of split faces up to the rotations of the cube) instead of
+ * trihedra (element type 140): the face of each hexahedron behind a trihedron
+ * is split along the diagonal of the two triangles on the other side of the
+ * trihedron, the hexahedron is replaced by the THex of its class (with the
+ * same tag and its nodes renumbered by a rotation onto the representative
+ * configuration of the class) and the trihedron is removed. This is done when
+ * meshing if the "Mesh.Recombine3DTHex" option is set. The THex are first
+ * order elements: the mesh must be of order 1, elements of higher order are
+ * refused while there are THex, and only the isoparametric basis ("Lagrange",
+ * "GradLagrange") is available on them. */
+GMSH_API void gmshModelMeshCreateTHex(int * ierr);
 
 /* Set the visibility of the elements of tags `elementTags' to `value'. */
 GMSH_API void gmshModelMeshSetVisibility(const size_t * elementTags, const size_t elementTags_n,

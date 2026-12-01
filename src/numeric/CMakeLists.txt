@@ -14,6 +14,7 @@ set(SRC
 	polynomialBasis.cpp
 	incompleteBasis.cpp
 	pyramidalBasis.cpp
+	THexBasis.cpp
 	BergotBasis.cpp
 	orthogonalBasis.cpp
     bezierBasis.cpp
@@ -22,6 +23,8 @@ set(SRC
     pointsGenerators.cpp
     InnerVertexPlacement.cpp
   ElementType.cpp
+  THex.cpp
+  THexTemporaryRules.cpp
   GaussIntegration.cpp
     GaussQuadratureLin.cpp
     GaussQuadratureTri.cpp
@@ -30,6 +33,7 @@ set(SRC
     GaussQuadratureHex.cpp
     GaussQuadraturePri.cpp
     GaussQuadraturePyr.cpp
+    GaussQuadratureTHex.cpp
     GaussLegendreSimplex.cpp
   GaussJacobi1D.cpp
   HilbertCurve.cpp

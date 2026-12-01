@@ -49,6 +49,7 @@
 #include "meshGFaceBipartiteLabelling.h"
 #include "sizeField.h"
 #include "meshCombine3D.h"
+#include "meshTHex.h"
 #include "meshQuantize2.h"
 #include "meshUntangling.h"
 #include "meshMesquite.h"
@@ -610,6 +611,9 @@ static void PrintHexDominantMeshQuality(GModel *m, double wall, double cpu)
   }
   const std::size_t nbTrihedra = countTrihedra(m);
   if(nbTrihedra) Msg::Info("  %-10s %9zu", "trihedra", nbTrihedra);
+  std::size_t nbTHex = 0;
+  for(MElement *e : elements[0]) nbTHex += e->getTypeForMSH() != MSH_HEX_8;
+  if(nbTHex) Msg::Info("  %-10s %9zu   (of the hexahedra)", "THex", nbTHex);
   Msg::Info("Timings:                    Wall (s)    CPU (s)");
   for(auto &s : meshStageTimes)
     Msg::Info("  %-24s %9.2f  %9.2f", s.first.c_str(), s.second.first,
@@ -1136,6 +1140,13 @@ static void Mesh3D(GModel *m)
 
   // ensure that all volume Jacobians are positive
   m->setAllVolumesPositive();
+
+  // the hexahedra behind the trihedra become THex (keeping their orientation)
+  if(CTX::instance()->mesh.recombine3DTHex && countTrihedra(m)) {
+    const double tTHex = TimeOfDay(), cTHex = Cpu();
+    CreateTHex(m);
+    AddMeshStageTime("THex", TimeOfDay() - tTHex, Cpu() - cTHex);
+  }
 
   if(Msg::GetVerbosity() > 98)
     std::for_each(m->firstRegion(), m->lastRegion(),
