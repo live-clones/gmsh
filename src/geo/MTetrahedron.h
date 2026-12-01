@@ -295,7 +295,12 @@ public:
   }
   virtual MVertex *getVertexDIFF(int num) { return getVertexBDF(num); }
   virtual MVertex *getVertexINP(int num) { return getVertexBDF(num); }
-  virtual MVertex *getVertexKEY(int num) { return getVertexBDF(num); }
+  virtual MVertex *getVertexKEY(int num)
+  {
+    // the BDF order with the last three nodes rotated (#2869)
+    static const int map[10] = {0, 1, 2, 3, 4, 5, 6, 9, 8, 7};
+    return getVertex(map[num]);
+  }
   virtual MVertex *getVertexRAD(int num) { return getVertexBDF(num); }
   virtual int getNumEdgeVertices() const { return 6; }
   virtual void getEdgeRep(bool curved, int num, double *x, double *y, double *z,
