@@ -706,7 +706,8 @@ static void createPoints(GVertex *gv, GEdge *ge, BoundaryLayerField *blf,
     }
     for(int i = 0; i < blf->nb_divisions; i++) {
       double L = hWall * t[i] / t[0];
-      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L, 0.0);
+      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L,
+                gv->z() + dir.z() * L);
       v.push_back(new MEdgeVertex(p.x(), p.y(), p.z(), ge, ge->parFromPoint(p),
                                   0, blf->hFar));
     }
@@ -715,7 +716,8 @@ static void createPoints(GVertex *gv, GEdge *ge, BoundaryLayerField *blf,
     while(1) {
       if(L > blf->thickness || L > LEdge * .4) { break; }
 
-      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L, 0.0);
+      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L,
+                gv->z() + dir.z() * L);
       v.push_back(new MEdgeVertex(p.x(), p.y(), p.z(), ge, ge->parFromPoint(p),
                                   0, blf->hFar));
       int ith = v.size();
