@@ -217,6 +217,11 @@ protected:
   void _storeVerticesInEntities(TagMap<MVertex *> &vertices);
   void _storeVerticesInEntities(std::vector<MVertex *> &vertices);
 
+  // delete nodes that no element uses and no entity stores any more, and
+  // forget them in the periodic node maps, the node arrays of the transfinite
+  // meshes, the boundary layer columns and the mesh caches
+  void _deleteMeshVertices(std::vector<MVertex *> &nodes);
+
   // store the physical tags in the geometrical entities
   void
   _storePhysicalTagsInEntities(int dim,
@@ -413,7 +418,9 @@ public:
 
   // remove all mesh vertex associations to geometrical entities and remove
   // vertices from geometrical entities, then _associateEntityWithMeshVertices
-  // and _storeVerticesInEntities are called to rebuild the associations
+  // and _storeVerticesInEntities are called to rebuild the associations; the
+  // nodes that no element uses any more (other than those of the model
+  // points) are deleted
   void pruneMeshVertexAssociations();
 
   // access internal CAD representations
@@ -758,6 +765,10 @@ public:
   // elements
   std::size_t removeElements(const std::set<GEntity *> &entities,
                              const std::set<MElement *> &elements);
+  // delete the mesh elements of an entity for which pick() is true, in one
+  // pass over its elements
+  std::size_t removeElements(GEntity *ge,
+                             const std::function<bool(MElement *)> &pick);
   std::size_t reverseElements(const std::set<GEntity *> &entities,
                               const std::set<MElement *> &elements);
 

@@ -62,6 +62,11 @@ public:
   {
     GFace::removeElements(false);
   }
+  std::size_t removeElements(const std::function<bool(MElement *)> &pick,
+                             bool del = false) override
+  {
+    return GFace::removeElements(pick, false);
+  }
 };
 
 class overlapRegion : public discreteRegion {
@@ -103,6 +108,11 @@ public:
   void removeElements(bool del = false) override
   {
     GRegion::removeElements(false);
+  }
+  std::size_t removeElements(const std::function<bool(MElement *)> &pick,
+                             bool del = false) override
+  {
+    return GRegion::removeElements(pick, false);
   }
 };
 

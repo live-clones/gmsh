@@ -706,6 +706,17 @@ void GRegion::removeElements(bool del)
   polyhedra.clear();
 }
 
+std::size_t GRegion::removeElements(const std::function<bool(MElement *)> &pick,
+                                    bool del)
+{
+  return _removeElements(tetrahedra, pick, del) +
+         _removeElements(hexahedra, pick, del) +
+         _removeElements(prisms, pick, del) +
+         _removeElements(pyramids, pick, del) +
+         _removeElements(trihedra, pick, del) +
+         _removeElements(polyhedra, pick, del);
+}
+
 bool GRegion::reorder(const int elementType,
                       const std::vector<std::size_t> &ordering)
 {

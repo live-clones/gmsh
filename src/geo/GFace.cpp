@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <sstream>
+#include <unordered_set>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "GModel.h"
@@ -205,6 +206,7 @@ void GFace::deleteMesh()
   mesh_vertices.clear();
   transfinite_vertices.clear();
   removeElements(true);
+  _columns.clearData();
   correspondingVertices.clear();
   correspondingHighOrderVertices.clear();
   deleteVertexArrays();
@@ -2629,6 +2631,8 @@ void GFace::addElement(MElement *e)
 
 void GFace::removeElement(MElement *e, bool del)
 {
+  if(_columns._toFirst.count(e))
+    _columns.removeElements([&](MElement *other) { return other == e; });
   switch(e->getType()) {
   case TYPE_TRI: {
     auto it = std::find(triangles.begin(), triangles.end(),
@@ -2669,6 +2673,28 @@ void GFace::removeElements(bool del)
   triangles.clear();
   quadrangles.clear();
   polygons.clear();
+  _columns.clearElementData();
+}
+
+std::size_t GFace::removeElements(const std::function<bool(MElement *)> &pick,
+                                  bool del)
+{
+  if(_columns._toFirst.empty())
+    return _removeElements(triangles, pick, del) +
+           _removeElements(quadrangles, pick, del) +
+           _removeElements(polygons, pick, del);
+  // the boundary layer columns forget the elements that are removed
+  std::unordered_set<MElement *> removed;
+  auto p = [&](MElement *e) {
+    if(!pick(e)) return false;
+    removed.insert(e);
+    return true;
+  };
+  std::size_t n = _removeElements(triangles, p, del) +
+                  _removeElements(quadrangles, p, del) +
+                  _removeElements(polygons, p, del);
+  _columns.removeElements([&](MElement *e) { return removed.count(e) > 0; });
+  return n;
 }
 
 bool GFace::reorder(const int elementType,

@@ -856,6 +856,12 @@ void GEdge::removeElements(bool del)
   lines.clear();
 }
 
+std::size_t GEdge::removeElements(const std::function<bool(MElement *)> &pick,
+                                  bool del)
+{
+  return _removeElements(lines, pick, del);
+}
+
 void GEdge::discretize(double tol, std::vector<SPoint3> &dpts,
                        std::vector<double> &ts)
 {

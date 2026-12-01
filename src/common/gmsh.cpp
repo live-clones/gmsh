@@ -1997,19 +1997,25 @@ gmsh::model::mesh::removeElements(const int dim, const int tag,
     Msg::Error("%s does not exist", _getEntityName(dim, tag).c_str());
     return;
   }
-  if(elementTags.empty()) { ge->removeElements(true); }
-  else {
-    for(auto t : elementTags) {
-      MElement *e = GModel::current()->getMeshElementByTag(t);
-      if(!e) { Msg::Error("Unknown element %zu", t); }
-      else {
-        ge->removeElement(e, true);
-      }
-    }
-  }
-  ge->deleteVertexArrays();
-  GModel::current()->destroyMeshCaches();
+  // one pass over the elements of the entity, which takes the tags that are
+  // found out of the set
+  std::unordered_set<std::size_t> tags(elementTags.begin(), elementTags.end());
+  const bool all = tags.empty();
+  GModel::current()->removeElements(
+    ge, [&](MElement *e) { return all || tags.erase(e->getNum()) > 0; });
   // we leave the user to call reclassifyNodes()
+
+  // the tags that are left are not in the entity: an error if no element has
+  // this tag, or if its element is of a type that the entity cannot hold
+  if(tags.empty()) return;
+  for(auto t : elementTags) {
+    if(!tags.erase(t)) continue;
+    MElement *e = GModel::current()->getMeshElementByTag(t);
+    if(!e)
+      Msg::Error("Unknown element %zu", t);
+    else if(e->getDim() != dim)
+      ge->removeElement(e); // (removes nothing: reports the unsupported type)
+  }
 }
 
 GMSH_API void gmsh::model::mesh::reverse(const vectorpair &dimTags)

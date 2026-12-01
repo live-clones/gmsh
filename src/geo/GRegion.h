@@ -181,6 +181,8 @@ public:
   void addElement(MElement *e);
   void removeElement(MElement *e, bool del);
   void removeElements(bool del);
+  std::size_t removeElements(const std::function<bool(MElement *)> &pick,
+                             bool del);
 
   // get the boundary layer columns
   BoundaryLayerColumns *getColumns() { return &_columns; }

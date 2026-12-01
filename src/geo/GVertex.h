@@ -131,6 +131,8 @@ public:
   void addElement(MElement *e);
   void removeElement(MElement *e, bool del=false);
   void removeElements(bool del=false);
+  std::size_t removeElements(const std::function<bool(MElement *)> &pick,
+                             bool del = false);
 
   virtual bool reorder(const int elementType,
                        const std::vector<std::size_t> &ordering);
