@@ -260,7 +260,10 @@ public:
   // returns true if the face is recombined
   int recombined() const
   {
-    return CTX::instance()->mesh.recombineAll || _gf->meshAttributes.recombine;
+    // a periodic copy has the mesh of its master
+    GFace *gf = dynamic_cast<GFace *>(_gf->getMeshMaster());
+    if(!gf) gf = _gf;
+    return CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine;
   }
   // returns the number or points in the transfinite mesh in both
   // parameter directions
