@@ -531,159 +531,168 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
     const double tCrossFields = TimeOfDay(), cCrossFields = Cpu();
     int nbCrossFields = 0;
     std::size_t nbCrossFieldTriangles = 0;
-#pragma omp parallel for schedule(dynamic) num_threads(nthreads) reduction(+ : failedCrossFields, nbCrossFields, nbCrossFieldTriangles)
+#pragma omp parallel for schedule(dynamic) num_threads(nthreads)               \
+  reduction(+ : failedCrossFields, nbCrossFields, nbCrossFieldTriangles)
     for(size_t f = 0; f < faces.size(); ++f) {
       GFace *gf = faces[f];
+      // OpenMP forbids leaving the loop by an exception (Msg::Error throws in
+      // the API): the surface then counts as failed, reported below
+      try {
+        if(CTX::instance()->mesh.meshOnlyVisible && !gf->getVisibility())
+          continue;
+        if(CTX::instance()->debugSurface > 0 &&
+           gf->tag() != CTX::instance()->debugSurface)
+          continue;
+        // the field of the surfaces of a compound is computed on the compound:
+        // their own meshes do not follow the curves inside it
+        if(!gf->compound.empty()) continue;
+        /* Compute a cross field on each face */
 
-      if(CTX::instance()->mesh.meshOnlyVisible && !gf->getVisibility())
-        continue;
-      if(CTX::instance()->debugSurface > 0 &&
-         gf->tag() != CTX::instance()->debugSurface)
-        continue;
-      // the field of the surfaces of a compound is computed on the compound:
-      // their own meshes do not follow the curves inside it
-      if(!gf->compound.empty()) continue;
-      /* Compute a cross field on each face */
-
-      /* Get mesh elements for solver */
-      std::vector<MLine *> lines;
-      std::vector<MTriangle *> triangles;
-      bool oklt =
-        getGFaceBackgroundMeshLinesAndTriangles(bmesh, gf, lines, triangles);
-      if(!oklt && triangles.size() == 0) {
-        Msg::Error("- Face %i: failed to get triangles from background mesh",
-                   gf->tag());
-        continue;
-      }
-
-      /* Cross field */
-      std::vector<std::array<double, 3>> triEdgeTheta;
-      int nbDiffusionLevels = 4;
-      double thresholdNormConvergence = 1.e-2;
-      int nbBoundaryExtensionLayer = 1;
-      int verbosity = 0;
-      Msg::Debug("- Face %i/%li: compute cross field (%li triangles, %li B.C. "
-                 "edges, %i diffusion levels) ...",
-                 gf->tag(), faces.size(), triangles.size(), lines.size(),
-                 nbDiffusionLevels);
-      nbCrossFields++;
-      nbCrossFieldTriangles += triangles.size();
-      int scf = computeCrossFieldWithHeatEquation(
-        N, triangles, lines, triEdgeTheta, nbDiffusionLevels,
-        thresholdNormConvergence, nbBoundaryExtensionLayer, verbosity);
-      if(scf != 0) {
-        Msg::Warning("- Face %i: failed to compute cross field", gf->tag());
-        ++failedCrossFields;
-        continue;
-      }
-
-      /* Cross field singularities */
-      bool addSingularitiesAtAcuteCorners = true;
-      double thresholdInDeg = 30.;
-      std::vector<std::pair<SPoint3, int>> singularities;
-      int scsi = detectCrossFieldSingularities(N, triangles, triEdgeTheta,
-                                               addSingularitiesAtAcuteCorners,
-                                               thresholdInDeg, singularities);
-      if(scsi != 0) {
-        Msg::Warning("- Face %i: failed to compute cross field singularities",
+        /* Get mesh elements for solver */
+        std::vector<MLine *> lines;
+        std::vector<MTriangle *> triangles;
+        bool oklt =
+          getGFaceBackgroundMeshLinesAndTriangles(bmesh, gf, lines, triangles);
+        if(!oklt && triangles.size() == 0) {
+          Msg::Error("- Face %i: failed to get triangles from background mesh",
                      gf->tag());
-      }
-      std::vector<std::array<double, 5>> singularity_list(singularities.size());
-      for(size_t k = 0; k < singularities.size(); ++k) {
-        singularity_list[k] = {
-          double(gf->tag()), double(singularities[k].second),
-          singularities[k].first.x(), singularities[k].first.y(),
-          singularities[k].first.z()};
-      }
-
-
-      std::vector<std::array<double, 9>> triangleDirections;
-      int sc = convertToPerTriangleCrossFieldDirections(
-        N, triangles, triEdgeTheta, triangleDirections);
-      if(sc != 0) {
-        Msg::Warning(
-          "- Face %i: failed to resample cross field at triangle corners",
-          gf->tag());
-      }
-
-      /* Build the size map of the guiding field */
-      std::unordered_map<MVertex *, double> localSizemap;
-      if(externalSizemap) { /* Size map from background field */
-        int sts =
-          fillSizemapFromScalarBackgroundField(gm, triangles, localSizemap);
-        if(sts != 0) {
-          Msg::Warning(
-            "- Face %i: failed to fill size map from scalar background field",
-            gf->tag());
+          continue;
         }
-      }
-      else if(sizemapMethod ==
-              SizeMapBackgroundMesh) { /* Size map from background triangulation
-                                        */
-        int sts = fillSizemapFromTriangleSizes(triangles, localSizemap);
-        if(sts != 0) {
-          Msg::Warning("- Face %i: failed to fill size map from triangle sizes",
+
+        /* Cross field */
+        std::vector<std::array<double, 3>> triEdgeTheta;
+        int nbDiffusionLevels = 4;
+        double thresholdNormConvergence = 1.e-2;
+        int nbBoundaryExtensionLayer = 1;
+        int verbosity = 0;
+        Msg::Debug(
+          "- Face %i/%li: compute cross field (%li triangles, %li B.C. "
+          "edges, %i diffusion levels) ...",
+          gf->tag(), faces.size(), triangles.size(), lines.size(),
+          nbDiffusionLevels);
+        nbCrossFields++;
+        nbCrossFieldTriangles += triangles.size();
+        int scf = computeCrossFieldWithHeatEquation(
+          N, triangles, lines, triEdgeTheta, nbDiffusionLevels,
+          thresholdNormConvergence, nbBoundaryExtensionLayer, verbosity);
+        if(scf != 0) {
+          Msg::Warning("- Face %i: failed to compute cross field", gf->tag());
+          ++failedCrossFields;
+          continue;
+        }
+
+        /* Cross field singularities */
+        bool addSingularitiesAtAcuteCorners = true;
+        double thresholdInDeg = 30.;
+        std::vector<std::pair<SPoint3, int>> singularities;
+        int scsi = detectCrossFieldSingularities(N, triangles, triEdgeTheta,
+                                                 addSingularitiesAtAcuteCorners,
+                                                 thresholdInDeg, singularities);
+        if(scsi != 0) {
+          Msg::Warning("- Face %i: failed to compute cross field singularities",
                        gf->tag());
         }
-      }
-      else {
-        /* Conformal scaling associated to cross field */
-        Msg::Info("- Face %i/%li: compute cross field conformal scaling ...",
-                  gf->tag(), faces.size());
-        int scs = computeCrossFieldConformalScaling(N, triangles, triEdgeTheta,
-                                                    localSizemap);
-        if(scs != 0) {
+        std::vector<std::array<double, 5>> singularity_list(
+          singularities.size());
+        for(size_t k = 0; k < singularities.size(); ++k) {
+          singularity_list[k] = {
+            double(gf->tag()), double(singularities[k].second),
+            singularities[k].first.x(), singularities[k].first.y(),
+            singularities[k].first.z()};
+        }
+
+        std::vector<std::array<double, 9>> triangleDirections;
+        int sc = convertToPerTriangleCrossFieldDirections(
+          N, triangles, triEdgeTheta, triangleDirections);
+        if(sc != 0) {
           Msg::Warning(
-            "- Face %i: failed to compute conformal scaling, use uniform size",
+            "- Face %i: failed to resample cross field at triangle corners",
             gf->tag());
-          for(MTriangle *t : triangles)
-            for(size_t lv = 0; lv < 3; ++lv) {
-              localSizemap[t->getVertex(lv)] = 1.;
+        }
+
+        /* Build the size map of the guiding field */
+        std::unordered_map<MVertex *, double> localSizemap;
+        if(externalSizemap) { /* Size map from background field */
+          int sts =
+            fillSizemapFromScalarBackgroundField(gm, triangles, localSizemap);
+          if(sts != 0) {
+            Msg::Warning(
+              "- Face %i: failed to fill size map from scalar background field",
+              gf->tag());
+          }
+        }
+        else if(sizemapMethod ==
+                SizeMapBackgroundMesh) { /* Size map from background
+                                          * triangulation
+                                          */
+          int sts = fillSizemapFromTriangleSizes(triangles, localSizemap);
+          if(sts != 0) {
+            Msg::Warning(
+              "- Face %i: failed to fill size map from triangle sizes",
+              gf->tag());
+          }
+        }
+        else {
+          /* Conformal scaling associated to cross field */
+          Msg::Info("- Face %i/%li: compute cross field conformal scaling ...",
+                    gf->tag(), faces.size());
+          int scs = computeCrossFieldConformalScaling(
+            N, triangles, triEdgeTheta, localSizemap);
+          if(scs != 0) {
+            Msg::Warning("- Face %i: failed to compute conformal scaling, use "
+                         "uniform size",
+                         gf->tag());
+            for(MTriangle *t : triangles)
+              for(size_t lv = 0; lv < 3; ++lv) {
+                localSizemap[t->getVertex(lv)] = 1.;
+              }
+          }
+
+          /* Quantile filtering on the conformal scaling histogram */
+          Msg::Debug("- Face %i/%li: conformal scaling quantile filtering ...",
+                     gf->tag(), faces.size());
+          double filteringRange = 0.05;
+          quantileFiltering(localSizemap, filteringRange);
+
+          size_t targetNumberOfQuads = gf->triangles.size() / 2.;
+          if(targetNumberOfQuads == 0) { /* Check in background mesh */
+            auto it = bmesh.faceBackgroundMeshes.find(gf);
+            if(it == bmesh.faceBackgroundMeshes.end()) {
+              Msg::Error("- Face %i: background mesh not found", gf->tag());
+              targetNumberOfQuads = 1000;
             }
-        }
-
-        /* Quantile filtering on the conformal scaling histogram */
-        Msg::Debug("- Face %i/%li: conformal scaling quantile filtering ...",
-                   gf->tag(), faces.size());
-        double filteringRange = 0.05;
-        quantileFiltering(localSizemap, filteringRange);
-
-        size_t targetNumberOfQuads = gf->triangles.size() / 2.;
-        if(targetNumberOfQuads == 0) { /* Check in background mesh */
-          auto it = bmesh.faceBackgroundMeshes.find(gf);
-          if(it == bmesh.faceBackgroundMeshes.end()) {
-            Msg::Error("- Face %i: background mesh not found", gf->tag());
-            targetNumberOfQuads = 1000;
+            else {
+              targetNumberOfQuads = 0.5 * it->second.triangles.size();
+            }
           }
-          else {
-            targetNumberOfQuads = 0.5 * it->second.triangles.size();
+
+          if(targetNumberOfQuads == 0) targetNumberOfQuads = 1;
+
+          int scso = computeQuadSizeMapFromCrossFieldConformalFactor(
+            triangles, targetNumberOfQuads, localSizemap);
+          if(scso != 0) {
+            Msg::Warning(
+              "- Face %i: failed to compute size map from conformal scaling",
+              gf->tag());
           }
         }
 
-        if(targetNumberOfQuads == 0) targetNumberOfQuads = 1;
-
-        int scso = computeQuadSizeMapFromCrossFieldConformalFactor(
-          triangles, targetNumberOfQuads, localSizemap);
-        if(scso != 0) {
-          Msg::Warning(
-            "- Face %i: failed to compute size map from conformal scaling",
-            gf->tag());
-        }
+        // (gathered below in the order of the faces, not in the order the
+        // threads finish in: the field must not depend on their number)
+        FaceField &r = faceFields[f];
+        r.triangles.swap(triangles);
+        r.directions.swap(triangleDirections);
+        r.singularities.swap(singularity_list);
+        for(MTriangle *t : r.triangles)
+          for(int lv = 0; lv < 3; ++lv) {
+            auto it = localSizemap.find(t->getVertex(lv));
+            if(it == localSizemap.end()) continue;
+            r.sizes.push_back({it->first, it->second});
+            localSizemap.erase(it);
+          }
+      } catch(...) {
+        ++failedCrossFields;
       }
-
-      // (gathered below in the order of the faces, not in the order the
-      // threads finish in: the field must not depend on their number)
-      FaceField &r = faceFields[f];
-      r.triangles.swap(triangles);
-      r.directions.swap(triangleDirections);
-      r.singularities.swap(singularity_list);
-      for(MTriangle *t : r.triangles)
-        for(int lv = 0; lv < 3; ++lv) {
-          auto it = localSizemap.find(t->getVertex(lv));
-          if(it == localSizemap.end()) continue;
-          r.sizes.push_back({it->first, it->second});
-          localSizemap.erase(it);
-        }
     }
     for(FaceField &r : faceFields) {
       append(global_triangles, r.triangles);
