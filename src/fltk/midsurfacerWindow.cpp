@@ -190,10 +190,12 @@ matgmsh_native::MidSurfaceOptions recipeOf(const midsurfacerWindow &w)
   o.branchAngle = std::min(180., std::max(1., w.angle->value()));
   o.collapseThreshold = std::max(0., w.threshold->value());
   o.flattenCusps = w.cusps->value() != 0;
+  o.ownedExtension = w.owned->value() ? 2 : 0;
   o.reach = std::max(0., w.length->value());
   o.layers = std::max(1, (int)w.layers->value());
   o.rawLines = w.rawLines->value() != 0;
   o.quads = w.elements->value() == 1;
+  o.holeRows = w.holeRows->value() != 0;
   o.meshSize = std::max(0., w.surfaceSize->value());
   return o;
 }
@@ -394,7 +396,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // TW already includes the scrollbar: keep the whole window within the
   // default dock width, otherwise the dock hides its contents as too wide.
   int width = TW - bar;
-  int height = 2 * WB + 25 * BH + 6 * section;
+  int height = 2 * WB + 27 * BH + 6 * section;
 
   // The widgets in a scroll, laid out inside TW, the scrollbar to
   // their right: the window takes the height the dock leaves it (it is too
@@ -543,6 +545,19 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
     "planes they meet, where several junctions cross on a wall (Doghouse, "
     "DoubleShellCage): not ticked by default");
   y += BH;
+  owned = new Fl_Check_Button(x, y, full, BH, "Keep the planes within their walls");
+  owned->value(0);
+  owned->tooltip(
+    "The plane that extends a flat branch (a rib, a gusset) is kept only "
+    "within what the branch owns of the solid: the balls of the medial axis "
+    "centred on it and on what the filter removed around it, the places "
+    "where the plane is midway between two faces of the part, and the "
+    "pockets that the skin or another branch closes (the tip of a gusset "
+    "against the wall it stands on). Not ticked, the plane goes on as far "
+    "as the reach wherever nothing cuts it, inside the neighbouring walls "
+    "(the ribs of Sample4). Not ticked by default: under validation on the "
+    "corpus of benchmarks/MAT");
+  y += BH;
   action(Extension, "Extend",
          "Extend every branch of the filtered medial axis at once, as gmshMat "
          "does: the flat part of each plate made a branch of its own, the "
@@ -596,6 +611,17 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
       "remain");
     y += BH;
   }
+  holeRows = new Fl_Check_Button(x, y, full, BH, "Rows of quadrangles around the circular holes");
+  holeRows->value(1);
+  holeRows->tooltip(
+    "With quadrangles: a row of quadrangles around each circular hole (a "
+    "rosette), two rows around a hole of more than 6 across, as wide as the "
+    "radius of the hole and not wider than the mesh size; one row, or none, "
+    "where there is no room for them (a hole near an edge or a wall). They "
+    "are put before the quad optimizer, which keeps them. Not ticked: no "
+    "row; the holes still get an even number of elements around them. The "
+    "ends of tubes are not holes");
+  y += BH;
   action(Mesh, "Mesh",
          "Put the extended MAT (Extend first if it is not) in "
          "a discrete model of its own, \"MAT mid-surface\", made current: one "
@@ -1165,8 +1191,11 @@ void midsurfacerWindow::run(int target)
     return;
   }
   // (the raw MAT kept as a mesh, which the window shows, and what it needs
-  // to be filtered again)
-  const Options options = recipe.mat();
+  // to be filtered again; the balls of what the filter removes always kept:
+  // the box of the planes kept within their walls can be ticked after the
+  // filter)
+  Options options = recipe.mat();
+  options.removedBalls = true;
 
   bool viewsChanged = false;
   auto busy = [&](int stage) {
@@ -1424,7 +1453,7 @@ void midsurfacerWindow::meshMidSurface()
   status[Mesh]->copy_label("Meshing...");
   win->redraw();
   FlGui::check();
-  const bool meshed = meshMidSurfaceModel(s.mid, size, error, recipe.quads);
+  const bool meshed = meshMidSurfaceModel(s.mid, size, error, recipe.quads, recipe.holeRows);
   if(!FlGui::available()) return;
   if(!meshed) Msg::Error("Midsurfacer: %s", error.c_str());
   // the local thickness of each element (that of its wall): element data on

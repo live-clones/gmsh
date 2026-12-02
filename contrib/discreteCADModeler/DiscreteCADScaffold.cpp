@@ -270,6 +270,8 @@ private:
   // sides, inside F), and their number of segments
   std::set<GEdge *> _seams;
   std::size_t _seamSegments = 0;
+  // the edges of F of more than two triangles, or of two the same way
+  long _pinched = 0;
   // M
   std::vector<Node> _v;
   std::vector<Tri> _t;
@@ -405,20 +407,91 @@ bool Scaffold::buildBackground()
   }
   const long long N = (long long)_x.size();
   std::unordered_map<long long, int> edges;
-  for(std::size_t t = 0; t < _ft.size(); t++)
-    for(int k = 0; k < 3; k++)
-      if(!edges.insert({_ft[t][k] * N + _ft[t][(k + 1) % 3], (int)t}).second) {
-        Msg::Error("Triangulation of surface %d not manifold or not "
-                   "consistently oriented",
-                   _gf->tag());
-        return false;
-      }
-  _fnb.assign(_ft.size(), {-1, -1, -1});
+  std::vector<long long> twice; // the directed edges of several triangles
   for(std::size_t t = 0; t < _ft.size(); t++)
     for(int k = 0; k < 3; k++) {
-      auto it = edges.find(_ft[t][(k + 1) % 3] * N + _ft[t][k]);
+      const long long e = _ft[t][k] * N + _ft[t][(k + 1) % 3];
+      if(!edges.insert({e, (int)t}).second) twice.push_back(e);
+    }
+  _fnb.assign(_ft.size(), {-1, -1, -1});
+  // (the edge of t from a to b)
+  auto side = [&](int t, int a, int b) {
+    for(int k = 0; k < 3; k++)
+      if(_ft[t][k] == a && _ft[t][(k + 1) % 3] == b) return k;
+    return -1;
+  };
+  std::set<std::pair<int, int> > pinched;
+  for(long long e : twice)
+    pinched.insert(std::minmax((int)(e / N), (int)(e % N)));
+  for(std::size_t t = 0; t < _ft.size(); t++)
+    for(int k = 0; k < 3; k++) {
+      const int a = _ft[t][k], b = _ft[t][(k + 1) % 3];
+      if(!pinched.empty() && pinched.count(std::minmax(a, b))) continue;
+      auto it = edges.find(b * N + a);
       if(it != edges.end()) _fnb[t][k] = it->second;
     }
+  if(!pinched.empty()) {
+    // the edges of more than two triangles, or of two triangles the same way
+    // (the surface touching itself along them, as two overlapping parts of a
+    // plane): their triangles paired across them, each one with the one the
+    // other way whose third node is the most on the other side, the others
+    // left with a boundary edge there; their nodes are then split by fan (see
+    // cutSeams), so that F stays a manifold
+    std::vector<std::vector<int> > from(_x.size());
+    for(std::size_t t = 0; t < _ft.size(); t++)
+      for(int k = 0; k < 3; k++) {
+        const auto e = std::minmax(_ft[t][k], _ft[t][(k + 1) % 3]);
+        if(pinched.count(e)) from[e.first].push_back((int)t);
+      }
+    long unpaired = 0;
+    for(const auto &e : pinched) {
+      const int a = e.first, b = e.second;
+      std::vector<int> p, q; // from a to b, from b to a
+      for(int t : from[a]) {
+        if(side(t, a, b) >= 0) p.push_back(t);
+        else if(side(t, b, a) >= 0) q.push_back(t);
+      }
+      for(std::vector<int> *v : {&p, &q}) {
+        std::sort(v->begin(), v->end());
+        v->erase(std::unique(v->begin(), v->end()), v->end());
+      }
+      const P3 ab = sub(_x[b], _x[a]);
+      const double l2 = dot(ab, ab);
+      auto away = [&](int t) { // from the edge to the third node of t
+        int c = _ft[t][0] + _ft[t][1] + _ft[t][2] - a - b;
+        P3 d = sub(_x[c], _x[a]);
+        if(l2 > 0.) d = sub(d, scale(ab, dot(d, ab) / l2));
+        const double l = norm(d);
+        return l > 0. ? scale(d, 1. / l) : d;
+      };
+      struct Pair {
+        double cos;
+        int gap, t, n;
+      };
+      std::vector<Pair> pairs;
+      for(int t : p)
+        for(int n : q)
+          pairs.push_back({dot(away(t), away(n)), std::abs(t - n), t, n});
+      std::sort(pairs.begin(), pairs.end(), [](const Pair &x, const Pair &y) {
+        if(std::abs(x.cos - y.cos) > 1e-9) return x.cos < y.cos;
+        return x.gap < y.gap;
+      });
+      std::set<int> used;
+      for(const Pair &c : pairs) {
+        if(used.count(c.t) || used.count(c.n)) continue;
+        used.insert(c.t);
+        used.insert(c.n);
+        _fnb[c.t][side(c.t, a, b)] = c.n;
+        _fnb[c.n][side(c.n, b, a)] = c.t;
+      }
+      unpaired += (long)(p.size() + q.size() - used.size());
+    }
+    _pinched = (long)pinched.size();
+    Msg::Warning("Surface %d: %ld edges of its triangulation with more than "
+                 "two triangles or two the same way, their triangles paired "
+                 "across them (%ld left with a boundary edge)",
+                 _gf->tag(), _pinched, unpaired);
+  }
   backgroundNormals();
   if(Msg::GetVerbosity() > 98) {
     SBoundingBox3d bb;
@@ -477,6 +550,37 @@ bool Scaffold::collectBoundary()
                _gf->tag());
     return false;
   }
+  // (the curves once on its boundary with the surface on their two sides, F
+  // around them, as a junction with another surface going from its boundary
+  // to a free end inside it, or a junction of the surface with itself: cut as
+  // the seams and the embedded curves, each side then meshed up to them; each
+  // segment of their polyline an edge of F with two triangles neighbors
+  // across it, perhaps with others, paired by buildBackground or not)
+  std::map<GEdge *, int> times;
+  for(GEdge *ge : _gf->edges()) times[ge]++;
+  const long long N = (long long)_x.size();
+  std::unordered_map<long long, std::pair<int, int> > sides; // triangles, open
+  for(std::size_t t = 0; t < _ft.size(); t++)
+    for(int k = 0; k < 3; k++) {
+      const auto e = std::minmax(_ft[t][k], _ft[t][(k + 1) % 3]);
+      std::pair<int, int> &s = sides[e.first * N + e.second];
+      s.first++;
+      if(_fnb[t][k] < 0) s.second++;
+    }
+  auto inside = [&](GEdge *ge) {
+    const std::vector<int> *p = polyline(ge);
+    if(!p) return false;
+    for(std::size_t i = 0; i + 1 < p->size(); i++) {
+      const int a = (*p)[i], b = (*p)[i + 1];
+      if(a < 0 || b < 0 || a == b) return false;
+      const auto e = std::minmax(a, b);
+      auto s = sides.find(e.first * N + e.second);
+      if(s == sides.end() || s->second.first - s->second.second < 2)
+        return false;
+    }
+    return true;
+  };
+  long insideCurves = 0;
   std::set<GEdge *> seen;
   std::map<MVertex *, int> id;
   auto node = [&](MVertex *v) {
@@ -497,7 +601,12 @@ bool Scaffold::collectBoundary()
       _seams.insert(ge);
       continue;
     }
-    if(ge->isSeam(_gf)) _seams.insert(ge);
+    if(ge->isSeam(_gf))
+      _seams.insert(ge);
+    else if(times[ge] == 1 && inside(ge)) {
+      _seams.insert(ge);
+      insideCurves++;
+    }
     if(ge->isMeshDegenerated()) continue;
     for(MLine *l : ge->lines) {
       const int a = node(l->getVertex(0)), b = node(l->getVertex(1));
@@ -516,6 +625,10 @@ bool Scaffold::collectBoundary()
       _seamSegments++;
     }
   }
+  if(insideCurves)
+    Msg::Warning("Surface %d: %ld curves of its boundary inside its "
+                 "triangulation (the surface on their two sides), cut as seams",
+                 _gf->tag(), insideCurves);
   if(_bv.size() < 3) {
     Msg::Error("Surface %d: only %d nodes on its boundary", _gf->tag(),
                (int)_bv.size());
@@ -552,10 +665,12 @@ const std::vector<int> *Scaffold::polyline(GEdge *ge)
 // cut F along the seams and the embedded curves, their polylines (the points
 // of the discretization of the curves, nodes of F): they become two boundary
 // curves, as in a parametrization, the nodes along them duplicated (not the
-// free end of an embedded curve, around which the boundary turns)
+// free end of an embedded curve, around which the boundary turns); the nodes
+// of the edges of more than two triangles (paired by buildBackground) are
+// duplicated the same way, one per fan of their triangles
 bool Scaffold::cutSeams()
 {
-  if(_seams.empty()) return true;
+  if(_seams.empty() && !_pinched) return true;
   std::set<std::pair<int, int> > cut;
   for(GEdge *ge : _seams) {
     // (the nodes of F of its polyline; for the other curves, or the points
@@ -589,18 +704,21 @@ bool Scaffold::cutSeams()
       prev = n;
     }
   }
-  std::size_t marked = 0;
+  // (each edge of the seams inside F: two triangles across it, or several
+  // pairs on an edge of more than two triangles)
+  std::set<std::pair<int, int> > inside;
   for(std::size_t t = 0; t < _ft.size(); t++)
-    for(int k = 0; k < 3; k++)
-      if(_fnb[t][k] >= 0 &&
-         cut.count(std::minmax(_ft[t][k], _ft[t][(k + 1) % 3]))) {
+    for(int k = 0; k < 3; k++) {
+      const auto e = std::minmax(_ft[t][k], _ft[t][(k + 1) % 3]);
+      if(_fnb[t][k] >= 0 && cut.count(e)) {
         _fnb[t][k] = -1;
-        marked++;
+        inside.insert(e);
       }
-  if(marked != 2 * cut.size()) {
+    }
+  if(inside.size() != cut.size()) {
     Msg::Error("Surface %d: %lu edges of its seams, %lu inside its "
                "triangulation",
-               _gf->tag(), cut.size(), marked / 2);
+               _gf->tag(), cut.size(), inside.size());
     return false;
   }
   // each node, one per fan of its triangles between boundary edges
@@ -1194,10 +1312,24 @@ bool Scaffold::removeNode(int s, bool force)
   }
   _why = "link too short";
   if(m < 3) return false;
+  // (forced on the boundary, one node twice in the link, at i and j: the
+  // boundary of M touching itself there, the polygon of the link is two,
+  // q[i] ... q[j - 1] and the rest, q[j] taken for q[i] in it)
+  int pinchI = -1, pinchJ = -1;
   {
     _why = "node twice in the link";
     std::unordered_set<int> seen(q.begin(), q.end());
-    if((int)seen.size() != m) return false;
+    if((int)seen.size() != m) {
+      if(!(force && boundary) || (int)seen.size() != m - 1) return false;
+      for(int i = 0; i < m && pinchI < 0; i++)
+        for(int j = i + 1; j < m; j++)
+          if(q[i] == q[j]) {
+            pinchI = i;
+            pinchJ = j;
+            break;
+          }
+      if(pinchJ - pinchI < 3 || m - (pinchJ - pinchI) < 3) return false;
+    }
   }
   const bool topo = force && boundary;
   _why = "new boundary edge already in M";
@@ -1279,9 +1411,10 @@ bool Scaffold::removeNode(int s, bool force)
 
   std::vector<T3> ears;
   if(topo) {
-    // the triangulations of the polygon q[0] ... q[m - 1], their diagonals not
-    // edges of M already: the one whose worst triangle (the sine of its
-    // smallest angle in the chart, negative if folded) is the best
+    // the triangulations of the polygon q[0] ... q[m - 1] (or of the two,
+    // pinched), their diagonals not edges of M already: the one whose worst
+    // triangle (the sine of its smallest angle in the chart, negative if
+    // folded) is the best
     auto quality = [&](int a, int b, int c) {
       const double la = std::hypot(u[b][0] - u[c][0], u[b][1] - u[c][1]),
                    lb = std::hypot(u[c][0] - u[a][0], u[c][1] - u[a][1]),
@@ -1289,36 +1422,50 @@ bool Scaffold::removeNode(int s, bool force)
       const double d = std::max(la * lb, std::max(lb * lc, lc * la));
       return d > 0. ? o2(u[a], u[b], u[c]) / d : 0.;
     };
-    // (worst[i m + k], split[i m + k]: the best triangulation of q[i] ...
-    // q[k], its triangle on (q[i], q[k]); none if split < 0)
-    std::vector<double> worst(m * m, 1e300);
-    std::vector<int> split(m * m, -1);
-    auto valid = [&](int i, int k) { return k == i + 1 || split[i * m + k] >= 0; };
-    for(int len = 2; len < m; len++)
-      for(int i = 0; i + len < m; i++) {
-        const int k = i + len;
-        if(k != m - 1 || i) // (the new boundary edge, not in M: tested)
-          if(edgeTaken(q[i], q[k])) continue;
-        for(int j = i + 1; j < k; j++) {
-          if(!valid(i, j) || !valid(j, k)) continue;
-          const double w = std::min(std::min(worst[i * m + j], worst[j * m + k]),
-                                    quality(i, j, k));
-          if(split[i * m + k] < 0 || w > worst[i * m + k]) {
-            worst[i * m + k] = w;
-            split[i * m + k] = j;
+    std::vector<std::vector<int> > polygons(1);
+    if(pinchI < 0)
+      for(int i = 0; i < m; i++) polygons[0].push_back(i);
+    else {
+      for(int i = 0; i < m; i++)
+        if(i < pinchI || i >= pinchJ) polygons[0].push_back(i);
+      polygons.push_back({});
+      for(int i = pinchI; i < pinchJ; i++) polygons[1].push_back(i);
+    }
+    for(const std::vector<int> &P : polygons) {
+      // (worst[i n + k], split[i n + k]: the best triangulation of P[i] ...
+      // P[k], its triangle on (P[i], P[k]); none if split < 0; (P[n - 1],
+      // P[0]) is the new boundary edge, not in M: tested, or an edge of the
+      // link)
+      const int n = (int)P.size();
+      std::vector<double> worst(n * n, 1e300);
+      std::vector<int> split(n * n, -1);
+      auto valid = [&](int i, int k) { return k == i + 1 || split[i * n + k] >= 0; };
+      for(int len = 2; len < n; len++)
+        for(int i = 0; i + len < n; i++) {
+          const int k = i + len;
+          if(k != n - 1 || i)
+            if(edgeTaken(q[P[i]], q[P[k]])) continue;
+          for(int j = i + 1; j < k; j++) {
+            if(!valid(i, j) || !valid(j, k)) continue;
+            const double w = std::min(std::min(worst[i * n + j], worst[j * n + k]),
+                                      quality(P[i], P[j], P[k]));
+            if(split[i * n + k] < 0 || w > worst[i * n + k]) {
+              worst[i * n + k] = w;
+              split[i * n + k] = j;
+            }
           }
         }
+      _why = "no triangulation of the link";
+      if(!valid(0, n - 1)) return false;
+      std::vector<std::pair<int, int> > todo = {{0, n - 1}};
+      while(!todo.empty()) {
+        const int i = todo.back().first, k = todo.back().second;
+        todo.pop_back();
+        const int j = split[i * n + k];
+        ears.push_back({P[i], P[j], P[k]});
+        if(j > i + 1) todo.push_back({i, j});
+        if(k > j + 1) todo.push_back({j, k});
       }
-    _why = "no triangulation of the link";
-    if(!valid(0, m - 1)) return false;
-    std::vector<std::pair<int, int> > todo = {{0, m - 1}};
-    while(!todo.empty()) {
-      const int i = todo.back().first, k = todo.back().second;
-      todo.pop_back();
-      const int j = split[i * m + k];
-      ears.push_back({i, j, k});
-      if(j > i + 1) todo.push_back({i, j});
-      if(k > j + 1) todo.push_back({j, k});
     }
   }
   std::vector<int> poly(m);
@@ -1664,12 +1811,15 @@ bool Scaffold::removeBoundaryScaffold()
   for(auto &s : _segments) segments.insert(std::minmax(s.first, s.second));
   std::map<MVertex *, int> id;
   for(std::size_t i = 0; i < _bv.size(); i++) id[_bv[i]] = (int)i;
+  // (more times along the edges of F of more than two triangles on them)
   std::size_t expected = _segments.size() + _seamSegments, found = 0;
+  std::set<std::pair<int, int> > seen;
   for(std::size_t t = 0; t < _t.size(); t++) {
     if(!_t[t].alive) continue;
     for(int k = 0; k < 3; k++) {
       if(_t[t].nb[k] >= 0) continue;
       const Node &a = _v[_t[t].v[k]], &b = _v[_t[t].v[(k + 1) % 3]];
+      if(a.mv && b.mv) seen.insert(std::minmax(id[a.mv], id[b.mv]));
       if(!a.mv || !b.mv ||
          !segments.count(std::minmax(id[a.mv], id[b.mv]))) {
         Msg::Error("Surface %d: boundary of its triangulation not that of its "
@@ -1686,7 +1836,8 @@ bool Scaffold::removeBoundaryScaffold()
       found++;
     }
   }
-  if(found != expected) {
+  if(found != expected &&
+     !(_pinched && found > expected && seen.size() == segments.size())) {
     Msg::Error("Surface %d: %lu segments of its curves (seams and embedded "
                "twice), %lu on the boundary of its triangulation",
                _gf->tag(), expected, found);
@@ -2489,18 +2640,102 @@ void Scaffold::transfer()
     v.mv = new MFaceVertex(v.x[0], v.x[1], v.x[2], _gf, uv.x(), uv.y());
     _gf->mesh_vertices.push_back(v.mv);
   }
-  for(const Tri &t : _t)
-    if(t.alive)
+  // the triangles on the same three mesh nodes (two nodes of M can be the
+  // same mesh node, along a seam): if none of their edges has exactly one
+  // other triangle (a pillow on the surface, each edge with the two triangles
+  // of the surface besides), none of them is kept, or else the one turning
+  // as its neighbors
+  typedef std::array<std::size_t, 3> N3;
+  std::vector<N3> tv(_t.size());
+  for(std::size_t t = 0; t < _t.size(); t++)
+    if(_t[t].alive)
+      for(int k = 0; k < 3; k++) tv[t][k] = _v[_t[t].v[k]].mv->getNum();
+  std::vector<char> twice(_t.size(), 0);
+  {
+    std::vector<std::pair<N3, int> > keys;
+    for(std::size_t t = 0; t < _t.size(); t++) {
+      if(!_t[t].alive) continue;
+      N3 k = tv[t];
+      std::sort(k.begin(), k.end());
+      keys.push_back({k, (int)t});
+    }
+    std::sort(keys.begin(), keys.end());
+    std::vector<std::vector<int> > groups;
+    for(std::size_t i = 0, j; i < keys.size(); i = j) {
+      for(j = i + 1; j < keys.size() && keys[j].first == keys[i].first; j++) {}
+      if(j - i < 2) continue;
+      groups.push_back({});
+      for(std::size_t l = i; l < j; l++) groups.back().push_back(keys[l].second);
+    }
+    if(!groups.empty()) {
+      // (the directed edges of the mesh)
+      std::map<std::pair<std::size_t, std::size_t>, int> way;
+      for(std::size_t t = 0; t < _t.size(); t++)
+        if(_t[t].alive)
+          for(int k = 0; k < 3; k++) way[{tv[t][k], tv[t][(k + 1) % 3]}]++;
+      auto count = [&](std::size_t a, std::size_t b) {
+        auto it = way.find({a, b});
+        return it == way.end() ? 0 : it->second;
+      };
+      long pillows = 0, copies = 0;
+      for(const std::vector<int> &g : groups) {
+        // (the triangles of the group on each directed edge)
+        auto inGroup = [&](std::size_t a, std::size_t b) {
+          int n = 0;
+          for(int t : g)
+            for(int k = 0; k < 3; k++)
+              n += tv[t][k] == a && tv[t][(k + 1) % 3] == b;
+          return n;
+        };
+        const N3 &v = tv[g[0]];
+        bool pillow = true;
+        for(int k = 0; k < 3; k++) {
+          const std::size_t a = v[k], b = v[(k + 1) % 3];
+          const int others = count(a, b) + count(b, a) - inGroup(a, b) -
+                             inGroup(b, a);
+          if(others == 1) pillow = false;
+        }
+        if(pillow) {
+          for(int t : g) twice[t] = 1;
+          pillows += (long)g.size();
+          continue;
+        }
+        int keep = -1, best = -1000;
+        for(int t : g) {
+          int agree = 0; // the triangles outside the group the other way
+          for(int k = 0; k < 3; k++) {
+            const std::size_t a = tv[t][k], b = tv[t][(k + 1) % 3];
+            agree += count(b, a) - inGroup(b, a) - count(a, b) + inGroup(a, b);
+          }
+          if(agree > best) {
+            best = agree;
+            keep = t;
+          }
+        }
+        for(int t : g)
+          if(t != keep) twice[t] = 1;
+        copies += (long)g.size() - 1;
+      }
+      Msg::Warning("Surface %d: %ld triangles of its mesh left out, on the "
+                   "same nodes as others (%ld of them pillows on the surface)",
+                   _gf->tag(), copies + pillows, pillows);
+    }
+  }
+  for(std::size_t i = 0; i < _t.size(); i++) {
+    const Tri &t = _t[i];
+    if(t.alive && !twice[i])
       _gf->triangles.push_back(
         new MTriangle(_v[t.v[0]].mv, _v[t.v[1]].mv, _v[t.v[2]].mv));
+  }
   if(scaffold)
     Msg::Warning("Surface %d: %ld nodes of its triangulation left in its mesh",
                  _gf->tag(), scaffold);
   // the triangles flat (no area, to the rounding) or folded (against the
   // normals of F at their nodes)
   long folded = 0, flat = 0;
-  for(const Tri &t : _t) {
-    if(!t.alive) continue;
+  for(std::size_t i = 0; i < _t.size(); i++) {
+    const Tri &t = _t[i];
+    if(!t.alive || twice[i]) continue;
     const Node &a = _v[t.v[0]], &b = _v[t.v[1]], &c = _v[t.v[2]];
     const P3 n = cross(sub(b.x, a.x), sub(c.x, a.x));
     const double l2 = std::max(dot(sub(b.x, a.x), sub(b.x, a.x)),
@@ -2738,7 +2973,9 @@ void smoothScaffoldQuads(GFace *gf, int passes)
     return best < 1e300;
   };
   // the elements around each node inside the surface, their corner there
-  std::map<MVertex *, std::vector<std::pair<MElement *, int> > > around;
+  // (by node number, not by address: the nodes are moved one after the
+  // other, and the order decides where they end)
+  std::map<MVertex *, std::vector<std::pair<MElement *, int> >, MVertexPtrLessThan> around;
   auto add = [&](MElement *e) {
     for(std::size_t k = 0; k < e->getNumPrimaryVertices(); k++) {
       MVertex *v = e->getVertex(k);

@@ -68,9 +68,15 @@ public:
   // the elements of the mesh of the mid-surface: triangles, or quadrangles
   // (quad-dominant)
   Fl_Choice *elements;
+  // with quadrangles: rows of quadrangles around the circular holes (see
+  // MidSurfaceOptions::holeRows)
+  Fl_Check_Button *holeRows;
   // the extension first flattens the cusps of the walls that stay under the
   // flat branches standing on them (see flattenCusps)
   Fl_Check_Button *cusps;
+  // the planes of the flat branches kept within what their branches own of
+  // the solid (see MidSurfaceOptions::ownedExtension)
+  Fl_Check_Button *owned;
   // the extended MAT and the mesh of the mid-surface colored by the local
   // thickness of the MAT (twice the radius of its ball), or by branch
   Fl_Check_Button *byThickness;

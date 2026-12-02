@@ -1244,7 +1244,10 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
 
   std::vector<RecombineTriangle> pairs;
 
-  std::map<MVertex *, std::pair<MElement *, MElement *>> makeGraphPeriodic;
+  // (by node number, not by address: the order of these edges in the graph
+  // of Blossom decides between matchings of the same cost)
+  std::map<MVertex *, std::pair<MElement *, MElement *>, MVertexPtrLessThan>
+    makeGraphPeriodic;
 
   for(auto it = adj.begin(); it != adj.end(); ++it) {
     MEdge ed(it->first.getVertex(0), it->first.getVertex(1));
