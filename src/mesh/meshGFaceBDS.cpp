@@ -58,11 +58,14 @@ static double computeEdgeLinearLength(BDS_Point *p1, BDS_Point *p2)
   return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-static inline double computeEdgeLinearLength(BDS_Point *p1, BDS_Point *p2,
-                                             GFace *f)
+static GPoint edgeMidPoint(BDS_Point *p1, BDS_Point *p2, GFace *f)
 {
-  GPoint GP = f->point(SPoint2(0.5 * (p1->u + p2->u), 0.5 * (p1->v + p2->v)));
+  return f->point(SPoint2(0.5 * (p1->u + p2->u), 0.5 * (p1->v + p2->v)));
+}
 
+static inline double computeEdgeLinearLength(BDS_Point *p1, BDS_Point *p2,
+                                             const GPoint &GP)
+{
   if(!GP.succeeded()) return computeEdgeLinearLength(p1, p2);
 
   const double dx1 = p1->X - GP.x();
@@ -78,12 +81,12 @@ static inline double computeEdgeLinearLength(BDS_Point *p1, BDS_Point *p2,
   return l1 + l2;
 }
 
-static double computeEdgeLinearLength(BDS_Edge *e, GFace *f)
+static double computeEdgeLinearLength(BDS_Edge *e, GFace *f, const GPoint &GP)
 {
   // FIXME !!!
   return f->geomType() == GEntity::Plane ?
            e->length() :
-           computeEdgeLinearLength(e->p1, e->p2, f);
+           computeEdgeLinearLength(e->p1, e->p2, GP);
 }
 
 // Extend1dMeshIn2dSurfaces() and Mesh.LcFromCurvature are constant for the
@@ -106,8 +109,9 @@ static double NewGetLc(BDS_Point *point, const BDSSizeContext &ctx)
   return ctx.extend1d ? std::min(point->lc(), point->lcBGM()) : point->lcBGM();
 }
 
+// gpp is the point at the middle of p1 p2 in the parametric plane
 static double correctLC_(BDS_Point *p1, BDS_Point *p2, GFace *f,
-                         const BDSSizeContext &ctx)
+                         const BDSSizeContext &ctx, const GPoint &gpp)
 {
   double l1 = NewGetLc(p1, ctx);
   double l2 = NewGetLc(p2, ctx);
@@ -117,7 +121,6 @@ static double correctLC_(BDS_Point *p1, BDS_Point *p2, GFace *f,
   double U = coord * p1->u + (1 - coord) * p2->u;
   double V = coord * p1->v + (1 - coord) * p2->v;
 
-  GPoint gpp = f->point(U, V);
   double lmid = BGM_MeshSize(f, U, V, gpp.x(), gpp.y(), gpp.z());
   l = std::min(l, lmid);
 
@@ -139,17 +142,19 @@ static double NewGetLc(BDS_Point *p1, BDS_Point *p2, GFace *const face,
                        const BDSSizeContext &ctx)
 {
   if(!(*p1 < *p2)) std::swap(p1, p2);
+  GPoint gp = edgeMidPoint(p1, p2, face);
   double len = face->geomType() == GEntity::Plane ?
                  computeEdgeLinearLength(p1, p2) :
-                 computeEdgeLinearLength(p1, p2, face);
-  return len / correctLC_(p1, p2, face, ctx);
+                 computeEdgeLinearLength(p1, p2, gp);
+  return len / correctLC_(p1, p2, face, ctx, gp);
 }
 
 static double NewGetLc(BDS_Edge *const edge, GFace *const face,
                        const BDSSizeContext &ctx)
 {
-  return computeEdgeLinearLength(edge, face) /
-         correctLC_(edge->p1, edge->p2, face, ctx);
+  GPoint gp = edgeMidPoint(edge->p1, edge->p2, face);
+  return computeEdgeLinearLength(edge, face, gp) /
+         correctLC_(edge->p1, edge->p2, face, ctx, gp);
 }
 
 // SWAP TESTS i.e. tell if swap should be done
