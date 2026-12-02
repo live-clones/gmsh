@@ -358,5 +358,11 @@ namespace offscreenContext {
 #endif
 
 namespace offscreenContext {
+  void useCurrent()
+  {
+    static const char external = 0;
+    switchTo(&external);
+  }
+
   const void *id() { return _current; }
 } // namespace offscreenContext

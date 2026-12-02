@@ -36,7 +36,10 @@ public:
   // context until end(). With screen, what is drawn goes to the framebuffer
   // of the context itself (the canvas of a web page), and the view is kept
   // from frame to frame instead of being taken from the options each time.
-  bool begin(int width, int height, double scale, bool screen = false);
+  // With external, the context is the one the caller made current, and the
+  // picture goes to the framebuffer bound in it.
+  bool begin(int width, int height, double scale, bool screen = false,
+             bool external = false);
   // read the picture back
   void read(GLenum format, GLenum type, void *pixels);
   void end();

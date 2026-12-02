@@ -87,6 +87,7 @@
 
 #if defined(HAVE_OPENGL)
 #include "drawContext.h"
+#include "drawContextOffscreen.h"
 #endif
 
 #if defined(HAVE_FLTK)
@@ -9287,6 +9288,25 @@ GMSH_API void gmsh::graphics::draw()
 {
 #if defined(HAVE_OPENGL)
   drawContext::global()->draw(false); // not rate-limited
+#endif
+}
+
+GMSH_API void gmsh::graphics::drawInCurrentContext(const int width,
+                                                   const int height,
+                                                   const double scale)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_OPENGL)
+  static drawContextOffscreen *view = new drawContextOffscreen();
+  view->resetView(); // the view of the options, at each call
+  if(!view->begin(width, height, scale > 0. ? scale : 1., true, true)) {
+    Msg::Error("Could not draw in the current OpenGL context");
+    return;
+  }
+  view->drawCurrentOpenglWindow(false);
+  view->end();
+#else
+  Msg::Error("Gmsh was built without OpenGL");
 #endif
 }
 

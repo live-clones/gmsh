@@ -5322,6 +5322,17 @@ GMSH_API void gmshGraphicsDraw(int * ierr)
   }
 }
 
+GMSH_API void gmshGraphicsDrawInCurrentContext(const int width, const int height, const double scale, int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::graphics::drawInCurrentContext(width, height, scale);
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
 GMSH_API void gmshFltkInitialize(int * ierr)
 {
   if(ierr) *ierr = 0;

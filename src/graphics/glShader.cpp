@@ -2144,6 +2144,16 @@ void main()
     return true;
   }
 
+  void setWindowTarget(unsigned int fbo)
+  {
+    if(_printFbo || fbo == _window) return;
+    _window = fbo;
+    // the transparency and phlogiston buffers were made to match the window
+    dropOitBuffers();
+    _c->oitDepthFormat = 0;
+    _c->phlogistonDepthFormat = 0;
+  }
+
   void readPrintTarget(int width, int height, GLenum format, GLenum type,
                        void *pixels)
   {

@@ -30,15 +30,26 @@ drawContextOffscreen::~drawContextOffscreen()
 }
 
 bool drawContextOffscreen::begin(int width, int height, double scale,
-                                 bool screen)
+                                 bool screen, bool external)
 {
   if(width < 1 || height < 1) return false;
   bool core = glShader::wanted();
-  if(!offscreenContext::makeCurrent(core)) return false;
-  // a program that fails to build: the fixed function pipeline, in a context
-  // of its own
-  if(core && !glShader::available() && !offscreenContext::makeCurrent(false))
-    return false;
+  if(external) {
+    // a program that fails to build leaves the fixed function pipeline, which
+    // draws if the context of the caller has it
+    GLint fbo = 0;
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    offscreenContext::useCurrent();
+    if(core && glShader::available()) glShader::setWindowTarget(fbo);
+  }
+  else {
+    if(!offscreenContext::makeCurrent(core)) return false;
+    // a program that fails to build: the fixed function pipeline, in a
+    // context of its own
+    if(core && !glShader::available() && !offscreenContext::makeCurrent(false))
+      return false;
+    if(core && glShader::available()) glShader::setWindowTarget(0);
+  }
   if(!screen && !glShader::beginPrintTarget(width, height)) {
     Msg::Error("Could not draw a picture of %dx%d pixels without a window",
                width, height);

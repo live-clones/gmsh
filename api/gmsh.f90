@@ -170,6 +170,8 @@ module gmsh
     contains
     procedure, nopass :: draw => &
         gmshGraphicsDraw
+    procedure, nopass :: drawInCurrentContext => &
+        gmshGraphicsDrawInCurrentContext
   end type gmsh_graphics_t
 
   type, public :: gmsh_plugin_t
@@ -17071,6 +17073,44 @@ module gmsh
     integer(c_int), intent(out), optional :: ierr
     call C_API(ierr_=ierr)
   end subroutine gmshGraphicsDraw
+
+  !> Draw the scene in the OpenGL context that is current in the calling thread,
+  !! in its currently bound framebuffer, without the graphical user interface of
+  !! Gmsh: this allows to embed the Gmsh graphics in a window created by another
+  !! toolkit. `width' and `height' give the size of the picture in pixels, and
+  !! `scale' the number of pixels per unit of length of the interface (e.g. 2 on
+  !! high-resolution displays). The view is taken from the options (e.g.
+  !! "General.TrackballQuaternion0" or "General.ScaleX"). The context should be
+  !! an OpenGL 3.3 (or OpenGL ES 3.0) or later context for the default shader-
+  !! based rendering pipeline, or a compatibility context if "General.Shaders"
+  !! is set to 0. The OpenGL state of the context is modified. A single such
+  !! context can be drawn into at a time.
+  subroutine gmshGraphicsDrawInCurrentContext(width, &
+                                              height, &
+                                              scale, &
+                                              ierr)
+    interface
+    subroutine C_API(width, &
+                     height, &
+                     scale, &
+                     ierr_) &
+      bind(C, name="gmshGraphicsDrawInCurrentContext")
+      use, intrinsic :: iso_c_binding
+      integer(c_int), value, intent(in) :: width
+      integer(c_int), value, intent(in) :: height
+      real(c_double), value, intent(in) :: scale
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer, intent(in) :: width
+    integer, intent(in) :: height
+    real(c_double), intent(in), optional :: scale
+    integer(c_int), intent(out), optional :: ierr
+    call C_API(width=int(width, c_int), &
+         height=int(height, c_int), &
+         scale=optval_c_double(1., scale), &
+         ierr_=ierr)
+  end subroutine gmshGraphicsDrawInCurrentContext
 
   !> Create the FLTK graphical user interface. Can only be called in the main
   !! thread.

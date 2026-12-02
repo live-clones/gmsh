@@ -1232,6 +1232,9 @@ graphics = gmsh.add_module('graphics', 'graphics functions')
 doc = '''Draw all the OpenGL scenes.'''
 graphics.add('draw', doc, None)
 
+doc = '''Draw the scene in the OpenGL context that is current in the calling thread, in its currently bound framebuffer, without the graphical user interface of Gmsh: this allows to embed the Gmsh graphics in a window created by another toolkit. `width' and `height' give the size of the picture in pixels, and `scale' the number of pixels per unit of length of the interface (e.g. 2 on high-resolution displays). The view is taken from the options (e.g. "General.TrackballQuaternion0" or "General.ScaleX"). The context should be an OpenGL 3.3 (or OpenGL ES 3.0) or later context for the default shader-based rendering pipeline, or a compatibility context if "General.Shaders" is set to 0. The OpenGL state of the context is modified. A single such context can be drawn into at a time.'''
+graphics.add('drawInCurrentContext', doc, None, iint('width'), iint('height'), idouble('scale', '1.'))
+
 ################################################################################
 
 fltk = gmsh.add_module('fltk', 'FLTK graphical user interface functions')
