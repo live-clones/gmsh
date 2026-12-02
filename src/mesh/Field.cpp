@@ -2932,11 +2932,18 @@ BoundaryLayerField::BoundaryLayerField()
     tgtAnisoRatio, "Threshold angle for creating a mesh fan in the boundary "
                    "layer");
   options["BetaLaw"] = new FieldOptionInt(
-    betaLaw, "Use Beta Law instead of geometric progression ");
-  options["Beta"] =
-    new FieldOptionDouble(beta, "Beta coefficient of the Beta Law");
+    betaLaw,
+    "Place the nodes of the layers with the one-sided stretching function of "
+    "Roberts instead of a geometric progression: layer i = 1, ..., NbLayers "
+    "is at the distance Size * t(i / NbLayers) / t(1 / NbLayers) from the "
+    "curve, with t(e) = ((Beta + 1) - (Beta - 1) p) / (p + 1) and "
+    "p = ((Beta + 1) / (Beta - 1))^(1 - e) (Ratio and Thickness are then not "
+    "used to place them)");
+  options["Beta"] = new FieldOptionDouble(
+    beta, "Coefficient of the beta law (> 1): the closer to 1, the more the "
+          "layers are clustered near the curve");
   options["NbLayers"] =
-    new FieldOptionInt(nb_divisions, "Number of Layers in theBeta Law");
+    new FieldOptionInt(nb_divisions, "Number of layers of the beta law");
   options["ExcludedSurfacesList"] =
     new FieldOptionList(_excludedSurfaceTags,
                         "Tags of surfaces in the geometric model where the "
