@@ -1926,6 +1926,43 @@ public:
   }
 };
 
+// true if the meshing steps leave the mesh of the entity as it is
+// (Mesh.MeshOnlyVisible, Mesh.MeshOnlyEmpty)
+static bool keepsItsMesh(GEntity *ge)
+{
+  return ge->isFullyDiscrete() ||
+         (CTX::instance()->mesh.meshOnlyVisible && !ge->getVisibility()) ||
+         (CTX::instance()->mesh.meshOnlyEmpty && ge->getNumMeshElements());
+}
+
+// deletes the meshes of the surfaces (if dim == 1) and of the volumes that will
+// be meshed again from dimension dim, or whose boundary will be
+static void deleteMeshesMeshedAgain(GModel *m, int dim)
+{
+  std::set<GFace *> keptFaces;
+  for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
+    GFace *gf = *it;
+    bool keep = keepsItsMesh(gf);
+    if(keep && dim == 1) {
+      for(GEdge *ge : gf->edges()) keep = keep && keepsItsMesh(ge);
+      for(GEdge *ge : gf->getEmbeddedEdges()) keep = keep && keepsItsMesh(ge);
+    }
+    if(keep)
+      keptFaces.insert(gf);
+    else if(dim == 1)
+      deMeshGFace()(gf);
+  }
+  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
+    GRegion *gr = *it;
+    bool keep = keepsItsMesh(gr);
+    for(GFace *gf : gr->faces()) keep = keep && keptFaces.count(gf);
+    for(GFace *gf : gr->embeddedFaces()) keep = keep && keptFaces.count(gf);
+    if(dim == 1)
+      for(GEdge *ge : gr->embeddedEdges()) keep = keep && keepsItsMesh(ge);
+    if(!keep) deMeshGRegion()(gr);
+  }
+}
+
 bool GenerateMesh(GModel *m, int ask, bool nested)
 {
   // ProfilerStart("gmsh.prof");
@@ -1998,8 +2035,7 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   // 1D mesh
   if(ask == 1 || (ask > 1 && old < 1)) {
     const double w = TimeOfDay(), c = Cpu();
-    std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
-    std::for_each(m->firstFace(), m->lastFace(), deMeshGFace());
+    deleteMeshesMeshedAgain(m, 1);
     Mesh0D(m);
     Mesh1D(m);
     quantize1DIfNeeded(m);
@@ -2010,7 +2046,7 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   // 2D mesh
   if(ask == 2 || (ask > 2 && old < 2)) {
     const double w = TimeOfDay(), c = Cpu();
-    std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
+    deleteMeshesMeshedAgain(m, 2);
     // (the curves may have been meshed before the recombination into
     // quadrangles only was asked for; the surfaces, which are all meshed
     // again, must not keep the nodes of the curves that change)
