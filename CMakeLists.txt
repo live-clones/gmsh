@@ -2498,6 +2498,7 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
            benchmarks/io_msh/wrong_counts.py
            benchmarks/extrude/extrude_merged_mesh.py
            benchmarks/extrude/duplicata_extruded.py
+           benchmarks/extrude/pipe_points.py
            benchmarks/discreteCADModel/failed_operations.py)
       # need an external solver:
       list(FILTER ALLFILES EXCLUDE REGEX "api/onelab_run.*.py$")

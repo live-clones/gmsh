@@ -34,7 +34,9 @@
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
+#include <BRepAdaptor_CompCurve.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
+#include <GCPnts_AbscissaPoint.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeShell.hxx>
 #include <BRepBuilderAPI_MakeSolid.hxx>
@@ -3766,7 +3768,31 @@ bool OCC_Internals::_extrudePerDim(
       else
         Msg::Warning(
           "Unknown trihedron mode for pipe: using 'DiscreteTrihedron'");
-      BRepOffsetAPI_MakePipe p(wire, c, mode);
+      // OpenCASCADE crashes when sweeping points along a curved wire (a frame
+      // is computed along the profile): sweep a short segment from each point
+      // instead, whose vertex at the point gives the curve of the point
+      TopoDS_Shape profile = c;
+      if(inDim == 0) {
+        BRepAdaptor_CompCurve spine(wire);
+        gp_Pnt p0;
+        gp_Vec t0;
+        spine.D1(spine.FirstParameter(), p0, t0);
+        gp_Dir t(t0), d(0, 0, 1);
+        if(std::abs(t.Z()) > 0.5) d = gp_Dir(1, 0, 0);
+        gp_Vec n = gp_Vec(t).Crossed(gp_Vec(d)).Normalized() *
+                   (1e-2 * GCPnts_AbscissaPoint::Length(spine));
+        TopoDS_Compound segments;
+        b.MakeCompound(segments);
+        for(TopExp_Explorer exp(c, TopAbs_VERTEX); exp.More(); exp.Next()) {
+          TopoDS_Vertex v = TopoDS::Vertex(exp.Current());
+          gp_Pnt q = BRep_Tool::Pnt(v).Translated(n);
+          b.Add(segments, BRepBuilderAPI_MakeEdge(
+                            v, BRepBuilderAPI_MakeVertex(q).Vertex())
+                            .Edge());
+        }
+        profile = segments;
+      }
+      BRepOffsetAPI_MakePipe p(wire, profile, mode);
       p.Build();
       if(!p.IsDone()) {
         Msg::Error("Could not create pipe");
@@ -3783,14 +3809,29 @@ bool OCC_Internals::_extrudePerDim(
         lateral.clear();
       }
       if(inDim == 0) {
-        // the shape of the pipe of points is only made of their end points:
-        // make it of their curves
+        // the pipe of the points is made of their curves only, which start at
+        // copies of the points: start them at the points
+        Handle(ShapeBuild_ReShape) reshape = new ShapeBuild_ReShape();
         BRep_Builder b;
         TopoDS_Compound curves;
         b.MakeCompound(curves);
-        for(TopExp_Explorer exp(c, TopAbs_VERTEX); exp.More(); exp.Next())
-          for(auto &e : pipeGenerated(p, wire, exp.Current())) b.Add(curves, e);
-        result = curves;
+        for(TopExp_Explorer exp(c, TopAbs_VERTEX); exp.More(); exp.Next()) {
+          TopoDS_Vertex v = TopoDS::Vertex(exp.Current());
+          gp_Pnt pv = BRep_Tool::Pnt(v);
+          for(auto &e : pipeGenerated(p, wire, v)) {
+            b.Add(curves, e);
+            for(TopExp_Explorer exp1(e, TopAbs_VERTEX); exp1.More();
+                exp1.Next()) {
+              TopoDS_Vertex w = TopoDS::Vertex(exp1.Current());
+              if(!w.IsSame(v) && BRep_Tool::Pnt(w).Distance(pv) <
+                                   CTX::instance()->geom.tolerance)
+                reshape->Replace(w.Oriented(TopAbs_FORWARD),
+                                 v.Oriented(TopAbs_FORWARD));
+            }
+          }
+        }
+        result = reshape->Apply(curves);
+        for(auto &s : body) s = reshape->Apply(s);
       }
     }
   } catch(Standard_Failure &err) {
