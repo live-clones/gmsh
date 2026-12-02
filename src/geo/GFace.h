@@ -227,6 +227,15 @@ public:
     return std::make_pair(SVector3(), SVector3());
   }
 
+  // return the point and the first derivates at the parameter location
+  virtual GPoint pointAndFirstDer(const SPoint2 &param,
+                                  std::pair<SVector3, SVector3> &der) const
+  {
+    GPoint p = point(param.x(), param.y());
+    der = firstDer(param);
+    return p;
+  }
+
   // compute the second derivates of the face at the parameter location
   virtual void secondDer(const SPoint2 &param, SVector3 &dudu, SVector3 &dvdv,
                          SVector3 &dudv) const {};

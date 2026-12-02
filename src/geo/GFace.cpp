@@ -1266,10 +1266,10 @@ GPoint GFace::closestPoint(const SPoint3 &queryPoint,
     LBFGS::minimize(
       x,
       [&](const std::vector<double> &uv, std::vector<double> &grad) {
-        GPoint pnt = point(uv[0], uv[1]);
+        std::pair<SVector3, SVector3> der;
+        GPoint pnt = pointAndFirstDer(SPoint2(uv[0], uv[1]), der);
         SVector3 d(queryPoint.x() - pnt.x(), queryPoint.y() - pnt.y(),
                    queryPoint.z() - pnt.z());
-        std::pair<SVector3, SVector3> der = firstDer(SPoint2(uv[0], uv[1]));
         grad[0] = -d.x() * der.first.x() - d.y() * der.first.y() -
                   d.z() * der.first.z();
         grad[1] = -d.x() * der.second.x() - d.y() * der.second.y() -

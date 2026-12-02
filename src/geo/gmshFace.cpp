@@ -226,6 +226,19 @@ std::pair<SVector3, SVector3> gmshFace::firstDer(const SPoint2 &param) const
   }
 }
 
+GPoint gmshFace::pointAndFirstDer(const SPoint2 &param,
+                                  std::pair<SVector3, SVector3> &der) const
+{
+  if(_s->Typ == MSH_SURF_PLAN && !_s->geometry)
+    return GFace::pointAndFirstDer(param, der);
+  Vertex vu, vv;
+  Vertex v = InterpolateSurfaceFirstDer(_s, param[0], param[1], vu, vv);
+  der = std::make_pair(SVector3(vu.Pos.X, vu.Pos.Y, vu.Pos.Z),
+                       SVector3(vv.Pos.X, vv.Pos.Y, vv.Pos.Z));
+  double pp[2] = {param[0], param[1]};
+  return GPoint(v.Pos.X, v.Pos.Y, v.Pos.Z, this, pp);
+}
+
 void gmshFace::secondDer(const SPoint2 &param, SVector3 &dudu, SVector3 &dvdv,
                          SVector3 &dudv) const
 {

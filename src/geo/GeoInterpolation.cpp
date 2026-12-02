@@ -977,9 +977,10 @@ Vertex InterpolateSurface(Surface *s, double u, double v, int derivee, int u_v)
 }
 
 // the same finite differences as InterpolateSurface(s, u, v, 1, 1) and
-// InterpolateSurface(s, u, v, 1, 2), which both evaluate the point at (u, v)
-void InterpolateSurfaceFirstDer(Surface *s, double u, double v, Vertex &du,
-                                Vertex &dv)
+// InterpolateSurface(s, u, v, 1, 2), which both evaluate the point at (u, v);
+// return that point
+Vertex InterpolateSurfaceFirstDer(Surface *s, double u, double v, Vertex &du,
+                                  Vertex &dv)
 {
   const Vertex c = InterpolateSurface(s, u, v, 0, 0);
   auto diff = [](const Vertex &a, const Vertex &b) {
@@ -995,4 +996,5 @@ void InterpolateSurfaceFirstDer(Surface *s, double u, double v, Vertex &du,
     dv = diff(c, InterpolateSurface(s, u, v + fd_eps, 0, 0));
   else
     dv = diff(InterpolateSurface(s, u, v - fd_eps, 0, 0), c);
+  return c;
 }

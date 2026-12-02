@@ -28,6 +28,8 @@ public:
   virtual double getMetricEigenvalue(const SPoint2 &);
   virtual SVector3 normal(const SPoint2 &param) const;
   virtual std::pair<SVector3, SVector3> firstDer(const SPoint2 &param) const;
+  virtual GPoint pointAndFirstDer(const SPoint2 &param,
+                                  std::pair<SVector3, SVector3> &der) const;
   virtual void secondDer(const SPoint2 &, SVector3 &, SVector3 &,
                          SVector3 &) const;
   virtual GEntity::GeomType geomType() const;
