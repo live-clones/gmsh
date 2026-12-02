@@ -70,6 +70,15 @@ static void computeMeshMetricsForBamg(GFace *gf, int numV,
 void meshGFaceBamg(GFace *gf)
 {
   std::vector<GEdge *> const &edges = gf->edges();
+  for(auto ge : edges) {
+    if(ge->isSeam(gf)) {
+      Msg::Error("BAMG cannot mesh surface %d: it has a seam (curve %d); use "
+                 "another 2D algorithm or split the surface",
+                 gf->tag(), ge->tag());
+      return;
+    }
+  }
+
   std::set<MVertex *> bcVertex;
   for(auto it = edges.begin(); it != edges.end(); it++) {
     for(std::size_t i = 0; i < (*it)->lines.size(); i++) {
