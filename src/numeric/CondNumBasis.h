@@ -61,11 +61,11 @@ public:
                                _gradBasis->dShapeIdealMat_dZ, nodesXYZ, normals,
                                invCond);
   }
-  // The range of the signed inverse condition number of a 3D element with at
-  // most 8 mapping nodes, as getSignedInvCondNum but without allocating and
-  // multiplying dynamic matrices, which dominates for such small elements
-  // (the vertex relocation of hex-dominant meshes). Returns false for other
-  // elements.
+  // The range of the signed inverse condition number of a 3D element, as
+  // getSignedInvCondNum but without allocating and multiplying dynamic
+  // matrices, which dominates for elements of a few nodes (the vertex
+  // relocation of hex-dominant meshes, the quality of a mesh). Returns false
+  // for trihedra and for elements of other dimensions.
   bool getSignedInvCondNumRange3D(const double (*nodesXYZ)[3], double &iCNMin,
                                   double &iCNMax) const;
   // The minimum of the signed inverse condition number of such an element
