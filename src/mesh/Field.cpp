@@ -688,8 +688,10 @@ public:
       new FieldOptionDouble(_lcMax, "Mesh size when value > DistMax");
     options["Sigmoid"] = new FieldOptionBool(
       _sigmoid,
-      "True to interpolate between SizeMin and SizeMax using a sigmoid, "
-      "false to interpolate linearly");
+      "True to interpolate between SizeMin and SizeMax using the sigmoid "
+      "1 / (1 + exp(6 - 12 r)), r going from 0 at DistMin to 1 at DistMax "
+      "(the size jumps by 0.25% of SizeMax - SizeMin at both ends), false to "
+      "interpolate linearly");
     options["StopAtDistMax"] = new FieldOptionBool(
       _stopAtDistMax, "True to not impose mesh size outside DistMax (i.e., "
                       "F = a very big value if Field[InField] > DistMax)");
