@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <algorithm>
 #include <cmath>
 #include "BackgroundMeshTools.h"
 #include "GFace.h"
@@ -12,6 +13,27 @@
 #include "Context.h"
 #include "Field.h"
 #include "GModel.h"
+
+bool meshSizeFromCurvature()
+{
+  return CTX::instance()->mesh.lcFromCurvature > 0 ||
+         CTX::instance()->mesh.lcFromCurvatureDeviation > 0;
+}
+
+// limit the curvature based mesh size lc with the
+// Mesh.MeshSizeFromCurvatureDeviation option: the longest chord of an arc of
+// curvature crv that deviates from the arc by at most dev, i.e.
+// 2 * sqrt(dev * (2 * r - dev)) with r = 1 / crv (about sqrt(8 * dev / crv)
+// for dev << r), or the diameter 2 * r of the arc if dev >= r
+static double curvatureDeviationMeshSize(double crv, double lc)
+{
+  double dev = CTX::instance()->mesh.lcFromCurvatureDeviation;
+  crv = std::abs(crv);
+  if(!(dev > 0) || !(crv > 0)) return lc;
+  double r = 1. / crv;
+  double l = (dev < r) ? 2 * std::sqrt(dev * (2 * r - dev)) : 2 * r;
+  return std::min(lc, l);
+}
 
 static double max_surf_curvature(const GEdge *ge, double u)
 {
@@ -66,12 +88,8 @@ static double LC_MVertex_CURV(GEntity *ge, double U, double V)
   } break;
   }
   double ne = CTX::instance()->mesh.lcFromCurvature;
-  if(ne < 1) {
-    Msg::Warning("Invalid number of elements per 2*pi curvature %g", ne);
-    ne = 1;
-  }
-  double lc = Crv > 0 ? 2 * M_PI / Crv / ne : MAX_LC;
-  return lc;
+  double lc = (ne > 0 && Crv > 0) ? 2 * M_PI / Crv / ne : MAX_LC;
+  return curvatureDeviationMeshSize(Crv, lc);
 }
 
 SMetric3 max_edge_curvature_metric(const GEdge *ge, double u)
@@ -79,11 +97,9 @@ SMetric3 max_edge_curvature_metric(const GEdge *ge, double u)
   SVector3 t = ge->firstDer(u);
   t.normalize();
   double ne = CTX::instance()->mesh.lcFromCurvature;
-  if(ne < 1) {
-    Msg::Warning("Invalid number of elements per 2*pi curvature %g", ne);
-    ne = 1;
-  }
-  double l_t = (2 * M_PI) / (fabs(ge->curvature(u)) * ne);
+  double crv = ge->curvature(u);
+  double l_t = (ne > 0) ? (2 * M_PI) / (fabs(crv) * ne) : MAX_LC;
+  l_t = curvatureDeviationMeshSize(crv, l_t);
   double l_n = 1.e12;
   return buildMetricTangentToCurve(t, l_t, l_n);
 }
@@ -268,7 +284,7 @@ double BGM_MeshSizeWithoutScaling(GEntity *ge, double U, double V, double X,
 
   // lc from curvature
   double l2 = MAX_LC;
-  if(ge && CTX::instance()->mesh.lcFromCurvature > 0 && ge->dim() < 3)
+  if(ge && meshSizeFromCurvature() && ge->dim() < 3)
     l2 = LC_MVertex_CURV(ge, U, V);
 
   // lc from fields
@@ -388,7 +404,7 @@ SMetric3 BGM_MeshMetric(GEntity *ge, double U, double V, double X, double Y,
   }
 
   // intersect with metrics from curvature if applicable
-  SMetric3 m = (CTX::instance()->mesh.lcFromCurvature > 0 && ge->dim() < 3) ?
+  SMetric3 m = (meshSizeFromCurvature() && ge->dim() < 3) ?
                  intersection(m1, LC_MVertex_CURV_ANISO(ge, U, V)) :
                  m1;
 
@@ -435,21 +451,21 @@ SMetric3 max_edge_curvature_metric(const GVertex *gv)
     Range<double> range = _myGEdge->parBounds(0);
     SMetric3 cc;
     double ne = CTX::instance()->mesh.lcFromCurvature;
-    if(ne < 1) {
-      Msg::Warning("Invalid number of elements per 2*pi curvature %g", ne);
-      ne = 1;
-    }
     if(gv == _myGEdge->getBeginVertex()) {
       SVector3 t = _myGEdge->firstDer(range.low());
       t.normalize();
-      double l_t = 2 * M_PI / (fabs(_myGEdge->curvature(range.low())) * ne);
+      double crv = _myGEdge->curvature(range.low());
+      double l_t = (ne > 0) ? 2 * M_PI / (fabs(crv) * ne) : MAX_LC;
+      l_t = curvatureDeviationMeshSize(crv, l_t);
       double l_n = 1.e12;
       cc = buildMetricTangentToCurve(t, l_t, l_n);
     }
     else {
       SVector3 t = _myGEdge->firstDer(range.high());
       t.normalize();
-      double l_t = 2 * M_PI / (fabs(_myGEdge->curvature(range.high())) * ne);
+      double crv = _myGEdge->curvature(range.high());
+      double l_t = (ne > 0) ? 2 * M_PI / (fabs(crv) * ne) : MAX_LC;
+      l_t = curvatureDeviationMeshSize(crv, l_t);
       double l_n = 1.e12;
       cc = buildMetricTangentToCurve(t, l_t, l_n);
     }
@@ -470,12 +486,10 @@ SMetric3 metric_based_on_surface_curvature(const GFace *gf, double u, double v,
   if(cmin == 0) cmin = 1.e-12;
   if(cmax == 0) cmax = 1.e-12;
   double ne = CTX::instance()->mesh.lcFromCurvature;
-  if(ne < 1) {
-    Msg::Warning("Invalid number of elements per 2*pi curvature %g", ne);
-    ne = 1;
-  }
-  double lambda1 = 2 * M_PI / (fabs(cmin) * ne);
-  double lambda2 = 2 * M_PI / (fabs(cmax) * ne);
+  double lambda1 = (ne > 0) ? 2 * M_PI / (fabs(cmin) * ne) : MAX_LC;
+  double lambda2 = (ne > 0) ? 2 * M_PI / (fabs(cmax) * ne) : MAX_LC;
+  lambda1 = curvatureDeviationMeshSize(cmin, lambda1);
+  lambda2 = curvatureDeviationMeshSize(cmax, lambda2);
   SVector3 Z = crossprod(dirMax, dirMin);
   if(surface_isotropic) lambda2 = lambda1 = std::min(lambda2, lambda1);
   dirMin.normalize();

@@ -4600,6 +4600,18 @@ double opt_mesh_lc_from_curvature_iso(OPT_ARGS_NUM)
   return CTX::instance()->mesh.lcFromCurvatureIso;
 }
 
+double opt_mesh_lc_from_curvature_deviation(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) {
+    double dev = (val > 0) ? val : 0;
+    if(!(action & GMSH_SET_DEFAULT) &&
+       dev != CTX::instance()->mesh.lcFromCurvatureDeviation)
+      Msg::SetOnelabChanged(2);
+    CTX::instance()->mesh.lcFromCurvatureDeviation = dev;
+  }
+  return CTX::instance()->mesh.lcFromCurvatureDeviation;
+}
+
 double opt_mesh_lc_from_points(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {

@@ -1564,6 +1564,13 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "MeshSizeFromCurvature" , opt_mesh_lc_from_curvature , 0. ,
     "Automatically compute mesh element sizes from curvature, using the value "
     "as the target number of elements per 2 * Pi radians" },
+  { F|O, "MeshSizeFromCurvatureDeviation" , opt_mesh_lc_from_curvature_deviation , 0. ,
+    "Automatically compute mesh element sizes from curvature, using the value "
+    "as the target maximum distance between the mesh edges and the curves and "
+    "surfaces they discretize (0: disabled). If Mesh.MeshSizeFromCurvature is "
+    "also set, the smaller of the two sizes is used. As other mesh sizes, the "
+    "resulting sizes are targets, scaled by Mesh.MeshSizeFactor and bounded by "
+    "Mesh.MeshSizeMin and Mesh.MeshSizeMax" },
   { F|O, "MeshSizeFromCurvatureIsotropic" , opt_mesh_lc_from_curvature_iso , 0. ,
     "Force isotropic curvature estimation when the mesh size is computed from "
     "curvature" },

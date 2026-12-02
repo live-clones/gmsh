@@ -656,6 +656,13 @@ if @code{Mesh.MeshSizeFromCurvature} is positive, the mesh size based on
 the curvature of the curves and surfaces (the specified value is the
 number of elements per 2 Pi radians);
 @item
+if @code{Mesh.MeshSizeFromCurvatureDeviation} is positive, the mesh size
+based on the curvature of the curves and surfaces such that the mesh edges
+deviate from them by at most the specified distance: the size is the length of
+the chord whose distance to an arc of the local radius of curvature is the
+specified value (about @code{sqrt(8 * deviation / curvature)} for deviations
+small compared to the radius of curvature);
+@item
 the background mesh size field, expressed as a combination of mesh size
 fields (@pxref{Gmsh mesh size fields}):
 @itemize @bullet

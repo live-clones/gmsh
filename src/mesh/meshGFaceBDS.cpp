@@ -95,7 +95,8 @@ struct BDSSizeContext {
   bool lcFromCurvature;
   BDSSizeContext(GFace *gf)
     : extend1d(Extend1dMeshIn2dSurfaces(gf)),
-      lcFromCurvature(CTX::instance()->mesh.lcFromCurvature)
+      lcFromCurvature(CTX::instance()->mesh.lcFromCurvature ||
+                      CTX::instance()->mesh.lcFromCurvatureDeviation > 0)
   {
   }
 };

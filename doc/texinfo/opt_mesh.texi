@@ -431,6 +431,11 @@ Automatically compute mesh element sizes from curvature, using the value as the 
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.MeshSizeFromCurvatureDeviation
+Automatically compute mesh element sizes from curvature, using the value as the target maximum distance between the mesh edges and the curves and surfaces they discretize (0: disabled). If Mesh.MeshSizeFromCurvature is also set, the smaller of the two sizes is used. As other mesh sizes, the resulting sizes are targets, scaled by Mesh.MeshSizeFactor and bounded by Mesh.MeshSizeMin and Mesh.MeshSizeMax@*
+Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.MeshSizeFromCurvatureIsotropic
 Force isotropic curvature estimation when the mesh size is computed from curvature@*
 Default value: @code{0}@*

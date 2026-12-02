@@ -1518,11 +1518,14 @@ void buildBackgroundMesh(GFace *gf, bool crossFieldClosestPoint,
 
     // disable curvature control
     int CurvControl = CTX::instance()->mesh.lcFromCurvature;
+    double CurvDeviation = CTX::instance()->mesh.lcFromCurvatureDeviation;
     CTX::instance()->mesh.lcFromCurvature = 0;
+    CTX::instance()->mesh.lcFromCurvatureDeviation = 0;
     // do a background mesh
     bowyerWatson(gf, 40000, equivalence, parametricCoordinates);
     // re-enable curv control if asked
     CTX::instance()->mesh.lcFromCurvature = CurvControl;
+    CTX::instance()->mesh.lcFromCurvatureDeviation = CurvDeviation;
     // apply this to the BGM
     if(crossFieldClosestPoint)
       backgroundMesh::setCrossFieldsByDistance(gf); // faster for delquad
