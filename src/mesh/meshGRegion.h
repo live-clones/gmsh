@@ -117,7 +117,9 @@ public:
   void add(const MFace &f, MVertex *v, GFace *gf);
   std::map<MFace, GFace *, MFaceLessThan> &getTri() { return _tri; }
   std::map<MFace, MVertex *, MFaceLessThan> &getQuad() { return _quad; }
-  int buildPyramids(GModel *gm);
+  // builds the pyramids on the split quadrangles of the given volumes, meshed
+  // by Delaunay
+  int buildPyramids(const std::vector<GRegion *> &regions);
   bool doWeCreatePyramids() const { return _pyramids; }
 };
 

@@ -5197,7 +5197,7 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
   // the pyramids on the quadrangles, as in del3d: on the exact coordinates
   // (the apexes are moved into the volume, which the restoration would undo)
   perturbation.restore();
-  const int nHybrid = sqr.buildPyramids(regions[0]->model());
+  const int nHybrid = sqr.buildPyramids(regions);
   if(nHybrid && sqr.doWeCreatePyramids()) {
     regions[0]->model()->setAllVolumesPositive();
     RelocateVerticesOfPyramids(regions, 3);

@@ -163,16 +163,14 @@ void splitQuadRecovery::add(const MFace &f, MVertex *v, GFace *gf)
   }
 }
 
-int splitQuadRecovery::buildPyramids(GModel *gm)
+int splitQuadRecovery::buildPyramids(const std::vector<GRegion *> &regions)
 {
   if(_quad.empty()) return 0;
 
   Msg::Info("Generating pyramids for hybrid mesh...");
   int npyram = 0;
   int ntrihedra = 0;
-  for(auto it = gm->firstRegion(); it != gm->lastRegion(); it++) {
-    GRegion *gr = *it;
-    if(gr->meshAttributes.method == MESH_TRANSFINITE) continue;
+  for(GRegion *gr : regions) {
     if(gr->isFullyDiscrete()) {
       continue;
     }
@@ -464,7 +462,7 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
                            true, &sqr);
     for(auto gr : regions) _deleteUnusedVertices(gr);
 
-    int nHybrid = sqr.buildPyramids(gr->model());
+    int nHybrid = sqr.buildPyramids(regions);
     if(nHybrid && sqr.doWeCreatePyramids()) {
       //      Msg::Info("Optimizing pyramids for hybrid mesh...");
       gr->model()->setAllVolumesPositive();
