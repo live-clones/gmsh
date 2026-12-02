@@ -190,6 +190,7 @@ namespace WinslowUntangler {
       vec2 equi[3] = {{1., 0.},
                       {std::cos(2. * M_PI / 3.), std::sin(2. * M_PI / 3.)},
                       {std::cos(4. * M_PI / 3.), std::sin(4. * M_PI / 3.)}};
+      std::size_t numInverted = 0;
       for(size_t t = 0; t < triangles.size(); ++t) {
         vec2 shape[3] = {equi[0], equi[1], equi[2]};
         if(!triIdealShapes.empty()) {
@@ -205,9 +206,7 @@ namespace WinslowUntangler {
           return false;
         }
         else if(a <= 0.) {
-          Msg::Warning("Winslow untangler 2D: area of ideal shape for tri "
-                       "%li: %f",
-                       t, a);
+          numInverted++;
         }
         for(size_t le = 0; le < 3; ++le) {
           const vec2 td = {shape[(le + 2) % 3][0] - shape[(le + 1) % 3][0],
@@ -216,6 +215,10 @@ namespace WinslowUntangler {
           data.triNormals[t][le][1] = td[0] / (2. * a);
         }
       }
+      if(numInverted)
+        Msg::Warning("Winslow untangler 2D: %zu of %zu ideal triangle shapes "
+                     "are flat or inverted",
+                     numInverted, triangles.size());
       return true;
     }
 
@@ -251,6 +254,7 @@ namespace WinslowUntangler {
       constexpr int facetVertex[4][3] = {
         {1, 3, 2}, {0, 2, 3}, {3, 1, 0}, {0, 1, 2}};
 
+      std::size_t numInverted = 0;
       for(size_t t = 0; t < tets.size(); ++t) {
         vec3 shape[4] = {equi[0], equi[1], equi[2], equi[3]};
         if(!tetIdealShapes.empty()) {
@@ -267,9 +271,7 @@ namespace WinslowUntangler {
           return false;
         }
         else if(v < 0.) {
-          Msg::Warning("Winslow untangler 3D: volume of ideal shape for tet "
-                       "%li: %f",
-                       t, v);
+          numInverted++;
         }
         for(size_t lf = 0; lf < 4; ++lf) {
           const vec3 e0 =
@@ -280,6 +282,10 @@ namespace WinslowUntangler {
           data.tetNormals[t][lf] = n;
         }
       }
+      if(numInverted)
+        Msg::Warning("Winslow untangler 3D: %zu of %zu ideal tetrahedron "
+                     "shapes are inverted",
+                     numInverted, tets.size());
       return true;
     }
 

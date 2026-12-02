@@ -2787,6 +2787,10 @@ PView *GMSH_BoundaryLayerPlugin::execute(PView *v)
 
   timing("columns split");
 
+  // before the checks below, which throw in the API
+  m->destroyMeshCaches();
+  CTX::instance()->meshChanged();
+
   for(auto gr : volumes) {
     std::size_t numInvalid = countInvalidElements(gr);
     if(numInvalid)
@@ -2806,6 +2810,7 @@ PView *GMSH_BoundaryLayerPlugin::execute(PView *v)
       highOrderStrategy, highOrderPostSplitUntangle);
   }
 
+  m->destroyMeshCaches();
   CTX::instance()->meshChanged();
 
   return v;
