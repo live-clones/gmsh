@@ -2993,7 +2993,18 @@ void BoundaryLayerField::setupFor1d(int iE)
 
   if(!found) {
     GEdge *ge = GModel::current()->getEdgeByTag(iE);
-    if(ge) {
+    // a curve that only bounds excluded surfaces is not refined near the
+    // boundary layer points
+    bool excluded = false;
+    if(ge && !_excludedSurfaceTags.empty() && !ge->faces().empty()) {
+      excluded = true;
+      for(auto gf : ge->faces()) {
+        if(std::find(_excludedSurfaceTags.begin(), _excludedSurfaceTags.end(),
+                     gf->tag()) == _excludedSurfaceTags.end())
+          excluded = false;
+      }
+    }
+    if(ge && !excluded) {
       GVertex *gv0 = ge->getBeginVertex();
       if(gv0) {
         found = std::find(_pointTagsSaved.begin(), _pointTagsSaved.end(),
@@ -3007,7 +3018,7 @@ void BoundaryLayerField::setupFor1d(int iE)
         if(found) _pointTags.push_back(gv1->tag());
       }
     }
-    else {
+    else if(!ge) {
       Msg::Warning("Unknown curve %d", iE);
     }
   }
