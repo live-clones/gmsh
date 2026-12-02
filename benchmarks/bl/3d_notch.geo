@@ -1,5 +1,5 @@
 // Boundary layers on a box-shaped notch in a box
-Merge "bl3d_4.brep";
+Merge "3d_notch.brep";
 
 Mesh.MeshSizeFactor = 0.4;
 

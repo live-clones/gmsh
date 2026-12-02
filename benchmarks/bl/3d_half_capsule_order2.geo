@@ -1,6 +1,6 @@
 // Second-order boundary layers on half a capsule (a cylinder and a sphere) cut
 // by a side of the box around it
-Merge "bl3d_3.brep";
+Merge "3d_half_capsule_order2.brep";
 
 Mesh.MeshSizeFactor = 0.1;
 

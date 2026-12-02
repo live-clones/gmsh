@@ -1,5 +1,5 @@
 // Boundary layers on half a capsule and on a hole bounded by splines, in a box
-Merge "bl3d_5.brep";
+Merge "3d_half_capsule_spline_hole.brep";
 
 Mesh.MeshSizeFactor = 0.15;
 

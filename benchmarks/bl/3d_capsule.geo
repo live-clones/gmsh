@@ -1,5 +1,5 @@
 // Boundary layers on a capsule (a cylinder and a sphere) in a box
-Merge "bl3d_2.brep";
+Merge "3d_capsule.brep";
 
 Mesh.MeshSizeFactor = 0.1;
 
