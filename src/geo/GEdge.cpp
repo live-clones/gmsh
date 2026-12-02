@@ -179,12 +179,14 @@ void GEdge::setMeshMaster(GEdge *ge, const std::vector<double> &tfo)
     return;
   }
 
-  Msg::Info("Error in transformation from curve %d (%d-%d) to %d (%d-%d) "
-            "(minimal transformed node distances %g %g, tolerance %g)",
-            ge->tag(), ge->getBeginVertex()->tag(), ge->getEndVertex()->tag(),
-            this->tag(), this->getBeginVertex()->tag(),
-            this->getEndVertex()->tag(), fwd ? d00.norm() : d01.norm(),
-            fwd ? d11.norm() : d10.norm(), tol);
+  Msg::Warning("Transformation from curve %d (%d-%d) to %d (%d-%d) does not "
+               "map the end points (minimal transformed node distances %g %g, "
+               "tolerance %g): curve %d is not made periodic",
+               ge->tag(), ge->getBeginVertex()->tag(),
+               ge->getEndVertex()->tag(), this->tag(),
+               this->getBeginVertex()->tag(), this->getEndVertex()->tag(),
+               fwd ? d00.norm() : d01.norm(), fwd ? d11.norm() : d10.norm(),
+               tol, this->tag());
 }
 
 void GEdge::reverse()

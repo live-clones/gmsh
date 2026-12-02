@@ -655,7 +655,7 @@ bool computeParametrization(const std::vector<MTriangle *> &triangles,
     }
     if(!reverse) break;
   }
-  if(reverse) { std::reverse(vs[0].begin(), vs[0].end()); }
+  if(reverse) { std::reverse(vs[loop].begin(), vs[loop].end()); }
 
   std::vector<double> u(nodes.size(), 0.), v(nodes.size(), 0.);
 

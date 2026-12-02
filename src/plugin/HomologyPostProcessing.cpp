@@ -215,6 +215,12 @@ PView *GMSH_HomologyPostProcessingPlugin::execute(PView *v)
               "%d-chain bases %s and %s is the indentity matrix",
               dim, dim, opString1.c_str(), opString2.c_str());
     int det = detIntegerMatrix(matrix);
+    if(det == 0) {
+      Msg::Error("Incidence matrix is singular: the chains of %s and %s are "
+                 "not dual bases",
+                 opString1.c_str(), opString2.c_str());
+      return nullptr;
+    }
     if(det != 1 && det != -1)
       Msg::Warning("Incidence matrix is not unimodular (det = %d)", det);
     if(!invertIntegerMatrix(matrix)) return nullptr;

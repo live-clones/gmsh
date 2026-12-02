@@ -2913,6 +2913,8 @@ bool OCC_Internals::addSurfaceLoop(int &tag,
         Msg::Warning("Creating additional surface loop %d", tag);
       }
       if(tag < 0) tag = getMaxTag(-2) + 1;
+      if(!BRep_Tool::IsClosed(shell))
+        Msg::Warning("OpenCASCADE surface loop %d is not closed", tag);
       _bind(shell, tag, true);
       return true;
     }
@@ -2939,6 +2941,8 @@ bool OCC_Internals::addSurfaceLoop(int &tag,
       shell = fix.Shell();
     }
     if(tag < 0) tag = getMaxTag(-2) + 1;
+    if(!BRep_Tool::IsClosed(shell))
+      Msg::Warning("OpenCASCADE surface loop %d is not closed", tag);
     _bind(shell, tag, true);
     return true;
   } catch(Standard_Failure &err) {
@@ -4514,6 +4518,27 @@ bool OCC_Internals::booleanOperator(
     Msg::Error("%s failed - OpenCASCADE returned an empty shape",
                op == OCC_Internals::Union ? "Union" : "Fragments");
     return false;
+  }
+
+  // OpenCASCADE can also fail silently on an intersection or a difference
+  // (e.g. on surfaces meeting at a very shallow angle): say when the result
+  // is empty or the objects come out unchanged (only an information then,
+  // since scripts use it to test whether a tool hits an object)
+  if(op == OCC_Internals::Intersection &&
+     (result.IsNull() || !TopExp_Explorer(result, TopAbs_VERTEX).More())) {
+    Msg::Warning("Intersection is empty");
+  }
+  else if(op == OCC_Internals::Difference && !toolDimTags.empty()) {
+    bool unchanged = true;
+    for(std::size_t i = 0; i < objectDimTags.size(); i++) {
+      if(mapDeleted[i] || !mapModified[i].IsEmpty()) {
+        unchanged = false;
+        break;
+      }
+    }
+    if(unchanged)
+      Msg::Info("Difference leaves the objects unchanged (do the tools "
+                "intersect them?)");
   }
 
   std::vector<std::pair<int, int>> inDimTags;

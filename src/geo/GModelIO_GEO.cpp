@@ -732,6 +732,32 @@ bool GEO_Internals::addVolume(int &tag, const std::vector<int> &shellTags)
   List_Delete(tmp);
   Tree_Add(Volumes, &v);
   _changed = true;
+
+  // the surface loops of a closed volume use each boundary curve twice (a
+  // single loop can be open, e.g. two loops sharing a ring of curves); checked
+  // only if all the surfaces are built-in surfaces bounded by curves
+  if(ok && List_Nbr(v->Surfaces) && !List_Nbr(v->SurfacesByTag)) {
+    std::map<int, int> uses;
+    bool check = true;
+    for(int i = 0; i < List_Nbr(v->Surfaces) && check; i++) {
+      Surface *s;
+      List_Read(v->Surfaces, i, &s);
+      if(!s->Generatrices || !List_Nbr(s->Generatrices)) check = false;
+      for(int j = 0; check && j < List_Nbr(s->Generatrices); j++) {
+        Curve *c;
+        List_Read(s->Generatrices, j, &c);
+        uses[std::abs(c->Num)]++;
+      }
+    }
+    for(auto &u : uses) {
+      if(check && u.second != 2) {
+        Msg::Warning("GEO volume %d is not closed (curve %d bounds %d of its "
+                     "surfaces)",
+                     tag, u.first, u.second);
+        break;
+      }
+    }
+  }
   return ok;
 }
 
