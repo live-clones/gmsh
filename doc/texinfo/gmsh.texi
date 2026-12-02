@@ -4785,7 +4785,18 @@ respectively), as Gmsh does not translate across CAD formats but rather
 directly accesses the native representation. CAD entities must be
 @emph{synchronized} with the model in order to be meshed, or, more
 generally, for functions outside of @code{gmsh/model/geo} or
-@code{gmsh/model/occ} to manipulate them. 1D and 2D meshing algorithms
+@code{gmsh/model/occ} to manipulate them: the functions of a CAD kernel
+that create, modify or remove entities only change the internal
+representation of that kernel, and these changes are transferred to the
+model by an explicit call to the @code{synchronize} function of the
+kernel. No other function of the API synchronizes implicitly, except
+those that load files (@code{gmsh/open} and @code{gmsh/merge}, when they
+read a script or a CAD file); functions of a CAD kernel that only query
+its internal representation (e.g. @code{gmsh/model/occ/getEntities} or
+@code{gmsh/model/occ/getMass}) do not need a synchronization. The
+@code{isSynchronized} function of each kernel tells if its
+representation has been modified since the last synchronization. (In
+@file{.geo} scripts the synchronization is automatic.) 1D and 2D meshing algorithms
 use the @emph{parametrization} of the underlying geometrical curve or
 surface to generate the mesh. Discrete entities can be remeshed provided
 that a parametrization is explicitly recomputed for them. The discrete

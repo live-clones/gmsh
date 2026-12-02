@@ -287,6 +287,8 @@ module gmsh
         gmshModelDiscreteRemove
     procedure, nopass :: synchronize => &
         gmshModelDiscreteSynchronize
+    procedure, nopass :: isSynchronized => &
+        gmshModelDiscreteIsSynchronized
   end type gmsh_model_discrete_t
 
   type, public :: gmsh_model_occ_mesh_t
@@ -436,6 +438,8 @@ module gmsh
         gmshModelOccSetMaxTag
     procedure, nopass :: synchronize => &
         gmshModelOccSynchronize
+    procedure, nopass :: isSynchronized => &
+        gmshModelOccIsSynchronized
   end type gmsh_model_occ_t
 
   type, public :: gmsh_model_geo_mesh_t
@@ -535,6 +539,8 @@ module gmsh
         gmshModelGeoRemovePhysicalGroups
     procedure, nopass :: synchronize => &
         gmshModelGeoSynchronize
+    procedure, nopass :: isSynchronized => &
+        gmshModelGeoIsSynchronized
   end type gmsh_model_geo_t
 
   type, public :: gmsh_model_mesh_field_t
@@ -10663,6 +10669,24 @@ module gmsh
     call C_API(ierr_=ierr)
   end subroutine gmshModelGeoSynchronize
 
+  !> Check if the built-in CAD representation is synchronized with the current
+  !! Gmsh model, i.e. if it has not been modified since the last call to
+  !! `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+  !! `synchronize' is needed for the model to reflect the latest changes.
+  function gmshModelGeoIsSynchronized(ierr)
+    interface
+    function C_API(ierr_) &
+      bind(C, name="gmshModelGeoIsSynchronized")
+      use, intrinsic :: iso_c_binding
+      integer(c_int) :: C_API
+      integer(c_int), intent(out), optional :: ierr_
+    end function C_API
+    end interface
+    integer(c_int) :: gmshModelGeoIsSynchronized
+    integer(c_int), intent(out), optional :: ierr
+    gmshModelGeoIsSynchronized = C_API(ierr_=ierr)
+  end function gmshModelGeoIsSynchronized
+
   !> Set a mesh size constraint on the entities `dimTags' (given as a vector of
   !! (dim, tag) pairs) in the built-in CAD kernel representation. Currently only
   !! entities of dimension 0 (points) are handled.
@@ -14559,6 +14583,24 @@ module gmsh
     call C_API(ierr_=ierr)
   end subroutine gmshModelOccSynchronize
 
+  !> Check if the OpenCASCADE CAD representation is synchronized with the
+  !! current Gmsh model, i.e. if it has not been modified since the last call to
+  !! `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+  !! `synchronize' is needed for the model to reflect the latest changes.
+  function gmshModelOccIsSynchronized(ierr)
+    interface
+    function C_API(ierr_) &
+      bind(C, name="gmshModelOccIsSynchronized")
+      use, intrinsic :: iso_c_binding
+      integer(c_int) :: C_API
+      integer(c_int), intent(out), optional :: ierr_
+    end function C_API
+    end interface
+    integer(c_int) :: gmshModelOccIsSynchronized
+    integer(c_int), intent(out), optional :: ierr
+    gmshModelOccIsSynchronized = C_API(ierr_=ierr)
+  end function gmshModelOccIsSynchronized
+
   !> Set a mesh size constraint on the entities `dimTags' (given as a vector of
   !! (dim, tag) pairs) in the OpenCASCADE CAD representation. Currently only
   !! entities of dimension 0 (points) are handled.
@@ -15511,6 +15553,24 @@ module gmsh
     integer(c_int), intent(out), optional :: ierr
     call C_API(ierr_=ierr)
   end subroutine gmshModelDiscreteSynchronize
+
+  !> Check if the discrete CAD representation is synchronized with the current
+  !! Gmsh model, i.e. if it has not been modified since the last call to
+  !! `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+  !! `synchronize' is needed for the model to reflect the latest changes.
+  function gmshModelDiscreteIsSynchronized(ierr)
+    interface
+    function C_API(ierr_) &
+      bind(C, name="gmshModelDiscreteIsSynchronized")
+      use, intrinsic :: iso_c_binding
+      integer(c_int) :: C_API
+      integer(c_int), intent(out), optional :: ierr_
+    end function C_API
+    end interface
+    integer(c_int) :: gmshModelDiscreteIsSynchronized
+    integer(c_int), intent(out), optional :: ierr
+    gmshModelDiscreteIsSynchronized = C_API(ierr_=ierr)
+  end function gmshModelDiscreteIsSynchronized
 
   !> Add a new post-processing view, with name `name'. If `tag' is positive use
   !! it (and remove the view with that tag if it already exists), otherwise

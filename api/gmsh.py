@@ -7462,6 +7462,26 @@ class model:
             if ierr.value != 0:
                 raise Exception(logger.getLastError())
 
+        @staticmethod
+        def isSynchronized():
+            """
+            gmsh.model.geo.isSynchronized()
+
+            Check if the built-in CAD representation is synchronized with the current
+            Gmsh model, i.e. if it has not been modified since the last call to
+            `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+            `synchronize' is needed for the model to reflect the latest changes.
+
+            Return an integer.
+            """
+            ierr = c_int()
+            api_result_ = lib.gmshModelGeoIsSynchronized(
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return api_result_
+        is_synchronized = isSynchronized
+
 
         class mesh:
             """
@@ -10177,6 +10197,26 @@ class model:
             if ierr.value != 0:
                 raise Exception(logger.getLastError())
 
+        @staticmethod
+        def isSynchronized():
+            """
+            gmsh.model.occ.isSynchronized()
+
+            Check if the OpenCASCADE CAD representation is synchronized with the
+            current Gmsh model, i.e. if it has not been modified since the last call to
+            `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+            `synchronize' is needed for the model to reflect the latest changes.
+
+            Return an integer.
+            """
+            ierr = c_int()
+            api_result_ = lib.gmshModelOccIsSynchronized(
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return api_result_
+        is_synchronized = isSynchronized
+
 
         class mesh:
             """
@@ -10814,6 +10854,26 @@ class model:
                 byref(ierr))
             if ierr.value != 0:
                 raise Exception(logger.getLastError())
+
+        @staticmethod
+        def isSynchronized():
+            """
+            gmsh.model.discrete.isSynchronized()
+
+            Check if the discrete CAD representation is synchronized with the current
+            Gmsh model, i.e. if it has not been modified since the last call to
+            `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+            `synchronize' is needed for the model to reflect the latest changes.
+
+            Return an integer.
+            """
+            ierr = c_int()
+            api_result_ = lib.gmshModelDiscreteIsSynchronized(
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return api_result_
+        is_synchronized = isSynchronized
 
 
 class view:

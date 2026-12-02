@@ -5986,6 +5986,7 @@ void OCC_Internals::setMeshSize(int dim, int tag, double size)
     // first remove any other constraint
     _attributes->remove(a);
     _attributes->insert(a);
+    _changed = true;
   }
 }
 

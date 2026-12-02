@@ -3451,6 +3451,19 @@ GMSH_API void gmshModelGeoSynchronize(int * ierr)
   }
 }
 
+GMSH_API int gmshModelGeoIsSynchronized(int * ierr)
+{
+  int result_api_ = 0;
+  if(ierr) *ierr = 0;
+  try {
+    result_api_ = gmsh::model::geo::isSynchronized();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+  return result_api_;
+}
+
 GMSH_API void gmshModelGeoMeshSetSize(const int * dimTags, const size_t dimTags_n, const double size, int * ierr)
 {
   if(ierr) *ierr = 0;
@@ -4597,6 +4610,19 @@ GMSH_API void gmshModelOccSynchronize(int * ierr)
   }
 }
 
+GMSH_API int gmshModelOccIsSynchronized(int * ierr)
+{
+  int result_api_ = 0;
+  if(ierr) *ierr = 0;
+  try {
+    result_api_ = gmsh::model::occ::isSynchronized();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+  return result_api_;
+}
+
 GMSH_API void gmshModelOccMeshSetSize(const int * dimTags, const size_t dimTags_n, const double size, int * ierr)
 {
   if(ierr) *ierr = 0;
@@ -4851,6 +4877,19 @@ GMSH_API void gmshModelDiscreteSynchronize(int * ierr)
   catch(...){
     if(ierr) *ierr = 1;
   }
+}
+
+GMSH_API int gmshModelDiscreteIsSynchronized(int * ierr)
+{
+  int result_api_ = 0;
+  if(ierr) *ierr = 0;
+  try {
+    result_api_ = gmsh::model::discrete::isSynchronized();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+  return result_api_;
 }
 
 GMSH_API int gmshViewAdd(const char * name, const int tag, int * ierr)

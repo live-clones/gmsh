@@ -2814,6 +2814,14 @@ namespace gmsh { // Top-level functions
       // CAD kernel functions.
       GMSH_API void synchronize();
 
+      // gmsh::model::geo::isSynchronized
+      //
+      // Check if the built-in CAD representation is synchronized with the current
+      // Gmsh model, i.e. if it has not been modified since the last call to
+      // `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      GMSH_API int isSynchronized();
+
       namespace mesh { // Built-in CAD kernel meshing constraints
 
         // gmsh::model::geo::mesh::setSize
@@ -3896,6 +3904,14 @@ namespace gmsh { // Top-level functions
       // OpenCASCADE CAD kernel functions.
       GMSH_API void synchronize();
 
+      // gmsh::model::occ::isSynchronized
+      //
+      // Check if the OpenCASCADE CAD representation is synchronized with the
+      // current Gmsh model, i.e. if it has not been modified since the last call
+      // to `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      GMSH_API int isSynchronized();
+
       namespace mesh { // OpenCASCADE CAD kernel meshing constraints
 
         // gmsh::model::occ::mesh::setSize
@@ -4182,6 +4198,14 @@ namespace gmsh { // Top-level functions
       // entities in the discrete CAD representation are not available to any
       // function outside of the discrete CAD modeler functions.
       GMSH_API void synchronize();
+
+      // gmsh::model::discrete::isSynchronized
+      //
+      // Check if the discrete CAD representation is synchronized with the current
+      // Gmsh model, i.e. if it has not been modified since the last call to
+      // `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      GMSH_API int isSynchronized();
 
     } // namespace discrete
 

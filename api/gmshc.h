@@ -2509,6 +2509,12 @@ GMSH_API void gmshModelGeoRemovePhysicalGroups(const int * dimTags, const size_t
  * CAD kernel functions. */
 GMSH_API void gmshModelGeoSynchronize(int * ierr);
 
+/* Check if the built-in CAD representation is synchronized with the current
+ * Gmsh model, i.e. if it has not been modified since the last call to
+ * `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+ * `synchronize' is needed for the model to reflect the latest changes. */
+GMSH_API int gmshModelGeoIsSynchronized(int * ierr);
+
 /* Set a mesh size constraint on the entities `dimTags' (given as a vector of
  * (dim, tag) pairs) in the built-in CAD kernel representation. Currently only
  * entities of dimension 0 (points) are handled. */
@@ -3498,6 +3504,12 @@ GMSH_API void gmshModelOccSetMaxTag(const int dim,
  * CAD kernel functions. */
 GMSH_API void gmshModelOccSynchronize(int * ierr);
 
+/* Check if the OpenCASCADE CAD representation is synchronized with the
+ * current Gmsh model, i.e. if it has not been modified since the last call to
+ * `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+ * `synchronize' is needed for the model to reflect the latest changes. */
+GMSH_API int gmshModelOccIsSynchronized(int * ierr);
+
 /* Set a mesh size constraint on the entities `dimTags' (given as a vector of
  * (dim, tag) pairs) in the OpenCASCADE CAD representation. Currently only
  * entities of dimension 0 (points) are handled. */
@@ -3757,6 +3769,12 @@ GMSH_API void gmshModelDiscreteRemove(const int * dimTags, const size_t dimTags_
  * entities in the discrete CAD representation are not available to any
  * function outside of the discrete CAD modeler functions. */
 GMSH_API void gmshModelDiscreteSynchronize(int * ierr);
+
+/* Check if the discrete CAD representation is synchronized with the current
+ * Gmsh model, i.e. if it has not been modified since the last call to
+ * `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+ * `synchronize' is needed for the model to reflect the latest changes. */
+GMSH_API int gmshModelDiscreteIsSynchronized(int * ierr);
 
 /* Add a new post-processing view, with name `name'. If `tag' is positive use
  * it (and remove the view with that tag if it already exists), otherwise

@@ -6892,6 +6892,12 @@ GMSH_API void gmsh::model::geo::synchronize()
   GModel::current()->getGEOInternals()->synchronize(GModel::current());
 }
 
+GMSH_API int gmsh::model::geo::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+  return GModel::current()->getGEOInternals()->getChanged() ? 0 : 1;
+}
+
 // gmsh::model::geo::mesh
 
 GMSH_API void
@@ -7815,6 +7821,13 @@ GMSH_API void gmsh::model::occ::synchronize()
   GModel::current()->getOCCInternals()->synchronize(GModel::current());
 }
 
+GMSH_API int gmsh::model::occ::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+  OCC_Internals *occ = GModel::current()->getOCCInternals();
+  return (occ && occ->getChanged()) ? 0 : 1;
+}
+
 // gmsh::model::occ::mesh
 
 GMSH_API void gmsh::model::occ::mesh::setSize(const vectorpair &dimTags,
@@ -8075,6 +8088,17 @@ GMSH_API void gmsh::model::discrete::synchronize()
     _discreteCAD()->synchronize(GModel::current());
 #else
   Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API int gmsh::model::discrete::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+#if defined(HAVE_DISCRETECAD)
+  return _discreteCAD()->getChanged() ? 0 : 1;
+#else
+  Msg::Error("Discrete CAD modeler not available");
+  return -1;
 #endif
 }
 

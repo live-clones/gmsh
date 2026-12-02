@@ -804,6 +804,9 @@ geo.add('removePhysicalGroups', doc, None, ivectorpair('dimTags', 'gmsh::vectorp
 doc = '''Synchronize the built-in CAD representation with the current Gmsh model. This can be called at any time, but since it involves a non trivial amount of processing, the number of synchronization points should normally be minimized. Without synchronization the entities in the built-in CAD representation are not available to any function outside of the built-in CAD kernel functions.'''
 geo.add('synchronize', doc, None)
 
+doc = '''Check if the built-in CAD representation is synchronized with the current Gmsh model, i.e. if it has not been modified since the last call to `synchronize'. Return 1 if it is synchronized, and 0 if a call to `synchronize' is needed for the model to reflect the latest changes.'''
+geo.add('isSynchronized', doc, oint)
+
 ################################################################################
 
 mesh = geo.add_module('mesh', 'built-in CAD kernel meshing constraints')
@@ -1045,6 +1048,9 @@ occ.add('setMaxTag', doc, None, iint('dim'), iint('maxTag'))
 doc = '''Synchronize the OpenCASCADE CAD representation with the current Gmsh model. This can be called at any time, but since it involves a non trivial amount of processing, the number of synchronization points should normally be minimized. Without synchronization the entities in the OpenCASCADE CAD representation are not available to any function outside of the OpenCASCADE CAD kernel functions.'''
 occ.add('synchronize', doc, None)
 
+doc = '''Check if the OpenCASCADE CAD representation is synchronized with the current Gmsh model, i.e. if it has not been modified since the last call to `synchronize'. Return 1 if it is synchronized, and 0 if a call to `synchronize' is needed for the model to reflect the latest changes.'''
+occ.add('isSynchronized', doc, oint)
+
 ################################################################################
 
 mesh = occ.add_module('mesh', 'OpenCASCADE CAD kernel meshing constraints')
@@ -1100,6 +1106,9 @@ discrete.add('remove', doc, None, ivectorpair('dimTags'), ibool('recursive', 'fa
 
 doc = '''Synchronize the discrete CAD representation with the current Gmsh model: its points, curves, surfaces and volumes become discrete entities of the model, whose geometry is their polylines and triangulations, and replace the entities of the previous synchronization. Without synchronization the entities in the discrete CAD representation are not available to any function outside of the discrete CAD modeler functions.'''
 discrete.add('synchronize', doc, None)
+
+doc = '''Check if the discrete CAD representation is synchronized with the current Gmsh model, i.e. if it has not been modified since the last call to `synchronize'. Return 1 if it is synchronized, and 0 if a call to `synchronize' is needed for the model to reflect the latest changes.'''
+discrete.add('isSynchronized', doc, oint)
 
 ################################################################################
 

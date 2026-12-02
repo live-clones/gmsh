@@ -6624,6 +6624,26 @@ function synchronize()
 end
 
 """
+    gmsh.model.geo.isSynchronized()
+
+Check if the built-in CAD representation is synchronized with the current Gmsh
+model, i.e. if it has not been modified since the last call to `synchronize`.
+Return 1 if it is synchronized, and 0 if a call to `synchronize` is needed for
+the model to reflect the latest changes.
+
+Return an integer.
+"""
+function isSynchronized()
+    ierr = Ref{Cint}()
+    api_result_ = ccall((:gmshModelGeoIsSynchronized, gmsh.lib), Cint,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return api_result_
+end
+const is_synchronized = isSynchronized
+
+"""
     module gmsh.model.geo.mesh
 
 Built-in CAD kernel meshing constraints
@@ -9014,6 +9034,26 @@ function synchronize()
 end
 
 """
+    gmsh.model.occ.isSynchronized()
+
+Check if the OpenCASCADE CAD representation is synchronized with the current
+Gmsh model, i.e. if it has not been modified since the last call to
+`synchronize`. Return 1 if it is synchronized, and 0 if a call to `synchronize`
+is needed for the model to reflect the latest changes.
+
+Return an integer.
+"""
+function isSynchronized()
+    ierr = Ref{Cint}()
+    api_result_ = ccall((:gmshModelOccIsSynchronized, gmsh.lib), Cint,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return api_result_
+end
+const is_synchronized = isSynchronized
+
+"""
     module gmsh.model.occ.mesh
 
 OpenCASCADE CAD kernel meshing constraints
@@ -9599,6 +9639,26 @@ function synchronize()
     ierr[] != 0 && error(gmsh.logger.getLastError())
     return nothing
 end
+
+"""
+    gmsh.model.discrete.isSynchronized()
+
+Check if the discrete CAD representation is synchronized with the current Gmsh
+model, i.e. if it has not been modified since the last call to `synchronize`.
+Return 1 if it is synchronized, and 0 if a call to `synchronize` is needed for
+the model to reflect the latest changes.
+
+Return an integer.
+"""
+function isSynchronized()
+    ierr = Ref{Cint}()
+    api_result_ = ccall((:gmshModelDiscreteIsSynchronized, gmsh.lib), Cint,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return api_result_
+end
+const is_synchronized = isSynchronized
 
 end # end of module discrete
 

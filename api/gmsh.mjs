@@ -5950,6 +5950,28 @@ export function wrapGmsh(Module) {
     }
   };
 
+  /**
+   * gmsh.model.geo.isSynchronized()
+   *
+   * Check if the built-in CAD representation is synchronized with the current
+   * Gmsh model, i.e. if it has not been modified since the last call to
+   * `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+   * `synchronize' is needed for the model to reflect the latest changes.
+   *
+   * Return an integer.
+   */
+  gmsh.model.geo.isSynchronized = function() {
+    const tmp = [];
+    try {
+      const api_result_ = M._gmshModelGeoIsSynchronized(_P(ierr));
+      _check();
+      return _N(api_result_);
+    }
+    finally {
+      tmp.forEach((p) => M._free(p));
+    }
+  };
+
   // Built-in CAD kernel meshing constraints
   gmsh.model.geo.mesh = {};
 
@@ -7908,6 +7930,28 @@ export function wrapGmsh(Module) {
     }
   };
 
+  /**
+   * gmsh.model.occ.isSynchronized()
+   *
+   * Check if the OpenCASCADE CAD representation is synchronized with the
+   * current Gmsh model, i.e. if it has not been modified since the last call
+   * to `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+   * `synchronize' is needed for the model to reflect the latest changes.
+   *
+   * Return an integer.
+   */
+  gmsh.model.occ.isSynchronized = function() {
+    const tmp = [];
+    try {
+      const api_result_ = M._gmshModelOccIsSynchronized(_P(ierr));
+      _check();
+      return _N(api_result_);
+    }
+    finally {
+      tmp.forEach((p) => M._free(p));
+    }
+  };
+
   // OpenCASCADE CAD kernel meshing constraints
   gmsh.model.occ.mesh = {};
 
@@ -8353,6 +8397,28 @@ export function wrapGmsh(Module) {
     try {
       M._gmshModelDiscreteSynchronize(_P(ierr));
       _check();
+    }
+    finally {
+      tmp.forEach((p) => M._free(p));
+    }
+  };
+
+  /**
+   * gmsh.model.discrete.isSynchronized()
+   *
+   * Check if the discrete CAD representation is synchronized with the current
+   * Gmsh model, i.e. if it has not been modified since the last call to
+   * `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+   * `synchronize' is needed for the model to reflect the latest changes.
+   *
+   * Return an integer.
+   */
+  gmsh.model.discrete.isSynchronized = function() {
+    const tmp = [];
+    try {
+      const api_result_ = M._gmshModelDiscreteIsSynchronized(_P(ierr));
+      _check();
+      return _N(api_result_);
     }
     finally {
       tmp.forEach((p) => M._free(p));

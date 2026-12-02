@@ -4741,6 +4741,20 @@ namespace gmsh { // Top-level functions
         if(ierr) throwLastError();
       }
 
+      // gmsh::model::geo::isSynchronized
+      //
+      // Check if the built-in CAD representation is synchronized with the current
+      // Gmsh model, i.e. if it has not been modified since the last call to
+      // `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      inline int isSynchronized()
+      {
+        int ierr = 0;
+        int result_api_ = gmshModelGeoIsSynchronized(&ierr);
+        if(ierr) throwLastError();
+        return result_api_;
+      }
+
       namespace mesh { // Built-in CAD kernel meshing constraints
 
         // gmsh::model::geo::mesh::setSize
@@ -6450,6 +6464,20 @@ namespace gmsh { // Top-level functions
         if(ierr) throwLastError();
       }
 
+      // gmsh::model::occ::isSynchronized
+      //
+      // Check if the OpenCASCADE CAD representation is synchronized with the
+      // current Gmsh model, i.e. if it has not been modified since the last call
+      // to `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      inline int isSynchronized()
+      {
+        int ierr = 0;
+        int result_api_ = gmshModelOccIsSynchronized(&ierr);
+        if(ierr) throwLastError();
+        return result_api_;
+      }
+
       namespace mesh { // OpenCASCADE CAD kernel meshing constraints
 
         // gmsh::model::occ::mesh::setSize
@@ -6872,6 +6900,20 @@ namespace gmsh { // Top-level functions
         int ierr = 0;
         gmshModelDiscreteSynchronize(&ierr);
         if(ierr) throwLastError();
+      }
+
+      // gmsh::model::discrete::isSynchronized
+      //
+      // Check if the discrete CAD representation is synchronized with the current
+      // Gmsh model, i.e. if it has not been modified since the last call to
+      // `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      inline int isSynchronized()
+      {
+        int ierr = 0;
+        int result_api_ = gmshModelDiscreteIsSynchronized(&ierr);
+        if(ierr) throwLastError();
+        return result_api_;
       }
 
     } // namespace discrete

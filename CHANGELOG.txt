@@ -29,8 +29,8 @@ applied per entity and takes an element growth rate as input; rewritten
 AutomaticMeshSizeField using a self-contained octree implementation; improved
 XAO export that preserves entity tags; new VTK/Paraview IO for meshes and
 post-processing views; new Curvature Curve/Surface, CreateMeshEdges/Faces and
-CreateOverlaps parser functions; new mesh/clearEdges and mesh/clearFaces API
-functions; new H(div)/L2 and reorganized H(curl) hierarchical basis functions;
+CreateOverlaps parser functions; new H(div)/L2 and reorganized H(curl)
+hierarchical basis functions;
 new Plugin(DuplicateNodes), removed Plugin(CVTRemesh) and Plugin(CurvedBndDist);
 plugin options can now be lists of numbers; upgraded bundled contrib/Netgen to
 v6.2.2608; removed the ONELAB metamodels (contrib/onelab, .ol files); improved
@@ -74,13 +74,14 @@ and uses Eigen 5.0 by default; official binary builds now use FLTK 1.5-dev, OCC
   mesh/addPolyhedra, mesh/getPolyhedra, mesh/getPolytopeSimplices,
   mesh/setPolytopeSimplices, mesh/createPolytopeSimplices,
   mesh/getFacesByType, mesh/getElementFaceNodesByType,
-  mesh/setMetricCallback, mesh/removeMetricCallback,
+  mesh/setMetricCallback, mesh/removeMetricCallback, mesh/clearEdges,
+  mesh/clearFaces, geo/isSynchronized, occ/isSynchronized,
   algorithm/refineTetrahedra, plugin/load, fltk/pick, discrete/addBox,
   discrete/addSphere, discrete/addCylinder, discrete/addCone, discrete/addTorus,
   discrete/addRectangle, discrete/addDisk,
   discrete/addTriangulation, discrete/importShapes, discrete/fuse,
   discrete/cut, discrete/intersect, discrete/fillet, discrete/remove,
-  discrete/synchronize
+  discrete/synchronize, discrete/isSynchronized
 
 * Incompatible API changes: new optional arguments to mesh/optimize,
   mesh/relocateNodes and occ/healShapes; new arguments to
