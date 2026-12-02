@@ -926,6 +926,12 @@ bool GEO_Internals::intersectCurvesWithSurface(
   return ok;
 }
 
+static void copyExtrusions(int dim, int tag, int newTag)
+{
+  if(CTX::instance()->geom.copyMeshingMethod)
+    CopyExtrusions(dim, tag, newTag);
+}
+
 bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
                          std::vector<std::pair<int, int> > &outDimTags)
 {
@@ -952,6 +958,7 @@ bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
       }
       else {
         Curve *newc = DuplicateCurve(c);
+        copyExtrusions(1, c->Num, newc->Num);
         outDimTags.push_back(std::make_pair(1, newc->Num));
       }
     }
@@ -963,6 +970,7 @@ bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
       }
       else {
         Surface *news = DuplicateSurface(s);
+        copyExtrusions(2, s->Num, news->Num);
         outDimTags.push_back(std::make_pair(2, news->Num));
       }
     }
@@ -974,6 +982,7 @@ bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
       }
       else {
         Volume *newv = DuplicateVolume(v);
+        copyExtrusions(3, v->Num, newv->Num);
         outDimTags.push_back(std::make_pair(3, newv->Num));
       }
     }

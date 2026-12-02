@@ -92,7 +92,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.CopyMeshingMethod
-Copy meshing method (unstructured or transfinite) when duplicating geometrical entities with built-in geometry kernel?@*
+Copy meshing method (unstructured, transfinite or extruded) when duplicating geometrical entities with built-in geometry kernel?@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

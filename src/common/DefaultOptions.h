@@ -1074,8 +1074,8 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O,   "Clip" , opt_geometry_clip , 0.,
     "Enable clipping planes? (Plane[i]=2^i, i=0,...,5)" },
   { F|O, "CopyMeshingMethod" , opt_geometry_copy_meshing_method, 0. ,
-    "Copy meshing method (unstructured or transfinite) when duplicating geometrical "
-    "entities with built-in geometry kernel?" },
+    "Copy meshing method (unstructured, transfinite or extruded) when duplicating "
+    "geometrical entities with built-in geometry kernel?" },
   { F|O, "Curves" , opt_geometry_curves , 1. ,
     "Display geometry curves?" },
   { F|O, "CurveLabels" , opt_geometry_curve_labels , 0. ,
