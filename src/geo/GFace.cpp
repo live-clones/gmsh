@@ -2074,6 +2074,20 @@ void GFace::mesh(bool verbose)
   // packing of parallelograms would need a guiding field following the
   // curves inside the compound)
   const int algorithm = meshAttributes.algorithm;
+  // only compounds of surfaces use the mesh of a compound curve
+  if(compound.empty()) {
+    std::vector<GEdge *> curves = edges();
+    for(GEdge *ge : embedded_edges) curves.push_back(ge);
+    for(GEdge *ge : curves) {
+      if(ge->compoundCurve) {
+        Msg::Error("Curve %d is part of a compound curve, but surface %d is "
+                   "not part of a compound surface: their meshes will not "
+                   "conform (add the surface to a compound surface or remove "
+                   "the compound curve)", ge->tag(), tag());
+        break;
+      }
+    }
+  }
   if(compound.size()) {
     meshAttributes.meshSizeFactor = CTX::instance()->mesh.compoundLcFactor;
     if(getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS) {
