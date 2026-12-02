@@ -4027,6 +4027,14 @@ surface in @code{num[0]} and the tag of the new volume in @code{num[1]}:
 num[] = Extrude @{0,0,1@} @{ Surface@{1@}; Layers@{10@}; @};
 @end example
 
+Unstructured meshes are generated after the structured ones, and conform to
+them; but structured meshes are not modified to conform to each other: a
+volume extruded with @code{Recombine} (giving prisms or hexahedra) next to a
+volume extruded without it (giving tetrahedra) leads to a non-conforming mesh
+on their common surfaces, without any warning. To obtain a conforming mesh,
+add @code{QuadTriNoNewVerts} or @code{QuadTriAddVerts} to the extrusion with
+@code{Recombine} (not to the other one).
+
 @code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} connect
 structured, extruded volumes containing quadrangle-faced elements to
 structured or unstructured tetrahedral volumes, by subdividing into
