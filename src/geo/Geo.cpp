@@ -15,6 +15,7 @@
 #include "GeoInterpolation.h"
 #include "Context.h"
 #include "MVertexRTree.h"
+#include "MElement.h"
 #include "fullMatrix.h"
 
 #if defined(HAVE_MESH)
@@ -1654,10 +1655,29 @@ static int CompareTwoCurves(const void *a, const void *b)
   Curve *c2 = *(Curve **)b;
   int comp;
 
-  // if two curves are discrete, assume that they are different if their tags
-  // are different
+  // two discrete curves are different if their tags are different, unless
+  // both are copies of the same curve by the same extrusion: the top of an
+  // extruded discrete surface and of its lateral surfaces
   if(c1->Typ == MSH_SEGM_DISCRETE && c2->Typ == MSH_SEGM_DISCRETE) {
-    return c1->Num - c2->Num;
+    bool copy1 = c1->Extrude && c1->Extrude->geo.Mode == COPIED_ENTITY;
+    bool copy2 = c2->Extrude && c2->Extrude->geo.Mode == COPIED_ENTITY;
+    if(copy1 != copy2) return copy1 - copy2;
+    if(!copy1) return c1->Num - c2->Num;
+    if((c1->Num > 0) != (c2->Num > 0)) return (c1->Num > 0) - (c2->Num > 0);
+    auto &g1 = c1->Extrude->geo, &g2 = c2->Extrude->geo;
+    if(std::abs(g1.Source) != std::abs(g2.Source))
+      return std::abs(g1.Source) - std::abs(g2.Source);
+    if(g1.Type != g2.Type) return g1.Type - g2.Type;
+    for(int i = 0; i < 3; i++) {
+      if(g1.trans[i] != g2.trans[i]) return g1.trans[i] < g2.trans[i] ? -1 : 1;
+      if(g1.axe[i] != g2.axe[i]) return g1.axe[i] < g2.axe[i] ? -1 : 1;
+      if(g1.pt[i] != g2.pt[i]) return g1.pt[i] < g2.pt[i] ? -1 : 1;
+    }
+    if(g1.angle != g2.angle) return g1.angle < g2.angle ? -1 : 1;
+    if(!c1->beg || !c2->beg || !c1->end || !c2->end) return c1->Num - c2->Num;
+    comp = CompareVertex(&c1->beg, &c2->beg);
+    if(comp) return comp;
+    return CompareVertex(&c1->end, &c2->end);
   }
 
   if(c1->Typ != c2->Typ) {
@@ -2863,7 +2883,9 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
       Msg::Error("Cannot extrude curve with no begin or end point");
       return 0;
     }
-    if(pc->beg == pc->end && type != BOUNDARY_LAYER) {
+    // the extruded mesh of a discrete curve does not need the geometry
+    bool meshOnly = pc->Typ == MSH_SEGM_DISCRETE && e && e->mesh.ExtrudeMesh;
+    if(pc->beg == pc->end && type != BOUNDARY_LAYER && !meshOnly) {
       Msg::Warning("Extrusion of periodic curves is not supported with the "
                    "built-in kernel");
     }
@@ -2979,6 +3001,16 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
     return ic;
   }
 
+  // a discrete copy is identified by its extrusion (see CompareTwoCurves),
+  // in both orientations
+  if(chapeau->Typ == MSH_SEGM_DISCRETE) {
+    revpc = FindCurve(-chapeau->Num);
+    if(revpc && !revpc->Extrude) {
+      revpc->Extrude = new ExtrudeParams;
+      revpc->Extrude->geo = chapeau->Extrude->geo;
+    }
+  }
+
   int ibeg, iend;
   if(pc) {
     ibeg = pc->beg->Num;
@@ -3092,8 +3124,25 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
   // after a mesh is read) would be extruded without lateral surfaces
   if(ps && ps->Typ == MSH_SURF_DISCRETE && !List_Nbr(ps->Generatrices)) {
     GFace *f = GModel::current()->getFaceByTag(std::abs(is));
-    if(f && f->edges().size() &&
-       !GModel::current()->exportDiscreteGEOBoundary(std::abs(is))) {
+    // the mesh can have its boundary nodes on curves the surface does not
+    // know about (as in MSH2 files)
+    bool nodesOnCurves = false;
+    if(f && f->edges().empty()) {
+      for(std::size_t i = 0; i < f->getNumMeshElements() && !nodesOnCurves;
+          i++) {
+        MElement *el = f->getMeshElement(i);
+        for(std::size_t j = 0; j < el->getNumVertices(); j++) {
+          GEntity *ge = el->getVertex(j)->onWhat();
+          if(ge && ge->dim() < 2) {
+            nodesOnCurves = true;
+            break;
+          }
+        }
+      }
+    }
+    if(f && (nodesOnCurves ||
+             (f->edges().size() &&
+              !GModel::current()->exportDiscreteGEOBoundary(std::abs(is))))) {
       Msg::Error("The boundary of discrete surface %d is not known by the "
                  "built-in kernel: use CreateTopology before the extrusion",
                  std::abs(is));
