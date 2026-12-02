@@ -8969,9 +8969,53 @@ class model:
             return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
 
         @staticmethod
-        def addPipe(dimTags, wireTag, trihedron=""):
+        def offset(dimTags, thickness, numElements=[], heights=[], recombine=False):
             """
-            gmsh.model.occ.addPipe(dimTags, wireTag, trihedron="")
+            gmsh.model.occ.offset(dimTags, thickness, numElements=[], heights=[], recombine=False)
+
+            Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+            the OpenCASCADE CAD representation along their normal, by `thickness',
+            creating one volume for each surface (the volumes of surfaces sharing a
+            curve share the surface of the curve). Return the offset entities in
+            `outDimTags', as for `extrude': for each surface, the offset surface, the
+            volume and the lateral surfaces (if `Geometry.ExtrudeReturnLateralEntities'
+            is set). If the `numElements' vector is not empty, also extrude the mesh:
+            the entries in `numElements' give the number of elements in each layer. If
+            the `height' vector is not empty, it provides the (cumulative) height of
+            the different layers, normalized to 1. If `recombine' is set, recombine the
+            mesh in the layers.
+
+            Return `outDimTags'.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `thickness': double
+            - `outDimTags': vector of pairs of integers
+            - `numElements': vector of integers
+            - `heights': vector of doubles
+            - `recombine': boolean
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            api_outDimTags_, api_outDimTags_n_ = POINTER(c_int)(), c_size_t()
+            api_numElements_, api_numElements_n_ = _ivectorint(numElements)
+            api_heights_, api_heights_n_ = _ivectordouble(heights)
+            ierr = c_int()
+            lib.gmshModelOccOffset(
+                api_dimTags_, api_dimTags_n_,
+                c_double(thickness),
+                byref(api_outDimTags_), byref(api_outDimTags_n_),
+                api_numElements_, api_numElements_n_,
+                api_heights_, api_heights_n_,
+                c_int(bool(recombine)),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
+
+        @staticmethod
+        def addPipe(dimTags, wireTag, trihedron="", numElements=[], heights=[], recombine=False):
+            """
+            gmsh.model.occ.addPipe(dimTags, wireTag, trihedron="", numElements=[], heights=[], recombine=False)
 
             Add a pipe in the OpenCASCADE CAD representation, by extruding the entities
             `dimTags' (given as a vector of (dim, tag) pairs) along the wire `wireTag'.
@@ -8983,7 +9027,13 @@ class model:
             `extrude': for each entity, the entity at the end of the wire, the swept
             entity and the lateral entities (if `Geometry.ExtrudeReturnLateralEntities'
             is set). For a curve or a point along a wire of several curves, only the
-            swept entities are returned.
+            swept entities are returned. If the `numElements' vector is not empty, also
+            extrude the mesh: the entries in `numElements' give the number of elements
+            in each layer, the layers being measured along the length of the wire. If
+            the `height' vector is not empty, it provides the (cumulative) height of
+            the different layers, normalized to 1. If `recombine' is set, recombine the
+            mesh in the layers. The mesh can only be extruded if the profile is at the
+            start of the wire.
 
             Return `outDimTags'.
 
@@ -8992,15 +9042,23 @@ class model:
             - `wireTag': integer
             - `outDimTags': vector of pairs of integers
             - `trihedron': string
+            - `numElements': vector of integers
+            - `heights': vector of doubles
+            - `recombine': boolean
             """
             api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
             api_outDimTags_, api_outDimTags_n_ = POINTER(c_int)(), c_size_t()
+            api_numElements_, api_numElements_n_ = _ivectorint(numElements)
+            api_heights_, api_heights_n_ = _ivectordouble(heights)
             ierr = c_int()
             lib.gmshModelOccAddPipe(
                 api_dimTags_, api_dimTags_n_,
                 c_int(wireTag),
                 byref(api_outDimTags_), byref(api_outDimTags_n_),
                 c_char_p(trihedron.encode()),
+                api_numElements_, api_numElements_n_,
+                api_heights_, api_heights_n_,
+                c_int(bool(recombine)),
                 byref(ierr))
             if ierr.value != 0:
                 raise Exception(logger.getLastError())

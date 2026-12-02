@@ -366,6 +366,8 @@ module gmsh
         gmshModelOccExtrude
     procedure, nopass :: revolve => &
         gmshModelOccRevolve
+    procedure, nopass :: offset => &
+        gmshModelOccOffset
     procedure, nopass :: addPipe => &
         gmshModelOccAddPipe
     procedure, nopass :: fillet => &
@@ -12788,6 +12790,75 @@ module gmsh
       api_outDimTags_n_)
   end subroutine gmshModelOccRevolve
 
+  !> Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+  !! the OpenCASCADE CAD representation along their normal, by `thickness',
+  !! creating one volume for each surface (the volumes of surfaces sharing a
+  !! curve share the surface of the curve). Return the offset entities in
+  !! `outDimTags', as for `extrude': for each surface, the offset surface, the
+  !! volume and the lateral surfaces (if `Geometry.ExtrudeReturnLateralEntities'
+  !! is set). If the `numElements' vector is not empty, also extrude the mesh:
+  !! the entries in `numElements' give the number of elements in each layer. If
+  !! the `height' vector is not empty, it provides the (cumulative) height of
+  !! the different layers, normalized to 1. If `recombine' is set, recombine the
+  !! mesh in the layers.
+  subroutine gmshModelOccOffset(dimTags, &
+                                thickness, &
+                                outDimTags, &
+                                numElements, &
+                                heights, &
+                                recombine, &
+                                ierr)
+    interface
+    subroutine C_API(api_dimTags_, &
+                     api_dimTags_n_, &
+                     thickness, &
+                     api_outDimTags_, &
+                     api_outDimTags_n_, &
+                     api_numElements_, &
+                     api_numElements_n_, &
+                     api_heights_, &
+                     api_heights_n_, &
+                     recombine, &
+                     ierr_) &
+      bind(C, name="gmshModelOccOffset")
+      use, intrinsic :: iso_c_binding
+      integer(c_int), dimension(*) :: api_dimTags_
+      integer(c_size_t), value, intent(in) :: api_dimTags_n_
+      real(c_double), value, intent(in) :: thickness
+      type(c_ptr), intent(out) :: api_outDimTags_
+      integer(c_size_t), intent(out) :: api_outDimTags_n_
+      integer(c_int), dimension(*), optional :: api_numElements_
+      integer(c_size_t), value, intent(in) :: api_numElements_n_
+      real(c_double), dimension(*), optional :: api_heights_
+      integer(c_size_t), value, intent(in) :: api_heights_n_
+      integer(c_int), value, intent(in) :: recombine
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer(c_int), dimension(:,:), intent(in) :: dimTags
+    real(c_double), intent(in) :: thickness
+    integer(c_int), dimension(:,:), allocatable, intent(out) :: outDimTags
+    integer(c_int), dimension(:), intent(in), optional :: numElements
+    real(c_double), dimension(:), intent(in), optional :: heights
+    logical, intent(in), optional :: recombine
+    integer(c_int), intent(out), optional :: ierr
+    type(c_ptr) :: api_outDimTags_
+    integer(c_size_t) :: api_outDimTags_n_
+    call C_API(api_dimTags_=dimTags, &
+         api_dimTags_n_=size_gmsh_pair(dimTags), &
+         thickness=real(thickness, c_double), &
+         api_outDimTags_=api_outDimTags_, &
+         api_outDimTags_n_=api_outDimTags_n_, &
+         api_numElements_=numElements, &
+         api_numElements_n_=size_gmsh_int(numElements), &
+         api_heights_=heights, &
+         api_heights_n_=size_gmsh_double(heights), &
+         recombine=optval_c_bool(.false., recombine), &
+         ierr_=ierr)
+    outDimTags = ovectorpair_(api_outDimTags_, &
+      api_outDimTags_n_)
+  end subroutine gmshModelOccOffset
+
   !> Add a pipe in the OpenCASCADE CAD representation, by extruding the entities
   !! `dimTags' (given as a vector of (dim, tag) pairs) along the wire `wireTag'.
   !! The type of sweep can be specified with `trihedron' (possible values:
@@ -12798,11 +12869,20 @@ module gmsh
   !! `extrude': for each entity, the entity at the end of the wire, the swept
   !! entity and the lateral entities (if `Geometry.ExtrudeReturnLateralEntities'
   !! is set). For a curve or a point along a wire of several curves, only the
-  !! swept entities are returned.
+  !! swept entities are returned. If the `numElements' vector is not empty, also
+  !! extrude the mesh: the entries in `numElements' give the number of elements
+  !! in each layer, the layers being measured along the length of the wire. If
+  !! the `height' vector is not empty, it provides the (cumulative) height of
+  !! the different layers, normalized to 1. If `recombine' is set, recombine the
+  !! mesh in the layers. The mesh can only be extruded if the profile is at the
+  !! start of the wire.
   subroutine gmshModelOccAddPipe(dimTags, &
                                  wireTag, &
                                  outDimTags, &
                                  trihedron, &
+                                 numElements, &
+                                 heights, &
+                                 recombine, &
                                  ierr)
     interface
     subroutine C_API(api_dimTags_, &
@@ -12811,6 +12891,11 @@ module gmsh
                      api_outDimTags_, &
                      api_outDimTags_n_, &
                      trihedron, &
+                     api_numElements_, &
+                     api_numElements_n_, &
+                     api_heights_, &
+                     api_heights_n_, &
+                     recombine, &
                      ierr_) &
       bind(C, name="gmshModelOccAddPipe")
       use, intrinsic :: iso_c_binding
@@ -12820,6 +12905,11 @@ module gmsh
       type(c_ptr), intent(out) :: api_outDimTags_
       integer(c_size_t), intent(out) :: api_outDimTags_n_
       character(len=1, kind=c_char), dimension(*), intent(in), optional :: trihedron
+      integer(c_int), dimension(*), optional :: api_numElements_
+      integer(c_size_t), value, intent(in) :: api_numElements_n_
+      real(c_double), dimension(*), optional :: api_heights_
+      integer(c_size_t), value, intent(in) :: api_heights_n_
+      integer(c_int), value, intent(in) :: recombine
       integer(c_int), intent(out), optional :: ierr_
     end subroutine C_API
     end interface
@@ -12827,6 +12917,9 @@ module gmsh
     integer, intent(in) :: wireTag
     integer(c_int), dimension(:,:), allocatable, intent(out) :: outDimTags
     character(len=*), intent(in), optional :: trihedron
+    integer(c_int), dimension(:), intent(in), optional :: numElements
+    real(c_double), dimension(:), intent(in), optional :: heights
+    logical, intent(in), optional :: recombine
     integer(c_int), intent(out), optional :: ierr
     type(c_ptr) :: api_outDimTags_
     integer(c_size_t) :: api_outDimTags_n_
@@ -12836,6 +12929,11 @@ module gmsh
          api_outDimTags_=api_outDimTags_, &
          api_outDimTags_n_=api_outDimTags_n_, &
          trihedron=istring_(optval_c_str("", trihedron)), &
+         api_numElements_=numElements, &
+         api_numElements_n_=size_gmsh_int(numElements), &
+         api_heights_=heights, &
+         api_heights_n_=size_gmsh_double(heights), &
+         recombine=optval_c_bool(.false., recombine), &
          ierr_=ierr)
     outDimTags = ovectorpair_(api_outDimTags_, &
       api_outDimTags_n_)

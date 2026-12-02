@@ -7,7 +7,9 @@
 #include <sstream>
 #include <algorithm>
 #include <numeric>
+#include <array>
 #include <memory>
+#include <mutex>
 #include <utility>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
@@ -35,6 +37,8 @@
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_GTransform.hxx>
 #include <BRepAdaptor_CompCurve.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepLib_FindSurface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -56,6 +60,9 @@
 #include <BRepOffsetAPI_MakeFilling.hxx>
 #include <BRepOffsetAPI_MakeOffset.hxx>
 #include <BRepOffsetAPI_MakePipe.hxx>
+#include <BRepFill.hxx>
+#include <Geom_OffsetSurface.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <BRepFill_Pipe.hxx>
 #include <BRepOffsetAPI_MakeThickSolid.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
@@ -3570,9 +3577,123 @@ void OCC_Internals::_copyExtrudedAttributes(TopoDS_Solid solid, GRegion *gr)
 // history gives the solid of a face and the curves of a point, but nothing for
 // the curves and points of a curve, whose surfaces and curves are given for
 // each curve of the wire
-static std::vector<TopoDS_Shape> pipeGenerated(BRepOffsetAPI_MakePipe &pipe,
-                                               const TopoDS_Wire &wire,
-                                               const TopoDS_Shape &s)
+// The copies of the shapes of a pipe's profile in its first section, which
+// OpenCASCADE starts the pipe at, to be replaced by the profile itself
+static Handle(ShapeBuild_ReShape)
+  profileCopies(const TopoDS_Shape &profile, const TopoDS_Shape &first,
+                const TopoDS_Shape &pipe, double tol)
+{
+  Handle(ShapeBuild_ReShape) r = new ShapeBuild_ReShape();
+  if(first.IsNull()) return r;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> pv, fv, pe, fe,
+    pf, ff;
+  TopExp::MapShapes(profile, TopAbs_VERTEX, pv);
+  TopExp::MapShapes(first, TopAbs_VERTEX, fv);
+  TopExp::MapShapes(profile, TopAbs_EDGE, pe);
+  TopExp::MapShapes(first, TopAbs_EDGE, fe);
+  TopExp::MapShapes(profile, TopAbs_FACE, pf);
+  TopExp::MapShapes(first, TopAbs_FACE, ff);
+  // the copy of each shape of the profile
+  NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> copy;
+  for(int i = 1; i <= pv.Extent(); i++) {
+    gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(pv(i)));
+    for(int j = 1; j <= fv.Extent(); j++) {
+      if(!fv(j).IsSame(pv(i)) &&
+         BRep_Tool::Pnt(TopoDS::Vertex(fv(j))).Distance(p) < tol) {
+        copy.Bind(pv(i), fv(j));
+        break;
+      }
+    }
+  }
+  auto same = [&](const TopoDS_Shape &a, const TopoDS_Shape &b) {
+    return a.IsSame(b) || (copy.IsBound(a) && copy.Find(a).IsSame(b));
+  };
+  auto middle = [](const TopoDS_Edge &e) {
+    BRepAdaptor_Curve c(e);
+    return c.Value(0.5 * (c.FirstParameter() + c.LastParameter()));
+  };
+  for(int i = 1; i <= pe.Extent(); i++) {
+    TopoDS_Edge e = TopoDS::Edge(pe(i));
+    if(BRep_Tool::Degenerated(e)) continue;
+    TopoDS_Vertex a0, a1;
+    TopExp::Vertices(e, a0, a1);
+    for(int j = 1; j <= fe.Extent(); j++) {
+      TopoDS_Edge g = TopoDS::Edge(fe(j));
+      if(g.IsSame(e) || BRep_Tool::Degenerated(g)) continue;
+      TopoDS_Vertex b0, b1;
+      TopExp::Vertices(g, b0, b1);
+      if(((same(a0, b0) && same(a1, b1)) || (same(a0, b1) && same(a1, b0))) &&
+         middle(e).Distance(middle(g)) < tol) {
+        copy.Bind(e, g);
+        break;
+      }
+    }
+  }
+  for(int i = 1; i <= pf.Extent(); i++) {
+    NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges;
+    TopExp::MapShapes(pf(i), TopAbs_EDGE, edges);
+    for(int j = 1; j <= ff.Extent(); j++) {
+      if(ff(j).IsSame(pf(i))) continue;
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> edges2;
+      TopExp::MapShapes(ff(j), TopAbs_EDGE, edges2);
+      if(edges2.Extent() != edges.Extent()) continue;
+      bool all = true;
+      for(int k = 1; k <= edges.Extent() && all; k++) {
+        if(BRep_Tool::Degenerated(TopoDS::Edge(edges(k)))) continue;
+        bool found = false;
+        for(int l = 1; l <= edges2.Extent() && !found; l++)
+          if(same(edges(k), edges2(l))) found = true;
+        if(!found) all = false;
+      }
+      if(all) {
+        copy.Bind(pf(i), ff(j));
+        break;
+      }
+    }
+  }
+  // the curves of the profile get the parametric curves of their copies on the
+  // faces of the pipe
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>,
+                             TopTools_ShapeMapHasher>
+    faces;
+  TopExp::MapShapesAndAncestors(pipe, TopAbs_EDGE, TopAbs_FACE, faces);
+  BRep_Builder b;
+  for(NCollection_DataMap<TopoDS_Shape, TopoDS_Shape,
+                          TopTools_ShapeMapHasher>::Iterator it(copy);
+      it.More(); it.Next()) {
+    if(it.Key().ShapeType() != TopAbs_EDGE || !faces.Contains(it.Value()))
+      continue;
+    TopoDS_Edge e = TopoDS::Edge(it.Key().Oriented(TopAbs_FORWARD));
+    TopoDS_Edge g = TopoDS::Edge(it.Value().Oriented(TopAbs_FORWARD));
+    const double etol =
+      std::max(BRep_Tool::Tolerance(e), BRep_Tool::Tolerance(g));
+    for(NCollection_List<TopoDS_Shape>::Iterator fit(faces.FindFromKey(g));
+        fit.More(); fit.Next()) {
+      TopoDS_Face face = TopoDS::Face(fit.Value());
+      double u0, u1;
+      Handle(Geom2d_Curve) c1 = BRep_Tool::CurveOnSurface(g, face, u0, u1);
+      if(c1.IsNull()) continue;
+      if(BRep_Tool::IsClosed(g, face)) {
+        Handle(Geom2d_Curve) c2 =
+          BRep_Tool::CurveOnSurface(TopoDS::Edge(g.Reversed()), face, u0, u1);
+        b.UpdateEdge(e, c1, c2, face, etol);
+      }
+      else
+        b.UpdateEdge(e, c1, face, etol);
+    }
+  }
+  for(NCollection_DataMap<TopoDS_Shape, TopoDS_Shape,
+                          TopTools_ShapeMapHasher>::Iterator it(copy);
+      it.More(); it.Next())
+    r->Replace(it.Value().Oriented(TopAbs_FORWARD),
+               it.Key().Oriented(TopAbs_FORWARD));
+  return r;
+}
+
+static std::vector<TopoDS_Shape>
+pipeGenerated(BRepOffsetAPI_MakePipe &pipe, const TopoDS_Wire &wire,
+              const TopoDS_Shape &s,
+              Handle(ShapeBuild_ReShape) reshape = nullptr)
 {
   std::vector<TopoDS_Shape> v;
   const NCollection_List<TopoDS_Shape> &gen = pipe.Generated(s);
@@ -3589,14 +3710,48 @@ static std::vector<TopoDS_Shape> pipeGenerated(BRepOffsetAPI_MakePipe &pipe,
     BRepFill_Pipe &p = const_cast<BRepFill_Pipe &>(pipe.Pipe());
     for(BRepTools_WireExplorer exp(wire); exp.More(); exp.Next()) {
       TopoDS_Shape g;
-      if(s.ShapeType() == TopAbs_EDGE)
-        g = p.Face(exp.Current(), TopoDS::Edge(s));
-      else
-        g = p.Edge(exp.Current(), TopoDS::Vertex(s));
+      try { // (not all the shapes of a compound profile are found)
+        if(s.ShapeType() == TopAbs_EDGE)
+          g = p.Face(exp.Current(), TopoDS::Edge(s));
+        else
+          g = p.Edge(exp.Current(), TopoDS::Vertex(s));
+      } catch(Standard_Failure &err) {
+      }
       if(!g.IsNull()) v.push_back(g);
     }
   }
+  if(!reshape.IsNull())
+    for(auto &x : v) x = reshape->Apply(x);
   return v;
+}
+
+// The curves of a vertex of a pipe's profile, one for each curve of the wire,
+// chained from the end at the vertex
+static std::vector<TopoDS_Edge> vertexCurves(BRepOffsetAPI_MakePipe &p,
+                                             const TopoDS_Wire &wire,
+                                             const TopoDS_Vertex &v,
+                                             std::size_t n, double tol)
+{
+  std::vector<TopoDS_Shape> gen = pipeGenerated(p, wire, v);
+  std::vector<TopoDS_Edge> chain;
+  std::vector<bool> used(gen.size(), false);
+  gp_Pnt cur = BRep_Tool::Pnt(v);
+  while(chain.size() < n) {
+    bool found = false;
+    for(std::size_t i = 0; i < gen.size() && !found; i++) {
+      if(used[i] || gen[i].ShapeType() != TopAbs_EDGE) continue;
+      TopoDS_Vertex a, b;
+      TopExp::Vertices(TopoDS::Edge(gen[i]), a, b);
+      gp_Pnt pa = BRep_Tool::Pnt(a), pb = BRep_Tool::Pnt(b);
+      if(pa.Distance(cur) < tol || pb.Distance(cur) < tol) {
+        cur = (pa.Distance(cur) < tol) ? pb : pa;
+        chain.push_back(TopoDS::Edge(gen[i]));
+        used[i] = found = true;
+      }
+    }
+    if(!found) return std::vector<TopoDS_Edge>();
+  }
+  return chain;
 }
 
 // The same as getReturnedShapes() for a pipe: the body of each shape of the
@@ -3609,7 +3764,8 @@ getReturnedShapesForPipe(const TopoDS_Compound &c, BRepOffsetAPI_MakePipe &pipe,
                          const TopoDS_Wire &wire,
                          std::vector<TopoDS_Shape> &top,
                          std::vector<TopoDS_Shape> &body,
-                         std::vector<std::vector<TopoDS_Shape>> &lateral)
+                         std::vector<std::vector<TopoDS_Shape>> &lateral,
+                         Handle(ShapeBuild_ReShape) reshape)
 {
   const TopAbs_ShapeEnum types[3] = {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX};
   const TopAbs_ShapeEnum sub[3] = {TopAbs_EDGE, TopAbs_VERTEX, TopAbs_SHAPE};
@@ -3617,7 +3773,8 @@ getReturnedShapesForPipe(const TopoDS_Compound &c, BRepOffsetAPI_MakePipe &pipe,
   TopExp::MapShapes(c, inProfile);
   for(int k = 0; k < 3; k++) {
     for(TopExp_Explorer exp0(c, types[k]); exp0.More(); exp0.Next()) {
-      std::vector<TopoDS_Shape> gen = pipeGenerated(pipe, wire, exp0.Current());
+      std::vector<TopoDS_Shape> gen =
+        pipeGenerated(pipe, wire, exp0.Current(), reshape);
       if(gen.size() != 1) return 0;
       body.push_back(gen[0]);
       // the lateral shapes, and the other shape of the same type in the body
@@ -3627,7 +3784,7 @@ getReturnedShapesForPipe(const TopoDS_Compound &c, BRepOffsetAPI_MakePipe &pipe,
       if(sub[k] != TopAbs_SHAPE) {
         for(TopExp_Explorer exp1(exp0.Current(), sub[k]); exp1.More();
             exp1.Next()) {
-          for(auto &l : pipeGenerated(pipe, wire, exp1.Current())) {
+          for(auto &l : pipeGenerated(pipe, wire, exp1.Current(), reshape)) {
             lateral.back().push_back(l);
             isLateral.Add(l);
           }
@@ -3644,6 +3801,269 @@ getReturnedShapesForPipe(const TopoDS_Compound &c, BRepOffsetAPI_MakePipe &pipe,
     if(top.size()) return 3 - k;
   }
   return 0;
+}
+
+// A curve of a swept shape, from the end at the start of the sweep (evaluated
+// on its geometry, not through an adaptor, so that meshing threads can share
+// it)
+class SweptPath {
+private:
+  Handle(Geom_Curve) _c;
+  gp_Trsf _trsf;
+  bool _identity = true;
+  double _u0 = 0., _u1 = 1.;
+
+public:
+  bool set(const TopoDS_Edge &edge, const gp_Pnt &start)
+  {
+    if(edge.IsNull()) return false;
+    TopLoc_Location loc;
+    double f, l;
+    _c = BRep_Tool::Curve(edge, loc, f, l);
+    if(_c.IsNull()) return false;
+    _identity = loc.IsIdentity();
+    _trsf = loc.Transformation();
+    _u0 = f;
+    _u1 = l;
+    if(value(1.).Distance(start) < value(0.).Distance(start))
+      std::swap(_u0, _u1);
+    return true;
+  }
+  gp_Pnt value(double s) const
+  {
+    gp_Pnt p = _c->Value(_u0 + s * (_u1 - _u0));
+    if(!_identity) p.Transform(_trsf);
+    return p;
+  }
+};
+
+// The motion of a pipe: OpenCASCADE moves the profile rigidly along the wire,
+// so that the curves of the 3 corners of a small L swept with it give the
+// position of every point. The vertices of the profile follow their own
+// curves, which end at the vertices of the sections, where the meshes of the
+// swept entities meet. The fraction of the sweep is the fraction of the length
+// of the wire at its vertices, and the fraction of the parameter of the curves
+// in between.
+class PipeLaw : public ExtrudeLaw {
+public:
+  // fractions of the sweep at the vertices of the wire
+  std::vector<double> f;
+  // the curves of the corners A, B and C of the L, for each curve of the wire
+  std::vector<std::array<SweptPath, 3>> frames;
+  // the vertices of the profile: their positions at the vertices of the wire,
+  // and their curves along each curve of the wire
+  std::vector<std::vector<gp_Pnt>> sections;
+  std::vector<std::vector<SweptPath>> paths;
+  double tol = 1e-8;
+
+private:
+  // the vertex k of the wire, if a is its fraction, or -1
+  int _vertex(double a) const
+  {
+    for(std::size_t k = 0; k < f.size(); k++)
+      if(std::abs(a - f[k]) < 1e-12) return k;
+    return -1;
+  }
+  // the curve j of the wire at the fraction a, and the fraction s on it
+  void _piece(double a, int &j, double &s) const
+  {
+    const int m = f.size() - 1;
+    j = 0;
+    while(j < m - 1 && a >= f[j + 1]) j++;
+    s = (a - f[j]) / (f[j + 1] - f[j]);
+  }
+  void _frame(double a, gp_Pnt &o, gp_Vec e[3]) const
+  {
+    int j;
+    double s;
+    _piece(a, j, s);
+    o = frames[j][0].value(s);
+    gp_Pnt b = frames[j][1].value(s), c = frames[j][2].value(s);
+    e[0] = gp_Vec(o, b).Normalized();
+    e[2] = e[0].Crossed(gp_Vec(o, c)).Normalized();
+    e[1] = e[2].Crossed(e[0]);
+  }
+
+public:
+  void move(double a, double b, double &x, double &y, double &z) const override
+  {
+    const gp_Pnt p(x, y, z);
+    gp_Pnt q;
+    bool done = false;
+    int k = _vertex(a);
+    if(k >= 0) {
+      for(std::size_t i = 0; i < sections.size(); i++) {
+        if(sections[i][k].Distance(p) < tol) {
+          int kb = _vertex(b);
+          if(kb >= 0)
+            q = sections[i][kb];
+          else {
+            int j;
+            double s;
+            _piece(b, j, s);
+            q = paths[i][j].value(s);
+          }
+          done = true;
+          break;
+        }
+      }
+    }
+    if(!done) {
+      if(frames.empty()) return;
+      gp_Pnt oa, ob;
+      gp_Vec ea[3], eb[3];
+      _frame(a, oa, ea);
+      _frame(b, ob, eb);
+      gp_Vec d(oa, p);
+      q = ob.Translated(eb[0] * d.Dot(ea[0]) + eb[1] * d.Dot(ea[1]) +
+                        eb[2] * d.Dot(ea[2]));
+    }
+    x = q.X();
+    y = q.Y();
+    z = q.Z();
+  }
+};
+
+// The layers of a sweep along a wire, cut at the vertices of the wire (where
+// the swept entities end): the part [a, b] of the sweep, between two vertices
+// of the wire, in the extrusion parameters e
+static void restrictLayers(const ExtrudeParams *in,
+                           const std::vector<double> &f, double a, double b,
+                           ExtrudeParams *e)
+{
+  e->mesh.NbElmLayer.clear();
+  e->mesh.hLayer.clear();
+  double h0 = 0.;
+  for(int i = 0; i < in->mesh.NbLayer; i++) {
+    const double h1 = in->mesh.hLayer[i];
+    std::vector<double> cuts = {h0};
+    for(double c : f)
+      if(c > h0 + 1e-12 && c < h1 - 1e-12) cuts.push_back(c);
+    cuts.push_back(h1);
+    for(std::size_t j = 0; j + 1 < cuts.size(); j++) {
+      if(cuts[j] < a - 1e-12 || cuts[j + 1] > b + 1e-12) continue;
+      e->mesh.NbElmLayer.push_back(
+        std::max(1, (int)std::lround(in->mesh.NbElmLayer[i] *
+                                     (cuts[j + 1] - cuts[j]) / (h1 - h0))));
+      e->mesh.hLayer.push_back((cuts[j + 1] - a) / (b - a));
+    }
+    h0 = h1;
+  }
+  if(e->mesh.hLayer.empty()) { // (a copy only uses the end)
+    e->mesh.NbElmLayer.push_back(1);
+    e->mesh.hLayer.push_back(1.);
+  }
+  e->mesh.hLayer.back() = 1.;
+  e->mesh.NbLayer = e->mesh.hLayer.size();
+}
+
+static ExtrudeParams *sweptParams(const ExtrudeParams *in, int mode,
+                                  std::shared_ptr<ExtrudeLaw> law,
+                                  const std::vector<double> &f, double a,
+                                  double b)
+{
+  ExtrudeParams *e = new ExtrudeParams(mode);
+  e->mesh = in->mesh;
+  e->fillSweep(law, a, b);
+  restrictLayers(in, f, mode == COPIED_ENTITY ? 0. : a, b, e);
+  return e;
+}
+
+// The extrusion parameters of the entities of a pipe (with the parameters e of
+// its layers): a solid is extruded from its face along the whole wire, and its
+// top face is a copy of it; the surface of a curve and the curve of a point are
+// extruded from their sections at each vertex of the wire along each curve of
+// the wire, and the sections are copies of the curve
+static void setPipeAttributes(
+  OCCAttributesRTree *attributes, const TopoDS_Compound &c, int inDim,
+  BRepOffsetAPI_MakePipe &p, const TopoDS_Shape &result, std::size_t n,
+  std::shared_ptr<PipeLaw> law,
+  const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> &vmap,
+  const std::vector<std::vector<TopoDS_Vertex>> &sectionVertices,
+  const std::vector<std::vector<TopoDS_Edge>> &vertexEdges,
+  Handle(ShapeBuild_ReShape) reshaped, const std::vector<TopoDS_Shape> &top,
+  int dim, const ExtrudeParams *e)
+{
+  const std::vector<double> &f = law->f;
+  auto add = [&](int d, const TopoDS_Shape &s, int mode, double a, double b,
+                 int sd, const TopoDS_Shape &src) {
+    if(s.IsNull() || src.IsNull()) return;
+    attributes->insert(
+      new OCCAttributes(d, s, sweptParams(e, mode, law, f, a, b), sd, src));
+  };
+  // the curve of vertex i of the profile along curve k of the wire
+  auto curve = [&](int i, std::size_t k) -> TopoDS_Shape {
+    if(i < 1 || vertexEdges[i - 1].size() != n) return TopoDS_Shape();
+    return reshaped->Apply(vertexEdges[i - 1][k]);
+  };
+  // the curves of the vertices
+  for(int i = 1; i <= vmap.Extent(); i++) {
+    const std::vector<TopoDS_Vertex> &sv = sectionVertices[i - 1];
+    if(sv.size() != n + 1) continue;
+    double lc = attributes->getMeshSize(0, vmap(i));
+    for(std::size_t k = 0; k < n; k++) {
+      add(1, curve(i, k), EXTRUDED_ENTITY, f[k], f[k + 1], 0, sv[k]);
+      if(lc > 0 && lc < MAX_LC)
+        attributes->insert(new OCCAttributes(0, sv[k + 1], lc));
+    }
+  }
+  if(inDim < 1) return;
+  // the surfaces of the curves, and the sections of the curves: the surface of
+  // a curve along curve k of the wire is the one around its section and the
+  // curves of its vertices
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>,
+                             TopTools_ShapeMapHasher>
+    faces;
+  TopExp::MapShapesAndAncestors(result, TopAbs_EDGE, TopAbs_FACE, faces);
+  auto contains = [](const TopoDS_Shape &s, const TopoDS_Shape &sub) {
+    for(TopExp_Explorer exp(s, TopAbs_EDGE); exp.More(); exp.Next())
+      if(exp.Current().IsSame(sub)) return true;
+    return false;
+  };
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> emap;
+  TopExp::MapShapes(c, TopAbs_EDGE, emap);
+  for(int i = 1; i <= emap.Extent(); i++) {
+    TopoDS_Edge edge = TopoDS::Edge(emap(i));
+    if(BRep_Tool::Degenerated(edge)) continue;
+    TopoDS_Vertex v0, v1;
+    TopExp::Vertices(edge, v0, v1);
+    const int i0 = vmap.FindIndex(v0), i1 = vmap.FindIndex(v1);
+    TopoDS_Shape from = edge;
+    for(std::size_t k = 0; k < n; k++) {
+      TopoDS_Shape l0 = curve(i0, k), l1 = curve(i1, k);
+      if(l0.IsNull() || l1.IsNull() || !faces.Contains(l0)) break;
+      TopoDS_Shape face;
+      for(NCollection_List<TopoDS_Shape>::Iterator it(faces.FindFromKey(l0));
+          it.More() && face.IsNull(); it.Next())
+        if(contains(it.Value(), from) && contains(it.Value(), l1))
+          face = it.Value();
+      if(face.IsNull()) break;
+      add(2, face, EXTRUDED_ENTITY, f[k], f[k + 1], 1, from);
+      // its section at the end: its other curve
+      TopoDS_Shape to;
+      for(TopExp_Explorer exp(face, TopAbs_EDGE); exp.More(); exp.Next()) {
+        const TopoDS_Shape &s = exp.Current();
+        if(s.IsSame(from) || s.IsSame(l0) || s.IsSame(l1) ||
+           BRep_Tool::Degenerated(TopoDS::Edge(s)))
+          continue;
+        to = s;
+      }
+      if(to.IsNull()) break;
+      add(1, to, COPIED_ENTITY, 0., f[k + 1], 1, edge);
+      from = to;
+    }
+  }
+  if(inDim < 2) return;
+  // the solids of the faces, and their top faces
+  int i = 0;
+  for(TopExp_Explorer exp(c, TopAbs_FACE); exp.More(); exp.Next(), i++) {
+    std::vector<TopoDS_Shape> solids =
+      pipeGenerated(p, TopoDS_Wire(), exp.Current(), reshaped);
+    if(solids.size() != 1) continue;
+    add(3, solids[0], EXTRUDED_ENTITY, 0., 1., 2, exp.Current());
+    if(dim == 3 && i < (int)top.size())
+      add(2, top[i], COPIED_ENTITY, 0., 1., 2, exp.Current());
+  }
 }
 
 template <class T>
@@ -3792,6 +4212,67 @@ bool OCC_Internals::_extrudePerDim(
         }
         profile = segments;
       }
+      // an extruded mesh needs the motion of the profile: sweep the corners of
+      // a small L with it, in its plane (which leaves its pipe unchanged)
+      std::shared_ptr<PipeLaw> law;
+      std::vector<TopoDS_Edge> spine;
+      TopoDS_Vertex corners[3];
+      if(e) {
+        law = std::make_shared<PipeLaw>();
+        for(BRepTools_WireExplorer exp(wire); exp.More(); exp.Next())
+          spine.push_back(exp.Current());
+        double length = 0.;
+        law->f.push_back(0.);
+        for(auto &s : spine) {
+          length += GCPnts_AbscissaPoint::Length(BRepAdaptor_Curve(s));
+          law->f.push_back(length);
+        }
+        for(auto &x : law->f) x /= length;
+        law->f.back() = 1.;
+        Bnd_Box box;
+        BRepBndLib::Add(c, box, false);
+        BRepBndLib::Add(wire, box, false);
+        law->tol =
+          CTX::instance()->geom.tolerance * std::sqrt(box.SquareExtent());
+        if(inDim > 0) {
+          TopExp_Explorer exp(c, TopAbs_VERTEX);
+          gp_Pnt a0 = BRep_Tool::Pnt(TopoDS::Vertex(exp.Current()));
+          gp_Vec u, v;
+          BRepLib_FindSurface fs(c, -1, true);
+          if(fs.Found()) {
+            Handle(Geom_Plane) plane =
+              Handle(Geom_Plane)::DownCast(fs.Surface());
+            gp_Ax3 ax = plane->Position();
+            if(!fs.Location().IsIdentity())
+              ax.Transform(fs.Location().Transformation());
+            u = gp_Vec(ax.XDirection());
+            v = gp_Vec(ax.YDirection());
+          }
+          else {
+            BRepAdaptor_CompCurve sp(wire);
+            gp_Pnt p0;
+            gp_Vec t0;
+            sp.D1(sp.FirstParameter(), p0, t0);
+            gp_Dir t(t0), d(0, 0, 1);
+            if(std::abs(t.Z()) > 0.5) d = gp_Dir(1, 0, 0);
+            u = gp_Vec(t).Crossed(gp_Vec(d)).Normalized();
+            v = gp_Vec(t).Crossed(u);
+          }
+          // (off the vertex, not to be mistaken for its copy)
+          const double h = 1e-2 * std::sqrt(box.SquareExtent());
+          a0.Translate((u + v) * h);
+          corners[0] = BRepBuilderAPI_MakeVertex(a0).Vertex();
+          corners[1] = BRepBuilderAPI_MakeVertex(a0.Translated(u * h)).Vertex();
+          corners[2] = BRepBuilderAPI_MakeVertex(a0.Translated(v * h)).Vertex();
+          TopoDS_Compound withL;
+          b.MakeCompound(withL);
+          for(TopoDS_Iterator it(c); it.More(); it.Next())
+            b.Add(withL, it.Value());
+          b.Add(withL, BRepBuilderAPI_MakeEdge(corners[0], corners[1]).Edge());
+          b.Add(withL, BRepBuilderAPI_MakeEdge(corners[0], corners[2]).Edge());
+          profile = withL;
+        }
+      }
       BRepOffsetAPI_MakePipe p(wire, profile, mode);
       p.Build();
       if(!p.IsDone()) {
@@ -3799,40 +4280,105 @@ bool OCC_Internals::_extrudePerDim(
         return false;
       }
       result = p.Shape();
-      if(e)
-        Msg::Warning(
-          "Structured meshes not yet available with OpenCASCADE pipe");
-      dim = getReturnedShapesForPipe(c, p, wire, top, body, lateral);
+      // OpenCASCADE starts the pipe at a copy of the profile: start it at the
+      // profile itself
+      Bnd_Box pbox;
+      BRepBndLib::Add(c, pbox, false);
+      const double ptol =
+        CTX::instance()->geom.tolerance * std::sqrt(pbox.SquareExtent());
+      Handle(ShapeBuild_ReShape) reshape =
+        profileCopies(profile, p.FirstShape(), result, ptol);
+      // the curves of the corners of the L and of the vertices of the profile,
+      // and the vertices of the sections
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> vmap;
+      TopExp::MapShapes(c, TopAbs_VERTEX, vmap);
+      std::vector<std::vector<TopoDS_Vertex>> sectionVertices(vmap.Extent());
+      std::vector<std::vector<TopoDS_Edge>> vertexEdges(vmap.Extent());
+      if(law) {
+        bool ok = true;
+        if(inDim > 0) {
+          std::vector<TopoDS_Edge> curves[3];
+          for(int i = 0; i < 3; i++) {
+            curves[i] = vertexCurves(p, wire, corners[i], spine.size(), ptol);
+            if(curves[i].size() != spine.size()) ok = false;
+          }
+          gp_Pnt s[3];
+          for(int i = 0; i < 3; i++) s[i] = BRep_Tool::Pnt(corners[i]);
+          for(std::size_t k = 0; ok && k < spine.size(); k++) {
+            std::array<SweptPath, 3> fr;
+            for(int i = 0; i < 3; i++) {
+              if(!fr[i].set(curves[i][k], s[i]))
+                ok = false;
+              else
+                s[i] = fr[i].value(1.);
+            }
+            law->frames.push_back(fr);
+          }
+        }
+        for(int i = 1; ok && i <= vmap.Extent(); i++) {
+          TopoDS_Vertex v = TopoDS::Vertex(vmap(i));
+          std::vector<TopoDS_Edge> curves =
+            vertexCurves(p, wire, v, spine.size(), ptol);
+          // (none if the profile is not at the start of the wire)
+          if(curves.size() != spine.size()) {
+            ok = false;
+            break;
+          }
+          std::vector<gp_Pnt> sec = {BRep_Tool::Pnt(v)};
+          std::vector<SweptPath> paths;
+          sectionVertices[i - 1].push_back(v);
+          for(auto &ed : curves) {
+            SweptPath path;
+            if(!path.set(ed, sec.back())) {
+              ok = false;
+              break;
+            }
+            TopoDS_Vertex v0, v1;
+            TopExp::Vertices(ed, v0, v1);
+            TopoDS_Vertex next = (BRep_Tool::Pnt(v0).Distance(sec.back()) <
+                                  BRep_Tool::Pnt(v1).Distance(sec.back())) ?
+                                   v1 :
+                                   v0;
+            sec.push_back(BRep_Tool::Pnt(next));
+            sectionVertices[i - 1].push_back(next);
+            paths.push_back(path);
+          }
+          vertexEdges[i - 1] = curves;
+          law->sections.push_back(sec);
+          law->paths.push_back(paths);
+        }
+        if(!ok) {
+          Msg::Warning("No extruded mesh for this pipe: the profile must be at "
+                       "the start of the wire");
+          law.reset();
+        }
+        if(inDim > 0) { // the pipe without the L
+          TopoDS_Compound r;
+          b.MakeCompound(r);
+          for(TopoDS_Iterator it(c); it.More(); it.Next())
+            for(auto &g : pipeGenerated(p, wire, it.Value())) b.Add(r, g);
+          result = r;
+        }
+      }
+      if(inDim == 0) {
+        // the pipe of the points is made of their curves only
+        TopoDS_Compound curves;
+        b.MakeCompound(curves);
+        for(TopExp_Explorer exp(c, TopAbs_VERTEX); exp.More(); exp.Next())
+          for(auto &e : pipeGenerated(p, wire, exp.Current())) b.Add(curves, e);
+        result = curves;
+      }
+      result = reshape->Apply(result);
+      dim = getReturnedShapesForPipe(c, p, wire, top, body, lateral, reshape);
       if(!dim) {
         top.clear();
         body.clear();
         lateral.clear();
       }
-      if(inDim == 0) {
-        // the pipe of the points is made of their curves only, which start at
-        // copies of the points: start them at the points
-        Handle(ShapeBuild_ReShape) reshape = new ShapeBuild_ReShape();
-        BRep_Builder b;
-        TopoDS_Compound curves;
-        b.MakeCompound(curves);
-        for(TopExp_Explorer exp(c, TopAbs_VERTEX); exp.More(); exp.Next()) {
-          TopoDS_Vertex v = TopoDS::Vertex(exp.Current());
-          gp_Pnt pv = BRep_Tool::Pnt(v);
-          for(auto &e : pipeGenerated(p, wire, v)) {
-            b.Add(curves, e);
-            for(TopExp_Explorer exp1(e, TopAbs_VERTEX); exp1.More();
-                exp1.Next()) {
-              TopoDS_Vertex w = TopoDS::Vertex(exp1.Current());
-              if(!w.IsSame(v) && BRep_Tool::Pnt(w).Distance(pv) <
-                                   CTX::instance()->geom.tolerance)
-                reshape->Replace(w.Oriented(TopAbs_FORWARD),
-                                 v.Oriented(TopAbs_FORWARD));
-            }
-          }
-        }
-        result = reshape->Apply(curves);
-        for(auto &s : body) s = reshape->Apply(s);
-      }
+      if(law)
+        setPipeAttributes(_attributes, c, inDim, p, result, spine.size(), law,
+                          vmap, sectionVertices, vertexEdges, reshape, top, dim,
+                          e);
     }
   } catch(Standard_Failure &err) {
     Msg::Error("OpenCASCADE exception %s", err.GetMessageString());
@@ -3914,12 +4460,363 @@ bool OCC_Internals::revolve(const std::vector<std::pair<int, int>> &inDimTags,
 bool OCC_Internals::addPipe(const std::vector<std::pair<int, int>> &inDimTags,
                             int wireTag,
                             std::vector<std::pair<int, int>> &outDimTags,
-                            const std::string &trihedron)
+                            const std::string &trihedron, ExtrudeParams *e)
 {
   std::string t = trihedron;
   if(t.empty()) t = CTX::instance()->geom.pipeDefaultTrihedron;
   return _extrude(2, inDimTags, 0., 0., 0., 0., 0., 0., 0., 0., 0., 0., wireTag,
-                  outDimTags, nullptr, t);
+                  outDimTags, e, t);
+}
+
+// The motion of an offset: the points of a face move along its normal, to its
+// offset surface (the normals at the points of the face are found by
+// projection, once for each point)
+class OffsetLaw : public ExtrudeLaw {
+private:
+  Handle(Geom_Surface) _s, _so;
+  gp_Trsf _trsf;
+  bool _identity;
+  mutable std::mutex _mutex;
+  mutable std::map<std::array<double, 3>, gp_Vec> _move;
+
+public:
+  OffsetLaw(const Handle(Geom_Surface) & s, const Handle(Geom_Surface) & so,
+            const TopLoc_Location &loc)
+    : _s(s), _so(so), _trsf(loc.Transformation()), _identity(loc.IsIdentity())
+  {
+  }
+  void move(double a, double b, double &x, double &y, double &z) const override
+  {
+    const std::array<double, 3> key = {x, y, z};
+    gp_Vec d;
+    bool found = false;
+    {
+      std::lock_guard<std::mutex> lock(_mutex);
+      auto it = _move.find(key);
+      if(it != _move.end()) {
+        d = it->second;
+        found = true;
+      }
+    }
+    if(!found) {
+      gp_Pnt p(x, y, z);
+      if(!_identity) p.Transform(_trsf.Inverted());
+      GeomAPI_ProjectPointOnSurf proj(p, _s);
+      if(proj.NbPoints()) {
+        double u, v;
+        proj.LowerDistanceParameters(u, v);
+        d = gp_Vec(_s->Value(u, v), _so->Value(u, v));
+        if(!_identity) d.Transform(_trsf);
+      }
+      std::lock_guard<std::mutex> lock(_mutex);
+      _move[key] = d;
+    }
+    x += (b - a) * d.X();
+    y += (b - a) * d.Y();
+    z += (b - a) * d.Z();
+  }
+};
+
+bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
+                           double thickness,
+                           std::vector<std::pair<int, int>> &outDimTags,
+                           ExtrudeParams *e)
+{
+  std::vector<TopoDS_Face> faces;
+  for(auto &dt : inDimTags) {
+    if(dt.first != 2) {
+      Msg::Warning("Only surfaces can be offset: ignoring entity (%d, %d)",
+                   dt.first, dt.second);
+      continue;
+    }
+    if(!_isBound(2, dt.second)) {
+      Msg::Error("Unknown OpenCASCADE surface with tag %d", dt.second);
+      return false;
+    }
+    faces.push_back(TopoDS::Face(_find(2, dt.second)));
+  }
+  if(faces.empty()) return true;
+  // (the parametric curves of the seams are read on the forward faces)
+  std::vector<TopoDS_Face> fwd;
+  for(auto &f : faces) fwd.push_back(TopoDS::Face(f.Oriented(TopAbs_FORWARD)));
+  if(thickness == 0.) {
+    Msg::Error("Offset thickness should be non-zero");
+    return false;
+  }
+
+  Bnd_Box box;
+  for(auto &f : faces) BRepBndLib::Add(f, box, false);
+  const double tol =
+    CTX::instance()->geom.tolerance * std::sqrt(box.SquareExtent());
+  BRep_Builder b;
+
+  TopoDS_Compound result;
+  b.MakeCompound(result);
+  std::vector<TopoDS_Shape> top, body;
+  std::vector<std::vector<TopoDS_Shape>> lateral;
+  try {
+    // the offset surfaces, along the normals of the faces
+    std::vector<Handle(Geom_Surface)> surf, offsetSurf;
+    std::vector<TopLoc_Location> locs;
+    for(auto &f : faces) {
+      TopLoc_Location loc;
+      Handle(Geom_Surface) s = BRep_Tool::Surface(f, loc);
+      const double d =
+        (f.Orientation() == TopAbs_REVERSED) ? -thickness : thickness;
+      surf.push_back(s);
+      offsetSurf.push_back(new Geom_OffsetSurface(s, d));
+      locs.push_back(loc);
+    }
+    auto onOffset = [&](std::size_t i, double u, double v) {
+      gp_Pnt p = offsetSurf[i]->Value(u, v);
+      if(!locs[i].IsIdentity()) p.Transform(locs[i].Transformation());
+      return p;
+    };
+
+    // the offset vertices, shared by the faces that give the same position
+    NCollection_DataMap<TopoDS_Shape, std::vector<TopoDS_Vertex>,
+                        TopTools_ShapeMapHasher>
+      vertexOffsets;
+    auto offsetVertex = [&](const TopoDS_Vertex &v, std::size_t i) {
+      gp_Pnt2d uv = BRep_Tool::Parameters(v, fwd[i]);
+      gp_Pnt p = onOffset(i, uv.X(), uv.Y());
+      if(!vertexOffsets.IsBound(v))
+        vertexOffsets.Bind(v, std::vector<TopoDS_Vertex>());
+      std::vector<TopoDS_Vertex> &list = vertexOffsets.ChangeFind(v);
+      for(auto &w : list)
+        if(BRep_Tool::Pnt(w).Distance(p) < tol) return w;
+      TopoDS_Vertex w = BRepBuilderAPI_MakeVertex(p).Vertex();
+      list.push_back(w);
+      return w;
+    };
+
+    // the offset curves, with the parametric curves of the curves on the offset
+    // surfaces, shared by the faces that give the same curve
+    NCollection_DataMap<TopoDS_Shape, std::vector<TopoDS_Edge>,
+                        TopTools_ShapeMapHasher>
+      edgeOffsets;
+    auto offsetEdge = [&](const TopoDS_Edge &edge, std::size_t i) {
+      TopoDS_Edge ed = TopoDS::Edge(edge.Oriented(TopAbs_FORWARD));
+      TopoDS_Vertex v0, v1;
+      TopExp::Vertices(ed, v0, v1);
+      TopoDS_Vertex w0 = offsetVertex(v0, i), w1 = offsetVertex(v1, i);
+      double f, l;
+      Handle(Geom2d_Curve) c1 = BRep_Tool::CurveOnSurface(ed, fwd[i], f, l);
+      Handle(Geom2d_Curve) c2;
+      if(BRep_Tool::IsClosed(ed, fwd[i]))
+        c2 =
+          BRep_Tool::CurveOnSurface(TopoDS::Edge(ed.Reversed()), fwd[i], f, l);
+      // (only once on each surface: updating it again would reset its range)
+      auto addCurveOnSurface = [&](TopoDS_Edge &o) {
+        double f2, l2;
+        if(!BRep_Tool::CurveOnSurface(o, offsetSurf[i], locs[i], f2, l2)
+              .IsNull())
+          return;
+        if(c2.IsNull())
+          b.UpdateEdge(o, c1, offsetSurf[i], locs[i], tol);
+        else
+          b.UpdateEdge(o, c1, c2, offsetSurf[i], locs[i], tol);
+        b.Range(o, offsetSurf[i], locs[i], f, l);
+      };
+      if(!edgeOffsets.IsBound(ed))
+        edgeOffsets.Bind(ed, std::vector<TopoDS_Edge>());
+      std::vector<TopoDS_Edge> &list = edgeOffsets.ChangeFind(ed);
+      if(!BRep_Tool::Degenerated(ed)) {
+        gp_Pnt2d m = c1->Value(0.5 * (f + l));
+        gp_Pnt pm = onOffset(i, m.X(), m.Y());
+        for(auto &o : list) {
+          TopoDS_Vertex o0, o1;
+          TopExp::Vertices(o, o0, o1);
+          BRepAdaptor_Curve oc(o);
+          if(o0.IsSame(w0) && o1.IsSame(w1) &&
+             oc.Value(0.5 * (f + l)).Distance(pm) < tol) {
+            addCurveOnSurface(o);
+            return o;
+          }
+        }
+      }
+      TopoDS_Edge o;
+      b.MakeEdge(o);
+      addCurveOnSurface(o);
+      b.Add(o, w0.Oriented(TopAbs_FORWARD));
+      b.Add(o, w1.Oriented(TopAbs_REVERSED));
+      if(BRep_Tool::Degenerated(ed))
+        b.Degenerated(o, true);
+      else {
+        b.Range(o, f, l);
+        BRepLib::BuildCurve3d(o, tol);
+      }
+      list.push_back(o);
+      return o;
+    };
+
+    // the top faces: the faces on the offset surfaces, with the same
+    // parametric curves
+    std::vector<TopoDS_Face> tops;
+    for(std::size_t i = 0; i < faces.size(); i++) {
+      TopoDS_Face face;
+      b.MakeFace(face, offsetSurf[i], locs[i], tol);
+      for(TopoDS_Iterator itw(fwd[i], false, false); itw.More(); itw.Next()) {
+        TopoDS_Wire wire;
+        b.MakeWire(wire);
+        for(TopoDS_Iterator ite(itw.Value(), false, false); ite.More();
+            ite.Next()) {
+          TopoDS_Edge o = offsetEdge(TopoDS::Edge(ite.Value()), i);
+          b.Add(wire, o.Oriented(ite.Value().Orientation()));
+        }
+        b.Add(face, wire.Oriented(itw.Value().Orientation()));
+      }
+      // (the 3D curves approximate the offset ones: the vertices must cover
+      // their ends)
+      BRepLib::SameParameter(face, tol);
+      BRepLib::UpdateTolerances(face);
+      tops.push_back(TopoDS::Face(face.Oriented(faces[i].Orientation())));
+    }
+
+    // the side faces, ruled between each curve and its offset; the straight
+    // curves of the vertices are shared by the side faces
+    NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>
+      sides; // offset curve -> side face
+    NCollection_DataMap<TopoDS_Shape, std::vector<TopoDS_Edge>,
+                        TopTools_ShapeMapHasher>
+      vertexCurves; // vertex -> its straight curves
+    auto sideFace = [&](const TopoDS_Edge &edge, const TopoDS_Edge &o) {
+      if(sides.IsBound(o)) return sides.Find(o);
+      TopoDS_Face face =
+        BRepFill::Face(TopoDS::Edge(edge.Oriented(TopAbs_FORWARD)), o);
+      Handle(ShapeBuild_ReShape) reshape = new ShapeBuild_ReShape();
+      for(TopExp_Explorer exp(face, TopAbs_EDGE); exp.More(); exp.Next()) {
+        TopoDS_Edge l = TopoDS::Edge(exp.Current());
+        if(l.IsSame(edge) || l.IsSame(o) || BRep_Tool::Degenerated(l)) continue;
+        TopoDS_Vertex l0, l1;
+        TopExp::Vertices(l, l0, l1);
+        if(!vertexCurves.IsBound(l0))
+          vertexCurves.Bind(l0, std::vector<TopoDS_Edge>());
+        std::vector<TopoDS_Edge> &list = vertexCurves.ChangeFind(l0);
+        TopoDS_Edge shared;
+        for(auto &s : list) {
+          TopoDS_Vertex s0, s1;
+          TopExp::Vertices(s, s0, s1);
+          if(s1.IsSame(l1)) shared = s;
+        }
+        if(shared.IsNull())
+          list.push_back(TopoDS::Edge(l.Oriented(TopAbs_FORWARD)));
+        else if(!shared.IsSame(l)) {
+          double f, ll;
+          Handle(Geom2d_Curve) c = BRep_Tool::CurveOnSurface(
+            TopoDS::Edge(l.Oriented(TopAbs_FORWARD)), face, f, ll);
+          b.UpdateEdge(shared, c, face, tol);
+          reshape->Replace(l.Oriented(TopAbs_FORWARD),
+                           shared.Oriented(TopAbs_FORWARD));
+        }
+      }
+      TopoDS_Shape s = reshape->Apply(face);
+      sides.Bind(o, s);
+      return s;
+    };
+
+    // the solids
+    for(std::size_t i = 0; i < faces.size(); i++) {
+      TopoDS_Shell shell;
+      b.MakeShell(shell);
+      b.Add(shell, faces[i]);
+      b.Add(shell, tops[i]);
+      std::vector<TopoDS_Shape> lat;
+      NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> emap;
+      TopExp::MapShapes(faces[i], TopAbs_EDGE, emap);
+      for(int j = 1; j <= emap.Extent(); j++) {
+        TopoDS_Edge edge = TopoDS::Edge(emap(j));
+        // (no side face for a seam, inside the volume)
+        if(BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, faces[i]))
+          continue;
+        TopoDS_Shape s = sideFace(edge, offsetEdge(edge, i));
+        b.Add(shell, s);
+        lat.push_back(s);
+      }
+      TopoDS_Solid solid;
+      b.MakeSolid(solid);
+      if(lat.empty()) {
+        // a closed face (e.g. a sphere) and its offset bound the volume
+        // separately: two shells, the faces pointing away from the volume,
+        // which is on the side of the face the offset goes to
+        TopoDS_Shell s1, s2;
+        b.MakeShell(s1);
+        b.Add(s1, thickness > 0 ? faces[i].Reversed() : faces[i]);
+        b.MakeShell(s2);
+        b.Add(s2, thickness > 0 ? tops[i] : tops[i].Reversed());
+        b.Add(solid, s1);
+        b.Add(solid, s2);
+      }
+      else {
+        ShapeFix_Shell fix(shell);
+        fix.FixFaceMode() = 0;
+        fix.Perform();
+        b.Add(solid, fix.Shell());
+        BRepLib::OrientClosedSolid(solid);
+      }
+      b.Add(result, solid);
+      top.push_back(tops[i]);
+      body.push_back(solid);
+      lateral.push_back(lat);
+    }
+
+    // the extruded meshes: each face with its own motion
+    if(e) {
+      const std::vector<double> f = {0., 1.};
+      for(std::size_t i = 0; i < faces.size(); i++) {
+        auto law = std::make_shared<OffsetLaw>(surf[i], offsetSurf[i], locs[i]);
+        auto add = [&](int d, const TopoDS_Shape &s, int mode, int sd,
+                       const TopoDS_Shape &src) {
+          _attributes->insert(new OCCAttributes(
+            d, s, sweptParams(e, mode, law, f, 0., 1.), sd, src));
+        };
+        add(3, body[i], EXTRUDED_ENTITY, 2, faces[i]);
+        add(2, top[i], COPIED_ENTITY, 2, faces[i]);
+        NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> emap,
+          vmap;
+        TopExp::MapShapes(faces[i], TopAbs_EDGE, emap);
+        TopExp::MapShapes(faces[i], TopAbs_VERTEX, vmap);
+        for(int j = 1; j <= emap.Extent(); j++) {
+          TopoDS_Edge edge = TopoDS::Edge(emap(j));
+          TopoDS_Edge o = offsetEdge(edge, i);
+          add(1, o, COPIED_ENTITY, 1, edge);
+          if(sides.IsBound(o)) add(2, sides.Find(o), EXTRUDED_ENTITY, 1, edge);
+        }
+        for(int j = 1; j <= vmap.Extent(); j++) {
+          TopoDS_Vertex v = TopoDS::Vertex(vmap(j));
+          TopoDS_Vertex w = offsetVertex(v, i);
+          if(!vertexCurves.IsBound(v)) continue;
+          for(auto &l : vertexCurves.Find(v)) {
+            TopoDS_Vertex l0, l1;
+            TopExp::Vertices(l, l0, l1);
+            if(l1.IsSame(w)) add(1, l, EXTRUDED_ENTITY, 0, v);
+          }
+          double lc = _attributes->getMeshSize(0, v);
+          if(lc > 0 && lc < MAX_LC)
+            _attributes->insert(new OCCAttributes(0, w, lc));
+        }
+      }
+    }
+  } catch(Standard_Failure &err) {
+    Msg::Error("OpenCASCADE exception %s", err.GetMessageString());
+    return false;
+  }
+
+  _multiBind(result, -1, outDimTags, true, true);
+
+  // return entities in the same order as the extrusions
+  outDimTags.clear();
+  for(std::size_t i = 0; i < top.size(); i++) {
+    if(_isBound(2, top[i]))
+      outDimTags.push_back(std::make_pair(2, _find(2, top[i])));
+    if(_isBound(3, body[i]))
+      outDimTags.push_back(std::make_pair(3, _find(3, body[i])));
+    if(CTX::instance()->geom.extrudeReturnLateral) {
+      for(auto &l : lateral[i])
+        if(_isBound(2, l)) outDimTags.push_back(std::make_pair(2, _find(2, l)));
+    }
+  }
+  return true;
 }
 
 bool OCC_Internals::_fillet(int mode, const std::vector<int> &volumeTags,

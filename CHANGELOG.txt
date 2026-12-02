@@ -24,8 +24,11 @@ implementation with support in the API and MSH4.2 format, which replaces the old
 polygon/polyhedron elements, levelset commands and Plugin(CutMesh); new
 Plugin(NonConformalRefinement) and Plugin(DualMesh); new experimental
 Plugin(BoundaryLayer), which inserts boundary layers into an existing 2D or 3D
-mesh; improved export of views on several meshes (one file per mesh, plus a
-name.ext.geo script to read them back); the Extend mesh size field is now
+mesh; new offset of surfaces along their normal with the OpenCASCADE kernel
+(occ.offset, Extrude ... Using Normal), and extruded meshes of OpenCASCADE pipes
+and offsets; OpenCASCADE pipes now start at the extruded entities instead of
+copies of them; improved export of views on several meshes (one file per mesh,
+plus a name.ext.geo script to read them back); the Extend mesh size field is now
 applied per entity and takes an element growth rate as input; rewritten
 AutomaticMeshSizeField using a self-contained octree implementation; improved
 XAO export that preserves entity tags; new VTK/Paraview IO for meshes and

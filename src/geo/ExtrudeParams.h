@@ -8,6 +8,7 @@
 
 #include <vector>
 #include <map>
+#include <memory>
 #include <string>
 #include "SmoothData.h"
 #include "SPoint3.h"
@@ -22,6 +23,17 @@
 #define ROTATE 2
 #define TRANSLATE_ROTATE 3
 #define BOUNDARY_LAYER 4
+#define SWEEP 5
+
+// The motion of the points of a swept profile (an OpenCASCADE pipe or offset):
+// move() takes a point of the profile at the fraction a of the sweep to where
+// it is at the fraction b
+class ExtrudeLaw {
+public:
+  virtual ~ExtrudeLaw() {}
+  virtual void move(double a, double b, double &x, double &y,
+                    double &z) const = 0;
+};
 
 class ExtrudeParams {
 public:
@@ -51,7 +63,12 @@ public:
     int Source;
     double trans[3];
     double axe[3], pt[3], angle;
+    // SWEEP: the part [range[0], range[1]] of the sweep the entity spans
+    double range[2];
   } geo;
+  // SWEEP: the motion, shared by the entities of the sweep
+  std::shared_ptr<ExtrudeLaw> law;
+  void fillSweep(std::shared_ptr<ExtrudeLaw> l, double a, double b);
 
   // Added by Trevor Strickler: to scale last layer size locally. If one section
   // of the boundary layer index = 0 or 1 is not supposed to be scaled...that

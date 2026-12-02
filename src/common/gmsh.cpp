@@ -7424,16 +7424,34 @@ GMSH_API void gmsh::model::occ::revolve(
   if(e) delete e;
 }
 
-GMSH_API void gmsh::model::occ::addPipe(const vectorpair &dimTags,
-                                        const int wireTag,
-                                        vectorpair &outDimTags,
-                                        const std::string &trihedron)
+GMSH_API void gmsh::model::occ::offset(const vectorpair &dimTags,
+                                       const double thickness,
+                                       vectorpair &outDimTags,
+                                       const std::vector<int> &numElements,
+                                       const std::vector<double> &heights,
+                                       const bool recombine)
 {
   if(!_checkInit()) return;
   _createOcc();
   outDimTags.clear();
+  ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
+  GModel::current()->getOCCInternals()->offset(dimTags, thickness, outDimTags,
+                                               e);
+  if(e) delete e;
+}
+
+GMSH_API void gmsh::model::occ::addPipe(
+  const vectorpair &dimTags, const int wireTag, vectorpair &outDimTags,
+  const std::string &trihedron, const std::vector<int> &numElements,
+  const std::vector<double> &heights, const bool recombine)
+{
+  if(!_checkInit()) return;
+  _createOcc();
+  outDimTags.clear();
+  ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
   GModel::current()->getOCCInternals()->addPipe(dimTags, wireTag, outDimTags,
-                                                trihedron);
+                                                trihedron, e);
+  if(e) delete e;
 }
 
 GMSH_API void gmsh::model::occ::fillet(const std::vector<int> &volumeTags,

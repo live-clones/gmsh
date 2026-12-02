@@ -5708,6 +5708,39 @@ namespace gmsh { // Top-level functions
         gmshFree(api_heights_);
       }
 
+      // gmsh::model::occ::offset
+      //
+      // Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+      // the OpenCASCADE CAD representation along their normal, by `thickness',
+      // creating one volume for each surface (the volumes of surfaces sharing a
+      // curve share the surface of the curve). Return the offset entities in
+      // `outDimTags', as for `extrude': for each surface, the offset surface, the
+      // volume and the lateral surfaces (if
+      // `Geometry.ExtrudeReturnLateralEntities' is set). If the `numElements'
+      // vector is not empty, also extrude the mesh: the entries in `numElements'
+      // give the number of elements in each layer. If the `height' vector is not
+      // empty, it provides the (cumulative) height of the different layers,
+      // normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+      inline void offset(const gmsh::vectorpair & dimTags,
+                         const double thickness,
+                         gmsh::vectorpair & outDimTags,
+                         const std::vector<int> & numElements = std::vector<int>(),
+                         const std::vector<double> & heights = std::vector<double>(),
+                         const bool recombine = false)
+      {
+        int ierr = 0;
+        int *api_dimTags_; size_t api_dimTags_n_; vectorpair2intptr(dimTags, &api_dimTags_, &api_dimTags_n_);
+        int *api_outDimTags_; size_t api_outDimTags_n_;
+        int *api_numElements_; size_t api_numElements_n_; vector2ptr(numElements, &api_numElements_, &api_numElements_n_);
+        double *api_heights_; size_t api_heights_n_; vector2ptr(heights, &api_heights_, &api_heights_n_);
+        gmshModelOccOffset(api_dimTags_, api_dimTags_n_, thickness, &api_outDimTags_, &api_outDimTags_n_, api_numElements_, api_numElements_n_, api_heights_, api_heights_n_, (int)recombine, &ierr);
+        if(ierr) throwLastError();
+        gmshFree(api_dimTags_);
+        outDimTags.resize(api_outDimTags_n_ / 2); for(size_t i = 0; i < api_outDimTags_n_ / 2; ++i){ outDimTags[i].first = api_outDimTags_[i * 2 + 0]; outDimTags[i].second = api_outDimTags_[i * 2 + 1]; } gmshFree(api_outDimTags_);
+        gmshFree(api_numElements_);
+        gmshFree(api_heights_);
+      }
+
       // gmsh::model::occ::addPipe
       //
       // Add a pipe in the OpenCASCADE CAD representation, by extruding the
@@ -5720,19 +5753,32 @@ namespace gmsh { // Top-level functions
       // `extrude': for each entity, the entity at the end of the wire, the swept
       // entity and the lateral entities (if
       // `Geometry.ExtrudeReturnLateralEntities' is set). For a curve or a point
-      // along a wire of several curves, only the swept entities are returned.
+      // along a wire of several curves, only the swept entities are returned. If
+      // the `numElements' vector is not empty, also extrude the mesh: the entries
+      // in `numElements' give the number of elements in each layer, the layers
+      // being measured along the length of the wire. If the `height' vector is not
+      // empty, it provides the (cumulative) height of the different layers,
+      // normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+      // The mesh can only be extruded if the profile is at the start of the wire.
       inline void addPipe(const gmsh::vectorpair & dimTags,
                           const int wireTag,
                           gmsh::vectorpair & outDimTags,
-                          const std::string & trihedron = "")
+                          const std::string & trihedron = "",
+                          const std::vector<int> & numElements = std::vector<int>(),
+                          const std::vector<double> & heights = std::vector<double>(),
+                          const bool recombine = false)
       {
         int ierr = 0;
         int *api_dimTags_; size_t api_dimTags_n_; vectorpair2intptr(dimTags, &api_dimTags_, &api_dimTags_n_);
         int *api_outDimTags_; size_t api_outDimTags_n_;
-        gmshModelOccAddPipe(api_dimTags_, api_dimTags_n_, wireTag, &api_outDimTags_, &api_outDimTags_n_, trihedron.c_str(), &ierr);
+        int *api_numElements_; size_t api_numElements_n_; vector2ptr(numElements, &api_numElements_, &api_numElements_n_);
+        double *api_heights_; size_t api_heights_n_; vector2ptr(heights, &api_heights_, &api_heights_n_);
+        gmshModelOccAddPipe(api_dimTags_, api_dimTags_n_, wireTag, &api_outDimTags_, &api_outDimTags_n_, trihedron.c_str(), api_numElements_, api_numElements_n_, api_heights_, api_heights_n_, (int)recombine, &ierr);
         if(ierr) throwLastError();
         gmshFree(api_dimTags_);
         outDimTags.resize(api_outDimTags_n_ / 2); for(size_t i = 0; i < api_outDimTags_n_ / 2; ++i){ outDimTags[i].first = api_outDimTags_[i * 2 + 0]; outDimTags[i].second = api_outDimTags_[i * 2 + 1]; } gmshFree(api_outDimTags_);
+        gmshFree(api_numElements_);
+        gmshFree(api_heights_);
       }
 
       // gmsh::model::occ::fillet

@@ -29,6 +29,16 @@ ExtrudeParams::ExtrudeParams(int ModeEx)
   mesh.ScaleLast = false;
   mesh.ViewIndex = -1;
   mesh.BoundaryLayerIndex = 0;
+  geo.range[0] = 0.;
+  geo.range[1] = 1.;
+}
+
+void ExtrudeParams::fillSweep(std::shared_ptr<ExtrudeLaw> l, double a, double b)
+{
+  fill(SWEEP, 0., 0., 0., 0., 0., 0., 0., 0., 0., 0.);
+  law = l;
+  geo.range[0] = a;
+  geo.range[1] = b;
 }
 
 void ExtrudeParams::fill(int type, double T0, double T1, double T2, double A0,
@@ -114,6 +124,11 @@ void ExtrudeParams::Extrude(double t, double &x, double &y, double &z)
     x += n[0] * t;
     y += n[1] * t;
     z += n[2] * t;
+    break;
+  case SWEEP:
+    if(law)
+      law->move(geo.range[0], geo.range[0] + t * (geo.range[1] - geo.range[0]),
+                x, y, z);
     break;
   default: Msg::Error("Unknown extrusion type"); break;
   }

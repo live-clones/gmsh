@@ -3090,6 +3090,25 @@ GMSH_API void gmshModelOccRevolve(const int * dimTags, const size_t dimTags_n,
                                   const int recombine,
                                   int * ierr);
 
+/* Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+ * the OpenCASCADE CAD representation along their normal, by `thickness',
+ * creating one volume for each surface (the volumes of surfaces sharing a
+ * curve share the surface of the curve). Return the offset entities in
+ * `outDimTags', as for `extrude': for each surface, the offset surface, the
+ * volume and the lateral surfaces (if `Geometry.ExtrudeReturnLateralEntities'
+ * is set). If the `numElements' vector is not empty, also extrude the mesh:
+ * the entries in `numElements' give the number of elements in each layer. If
+ * the `height' vector is not empty, it provides the (cumulative) height of
+ * the different layers, normalized to 1. If `recombine' is set, recombine the
+ * mesh in the layers. */
+GMSH_API void gmshModelOccOffset(const int * dimTags, const size_t dimTags_n,
+                                 const double thickness,
+                                 int ** outDimTags, size_t * outDimTags_n,
+                                 const int * numElements, const size_t numElements_n,
+                                 const double * heights, const size_t heights_n,
+                                 const int recombine,
+                                 int * ierr);
+
 /* Add a pipe in the OpenCASCADE CAD representation, by extruding the entities
  * `dimTags' (given as a vector of (dim, tag) pairs) along the wire `wireTag'.
  * The type of sweep can be specified with `trihedron' (possible values:
@@ -3100,11 +3119,20 @@ GMSH_API void gmshModelOccRevolve(const int * dimTags, const size_t dimTags_n,
  * `extrude': for each entity, the entity at the end of the wire, the swept
  * entity and the lateral entities (if `Geometry.ExtrudeReturnLateralEntities'
  * is set). For a curve or a point along a wire of several curves, only the
- * swept entities are returned. */
+ * swept entities are returned. If the `numElements' vector is not empty, also
+ * extrude the mesh: the entries in `numElements' give the number of elements
+ * in each layer, the layers being measured along the length of the wire. If
+ * the `height' vector is not empty, it provides the (cumulative) height of
+ * the different layers, normalized to 1. If `recombine' is set, recombine the
+ * mesh in the layers. The mesh can only be extruded if the profile is at the
+ * start of the wire. */
 GMSH_API void gmshModelOccAddPipe(const int * dimTags, const size_t dimTags_n,
                                   const int wireTag,
                                   int ** outDimTags, size_t * outDimTags_n,
                                   const char * trihedron,
+                                  const int * numElements, const size_t numElements_n,
+                                  const double * heights, const size_t heights_n,
+                                  const int recombine,
                                   int * ierr);
 
 /* Fillet the volumes `volumeTags' on the curves `curveTags' with radii

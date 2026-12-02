@@ -48,6 +48,19 @@ static void copyMesh(GEdge *from, GEdge *to)
   ExtrudeParams *ep = to->meshAttributes.extrude;
 
   int direction = (ep->geo.Source > 0) ? 1 : -1;
+  if(ep->geo.Type == SWEEP && from->getBeginVertex() &&
+     !from->getBeginVertex()->mesh_vertices.empty()) {
+    // the copy goes the way the start of its source is taken to
+    MVertex *v = from->getBeginVertex()->mesh_vertices[0];
+    double x = v->x(), y = v->y(), z = v->z();
+    ep->Extrude(ep->mesh.NbLayer - 1, ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1],
+                x, y, z);
+    SPoint3 p(x, y, z);
+    direction = (p.distance(to->getBeginVertex()->xyz()) <=
+                 p.distance(to->getEndVertex()->xyz())) ?
+                  1 :
+                  -1;
+  }
 
   Range<double> u_bounds = from->parBounds(0);
   double u_min = u_bounds.low();

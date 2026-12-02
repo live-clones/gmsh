@@ -3593,6 +3593,13 @@ Extrude entities in @var{extrude-list} along the given wire, returning the
 same entities as the other extrusions. Only available with the OpenCASCADE
 geometry kernel.
 
+@item Extrude @{ @var{extrude-list} @} Using Normal @{ @var{expression} @}
+Offset the surfaces in @var{extrude-list} along their normal by the
+thickness @var{expression}, creating a volume for each surface (the volumes
+of surfaces sharing a curve share the surface of that curve), and returning
+the same entities as the other extrusions. Only available with the
+OpenCASCADE geometry kernel.
+
 @item ThruSections @{ @var{expression-list} @}
 Create surfaces through the given curve loops or
 wires. @code{ThruSections} is only available with the OpenCASCADE
@@ -4099,6 +4106,18 @@ rotation (@pxref{Extrusions}). The @var{layers} option is defined as
 above. With the built-in geometry kernel the angle should be strictly
 smaller than Pi. With the OpenCASCADE kernel the angle should be
 strictly smaller than 2 Pi.
+
+@item Extrude @{ @var{extrude-list} @var{layers} @} Using Wire @{ @var{expression-list} @}
+Extrude both the geometry and the mesh along a wire (@pxref{Extrusions}).
+The @var{layers} option is defined as above, the heights being measured
+along the length of the wire. The mesh can only be extruded if the
+entities are at the start of the wire. Only available with the OpenCASCADE
+geometry kernel.
+
+@item Extrude @{ @var{extrude-list} @var{layers} @} Using Normal @{ @var{expression} @}
+Offset both the geometry and the mesh of surfaces along their normal
+(@pxref{Extrusions}). The @var{layers} option is defined as above. Only
+available with the OpenCASCADE geometry kernel.
 
 @item Extrude @{ Surface @{ @var{expression-list} @}; @var{layers} < Using Index[@var{expr}]; > < Using View[@var{expr}]; > < ScaleLastLayer; > @}
 Extrude a ``topological'' boundary layer from the specified surfaces. If

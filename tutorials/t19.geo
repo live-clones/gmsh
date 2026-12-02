@@ -52,9 +52,7 @@ Rotate {{1, 0, 0}, {0, 0, 0}, Pi/2} { Surface{1000}; }
 // We extrude the disk along the spline to create a pipe:
 Extrude { Surface{1000}; } Using Wire {1000}
 
-// We delete the source surface, and increase the number of sub-edges for a
-// nicer display of the geometry:
-Delete{ Surface{1000}; }
+// We increase the number of sub-edges for a nicer display of the geometry:
 Geometry.NumSubEdges = 1000;
 
 // We can activate the calculation of mesh element sizes based on curvature

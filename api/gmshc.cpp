@@ -4033,7 +4033,7 @@ GMSH_API void gmshModelOccRevolve(const int * dimTags, const size_t dimTags_n, c
   }
 }
 
-GMSH_API void gmshModelOccAddPipe(const int * dimTags, const size_t dimTags_n, const int wireTag, int ** outDimTags, size_t * outDimTags_n, const char * trihedron, int * ierr)
+GMSH_API void gmshModelOccOffset(const int * dimTags, const size_t dimTags_n, const double thickness, int ** outDimTags, size_t * outDimTags_n, const int * numElements, const size_t numElements_n, const double * heights, const size_t heights_n, const int recombine, int * ierr)
 {
   if(ierr) *ierr = 0;
   try {
@@ -4043,7 +4043,29 @@ GMSH_API void gmshModelOccAddPipe(const int * dimTags, const size_t dimTags_n, c
       api_dimTags_[i].second = dimTags[i * 2 + 1];
     }
     gmsh::vectorpair api_outDimTags_;
-    gmsh::model::occ::addPipe(api_dimTags_, wireTag, api_outDimTags_, trihedron);
+    std::vector<int> api_numElements_(numElements, numElements + numElements_n);
+    std::vector<double> api_heights_(heights, heights + heights_n);
+    gmsh::model::occ::offset(api_dimTags_, thickness, api_outDimTags_, api_numElements_, api_heights_, recombine);
+    vectorpair2intptr(api_outDimTags_, outDimTags, outDimTags_n);
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
+GMSH_API void gmshModelOccAddPipe(const int * dimTags, const size_t dimTags_n, const int wireTag, int ** outDimTags, size_t * outDimTags_n, const char * trihedron, const int * numElements, const size_t numElements_n, const double * heights, const size_t heights_n, const int recombine, int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::vectorpair api_dimTags_(dimTags_n/2);
+    for(size_t i = 0; i < dimTags_n/2; ++i){
+      api_dimTags_[i].first = dimTags[i * 2 + 0];
+      api_dimTags_[i].second = dimTags[i * 2 + 1];
+    }
+    gmsh::vectorpair api_outDimTags_;
+    std::vector<int> api_numElements_(numElements, numElements + numElements_n);
+    std::vector<double> api_heights_(heights, heights + heights_n);
+    gmsh::model::occ::addPipe(api_dimTags_, wireTag, api_outDimTags_, trihedron, api_numElements_, api_heights_, recombine);
     vectorpair2intptr(api_outDimTags_, outDimTags, outDimTags_n);
   }
   catch(...){

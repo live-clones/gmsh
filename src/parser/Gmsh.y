@@ -271,7 +271,7 @@ static int surfaceSphereCenter(List_T *constraints)
 
 %type <d> FExpr FExpr_Single DefineStruct NameStruct_Arg GetForced_Default
 %type <d> LoopOptions
-%type <v> VExpr VExpr_Single CircleOptions TransfiniteType
+%type <v> VExpr VExpr_Single CircleOptions TransfiniteType ExtrudeUsing
 %type <i> NumericAffectation NumericIncrement BooleanOperator BooleanOption
 %type <i> PhysicalId_per_dim_entity GeoEntity GeoEntity123 GeoEntity12 GeoEntity012
 %type <i> TransfiniteArrangement RecombineAngle
@@ -312,6 +312,9 @@ static int surfaceSphereCenter(List_T *constraints)
 %left    '(' ')' '[' ']' '{' '}' '.' '#'
 %left    '~'
 %left    tSCOPE
+// (an extrusion followed by "Using" takes it as its pipe or offset)
+%nonassoc NOUSING
+%nonassoc tUsing
 
 %start All
 
@@ -370,7 +373,9 @@ GeoFormatItem :
   | Colorify    { return 1; }
   | SetPartition{ return 1; }
   | Visibility  { return 1; }
-  | Extrude     { List_Delete($1); return 1; }
+  // (an extrusion that may be followed by "Using" has read the next token:
+  // returning would lose it)
+  | Extrude     { List_Delete($1); if(yychar == YYEMPTY) return 1; }
   | Boolean     { List_Delete($1); return 1; }
   | BooleanShape{ return 1; }
   | Constraints { return 1; }
@@ -3834,17 +3839,47 @@ Extrude :
       extr.mesh.QuadToTri = NO_QUADTRI;
       extr.mesh.ScaleLast = false;
     }
-                       ExtrudeParameters '}'
+                       ExtrudeParameters '}' ExtrudeUsing
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($3, inDimTags);
       bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+      if($7[0] == 1 || $7[0] == 2){ // pipe or offset, with extruded meshes
+        if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+          if($7[0] == 1)
+            r = GModel::current()->getOCCInternals()->addPipe
+              (inDimTags, (int)$7[1], outDimTags, "", &extr);
+          else
+            r = GModel::current()->getOCCInternals()->offset
+              (inDimTags, $7[1], outDimTags, &extr);
+        }
+        else{
+          yymsg(0, "%s only available with OpenCASCADE geometry kernel",
+                $7[0] == 1 ? "Pipe" : "Offset");
+        }
+      }
+      else if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         yymsg(0, "Boundary layer extrusion not available with OpenCASCADE geometry kernel");
       }
       else{
         r = GModel::current()->getGEOInternals()->boundaryLayer
           (inDimTags, outDimTags, &extr);
+      }
+      if(!r) yymsg(0, "Could not extrude shapes");
+      $$ = $3;
+      List_Reset($$);
+      VectorOfPairs2ListOfShapes(outDimTags, $$);
+    }
+  | tExtrude '{' ListOfShapes '}' tUsing tNormal '{' FExpr '}'
+    {
+      std::vector<std::pair<int, int> > inDimTags, outDimTags;
+      ListOfShapes2VectorOfPairs($3, inDimTags);
+      bool r = true;
+      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+        r = GModel::current()->getOCCInternals()->offset(inDimTags, $8, outDimTags);
+      }
+      else{
+        yymsg(0, "Offset only available with OpenCASCADE geometry kernel");
       }
       if(!r) yymsg(0, "Could not extrude shapes");
       $$ = $3;
@@ -3961,6 +3996,22 @@ Extrude :
       List_Delete($6);
       List_Delete($9);
       List_Delete($12);
+    }
+;
+
+ExtrudeUsing :
+    // nothing: boundary layer
+    %prec NOUSING
+    {
+      $$[0] = 0.; $$[1] = 0.;
+    }
+  | tUsing tWire '{' FExpr '}'
+    {
+      $$[0] = 1.; $$[1] = $4;
+    }
+  | tUsing tNormal '{' FExpr '}'
+    {
+      $$[0] = 2.; $$[1] = $4;
     }
 ;
 

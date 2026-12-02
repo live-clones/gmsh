@@ -3450,6 +3450,26 @@ namespace gmsh { // Top-level functions
                             const std::vector<double> & heights = std::vector<double>(),
                             const bool recombine = false);
 
+      // gmsh::model::occ::offset
+      //
+      // Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+      // the OpenCASCADE CAD representation along their normal, by `thickness',
+      // creating one volume for each surface (the volumes of surfaces sharing a
+      // curve share the surface of the curve). Return the offset entities in
+      // `outDimTags', as for `extrude': for each surface, the offset surface, the
+      // volume and the lateral surfaces (if
+      // `Geometry.ExtrudeReturnLateralEntities' is set). If the `numElements'
+      // vector is not empty, also extrude the mesh: the entries in `numElements'
+      // give the number of elements in each layer. If the `height' vector is not
+      // empty, it provides the (cumulative) height of the different layers,
+      // normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+      GMSH_API void offset(const gmsh::vectorpair & dimTags,
+                           const double thickness,
+                           gmsh::vectorpair & outDimTags,
+                           const std::vector<int> & numElements = std::vector<int>(),
+                           const std::vector<double> & heights = std::vector<double>(),
+                           const bool recombine = false);
+
       // gmsh::model::occ::addPipe
       //
       // Add a pipe in the OpenCASCADE CAD representation, by extruding the
@@ -3462,11 +3482,20 @@ namespace gmsh { // Top-level functions
       // `extrude': for each entity, the entity at the end of the wire, the swept
       // entity and the lateral entities (if
       // `Geometry.ExtrudeReturnLateralEntities' is set). For a curve or a point
-      // along a wire of several curves, only the swept entities are returned.
+      // along a wire of several curves, only the swept entities are returned. If
+      // the `numElements' vector is not empty, also extrude the mesh: the entries
+      // in `numElements' give the number of elements in each layer, the layers
+      // being measured along the length of the wire. If the `height' vector is not
+      // empty, it provides the (cumulative) height of the different layers,
+      // normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+      // The mesh can only be extruded if the profile is at the start of the wire.
       GMSH_API void addPipe(const gmsh::vectorpair & dimTags,
                             const int wireTag,
                             gmsh::vectorpair & outDimTags,
-                            const std::string & trihedron = "");
+                            const std::string & trihedron = "",
+                            const std::vector<int> & numElements = std::vector<int>(),
+                            const std::vector<double> & heights = std::vector<double>(),
+                            const bool recombine = false);
 
       // gmsh::model::occ::fillet
       //

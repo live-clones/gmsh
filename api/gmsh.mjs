@@ -7017,7 +7017,40 @@ export function wrapGmsh(Module) {
   };
 
   /**
-   * gmsh.model.occ.addPipe(dimTags, wireTag, trihedron = "")
+   * gmsh.model.occ.offset(dimTags, thickness, numElements = [], heights = [], recombine = false)
+   *
+   * Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+   * the OpenCASCADE CAD representation along their normal, by `thickness',
+   * creating one volume for each surface (the volumes of surfaces sharing a
+   * curve share the surface of the curve). Return the offset entities in
+   * `outDimTags', as for `extrude': for each surface, the offset surface, the
+   * volume and the lateral surfaces (if
+   * `Geometry.ExtrudeReturnLateralEntities' is set). If the `numElements'
+   * vector is not empty, also extrude the mesh: the entries in `numElements'
+   * give the number of elements in each layer. If the `height' vector is not
+   * empty, it provides the (cumulative) height of the different layers,
+   * normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+   *
+   * Return `outDimTags'.
+   */
+  gmsh.model.occ.offset = function(dimTags, thickness, numElements = [], heights = [], recombine = false) {
+    const tmp = [];
+    try {
+      const [api_dimTags_, api_dimTags_n] = _ivectorpair(dimTags, tmp);
+      const api_outDimTags_ = _alloc(2 * _PS, tmp);
+      const [api_numElements_, api_numElements_n] = _ivector(numElements, 'int', tmp);
+      const [api_heights_, api_heights_n] = _ivector(heights, 'double', tmp);
+      M._gmshModelOccOffset(_P(api_dimTags_), _S(api_dimTags_n), thickness, _P(api_outDimTags_), _P(api_outDimTags_ + _PS), _P(api_numElements_), _S(api_numElements_n), _P(api_heights_), _S(api_heights_n), recombine ? 1 : 0, _P(ierr));
+      _check();
+      return _ovectorpair(api_outDimTags_);
+    }
+    finally {
+      tmp.forEach((p) => M._free(p));
+    }
+  };
+
+  /**
+   * gmsh.model.occ.addPipe(dimTags, wireTag, trihedron = "", numElements = [], heights = [], recombine = false)
    *
    * Add a pipe in the OpenCASCADE CAD representation, by extruding the
    * entities `dimTags' (given as a vector of (dim, tag) pairs) along the wire
@@ -7029,17 +7062,25 @@ export function wrapGmsh(Module) {
    * `outDimTags', as for `extrude': for each entity, the entity at the end of
    * the wire, the swept entity and the lateral entities (if
    * `Geometry.ExtrudeReturnLateralEntities' is set). For a curve or a point
-   * along a wire of several curves, only the swept entities are returned.
+   * along a wire of several curves, only the swept entities are returned. If
+   * the `numElements' vector is not empty, also extrude the mesh: the entries
+   * in `numElements' give the number of elements in each layer, the layers
+   * being measured along the length of the wire. If the `height' vector is
+   * not empty, it provides the (cumulative) height of the different layers,
+   * normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+   * The mesh can only be extruded if the profile is at the start of the wire.
    *
    * Return `outDimTags'.
    */
-  gmsh.model.occ.addPipe = function(dimTags, wireTag, trihedron = "") {
+  gmsh.model.occ.addPipe = function(dimTags, wireTag, trihedron = "", numElements = [], heights = [], recombine = false) {
     const tmp = [];
     try {
       const [api_dimTags_, api_dimTags_n] = _ivectorpair(dimTags, tmp);
       const api_outDimTags_ = _alloc(2 * _PS, tmp);
       const api_trihedron_ = _istring(trihedron, tmp);
-      M._gmshModelOccAddPipe(_P(api_dimTags_), _S(api_dimTags_n), wireTag, _P(api_outDimTags_), _P(api_outDimTags_ + _PS), _P(api_trihedron_), _P(ierr));
+      const [api_numElements_, api_numElements_n] = _ivector(numElements, 'int', tmp);
+      const [api_heights_, api_heights_n] = _ivector(heights, 'double', tmp);
+      M._gmshModelOccAddPipe(_P(api_dimTags_), _S(api_dimTags_n), wireTag, _P(api_outDimTags_), _P(api_outDimTags_ + _PS), _P(api_trihedron_), _P(api_numElements_), _S(api_numElements_n), _P(api_heights_), _S(api_heights_n), recombine ? 1 : 0, _P(ierr));
       _check();
       return _ovectorpair(api_outDimTags_);
     }

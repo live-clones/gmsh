@@ -7886,7 +7886,46 @@ function revolve(dimTags, x, y, z, ax, ay, az, angle, numElements = Cint[], heig
 end
 
 """
-    gmsh.model.occ.addPipe(dimTags, wireTag, trihedron = "")
+    gmsh.model.occ.offset(dimTags, thickness, numElements = Cint[], heights = Cdouble[], recombine = false)
+
+Offset the surfaces `dimTags` (given as a vector of (dim, tag) pairs) in the
+OpenCASCADE CAD representation along their normal, by `thickness`, creating one
+volume for each surface (the volumes of surfaces sharing a curve share the
+surface of the curve). Return the offset entities in `outDimTags`, as for
+`extrude`: for each surface, the offset surface, the volume and the lateral
+surfaces (if `Geometry.ExtrudeReturnLateralEntities` is set). If the
+`numElements` vector is not empty, also extrude the mesh: the entries in
+`numElements` give the number of elements in each layer. If the `height` vector
+is not empty, it provides the (cumulative) height of the different layers,
+normalized to 1. If `recombine` is set, recombine the mesh in the layers.
+
+Return `outDimTags`.
+
+Types:
+ - `dimTags`: vector of pairs of integers
+ - `thickness`: double
+ - `outDimTags`: vector of pairs of integers
+ - `numElements`: vector of integers
+ - `heights`: vector of doubles
+ - `recombine`: boolean
+"""
+function offset(dimTags, thickness, numElements = Cint[], heights = Cdouble[], recombine = false)
+    api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
+    api_dimTags_n_ = length(api_dimTags_)
+    api_outDimTags_ = Ref{Ptr{Cint}}()
+    api_outDimTags_n_ = Ref{Csize_t}()
+    ierr = Ref{Cint}()
+    ccall((:gmshModelOccOffset, gmsh.lib), Cvoid,
+          (Ptr{Cint}, Csize_t, Cdouble, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Ptr{Cint}),
+          api_dimTags_, api_dimTags_n_, thickness, api_outDimTags_, api_outDimTags_n_, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    tmp_api_outDimTags_ = unsafe_wrap(Array, api_outDimTags_[], api_outDimTags_n_[], own = true)
+    outDimTags = [ (tmp_api_outDimTags_[i], tmp_api_outDimTags_[i+1]) for i in 1:2:length(tmp_api_outDimTags_) ]
+    return outDimTags
+end
+
+"""
+    gmsh.model.occ.addPipe(dimTags, wireTag, trihedron = "", numElements = Cint[], heights = Cdouble[], recombine = false)
 
 Add a pipe in the OpenCASCADE CAD representation, by extruding the entities
 `dimTags` (given as a vector of (dim, tag) pairs) along the wire `wireTag`. The
@@ -7897,7 +7936,13 @@ type of sweep can be specified with `trihedron` (possible values:
 assumed. Return the pipe in `outDimTags`, as for `extrude`: for each entity, the
 entity at the end of the wire, the swept entity and the lateral entities (if
 `Geometry.ExtrudeReturnLateralEntities` is set). For a curve or a point along a
-wire of several curves, only the swept entities are returned.
+wire of several curves, only the swept entities are returned. If the
+`numElements` vector is not empty, also extrude the mesh: the entries in
+`numElements` give the number of elements in each layer, the layers being
+measured along the length of the wire. If the `height` vector is not empty, it
+provides the (cumulative) height of the different layers, normalized to 1. If
+`recombine` is set, recombine the mesh in the layers. The mesh can only be
+extruded if the profile is at the start of the wire.
 
 Return `outDimTags`.
 
@@ -7906,16 +7951,19 @@ Types:
  - `wireTag`: integer
  - `outDimTags`: vector of pairs of integers
  - `trihedron`: string
+ - `numElements`: vector of integers
+ - `heights`: vector of doubles
+ - `recombine`: boolean
 """
-function addPipe(dimTags, wireTag, trihedron = "")
+function addPipe(dimTags, wireTag, trihedron = "", numElements = Cint[], heights = Cdouble[], recombine = false)
     api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
     api_dimTags_n_ = length(api_dimTags_)
     api_outDimTags_ = Ref{Ptr{Cint}}()
     api_outDimTags_n_ = Ref{Csize_t}()
     ierr = Ref{Cint}()
     ccall((:gmshModelOccAddPipe, gmsh.lib), Cvoid,
-          (Ptr{Cint}, Csize_t, Cint, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cchar}, Ptr{Cint}),
-          api_dimTags_, api_dimTags_n_, wireTag, api_outDimTags_, api_outDimTags_n_, trihedron, ierr)
+          (Ptr{Cint}, Csize_t, Cint, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cchar}, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Ptr{Cint}),
+          api_dimTags_, api_dimTags_n_, wireTag, api_outDimTags_, api_outDimTags_n_, trihedron, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, ierr)
     ierr[] != 0 && error(gmsh.logger.getLastError())
     tmp_api_outDimTags_ = unsafe_wrap(Array, api_outDimTags_[], api_outDimTags_n_[], own = true)
     outDimTags = [ (tmp_api_outDimTags_[i], tmp_api_outDimTags_[i+1]) for i in 1:2:length(tmp_api_outDimTags_) ]
