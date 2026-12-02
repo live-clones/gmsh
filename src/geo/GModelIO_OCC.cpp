@@ -74,6 +74,7 @@
 #include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
+#include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomConvert.hxx>
 #include <GeomFill_BSplineCurves.hxx>
@@ -4078,6 +4079,7 @@ bool OCC_Internals::fillet2D(int &tag, const int edgeTag1, const int edgeTag2,
     return false;
   }
   TopoDS_Edge ed2 = TopoDS::Edge(_tagEdge.Find(edgeTag2));
+  TopoDS_Edge ed1Orig = ed1;
 
   BRepBuilderAPI_MakeWire w;
   TopoDS_Wire wire;
@@ -4126,13 +4128,17 @@ bool OCC_Internals::fillet2D(int &tag, const int edgeTag1, const int edgeTag2,
     point = BRep_Tool::Pnt(v);
   }
   else {
-    // Use the first vertex of the first edge as before
-    TopoDS_Vertex v1 = ShapeAnalysis_Edge().FirstVertex(ed1);
+    // the corner shared by the two curves (the first point of the first curve
+    // if they share none), near which the fillet is chosen
+    TopoDS_Vertex v1;
+    if(!TopExp::CommonVertex(ed1, ed2, v1))
+      v1 = ShapeAnalysis_Edge().FirstVertex(ed1);
     point = BRep_Tool::Pnt(v1);
   }
 
   gp_Pln p(point, normal);
 
+  TopoDS_Edge ed2Orig = ed2;
   ChFi2d_FilletAPI f(ed1, ed2, p);
   if(!f.Perform(radius)) {
     Msg::Error("Could not compute fillet");
@@ -4140,6 +4146,32 @@ bool OCC_Internals::fillet2D(int &tag, const int edgeTag1, const int edgeTag2,
   }
 
   TopoDS_Edge filletEd = f.Result(point, ed1, ed2, -1);
+
+  // the second curve is trimmed on the wrong side (the piece between the
+  // corner and the fillet is kept) when both curves start, or both end, at the
+  // corner: keep the piece between its other end and the fillet instead
+  TopoDS_Vertex common;
+  if(TopExp::CommonVertex(ed1Orig, ed2Orig, common)) {
+    TopoDS_Vertex v1, v2;
+    TopExp::Vertices(ed2Orig, v1, v2);
+    TopoDS_Vertex vFar = v1.IsSame(common) ? v2 : v1;
+    gp_Pnt pFar = BRep_Tool::Pnt(vFar), pCommon = BRep_Tool::Pnt(common);
+    TopoDS_Vertex w1, w2;
+    TopExp::Vertices(ed2, w1, w2);
+    gp_Pnt q1 = BRep_Tool::Pnt(w1), q2 = BRep_Tool::Pnt(w2);
+    double tol = BRep_Tool::Tolerance(vFar);
+    if(q1.Distance(pFar) > tol && q2.Distance(pFar) > tol) {
+      gp_Pnt pFillet = (q1.Distance(pCommon) < q2.Distance(pCommon)) ? q2 : q1;
+      double first, last;
+      Handle(Geom_Curve) c = BRep_Tool::Curve(ed2Orig, first, last);
+      double uFar = BRep_Tool::Parameter(vFar, ed2Orig);
+      double uFillet = GeomAPI_ProjectPointOnCurve(pFillet, c, first, last)
+                         .LowerDistanceParameter();
+      ed2 = BRepBuilderAPI_MakeEdge(c, std::min(uFar, uFillet),
+                                    std::max(uFar, uFillet));
+      if(ed2Orig.Orientation() == TopAbs_REVERSED) ed2.Reverse();
+    }
+  }
 
   _unbind(_find(1, edgeTag1), 1, edgeTag1, true);
   _unbind(_find(1, edgeTag2), 1, edgeTag2, true);
