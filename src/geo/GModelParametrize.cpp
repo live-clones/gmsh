@@ -1004,25 +1004,38 @@ void computeEdgeCut(GModel *gm, std::vector<MLine *> &cut,
       }
       else {
 #if defined(HAVE_MESH)
-        if(!PartitionFaceMinEdgeLength(*it, np)) {
-          std::vector<std::vector<MTriangle *>> t(np);
-          for(std::size_t i = 0; i < (*it)->triangles.size(); i++) {
-            int p = (*it)->triangles[i]->getPartition();
-            if(p >= 0 && p < np)
-              t[p].push_back((*it)->triangles[i]);
-            else
-              Msg::Error("Invalid partition index");
+        if(PartitionFaceMinEdgeLength(*it, np)) {
+          Msg::Error("Could not split surface %d to parametrize it",
+                     (*it)->tag());
+          break;
+        }
+        std::vector<std::vector<MTriangle *>> t(np);
+        for(std::size_t i = 0; i < (*it)->triangles.size(); i++) {
+          int p = (*it)->triangles[i]->getPartition();
+          if(p >= 0 && p < np)
+            t[p].push_back((*it)->triangles[i]);
+          else
+            Msg::Error("Invalid partition index");
+        }
+        // each part must be smaller than the triangulation it comes from, or
+        // the splitting would never end
+        bool smaller = true;
+        for(std::size_t i = 0; i < t.size(); i++)
+          if(t[i].size() >= (*it)->triangles.size()) smaller = false;
+        if(!smaller) {
+          Msg::Error("Could not split surface %d to parametrize it",
+                     (*it)->tag());
+          break;
+        }
+        for(std::size_t i = 0; i < t.size(); i++) {
+          std::vector<std::vector<MTriangle *>> ts;
+          if(!makePartitionSimplyConnected(t[i], ts)) {
+            Msg::Warning("Could not make partition simply connected");
+            break;
           }
-          for(std::size_t i = 0; i < t.size(); i++) {
-            std::vector<std::vector<MTriangle *>> ts;
-            if(!makePartitionSimplyConnected(t[i], ts)) {
-              Msg::Warning("Could not make partition simply connected");
-              break;
-            }
-            for(std::size_t j = 0; j < ts.size(); j++) {
-              _levels.push(level + 1);
-              partitions.push(ts[j]);
-            }
+          for(std::size_t j = 0; j < ts.size(); j++) {
+            _levels.push(level + 1);
+            partitions.push(ts[j]);
           }
         }
 #else

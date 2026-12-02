@@ -3467,25 +3467,43 @@ int PartitionFaceMinEdgeLength(GFace *gf, int np, double tol)
     xadjncy.push_back(adjncy.size());
   }
   idx_t nvtxs = gf->triangles.size(), ncon = 1, nparts = np, objval;
-  std::vector<idx_t> epart(gf->triangles.size());
+  std::vector<idx_t> epart(gf->triangles.size(), 0);
+  // a looser balance tolerance can let METIS split a small graph
+  bool split = false;
   real_t ubvec = tol;
-  while(1){
-    METIS_PartGraphKway(&nvtxs, &ncon, &xadjncy[0], &adjncy[0], nullptr, nullptr,
-                        &adjncyw[0], &nparts, nullptr, &ubvec, nullptr, &objval,
-                        &epart[0]);
-    bool allTheSame = true;
-    for(size_t i = 0; i < gf->triangles.size() - 1; ++i) {
-      if(epart[i+1] != epart[i]) allTheSame = false;
+  for(int attempt = 0; attempt < 5 && !split; attempt++) {
+    METIS_PartGraphKway(&nvtxs, &ncon, xadjncy.data(), adjncy.data(), nullptr,
+                        nullptr, adjncyw.data(), &nparts, nullptr, &ubvec,
+                        nullptr, &objval, epart.data());
+    for(std::size_t i = 1; i < epart.size(); ++i)
+      if(epart[i] != epart[0]) split = true;
+    ubvec += (ubvec - 1.) * .5;
+  }
+  if(!split) {
+    // METIS leaves some small graphs in one part (e.g. the 4 triangles of a
+    // tetrahedron): cut the triangles in breadth-first order into np pieces,
+    // which the caller then makes simply connected, so that each part is
+    // smaller than the surface and the recursive splitting ends
+    Msg::Debug("Splitting the %zu triangles of surface %d in breadth-first "
+               "order", gf->triangles.size(), gf->tag());
+    std::vector<std::size_t> order;
+    std::vector<bool> seen(gf->triangles.size(), false);
+    for(std::size_t s = 0; s < gf->triangles.size(); s++) {
+      if(seen[s]) continue;
+      std::size_t first = order.size();
+      order.push_back(s);
+      seen[s] = true;
+      for(std::size_t k = first; k < order.size(); k++) {
+        for(idx_t j = xadjncy[order[k]]; j < xadjncy[order[k] + 1]; j++) {
+          if(!seen[adjncy[j]]) {
+            seen[adjncy[j]] = true;
+            order.push_back(adjncy[j]);
+          }
+        }
+      }
     }
-    if (!allTheSame) break;
-    ubvec -= (1. - ubvec) * .5;
-    Msg::Warning("Partitioning face %d with %zu triangles that all have the same"
-                 " partition - changing tolerance to %g", gf->tag(),
-                 gf->triangles.size(), ubvec);
-    if(ubvec > CTX::instance()->lc) {
-      Msg::Warning("Tolerance too large - aborting partitioning");
-      break;
-    }
+    for(std::size_t k = 0; k < order.size(); k++)
+      epart[order[k]] = (idx_t)(k * np / order.size());
   }
   for(size_t i = 0; i < gf->triangles.size(); ++i) {
     gf->triangles[i]->setPartition(epart[i]);
@@ -4219,7 +4237,7 @@ int PartitionUsingThisSplit(
 int PartitionFaceMinEdgeLength(GFace *gf, int np, double tol)
 {
   Msg::Error("Gmsh must be compiled with METIS support to partition meshes");
-  return 0;
+  return 1;
 }
 
 #endif
