@@ -62,8 +62,8 @@ void HdivTetrahedron::functions(const Dual *x, std::vector<DualVector> &vertex,
             perCurlFace = _order * (_order + 2);
   for(int f = 0; f < 4; f++) {
     const int *v = tetrahedronFaces[f];
-    faceBlock(whitney2(L[v[0]], L[v[1]], L[v[2]]), &cf[f * perCurlFace], _order,
-              &face[f * perFace]);
+    faceBlock(whitney2(L[v[0]], L[v[1]], L[v[2]]), cf.data() + f * perCurlFace, _order,
+              face.data() + f * perFace);
   }
   // the Whitney 2-forms of the faces opposite to L0, L1 and L2
   DualVector opposite[3];
@@ -101,7 +101,7 @@ void HdivTetrahedron::faceFunctions(const Dual *x, int flag1, int flag2,
   const int perFace = (_order + 1) * (_order + 2) / 2,
             perCurlFace = _order * (_order + 2);
   faceBlock(whitney2(L[v[r[0]]], L[v[r[1]]], L[v[r[2]]]),
-            &cf[faceNumber * perCurlFace], _order, &face[faceNumber * perFace]);
+            cf.data() + faceNumber * perCurlFace, _order, face.data() + faceNumber * perFace);
 }
 
 void HdivTetrahedron::functionInfo(std::vector<FunctionInfo> &info)

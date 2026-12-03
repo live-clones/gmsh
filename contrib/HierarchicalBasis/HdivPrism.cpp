@@ -100,10 +100,10 @@ void HdivPrism::functions(const Dual *x, std::vector<DualVector> &vertex,
   const int p = _order, perQuad = (p + 1) * (p + 1),
             perCurlQuad = 2 * p * (p + 1), perTri = (p + 1) * (p + 2) / 2;
   for(int f = 0; f < 3; f++)
-    _quadrangle(x, f, 1, 1, 1, &cf[f * perCurlQuad], &face[f * perQuad]);
+    _quadrangle(x, f, 1, 1, 1, cf.data() + f * perCurlQuad, face.data() + f * perQuad);
   const int roles[3] = {0, 1, 2};
   for(int f = 0; f < 2; f++)
-    _triangleFace(x, f, roles, &face[3 * perQuad + f * perTri]);
+    _triangleFace(x, f, roles, face.data() + 3 * perQuad + f * perTri);
   // the interior, the products q of Legendre polynomials being ordered like
   // the H1 functions of a triangle (of orders 3, 4, ...)
   std::vector<DualVector> dv, de, df, db;
@@ -136,11 +136,11 @@ void HdivPrism::faceFunctions(const Dual *x, int flag1, int flag2, int flag3,
     std::vector<DualVector> cf;
     hcurlFaceFunctions(_hcurl, x, flag1, flag2, flag3, faceNumber, cf);
     _quadrangle(x, faceNumber, flag1, flag2, flag3,
-                &cf[faceNumber * perCurlQuad], &face[faceNumber * perQuad]);
+                cf.data() + faceNumber * perCurlQuad, face.data() + faceNumber * perQuad);
   }
   else
     _triangleFace(x, faceNumber - 3, triangleRoles(flag1, flag2),
-                  &face[3 * perQuad + (faceNumber - 3) * perTri]);
+                  face.data() + 3 * perQuad + (faceNumber - 3) * perTri);
 }
 
 void HdivPrism::functionInfo(std::vector<FunctionInfo> &info)

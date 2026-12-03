@@ -465,7 +465,7 @@ void HierarchicalBasis::evaluate(const std::vector<double> &uvw,
       }
       for(int i = 0; i < nB * nc; i++) *out++ = bubble[q * nB * nc + i];
       // the functions of the part of the space
-      double *selected = &values[(index * nq + q) * ns * nc];
+      double *selected = values.data() + (index * nq + q) * ns * nc;
       for(int i = 0; i < ns; i++)
         for(int c = 0; c < nc; c++)
           selected[i * nc + c] = all[_selected[i] * nc + c];

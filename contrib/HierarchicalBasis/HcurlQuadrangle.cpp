@@ -40,8 +40,8 @@ void HcurlQuadrangle::functions(const Dual *x, std::vector<DualVector> &vertex,
   const Dual *along[4] = {&u, &v, &u, &v}, *across[4] = {&a4, &a1, &a3, &a2};
   int n = 0;
   for(int e = 0; e < 4; e++)
-    n += hcurlEdge(*across[e] * grad(*along[e]), &he[e * _order], _order,
-                   &edge[n]);
+    n += hcurlEdge(*across[e] * grad(*along[e]), he.data() + e * _order, _order,
+                   edge.data() + n);
   hcurlQuadrangle(u, v, Dual(1.), hf.data(), _order, face.data());
 }
 

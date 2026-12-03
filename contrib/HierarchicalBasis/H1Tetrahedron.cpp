@@ -45,11 +45,11 @@ void H1Tetrahedron::functions(const Dual *x, std::vector<Dual> &vertex,
   int n = 0;
   for(int e = 0; e < 6; e++)
     n += h1Edge(L[tetrahedronEdges[e][0]], L[tetrahedronEdges[e][1]], _order,
-                &edge[n]);
+                edge.data() + n);
   n = 0;
   for(int f = 0; f < 4; f++)
     n += h1Triangle(L[tetrahedronFaces[f][0]], L[tetrahedronFaces[f][1]],
-                    L[tetrahedronFaces[f][2]], Dual(1.), _order, &face[n]);
+                    L[tetrahedronFaces[f][2]], Dual(1.), _order, face.data() + n);
   Dual all = L[0] * L[1] * L[2] * L[3];
   n = 0;
   // by increasing n1 + n2 + n3, then increasing n1 and n2
@@ -69,7 +69,7 @@ void H1Tetrahedron::faceFunctions(const Dual *x, int flag1, int flag2,
   const int *f = tetrahedronFaces[faceNumber], *r = triangleRoles(flag1, flag2);
   int perFace = _numTriFaceFunction / 4;
   h1Triangle(L[f[r[0]]], L[f[r[1]]], L[f[r[2]]], Dual(1.), _order,
-             &face[faceNumber * perFace]);
+             face.data() + faceNumber * perFace);
 }
 
 void H1Tetrahedron::functionInfo(std::vector<FunctionInfo> &info)

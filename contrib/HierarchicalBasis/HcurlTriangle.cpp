@@ -45,8 +45,8 @@ void HcurlTriangle::functions(const Dual *x, std::vector<DualVector> &vertex,
   h1Functions(_h1, x, hv, he, hf, hb);
   int n = 0;
   for(int e = 0; e < 3; e++)
-    n += hcurlEdge(whitney(L[e], L[(e + 1) % 3]), &he[e * _order], _order,
-                   &edge[n]);
+    n += hcurlEdge(whitney(L[e], L[(e + 1) % 3]), he.data() + e * _order, _order,
+                   edge.data() + n);
   hcurlTriangle(L[0], L[1], L[2], Dual(1.), hf.data(), _order, face.data());
 }
 

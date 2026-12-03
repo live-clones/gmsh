@@ -46,7 +46,7 @@ void H1Hexahedron::functions(const Dual *x, std::vector<Dual> &vertex,
   n = 0;
   for(int f = 0; f < 6; f++)
     n += h1Quadrangle(x[hexahedronFaces[f][0]], x[hexahedronFaces[f][1]],
-                      a[hexahedronFaces[f][2]], _order, &face[n]);
+                      a[hexahedronFaces[f][2]], _order, face.data() + n);
   n = 0;
   // by increasing max(n1, n2, n3), then increasing n1, n2 and n3
   std::vector<Dual> l[3] = {lobattos(_order, x[0]), lobattos(_order, x[1]),
@@ -67,7 +67,7 @@ void H1Hexahedron::faceFunctions(const Dual *x, int flag1, int flag2, int flag3,
   const int *f = hexahedronFaces[faceNumber];
   quadrangleCoordinates(x[f[0]], x[f[1]], flag1, flag2, flag3, s, t);
   int perFace = _numQuadFaceFunction / 6;
-  h1Quadrangle(s, t, a[f[2]], _order, &face[faceNumber * perFace]);
+  h1Quadrangle(s, t, a[f[2]], _order, face.data() + faceNumber * perFace);
 }
 
 void H1Hexahedron::functionInfo(std::vector<FunctionInfo> &info)

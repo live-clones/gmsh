@@ -54,7 +54,7 @@ void HdivHexahedron::functions(const Dual *x, std::vector<DualVector> &vertex,
   for(int f = 0; f < 6; f++) {
     const int *h = hexahedronFaces[f];
     DualVector w = a[h[2]] * cross(grad(x[h[0]]), grad(x[h[1]]));
-    faceBlock(w, &cf[f * perCurlFace], _order, &face[f * perFace]);
+    faceBlock(w, cf.data() + f * perCurlFace, _order, face.data() + f * perFace);
   }
   int n = 0, nc = 0;
   for(int l = 1; l <= _order; l++) {
@@ -88,8 +88,8 @@ void HdivHexahedron::faceFunctions(const Dual *x, int flag1, int flag2,
   hcurlFaceFunctions(_hcurl, x, flag1, flag2, flag3, faceNumber, cf);
   const int perFace = (_order + 1) * (_order + 1),
             perCurlFace = 2 * _order * (_order + 1);
-  faceBlock(a[h[2]] * cross(grad(s), grad(t)), &cf[faceNumber * perCurlFace],
-            _order, &face[faceNumber * perFace]);
+  faceBlock(a[h[2]] * cross(grad(s), grad(t)), cf.data() + faceNumber * perCurlFace,
+            _order, face.data() + faceNumber * perFace);
 }
 
 void HdivHexahedron::functionInfo(std::vector<FunctionInfo> &info)
