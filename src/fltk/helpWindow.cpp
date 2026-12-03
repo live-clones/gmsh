@@ -249,9 +249,6 @@ void help_options_cb(Fl_Widget *w, void *data)
       else if(tmp == "color")
         d = (void *)"color";
     }
-    if(s0[i].size() > 256)
-      s0[i].resize(256);
-
     if(FlGui::instance()->help->filter.matches(s0[i]))
       FlGui::instance()->help->browser->add(s0[i].c_str(), d);
   }
