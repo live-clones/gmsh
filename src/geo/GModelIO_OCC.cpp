@@ -4517,6 +4517,21 @@ public:
   }
 };
 
+// the curve as oriented in the face, and whether it is a seam of the face (in
+// it twice)
+static TopoDS_Edge edgeInFace(const TopoDS_Edge &edge, const TopoDS_Face &face,
+                              bool &seam)
+{
+  TopoDS_Edge found;
+  int n = 0;
+  for(TopExp_Explorer exp(face, TopAbs_EDGE); exp.More(); exp.Next()) {
+    if(!exp.Current().IsSame(edge)) continue;
+    if(!n++) found = TopoDS::Edge(exp.Current());
+  }
+  seam = (n > 1);
+  return found.IsNull() ? edge : found;
+}
+
 bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
                            double thickness,
                            std::vector<std::pair<int, int>> &outDimTags,
@@ -4544,6 +4559,53 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
     return false;
   }
 
+  // the offset along the normal of each face, in the same direction for the
+  // faces sharing curves (e.g. pieces of a fragment, which can come with
+  // opposite orientations): the faces are oriented like the first one of each
+  // connected set, a shared curve going opposite ways in the two faces
+  std::vector<double> along(faces.size(), 0.);
+  {
+    NCollection_DataMap<TopoDS_Shape, std::vector<std::pair<std::size_t, int>>,
+                        TopTools_ShapeMapHasher>
+      edgeFaces;
+    for(std::size_t i = 0; i < faces.size(); i++) {
+      for(TopExp_Explorer exp(faces[i], TopAbs_EDGE); exp.More(); exp.Next()) {
+        bool seam;
+        edgeInFace(TopoDS::Edge(exp.Current()), faces[i], seam);
+        if(seam || BRep_Tool::Degenerated(TopoDS::Edge(exp.Current())))
+          continue;
+        if(!edgeFaces.IsBound(exp.Current()))
+          edgeFaces.Bind(exp.Current(),
+                         std::vector<std::pair<std::size_t, int>>());
+        edgeFaces.ChangeFind(exp.Current())
+          .push_back(
+            {i, exp.Current().Orientation() == TopAbs_FORWARD ? 1 : -1});
+      }
+    }
+    for(std::size_t i0 = 0; i0 < faces.size(); i0++) {
+      if(along[i0]) continue;
+      along[i0] = thickness;
+      std::vector<std::size_t> stack = {i0};
+      while(!stack.empty()) {
+        std::size_t i = stack.back();
+        stack.pop_back();
+        for(TopExp_Explorer exp(faces[i], TopAbs_EDGE); exp.More();
+            exp.Next()) {
+          if(!edgeFaces.IsBound(exp.Current())) continue;
+          auto &list = edgeFaces.Find(exp.Current());
+          int oi = 0;
+          for(auto &p : list)
+            if(p.first == i) oi = p.second;
+          for(auto &p : list) {
+            if(p.first == i || along[p.first]) continue;
+            along[p.first] = (p.second == oi) ? -along[i] : along[i];
+            stack.push_back(p.first);
+          }
+        }
+      }
+    }
+  }
+
   Bnd_Box box;
   for(auto &f : faces) BRepBndLib::Add(f, box, false);
   const double tol =
@@ -4558,11 +4620,12 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
     // the offset surfaces, along the normals of the faces
     std::vector<Handle(Geom_Surface)> surf, offsetSurf;
     std::vector<TopLoc_Location> locs;
-    for(auto &f : faces) {
+    for(std::size_t i = 0; i < faces.size(); i++) {
+      const TopoDS_Face &f = faces[i];
       TopLoc_Location loc;
       Handle(Geom_Surface) s = BRep_Tool::Surface(f, loc);
       const double d =
-        (f.Orientation() == TopAbs_REVERSED) ? -thickness : thickness;
+        (f.Orientation() == TopAbs_REVERSED) ? -along[i] : along[i];
       surf.push_back(s);
       offsetSurf.push_back(new Geom_OffsetSurface(s, d));
       locs.push_back(loc);
@@ -4600,10 +4663,16 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
       TopoDS_Vertex v0, v1;
       TopExp::Vertices(ed, v0, v1);
       TopoDS_Vertex w0 = offsetVertex(v0, i), w1 = offsetVertex(v1, i);
+      // (a curve between two faces on the same surface, e.g. across the seam
+      // of a cylinder, has a parametric curve for each: take the one of this
+      // face, from the curve oriented as in the face)
+      bool seam;
+      TopoDS_Edge inFace = edgeInFace(ed, fwd[i], seam);
       double f, l;
-      Handle(Geom2d_Curve) c1 = BRep_Tool::CurveOnSurface(ed, fwd[i], f, l);
+      Handle(Geom2d_Curve) c1 =
+        BRep_Tool::CurveOnSurface(seam ? ed : inFace, fwd[i], f, l);
       Handle(Geom2d_Curve) c2;
-      if(BRep_Tool::IsClosed(ed, fwd[i]))
+      if(seam)
         c2 =
           BRep_Tool::CurveOnSurface(TopoDS::Edge(ed.Reversed()), fwd[i], f, l);
       // (only once on each surface: updating it again would reset its range)
@@ -4727,8 +4796,9 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
       for(int j = 1; j <= emap.Extent(); j++) {
         TopoDS_Edge edge = TopoDS::Edge(emap(j));
         // (no side face for a seam, inside the volume)
-        if(BRep_Tool::Degenerated(edge) || BRep_Tool::IsClosed(edge, faces[i]))
-          continue;
+        bool seam;
+        edgeInFace(edge, fwd[i], seam);
+        if(BRep_Tool::Degenerated(edge) || seam) continue;
         TopoDS_Shape s = sideFace(edge, offsetEdge(edge, i));
         b.Add(shell, s);
         lat.push_back(s);
@@ -4741,9 +4811,9 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
         // which is on the side of the face the offset goes to
         TopoDS_Shell s1, s2;
         b.MakeShell(s1);
-        b.Add(s1, thickness > 0 ? faces[i].Reversed() : faces[i]);
+        b.Add(s1, along[i] > 0 ? faces[i].Reversed() : faces[i]);
         b.MakeShell(s2);
-        b.Add(s2, thickness > 0 ? tops[i] : tops[i].Reversed());
+        b.Add(s2, along[i] > 0 ? tops[i] : tops[i].Reversed());
         b.Add(solid, s1);
         b.Add(solid, s2);
       }

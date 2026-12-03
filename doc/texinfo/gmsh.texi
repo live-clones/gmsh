@@ -3596,9 +3596,9 @@ geometry kernel.
 @item Extrude @{ @var{extrude-list} @} Using Normal @{ @var{expression} @}
 Offset the surfaces in @var{extrude-list} along their normal by the
 thickness @var{expression}, creating a volume for each surface (the volumes
-of surfaces sharing a curve share the surface of that curve), and returning
-the same entities as the other extrusions. Only available with the
-OpenCASCADE geometry kernel.
+of surfaces sharing a curve share the surface of that curve, and are on the
+side of the normal of the first one), and returning the same entities as the
+other extrusions. Only available with the OpenCASCADE geometry kernel.
 
 @item ThruSections @{ @var{expression-list} @}
 Create surfaces through the given curve loops or

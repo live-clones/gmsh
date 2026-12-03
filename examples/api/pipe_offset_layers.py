@@ -68,6 +68,24 @@ occ.remove([(3, sp)])
 out = occ.offset([(2, sphere)], 0.1, [4], [], True)
 volumes.append((out[1][1], sphere, 4, 4 / 3 * math.pi * (0.6**3 - 0.5**3)))
 
+# the side of a cylinder with a patch imprinted across its seam (the patch
+# comes in two pieces, oriented the other way): all the pieces are offset on
+# the same side, along the normal of the first one
+c = occ.addCylinder(16, 0, 0, 0, 0, 1, 0.5)
+occ.synchronize()
+faces = [t for dim, t in gmsh.model.getBoundary([(3, c)], oriented=False)]
+side = [t for t in faces if gmsh.model.getType(2, t) == "Cylinder"][0]
+occ.remove([(3, c)] + [(2, t) for t in faces if t != side])
+tool = occ.addCylinder(16, 0, 0.5, 1, 0, 0, 0.2)
+_, m = occ.fragment([(2, side)], [(3, tool)])
+occ.synchronize()
+pieces = m[0]
+other = [x for x in gmsh.model.getBoundary(m[1], combined=False, oriented=False)
+         if x not in pieces]
+occ.remove(m[1])
+occ.remove(other, recursive=True)
+out = occ.offset(pieces, 0.1, [3], [], True)
+vols = [t for dim, t in out if dim == 3]
 occ.synchronize()
 
 gmsh.option.setNumber("Mesh.MeshSizeMax", 0.1)
@@ -85,6 +103,9 @@ for v, src, layers, volume in volumes:
     if volume and abs(occ.getMass(3, v) - volume) > 1e-6 * volume:
         raise Exception("Volume %d: volume %g instead of %g" %
                         (v, occ.getMass(3, v), volume))
+volume = sum(occ.getMass(3, v) for v in vols)
+if min(abs(volume - math.pi * abs(r**2 - 0.5**2)) for r in (0.4, 0.6)) > 1e-5:
+    raise Exception("Patched cylinder: volume %g, not all on one side" % volume)
 for c in curves:
     if len(gmsh.model.mesh.getElements(1, c)[1][0]) != 10:
         raise Exception("Curve %d: not extruded" % c)

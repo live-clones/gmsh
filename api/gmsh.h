@@ -3455,9 +3455,10 @@ namespace gmsh { // Top-level functions
       // Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
       // the OpenCASCADE CAD representation along their normal, by `thickness',
       // creating one volume for each surface (the volumes of surfaces sharing a
-      // curve share the surface of the curve). Return the offset entities in
-      // `outDimTags', as for `extrude': for each surface, the offset surface, the
-      // volume and the lateral surfaces (if
+      // curve share the surface of the curve). Surfaces sharing curves are offset
+      // on the same side, along the normal of the first one. Return the offset
+      // entities in `outDimTags', as for `extrude': for each surface, the offset
+      // surface, the volume and the lateral surfaces (if
       // `Geometry.ExtrudeReturnLateralEntities' is set). If the `numElements'
       // vector is not empty, also extrude the mesh: the entries in `numElements'
       // give the number of elements in each layer. If the `height' vector is not
