@@ -42,7 +42,8 @@ for case in ["arc", "line+arc"]:
         for d, v in gmsh.model.getBoundary([(1, t)]):
             q = gmsh.model.getValue(0, v, [])
             if q[2] > 4.9 or q[0] > 2.9:
-                dist = math.dist(q, gmsh.model.getClosestPoint(2, end, q)[0])
+                c = gmsh.model.getClosestPoint(2, end, q)[0]
+                dist = math.sqrt(sum((a - b)**2 for a, b in zip(q, c)))
                 if dist > 1e-6:
                     raise Exception("%s: end of curve %d off the end face (%g)"
                                     % (case, t, dist))
