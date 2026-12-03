@@ -85,6 +85,10 @@ std::vector<std::pair<std::string, std::string> > GetUsage()
                  "then exit"));
   s.push_back(mp("-reclassify angle", "Reclassify surface mesh, then exit"));
   s.push_back(mp("-reparam angle", "Reparametrize surface mesh, then exit"));
+  s.push_back(mp("-quad", "Generate a full-quad surface mesh (sets "
+                 "Mesh.Algorithm=9, Mesh.RecombineAll=1, "
+                 "Mesh.RecombinationAlgorithm=3 (2 without Blossom); the "
+                 "options given after it override these)"));
   s.push_back(mp("-hybrid", "Generate a hex-dominant mesh with prisms, "
                  "pyramids and trihedra (sets Mesh.Algorithm=9, "
                  "Mesh.Algorithm3D=9, Mesh.RecombineAll=1, "
@@ -907,8 +911,14 @@ static bool GetMeshOption(const std::vector<std::string> &argv,
     }
   }
   else if(argv[i] == "-quad") {
+    // packing of parallelograms, recombined into quadrangles only
+    opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_PACK_PRLGRMS);
     opt_mesh_recombine_all(0, GMSH_SET, 1);
+#if defined(HAVE_BLOSSOM)
+    opt_mesh_algo_recombine(0, GMSH_SET, 3);
+#else
     opt_mesh_algo_recombine(0, GMSH_SET, 2);
+#endif
     i++;
   }
   else if(argv[i] == "-hybrid") {
