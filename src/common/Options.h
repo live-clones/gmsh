@@ -1008,11 +1008,27 @@ void PrintOptionsDoc();
 // scripts write them after "Category." ("Color.Name" for a color)
 std::vector<std::string> GetOptionNames(const std::string &category);
 
+// A value of an option that takes one of a few values, with its label and its
+// names (separated by spaces, see OptionChoices in DefaultOptions.h)
+struct OptionChoice {
+  double value;
+  const char *label, *names;
+};
+
 // The values an option ("Mesh.Algorithm") takes, with their labels, in the
 // order the interfaces list them: none if it takes any value; without those
 // this build lacks the module for (see OptionChoices in DefaultOptions.h)
 std::vector<std::pair<double, std::string>>
 GetOptionChoices(const std::string &option);
+
+// The value of an option ("Mesh.Algorithm") given by one of its names
+// ("delquad"), ignoring case; false if the option has no such name
+bool GetOptionChoiceValue(const std::string &option, const std::string &name,
+                          double &value);
+
+// The names of the values of an option, separated by commas (the first name of
+// each value)
+std::string GetOptionChoiceNames(const std::string &option);
 
 // The range of a number option, and the step of the fields that set it (see
 // OptionRanges in DefaultOptions.h); null if it has none

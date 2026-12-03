@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <algorithm>
+#include <cctype>
+#include <sstream>
 #include <limits>
 #include "GmshConfig.h"
 #include "GmshVersion.h"
@@ -63,6 +65,16 @@ static void stringColorsChanged()
 #endif
 }
 
+// the names of a choice, separated by spaces
+static std::vector<std::string> choiceNames(const OptionChoice &c)
+{
+  std::vector<std::string> names;
+  std::istringstream in(c.names);
+  std::string n;
+  while(in >> n) names.push_back(n);
+  return names;
+}
+
 // General routines for string options
 
 // The options of each category (see DefaultOptions.h): its name, its title in
@@ -117,6 +129,18 @@ bool StringOption(int action, const char *category, int num, const char *name,
   int i = 0;
   while(s[i].str && strcmp(s[i].str, name)) i++;
   if(!s[i].str) {
+    // a number option that takes one of a few values can be set by name
+    std::string option = std::string(category) + "." + name;
+    if((action & GMSH_SET) && !(action & GMSH_SET_DEFAULT) &&
+       OptionChoices.count(option)) {
+      double v;
+      if(!GetOptionChoiceValue(option, val, v)) {
+        Msg::Error("Unknown value '%s' for option '%s' (%s)", val.c_str(),
+                   option.c_str(), GetOptionChoiceNames(option).c_str());
+        return false;
+      }
+      return NumberOption(action, category, num, name, v, warnIfUnknown);
+    }
     if(warnIfUnknown)
       Msg::Error("Unknown string option '%s.%s'", category, name);
     return false;
@@ -721,10 +745,38 @@ GetOptionChoices(const std::string &option)
   for(auto &c : it->second) {
     bool available = true;
     for(auto &u : UnlistedOptionChoices)
-      if(u.first == option && u.second == c.first) available = false;
-    if(available) choices.push_back({c.first, c.second});
+      if(u.first == option && u.second == c.value) available = false;
+    if(available) choices.push_back({c.value, c.label});
   }
   return choices;
+}
+
+std::string GetOptionChoiceNames(const std::string &option)
+{
+  std::string names;
+  auto it = OptionChoices.find(option);
+  if(it == OptionChoices.end()) return names;
+  for(auto &c : it->second)
+    names += (names.empty() ? "" : ", ") + choiceNames(c)[0];
+  return names;
+}
+
+bool GetOptionChoiceValue(const std::string &option, const std::string &name,
+                          double &value)
+{
+  auto it = OptionChoices.find(option);
+  if(it == OptionChoices.end()) return false;
+  std::string lower = name;
+  for(char &c : lower) c = std::tolower(c);
+  for(auto &c : it->second) {
+    for(auto &n : choiceNames(c)) {
+      if(n == lower) {
+        value = c.value;
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 const OptionRange *GetOptionRange(const std::string &option)
@@ -742,16 +794,17 @@ std::string GetOptionHelp(const std::string &option, const char *help)
   if(b != std::string::npos) name.erase(b, name.find(']') - b + 1);
   auto it = OptionChoices.find(name);
   if(it == OptionChoices.end()) return h;
-  std::vector<std::pair<double, const char *>> all = it->second;
-  std::sort(
-    all.begin(), all.end(),
-    [](const std::pair<double, const char *> &a,
-       const std::pair<double, const char *> &b) { return a.first < b.first; });
+  std::vector<OptionChoice> all = it->second;
+  std::sort(all.begin(), all.end(),
+            [](const OptionChoice &a, const OptionChoice &b) {
+              return a.value < b.value;
+            });
   h += " (";
   for(std::size_t i = 0; i < all.size(); i++) {
     char v[32];
-    snprintf(v, sizeof(v), "%g", all[i].first);
-    h += (i ? ", " : "") + std::string(v) + ": " + all[i].second;
+    snprintf(v, sizeof(v), "%g", all[i].value);
+    h += (i ? ", " : "") + std::string(v) + ": " + all[i].label + " \"" +
+         choiceNames(all[i])[0] + "\"";
   }
   return h + ")";
 }

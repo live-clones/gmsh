@@ -2,12 +2,12 @@
 
 @ftable @code
 @item Mesh.Algorithm
-2D mesh algorithm (1: MeshAdapt, 2: Automatic, 3: Initial Mesh Only, 5: Delaunay, 6: Frontal-Delaunay, 7: BAMG, 8: Frontal-Delaunay for Quads, 9: Packing of parallelograms)@*
+2D mesh algorithm (1: MeshAdapt "meshadapt", 2: Automatic "auto", 3: Initial Mesh Only "initial2d", 5: Delaunay "del2d", 6: Frontal-Delaunay "front2d", 7: BAMG "bamg", 8: Frontal-Delaunay for Quads "delquad", 9: Packing of parallelograms "pack")@*
 Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Algorithm3D
-3D mesh algorithm (1: Delaunay, 3: Initial Mesh Only, 4: Frontal, 7: MMG3D (experimental), 9: R-tree, 10: HXT, 11: Parallel Delaunay)@*
+3D mesh algorithm (1: Delaunay "del3d", 3: Initial Mesh Only "initial3d", 4: Frontal "front3d", 7: MMG3D (experimental) "mmg3d", 9: R-tree "rtree3d", 10: HXT "hxt", 11: Parallel Delaunay "pdel3d")@*
 Default value: @code{11}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -47,12 +47,12 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.BdfFieldFormat
-Field format for Nastran BDF files (0: Free field, 1: Small field, 2: Long field)@*
+Field format for Nastran BDF files (0: Free field "free", 1: Small field "small", 2: Long field "long")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Binary
-Write mesh files in binary format (if possible) (0: ASCII, 1: Binary)@*
+Write mesh files in binary format (if possible) (0: ASCII "ascii", 1: Binary "binary")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -102,7 +102,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.ColorCarousel
-Mesh coloring (0: By element type, 1: By elementary entity, 2: By physical group, 3: By mesh partition)@*
+Mesh coloring (0: By element type "element-type", 1: By elementary entity "elementary", 2: By physical group "physical", 3: By mesh partition "partition")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -142,7 +142,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.DrawSkinOnly
-Draw only the boundary faces of 3D meshes, entity by entity, or with the partitions of an entity together, without the faces between them (0: Show interior faces, 1: Hide interior faces, 2: Hide partition faces)@*
+Draw only the boundary faces of 3D meshes, entity by entity, or with the partitions of an entity together, without the faces between them (0: Show interior faces "show-interior", 1: Hide interior faces "hide-interior", 2: Hide partition faces "hide-partitions")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -197,7 +197,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Format
-Mesh output format (1: msh, 2: unv, 3: vtu, 10: auto, 16: vtk, 19: vrml, 21: mail, 26: pos stat, 27: stl, 28: p3d, 30: mesh, 31: bdf, 32: cgns, 33: med, 34: diff, 38: ir3, 39: inp, 40: ply2, 41: celum, 42: su2, 47: tochnog, 49: neu, 50: matlab, 51: key, 55: rad, 57: obj)@*
+Mesh output format (1: msh, 2: unv, 3: vtu, 10: auto, 16: vtk, 19: vrml, 21: mail, 26: pos stat, 27: stl, 28: p3d, 30: mesh, 31: bdf, 32: cgns, 33: med, 34: diff, 38: ir3, 39: inp, 40: ply2, 41: celum, 42: su2, 47: tochnog, 49: neu, 50: matlab, 51: key, 55: rad, 57: obj, 59: ply)@*
 Default value: @code{10}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -227,7 +227,7 @@ Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.HighOrderOptimize
-Optimize high-order meshes (0: None, 1: Optimization, 2: Elastic and optimization, 3: Elastic, 4: Fast curving)@*
+Optimize high-order meshes (0: None "none", 1: Optimization "optimization", 2: Elastic and optimization "elastic-optimization", 3: Elastic "elastic", 4: Fast curving "fast-curving")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -327,7 +327,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.LabelType
-Type of element label (0: Node/element tag, 1: Elementary entity tag, 2: Physical group tag(s), 3: Mesh partition, 4: Coordinates)@*
+Type of element label (0: Node/element tag "tag", 1: Elementary entity tag "elementary", 2: Physical group tag(s) "physical", 3: Mesh partition "partition", 4: Coordinates "coordinates")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -342,7 +342,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.LightLines
-Enable lighting for mesh edges (0: No, 1: Surface, 2: Volume and surface)@*
+Enable lighting for mesh edges (0: No "no", 1: Surface "surface", 2: Volume and surface "volume")@*
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -612,7 +612,7 @@ Default value: @code{4}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.NodeType
-Node display type (0: Color dot, 1: 3D sphere)@*
+Node display type (0: Color dot "dot", 1: 3D sphere "sphere")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -637,7 +637,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.OpacityMode
-What Mesh.Opacity applies to (0: Surfaces, 1: Everything)@*
+What Mesh.Opacity applies to (0: Surfaces "surfaces", 1: Everything "everything")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -812,7 +812,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.QualityType
-Type of quality measure: SICN, signed inverse condition number; SIGE, signed inverse gradient error; Gamma, vol/sum_face/max_edge; Disto, minJ/maxJ (0: SICN, 1: SIGE, 2: Gamma, 3: Disto)@*
+Type of quality measure: SICN, signed inverse condition number; SIGE, signed inverse gradient error; Gamma, vol/sum_face/max_edge; Disto, minJ/maxJ (0: SICN "sicn", 1: SIGE "sige", 2: Gamma "gamma", 3: Disto "disto")@*
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -852,7 +852,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.RecombinationAlgorithm
-Mesh recombination algorithm (0: Simple, 1: Blossom, 2: Simple Full-Quad, 3: Blossom Full-Quad, 4: Christos's bipartite labelling)@*
+Mesh recombination algorithm (0: Simple "simple", 1: Blossom "blossom", 2: Simple Full-Quad "simple-full-quad", 3: Blossom Full-Quad "blossom-full-quad", 4: Christos's bipartite labelling "bipartite")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -927,7 +927,7 @@ Default value: @code{0}@*
 Saved in: @code{-}
 
 @item Mesh.SaveElementTagType
-Type of the element tag saved in mesh formats that don't support saving physical or partition ids (1: Elementary entity, 2: Physical entity, 3: Partition)@*
+Type of the element tag saved in mesh formats that don't support saving physical or partition ids (1: Elementary entity "elementary", 2: Physical entity "physical", 3: Partition "partition")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -957,7 +957,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.SaveViews
-Save post-processing views with the mesh in MSH, MED and VTU files: the views based on the model with its mesh, and in MSH and VTU the list-based views (in `name_views.msh' or `name_views.vtu' if the model has a mesh) (0: None, 1: Visible, 2: All)@*
+Save post-processing views with the mesh in MSH, MED and VTU files: the views based on the model with its mesh, and in MSH and VTU the list-based views (in `name_views.msh' or `name_views.vtu' if the model has a mesh) (0: None "none", 1: Visible "visible", 2: All "all")@*
 Default value: @code{0}@*
 Saved in: @code{-}
 
@@ -1017,7 +1017,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.StlOneSolidPerSurface
-Solids of the STL files: a single one, one per surface or one per physical surface (0: Single, 1: Per surface, 2: Per physical surface)@*
+Solids of the STL files: a single one, one per surface or one per physical surface (0: Single "single", 1: Per surface "surface", 2: Per physical surface "physical")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -1027,7 +1027,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.SubdivisionAlgorithm
-Mesh subdivision algorithm (0: None, 1: All Quads, 2: All Hexas, 3: Barycentric)@*
+Mesh subdivision algorithm (0: None "none", 1: All Quads "quads", 2: All Hexas "hexas", 3: Barycentric "barycentric")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

@@ -110,10 +110,12 @@ GMSH_API void gmshOptionGetNumber(const char * name,
                                   double * value,
                                   int * ierr);
 
-/* Set a string option to `value'. `name' is of the form "Category.Option" or
- * "Category[num].Option". Available categories and options are listed in the
- * "Gmsh options" chapter of the Gmsh reference manual
- * (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options). */
+/* Set a string option to `value'; a numerical option that takes one of a few
+ * values can also be set by the name of the value, e.g. "delquad" for
+ * "Mesh.Algorithm". `name' is of the form "Category.Option" or
+ * "Category[num].Option". Available categories and options, with the names of
+ * the values, are listed in the "Gmsh options" chapter of the Gmsh reference
+ * manual (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options). */
 GMSH_API void gmshOptionSetString(const char * name,
                                   const char * value,
                                   int * ierr);

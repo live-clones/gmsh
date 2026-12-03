@@ -117,8 +117,9 @@ std::vector<std::pair<std::string, std::string> > GetUsage()
   s.push_back(mp("-save_topology", "Save model topology (Mesh.SaveTopology)"));
   s.push_back(mp("-save_views", "Save all views with the mesh (Mesh.SaveViews)"));
   s.push_back(mp("-algo string", "Select mesh algorithm: auto, meshadapt, del2d, "
-                 "front2d, delquad, initial2d, del3d, pdel3d, front3d, "
-                 "mmg3d, hxt, initial3d (Mesh.Algorithm and Mesh.Algorithm3D)"));
+                 "front2d, bamg, delquad, pack, initial2d, del3d, pdel3d, "
+                 "front3d, hxt, mmg3d, initial3d, rtree3d (Mesh.Algorithm and "
+                 "Mesh.Algorithm3D)"));
   s.push_back(mp("-smooth int", "Set number of mesh smoothing steps "
                  "(Mesh.Smoothing)"));
   s.push_back(mp("-order int", "Set mesh order (Mesh.ElementOrder)"));
@@ -885,43 +886,17 @@ static bool GetMeshOption(const std::vector<std::string> &argv,
   else if(argv[i] == "-algo") {
     i++;
     if(i < argv.size()) {
-      if(argv[i] == "MeshAdapt" || argv[i] == "meshadapt" ||
-         argv[i] == "iso")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_MESHADAPT);
-      else if(argv[i] == "auto")
-        CTX::instance()->mesh.algo2d = ALGO_2D_AUTO;
-      else if(argv[i] == "Delaunay2D" || argv[i] == "del2d" ||
-              argv[i] == "tri")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_DELAUNAY);
-      else if(argv[i] == "FrontalDelaunay2D" || argv[i] == "front2d" ||
-              argv[i] == "frontal")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_FRONTAL);
-      else if(argv[i] == "bamg")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_BAMG);
-      else if(argv[i] == "DelaunayFrontalForQuads" || argv[i] == "delquad")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_FRONTAL_QUAD);
-      else if(argv[i] == "PackingOfParallelograms" || argv[i] == "pack")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_PACK_PRLGRMS);
-      else if(argv[i] == "QuadQuasiStructured" || argv[i] == "quadqs")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_QUAD_QUASI_STRUCT);
-      else if(argv[i] == "initial2d")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_INITIAL_ONLY);
-      else if(argv[i] == "del3d" || argv[i] == "gmsh3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_DELAUNAY);
-      else if(argv[i] == "front3d" || argv[i] == "netgen")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_FRONTAL);
-      else if(argv[i] == "mmg3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_MMG3D);
-      else if(argv[i] == "rtree3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_RTREE);
-      else if(argv[i] == "hxt")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_HXT);
-      else if(argv[i] == "pdel3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_PDEL3D);
-      else if(argv[i] == "initial3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_INITIAL_ONLY);
+      // the names of the values of Mesh.Algorithm and Mesh.Algorithm3D
+      double v;
+      if(GetOptionChoiceValue("Mesh.Algorithm", argv[i], v))
+        opt_mesh_algo2d(0, GMSH_SET, v);
+      else if(GetOptionChoiceValue("Mesh.Algorithm3D", argv[i], v))
+        opt_mesh_algo3d(0, GMSH_SET, v);
       else {
-        Msg::Error("Unknown mesh algorithm");
+        Msg::Error("Unknown mesh algorithm '%s' (2D: %s; 3D: %s)",
+                   argv[i].c_str(),
+                   GetOptionChoiceNames("Mesh.Algorithm").c_str(),
+                   GetOptionChoiceNames("Mesh.Algorithm3D").c_str());
         if(exitOnError) Msg::Exit(1);
       }
       i++;

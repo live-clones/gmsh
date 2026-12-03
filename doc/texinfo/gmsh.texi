@@ -2027,6 +2027,9 @@ set from the command line with the @code{-setnumber} and
 @example
 > gmsh t1.geo -setnumber Mesh.Nodes 1 -setnumber Geometry.SurfaceLabels 1
 @end example
+@noindent
+(numeric options that take one of a few values can also be set by the
+name of the value, e.g. @code{-setstring Mesh.Algorithm delquad}).
 
 The list of all command-line switches is given hereafter.
 
@@ -2976,6 +2979,13 @@ Set the value of a string ONELAB variable @var{string-expression}.
 
 @item @var{number-option} = @var{expression};
 Assign @var{expression} to a real option.
+
+@item @var{number-option} = @var{string-expression};
+Assign one of its values, given by name, to a real option that takes one
+of a few values: for example @code{Mesh.Algorithm = "delquad";} is the
+same as @code{Mesh.Algorithm = 8;}. The names are listed with the values
+in the description of each option (@pxref{Gmsh options}), and are
+case-insensitive.
 
 @item @var{string-option} = @var{string-expression};
 Assign @var{string-expression} to a string option.
