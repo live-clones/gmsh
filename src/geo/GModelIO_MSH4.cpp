@@ -879,6 +879,14 @@ static MVertex **readMSH4Nodes(GModel *const model, FILE *fp, bool binary,
     }
   }
 
+  // the blocks can hold fewer nodes than the section header announces (files
+  // written by other codes, which Gmsh 4 read): only the nodes read are kept
+  if(nodeRead != totalNumRead) {
+    Msg::Warning("Number of nodes reported in section header is wrong: "
+                 "%zu != %zu", totalNumRead, nodeRead);
+    totalNumRead = nodeRead;
+  }
+
   if(version >= 4.1) { // consistency check
     if(minTag != minNodeNum || maxTag != maxNodeNum)
       Msg::Warning("Min/Max node tags reported in section header are wrong: "
@@ -1212,10 +1220,11 @@ readMSH4Elements(GModel *const model, FILE *fp, bool binary, bool &dense,
     delete[] elementsRead;
     return nullptr;
   }
+  // (as for the nodes: only the elements read are kept)
   if(elementRead != totalNumRead) {
-    Msg::Error("Fewer elements in the blocks than in the section header");
-    delete[] elementsRead;
-    return nullptr;
+    Msg::Warning("Number of elements reported in section header is wrong: "
+                 "%zu != %zu", totalNumRead, elementRead);
+    totalNumRead = elementRead;
   }
   // (the element constructors of several threads may leave a smaller one)
   GModel::current()->setMaxElementNumber(maxElementNum);
