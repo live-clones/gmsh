@@ -905,7 +905,8 @@ static actionItem menuBar()
         .key('w'),
     }),
     group({
-      guiAction("Clear", "file_clear"),
+      guiAction("Clear", "file_clear", "Clear all models and views")
+        .key('c', ModCommand | ModAlt),
       guiAction("Rename...", "file_rename", "Rename project file")
         .key('r', ModCommand),
       guiAction("Delete", "file_delete"),
