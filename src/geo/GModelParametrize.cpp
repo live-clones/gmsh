@@ -910,8 +910,11 @@ public:
   }
 };
 
-bool makePartitionSimplyConnected(std::vector<MTriangle *> &t,
-                                  std::vector<std::vector<MTriangle *>> &ts)
+// split t into its connected components, not connected through the edges in
+// cut
+static void connectedComponents(const std::vector<MTriangle *> &t,
+                                std::vector<std::vector<MTriangle *>> &ts,
+                                const std::set<MEdge, MEdgeLessThan> &cut)
 {
   std::map<MEdge, twoT, MEdgeLessThan> conn;
   for(std::size_t i = 0; i < t.size(); i++) {
@@ -921,43 +924,42 @@ bool makePartitionSimplyConnected(std::vector<MTriangle *> &t,
       twoT twt(t[i]);
       if(it == conn.end())
         conn.insert(std::make_pair(e, twt));
-      else
+      else if(cut.find(e) == cut.end())
         it->second.t2 = t[i];
     }
   }
 
-  while(!t.empty()) {
+  std::set<MTriangle *, MElementPtrLessThan> touch;
+  for(auto t0 : t) {
+    if(!touch.insert(t0).second) continue;
+    std::vector<MTriangle *> part(1, t0);
     std::stack<MTriangle *> _s;
-    _s.push(t[0]);
-    std::set<MTriangle *, MElementPtrLessThan> touch;
+    _s.push(t0);
     while(!_s.empty()) {
       MTriangle *x = _s.top();
-      touch.insert(x);
       _s.pop();
       for(int j = 0; j < 3; j++) {
-        MEdge e = x->getEdge(j);
-        auto it = conn.find(e);
-        if(it->second.t2) {
-          MTriangle *tt = it->second.other(x);
-          if(tt && touch.find(tt) == touch.end()) _s.push(tt);
+        MTriangle *tt = conn.find(x->getEdge(j))->second.other(x);
+        if(tt && touch.insert(tt).second) {
+          part.push_back(tt);
+          _s.push(tt);
         }
       }
     }
-    std::vector<MTriangle *> _part;
-    _part.insert(_part.begin(), touch.begin(), touch.end());
-    ts.push_back(_part);
-    std::vector<MTriangle *> update;
-    for(std::size_t i = 0; i < t.size(); i++)
-      if(touch.find(t[i]) == touch.end()) update.push_back(t[i]);
-    t = update;
+    std::sort(part.begin(), part.end(), MElementPtrLessThan());
+    ts.push_back(part);
   }
-  return true;
 }
 
 void computeEdgeCut(GModel *gm, std::vector<MLine *> &cut,
                     int max_elems_per_cut)
 {
   Msg::Info("Splitting triangulations to make them parametrizable (max %d):",max_elems_per_cut);
+
+  // the curves already in cut (sharp edges, boundaries) also bound the
+  // surfaces: each triangulation they enclose must be parametrizable
+  std::set<MEdge, MEdgeLessThan> given;
+  for(auto l : cut) given.insert(l->getEdge(0));
 
   for(auto it = gm->firstFace(); it != gm->lastFace(); ++it) {
     int part = 0;
@@ -967,8 +969,14 @@ void computeEdgeCut(GModel *gm, std::vector<MLine *> &cut,
     std::map<MEdge, int, MEdgeLessThan> cuts;
     std::stack<std::vector<MTriangle *>> partitions;
     std::stack<int> _levels;
-    partitions.push((*it)->triangles);
-    _levels.push(0);
+    {
+      std::vector<std::vector<MTriangle *>> ts;
+      connectedComponents((*it)->triangles, ts, given);
+      for(auto &p : ts) {
+        partitions.push(p);
+        _levels.push(0);
+      }
+    }
     (*it)->triangles.clear();
 
     while(!partitions.empty()) {
@@ -1029,10 +1037,7 @@ void computeEdgeCut(GModel *gm, std::vector<MLine *> &cut,
         }
         for(std::size_t i = 0; i < t.size(); i++) {
           std::vector<std::vector<MTriangle *>> ts;
-          if(!makePartitionSimplyConnected(t[i], ts)) {
-            Msg::Warning("Could not make partition simply connected");
-            break;
-          }
+          connectedComponents(t[i], ts, given);
           for(std::size_t j = 0; j < ts.size(); j++) {
             _levels.push(level + 1);
             partitions.push(ts[j]);
