@@ -26,6 +26,7 @@
 #include "MLine.h"
 #include "MVertex.h"
 #include "meshGEdge.h"
+#include "ExtrudeParams.h"
 #include "meshGFace.h"
 #include "meshGFaceBDS.h"
 #include "meshGFaceDelaunay.h"
@@ -205,6 +206,61 @@ static void splitPeriodicCurves(
   }
 }
 
+// the curves split to recover the edges of the surface being meshed: their
+// copies by extrusion are meshed again once the surface is meshed (its curves
+// can be meshed on one node out of two meanwhile, see
+// quadMeshRemoveHalfOfOneDMesh)
+static thread_local std::set<GEdge *> splitCurves;
+static thread_local int meshingDepth = 0;
+
+// the curves copied by extrusion from the split curves (and the copies of
+// those copies) are meshed again, after their sources, and the surfaces of all
+// these curves (among which the surfaces extruded from them) are un-meshed
+static void splitExtrudedCurves(const std::set<GEdge *> &split)
+{
+  if(split.empty()) return;
+  deMeshGFace dem;
+  GModel *m = (*split.begin())->model();
+  std::set<GEdge *> changed(split);
+  std::vector<GEdge *> copies;
+  for(bool more = true; more;) {
+    more = false;
+    for(auto e = m->firstEdge(); e != m->lastEdge(); ++e) {
+      ExtrudeParams *ep = (*e)->meshAttributes.extrude;
+      if(changed.count(*e) || !ep || !ep->mesh.ExtrudeMesh ||
+         ep->geo.Mode != COPIED_ENTITY)
+        continue;
+      std::vector<int> sources = ep->geo.chain;
+      if(sources.empty()) sources.push_back(ep->geo.Source);
+      for(auto t : sources) {
+        if(changed.count(m->getEdgeByTag(std::abs(t)))) {
+          changed.insert(*e);
+          copies.push_back(*e);
+          more = true;
+          break;
+        }
+      }
+    }
+  }
+  if(copies.empty()) return;
+  for(auto ge : split)
+    Msg::Debug("Curve %d split to recover edges: its extruded copies are "
+               "meshed again",
+               ge->tag());
+  for(auto ge : copies) {
+    meshGEdge mesher;
+    mesher(ge);
+  }
+  for(auto ge : changed) {
+    for(auto gf : ge->faces()) {
+      if(gf->triangles.size() || gf->quadrangles.size()) {
+        gf->meshStatistics.status = GFace::PENDING;
+        dem(gf);
+      }
+    }
+  }
+}
+
 static void remeshUnrecoveredEdges(
   std::multimap<MVertex *, BDS_Point *> &recoverMultiMapInv,
   std::set<EdgeToRecover> &edgesNotRecovered, bool all)
@@ -278,6 +334,7 @@ static void remeshUnrecoveredEdges(
     }
   }
   splitPeriodicCurves(split, dem);
+  for(auto &sp : split) splitCurves.insert(sp.first);
 }
 
 static void
@@ -338,6 +395,7 @@ remeshUnrecoveredEdges(std::map<MVertex *, BDS_Point *> &recoverMapInv,
     }
   }
   splitPeriodicCurves(split, dem);
+  for(auto &sp : split) splitCurves.insert(sp.first);
 }
 
 static bool algoDelaunay2D(GFace *gf)
@@ -2691,6 +2749,17 @@ static bool isMeshValid(GFace *gf)
 
 void meshGFace::operator()(GFace *gf, bool print)
 {
+  struct depth {
+    depth() { meshingDepth++; }
+    ~depth()
+    {
+      if(--meshingDepth) return;
+      std::set<GEdge *> split;
+      split.swap(splitCurves);
+      splitExtrudedCurves(split);
+    }
+  } d;
+
   gf->model()->setCurrentMeshEntity(gf);
 
   if(gf->meshAttributes.method == MESH_NONE) return;

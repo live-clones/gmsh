@@ -1,9 +1,12 @@
-// automatic extrusion of 10.stp: the volumes that are sweeps are meshed in
-// layers, with prisms, or with hexahedra if their sources are meshed with
-// quadrangles only (fullQuad = 1)
+// a saddle between two blocks with holes, in 5 pieces: the saddle is swept
+// across the direction of the blocks (glued sweeps)
+//
+// automatic extrusion: the volumes that are sweeps are meshed in layers, with
+// prisms, or with hexahedra if their sources are meshed with quadrangles only
+// (fullQuad = 1)
 
 SetFactory("OpenCASCADE");
-Merge "10.stp";
+Merge "saddle_between_blocks.stp";
 
 // glue the volumes: their touching surfaces are shared, and meshed once
 Coherence;

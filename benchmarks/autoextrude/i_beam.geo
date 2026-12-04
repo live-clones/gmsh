@@ -1,12 +1,14 @@
-// automatic extrusion of 9.stp: the volumes that are sweeps are meshed in
-// layers, with prisms, or with hexahedra if their sources are meshed with
-// quadrangles only (fullQuad = 1)
+// an I-beam
+//
+// automatic extrusion: the volumes that are sweeps are meshed in layers, with
+// prisms, or with hexahedra if their sources are meshed with quadrangles only
+// (fullQuad = 1)
 
 SetFactory("OpenCASCADE");
-Merge "9.stp";
+Merge "i_beam.stp";
 
 DefineConstant[
-  size = {5, Min 0.5, Max 50, Step 0.5, Name "Parameters/Mesh size"}
+  size = {25, Min 2.5, Max 250, Step 2.5, Name "Parameters/Mesh size"}
   fullQuad = {0, Choices{0, 1}, Name "Parameters/Full quad (hexahedra)"}
 ];
 

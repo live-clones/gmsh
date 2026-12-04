@@ -1737,6 +1737,29 @@ void FixPeriodicMesh(GModel *m)
 
 // #include <google/profiler.h>
 
+// Mesh the extruded curves again, after their sources (a copy can be the
+// source of another one)
+static void meshExtrudedCurvesAgain(GModel *m)
+{
+  std::vector<GEdge *> todo;
+  for(GEdge *ge : m->getEdges()) {
+    if(!ge->meshAttributes.extrude ||
+       !ge->meshAttributes.extrude->mesh.ExtrudeMesh)
+      continue;
+    ge->meshStatistics.status = GEdge::PENDING;
+    todo.push_back(ge);
+  }
+  for(std::size_t pass = 0; pass <= todo.size() && !todo.empty(); pass++) {
+    std::vector<GEdge *> left;
+    for(GEdge *ge : todo) {
+      meshGEdge mge;
+      mge(ge);
+      if(ge->meshStatistics.status != GEdge::DONE) left.push_back(ge);
+    }
+    todo.swap(left);
+  }
+}
+
 // The curves of a surface recombined into quadrangles only need an even
 // number of elements each: those the user did not constrain are meshed again
 // with one more; the masters, then their periodic copies, then the extruded
@@ -1775,12 +1798,7 @@ static bool makeCurveMeshesEven(GModel *m)
     if(changed) any = true;
     if(pass && !changed) break;
   }
-  if(any)
-    for(GEdge *ge : m->getEdges())
-      if(extruded(ge)) {
-        meshGEdge mge;
-        mge(ge);
-      }
+  if(any) meshExtrudedCurvesAgain(m);
   return any;
 }
 
@@ -1797,12 +1815,17 @@ static bool quantize1DIfNeeded(GModel *m)
     std::vector<int> N;
     quantizeCurvesForEvenSurfaceSubdivision(C, N);
 
-    // the masters, then their periodic copies (and the copies of copies)
+    // the masters, then their periodic copies (and the copies of copies),
+    // then the extruded curves (the copies of their sources)
+    bool any = false;
     for(int pass = 0; pass < 10; pass++) {
       bool changed = false;
       for(std::size_t i = 0; i < C.size(); i++) {
         GEdge *ge = m->getEdgeByTag(C[i]);
         if(!ge || (int)ge->lines.size() == N[i]) continue;
+        if(ge->meshAttributes.extrude &&
+           ge->meshAttributes.extrude->mesh.ExtrudeMesh)
+          continue;
         if((pass == 0) != (ge->getMeshMaster() == ge)) continue;
         Msg::Debug("Remeshing Curve %d for Even Quantization", C[i]);
         meshGEdge mge;
@@ -1810,8 +1833,10 @@ static bool quantize1DIfNeeded(GModel *m)
         mge(ge);
         changed = true;
       }
+      if(changed) any = true;
       if(pass && !changed) break;
     }
+    if(any) meshExtrudedCurvesAgain(m);
     //    for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
     //      auto ed = (*it)->edges();
     //      int count = 0;

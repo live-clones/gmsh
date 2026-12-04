@@ -1,9 +1,11 @@
-// automatic extrusion of 2.stp: the volumes that are sweeps are meshed in
-// layers, with prisms, or with hexahedra if their sources are meshed with
-// quadrangles only (fullQuad = 1)
+// a thick plate with two holes
+//
+// automatic extrusion: the volumes that are sweeps are meshed in layers, with
+// prisms, or with hexahedra if their sources are meshed with quadrangles only
+// (fullQuad = 1)
 
 SetFactory("OpenCASCADE");
-Merge "2.stp";
+Merge "plate_with_two_holes.stp";
 
 DefineConstant[
   size = {5, Min 0.5, Max 50, Step 0.5, Name "Parameters/Mesh size"}

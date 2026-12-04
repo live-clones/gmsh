@@ -1,12 +1,11 @@
-// automatic extrusion of 11.stp: the volumes that are sweeps are meshed in
-// layers, with prisms, or with hexahedra if their sources are meshed with
-// quadrangles only (fullQuad = 1)
+// a long flat bar with holes
+//
+// automatic extrusion: the volumes that are sweeps are meshed in layers, with
+// prisms, or with hexahedra if their sources are meshed with quadrangles only
+// (fullQuad = 1)
 
 SetFactory("OpenCASCADE");
-Merge "11.stp";
-
-// glue the volumes: their touching surfaces are shared, and meshed once
-Coherence;
+Merge "flat_bar_with_holes.stp";
 
 DefineConstant[
   size = {15, Min 1.5, Max 150, Step 1.5, Name "Parameters/Mesh size"}

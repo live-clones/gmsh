@@ -4157,12 +4157,16 @@ export function wrapGmsh(Module) {
    * are then meshed in layers, the target surface with a copy of the mesh of
    * the source. The surfaces in `dimTags' are used as sources when they can
    * be; otherwise the source of a volume is chosen to agree with its
-   * neighbours, then to have the shortest sweep. If `numElements' is not
-   * empty, it gives the number of elements in each layer, and `heights' the
-   * cumulative heights of the layers (as in `extrude'); otherwise the number
-   * of elements follows the mesh sizes along the sweep. If `recombine' is
-   * set, the layers are made of prisms or hexahedra. Return the tags `tags'
-   * of the volumes meshed by extrusion.
+   * neighbours, then to have the shortest sweep. Neighbours can be swept in
+   * different directions if their common surfaces get the same mesh both ways
+   * (with `recombine' and without `heights': a surface swept by both, or the
+   * target of one that is swept by the other), their numbers of layers then
+   * being the same. If `numElements' is not empty, it gives the number of
+   * elements in each layer, and `heights' the cumulative heights of the
+   * layers (as in `extrude'); otherwise the number of elements follows the
+   * mesh sizes along the sweep. If `recombine' is set, the layers are made of
+   * prisms or hexahedra. Return the tags `tags' of the volumes meshed by
+   * extrusion.
    *
    * Return `tags'.
    */

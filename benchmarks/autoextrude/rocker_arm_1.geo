@@ -1,9 +1,14 @@
-// automatic extrusion of 7.stp: the volumes that are sweeps are meshed in
-// layers, with prisms, or with hexahedra if their sources are meshed with
-// quadrangles only (fullQuad = 1)
+// a rocker arm (channel with lugs), in 32 pieces
+//
+// automatic extrusion: the volumes that are sweeps are meshed in layers, with
+// prisms, or with hexahedra if their sources are meshed with quadrangles only
+// (fullQuad = 1)
 
 SetFactory("OpenCASCADE");
-Merge "7.stp";
+Merge "rocker_arm_1.stp";
+
+// glue the volumes: their touching surfaces are shared, and meshed once
+Coherence;
 
 DefineConstant[
   size = {8, Min 0.8, Max 80, Step 0.8, Name "Parameters/Mesh size"}

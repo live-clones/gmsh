@@ -4144,7 +4144,11 @@ volumes are meshed in layers, the target with a copy of the mesh of the
 source, the nodes inside following the shape of the volume. The
 surfaces in the list are used as sources when they can be; otherwise
 the source of a volume is chosen to agree with its neighbours, then to
-have the shortest sweep. The @var{layers} option is defined as above;
+have the shortest sweep. Neighbours can be swept in different directions
+if their common surfaces get the same mesh both ways (with @code{Recombine}
+and without heights in @var{layers}: a surface swept by both, or the
+target of one that is swept by the other), their numbers of layers then
+being the same. The @var{layers} option is defined as above;
 without @code{Layers}, the number of elements follows the mesh sizes
 along the sweep. Volumes that are not sweeps are left to the 3D mesh
 algorithm. The command applies to the model as it is when it is read;

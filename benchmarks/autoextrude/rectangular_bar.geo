@@ -1,12 +1,14 @@
-// automatic extrusion of 4.stp: the volumes that are sweeps are meshed in
-// layers, with prisms, or with hexahedra if their sources are meshed with
-// quadrangles only (fullQuad = 1)
+// a long rectangular bar
+//
+// automatic extrusion: the volumes that are sweeps are meshed in layers, with
+// prisms, or with hexahedra if their sources are meshed with quadrangles only
+// (fullQuad = 1)
 
 SetFactory("OpenCASCADE");
-Merge "4.stp";
+Merge "rectangular_bar.stp";
 
 DefineConstant[
-  size = {60, Min 6, Max 600, Step 6, Name "Parameters/Mesh size"}
+  size = {10, Min 1, Max 100, Step 1, Name "Parameters/Mesh size"}
   fullQuad = {0, Choices{0, 1}, Name "Parameters/Full quad (hexahedra)"}
 ];
 

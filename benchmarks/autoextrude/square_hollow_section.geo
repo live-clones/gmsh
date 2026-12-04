@@ -1,9 +1,11 @@
-// automatic extrusion of 5.stp: the volumes that are sweeps are meshed in
-// layers, with prisms, or with hexahedra if their sources are meshed with
-// quadrangles only (fullQuad = 1)
+// a long square hollow section with rounded corners
+//
+// automatic extrusion: the volumes that are sweeps are meshed in layers, with
+// prisms, or with hexahedra if their sources are meshed with quadrangles only
+// (fullQuad = 1)
 
 SetFactory("OpenCASCADE");
-Merge "5.stp";
+Merge "square_hollow_section.stp";
 
 DefineConstant[
   size = {8, Min 0.8, Max 80, Step 0.8, Name "Parameters/Mesh size"}

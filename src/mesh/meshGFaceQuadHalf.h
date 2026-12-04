@@ -32,6 +32,9 @@ private:
   std::map<GEdge *, std::vector<MLine *>> _backup;
   std::map<GEdge *, std::vector<MVertex *>> _backupv;
   std::map<MEdge, MVertex *, MEdgeLessThan> _middle;
+  // the positions of the middle nodes on their curves (shared with the other
+  // surfaces of the curves): put back when the curves are restored
+  std::vector<std::pair<MVertex *, SPoint3>> _positions;
   MVertex *_newVertex(double x, double y, double z, const SPoint2 &uv);
   void _subdivide();
   void _restore();

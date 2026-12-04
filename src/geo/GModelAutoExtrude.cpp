@@ -29,12 +29,14 @@
 #include <mutex>
 #include <numeric>
 #include <set>
+#include <tuple>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "GModel.h"
 #include "Context.h"
 #include "ExtrudeParams.h"
 #include "MVertex.h"
+#include "SPoint3KDTree.h"
 #include "STensor3.h"
 #include "fullMatrix.h"
 
@@ -127,6 +129,9 @@ namespace {
     std::vector<std::vector<int>> columns; // the faces of each column, upwards
     std::vector<double> stations; // the fractions of the sweep of the stations
     double linkLength = 0.; // mean length of the links
+    // some links much shorter than others, or the bottom of a lateral face
+    // much shorter than its top (or the other way round)
+    bool wedge = false;
   };
 
   template <class T> std::set<T *, GEntityPtrLessThan> asSet(std::vector<T *> v)
@@ -366,6 +371,7 @@ namespace {
     // the links, through the stations
     std::set<GVertex *, GEntityPtrLessThan> images, stationVertices;
     std::set<GEdge *, GEntityPtrLessThan> linkCurves;
+    double minLength = 1e300, maxLength = 0.;
     for(auto v : sv) {
       link l;
       if(!findLink(v, other, sv, tv, l)) {
@@ -377,11 +383,20 @@ namespace {
       for(std::size_t k = 1; k + 1 < l.v.size(); k++)
         if(!stationVertices.insert(l.v[k]).second) return false;
       for(auto c : l.c.curves) linkCurves.insert(c);
-      sw.linkLength += chainLength(l.c);
+      double length = chainLength(l.c);
+      sw.linkLength += length;
+      minLength = std::min(minLength, length);
+      maxLength = std::max(maxLength, length);
       sw.link[v] = l;
     }
     if(sw.link.empty()) return false;
     sw.linkLength /= sw.link.size();
+    // (nearly collapsed links: not a sweep)
+    if(minLength < 0.01 * maxLength) {
+      Msg::Debug(" - links of lengths from %g to %g", minLength, maxLength);
+      return false;
+    }
+    sw.wedge = minLength < 0.1 * maxLength;
 
     // the fraction of the sweep at the stations: the curves between them
     // (the sections) join vertices at the same fraction, the mean of their
@@ -645,6 +660,15 @@ namespace {
         for(auto e : L.top.curves)
           if(!targetUsed.insert(e).second) return false;
     }
+    for(auto &L : sw.lateral) {
+      double b = chainLength(L.bottom), t = chainLength(L.top);
+      if(std::min(b, t) < 0.01 * std::max(b, t)) {
+        Msg::Debug(" - surface %d of lengths %g and %g at its ends",
+                   L.face->tag(), b, t);
+        return false;
+      }
+      if(std::min(b, t) < 0.1 * std::max(b, t)) sw.wedge = true;
+    }
     // all the curves and points of s and t are on the lateral faces
     std::size_t ns = 0, nt = 0;
     for(auto &L : sw.lateral) {
@@ -696,6 +720,11 @@ namespace {
     };
     mutable std::map<double, frame> _frames;
     mutable std::mutex _mutex;
+    // the target meshed by another sweep: the nodes inside are put on its
+    // nodes
+    bool _snap = false;
+    mutable SPoint3Search _targetNodes;
+    mutable bool _targetIndexed = false;
 
     const arcLength &arc(GEdge *e) const { return _arc.at(e); }
     // the curve of link l at fraction b of the sweep, and its parameter; at a
@@ -748,12 +777,24 @@ namespace {
       }
       _uv.push_back(u);
     }
-    // the transfinite interpolation of the sides of lateral face i
+    // the point of a chain at fraction s
+    SPoint3 chainPoint(const chain &ch, double s) const
+    {
+      double f;
+      std::size_t k = chainCurve(ch, s, f);
+      GEdge *c = ch.curves[k];
+      GPoint p = c->point(arc(c).param(f));
+      return SPoint3(p.x(), p.y(), p.z());
+    }
+    // the transfinite interpolation of the sides of lateral face i (on its
+    // bottom and top chains: their points, as the nodes of their meshes)
     SPoint3 lateralPoint(int i, double s, double b) const
     {
       const lateralFace &L = _sw.lateral[i];
       const lateralUV &u = _uv[i];
       double t = (b - L.b0) / (L.b1 - L.b0);
+      if(t <= 0.) return chainPoint(L.bottom, s);
+      if(t >= 1.) return chainPoint(L.top, s);
       SPoint2 S = chainParam(L.bottom, L.face, s);
       SPoint2 T = chainParam(L.top, L.face, s);
       SPoint2 L0 = linkUV(L, u, 0, b), L1 = linkUV(L, u, 1, b);
@@ -806,17 +847,25 @@ namespace {
     // the boundary nodes of the source as meshed now
     void indexBoundary() const
     {
+      // (a new mesh can have the same numbers of nodes, numbered the same,
+      // e.g. when meshing again with a guiding field: their positions too)
       std::size_t sig = 0;
+      std::hash<double> h;
       for(auto v : _sw.source->vertices()) sig += v->mesh_vertices.size();
       for(auto e : _sw.source->edges()) {
-        sig = sig * 31 + e->mesh_vertices.size();
-        if(!e->mesh_vertices.empty()) sig += e->mesh_vertices[0]->getNum();
+        const std::vector<MVertex *> &mv = e->mesh_vertices;
+        sig = sig * 31 + mv.size();
+        if(mv.empty()) continue;
+        for(auto w : {mv[0], mv[mv.size() / 2]})
+          sig =
+            sig * 31 + w->getNum() + h(w->x()) + 3 * h(w->y()) + 7 * h(w->z());
       }
       if(sig == _signature && !_boundary.empty()) return;
       _signature = sig;
       _boundary.clear();
       _levels.clear();
       _frames.clear();
+      _targetIndexed = false;
       auto add = [&](MVertex *mv, const boundaryNode &n) {
         _boundary[{mv->x(), mv->y(), mv->z()}] = n;
       };
@@ -932,6 +981,7 @@ namespace {
       }
       for(auto &L : sw.lateral) setLateral(L);
     }
+    void snapToTarget() { _snap = true; }
     void move(double a, double b, double &x, double &y,
               double &z) const override
     {
@@ -1002,6 +1052,19 @@ namespace {
           double guess[2] = {uv.x(), uv.y()};
           GPoint g = _sw.target->closestPointFromTrustedGuess(q, guess);
           if(g.succeeded()) q = SPoint3(g.x(), g.y(), g.z());
+          if(_snap) {
+            if(!_targetIndexed) {
+              _targetNodes.clear();
+              for(auto v : _sw.target->mesh_vertices)
+                _targetNodes.points().push_back(v->point());
+              if(_targetNodes.size()) _targetNodes.build();
+              _targetIndexed = true;
+            }
+            std::size_t k;
+            double d2;
+            if(_targetNodes.size() && _targetNodes.nearest(q, 1, &k, &d2))
+              q = _targetNodes.point(k);
+          }
         }
       }
       x = q.x();
@@ -1021,11 +1084,20 @@ namespace {
   // the role of an entity in a sweep: extruded from, or copied from, a source
   // entity (the first curve of a chain), or a chain of curves (signed tags),
   // over the part [a, b] of the sweep
+  // the mode of an entity kept as it is by a sweep closing a cycle of copies
+  const int KEPT = -1;
+
   struct role {
     int mode;
     GEntity *source;
     std::vector<int> chain;
     double a = 0., b = 1.;
+    const sweep *sw = nullptr; // the sweep giving the role
+    // can be glued to the role of another sweep: a link over the whole sweep,
+    // or a lateral face between single curves over the whole sweep (with the
+    // curves of its links), in a sweep without stations
+    bool simple = false;
+    std::vector<GEntity *> sides;
     bool operator==(const role &o) const
     {
       return mode == o.mode && source == o.source && chain == o.chain &&
@@ -1035,8 +1107,20 @@ namespace {
 
   void roles(const sweep &sw, std::vector<std::pair<GEntity *, role>> &r)
   {
-    r.push_back({sw.region, {EXTRUDED_ENTITY, sw.source, {}}});
-    r.push_back({sw.target, {COPIED_ENTITY, sw.source, {}}});
+    auto add = [&](GEntity *e, int mode, GEntity *source,
+                   const std::vector<int> &chain, double a, double b) {
+      role x;
+      x.mode = mode;
+      x.source = source;
+      x.chain = chain;
+      x.a = a;
+      x.b = b;
+      x.sw = &sw;
+      r.push_back({e, x});
+      return &r.back().second;
+    };
+    add(sw.region, EXTRUDED_ENTITY, sw.source, {}, 0., 1.);
+    add(sw.target, COPIED_ENTITY, sw.source, {}, 0., 1.);
     auto tags = [](const chain &ch, const std::vector<int> &k) {
       std::vector<int> t;
       if(k.size() > 1)
@@ -1048,23 +1132,25 @@ namespace {
       // source curves below them
       std::vector<int> all(L.bottom.curves.size());
       std::iota(all.begin(), all.end(), 0);
-      r.push_back({L.face,
-                   {EXTRUDED_ENTITY, L.bottom.curves[0], tags(L.bottom, all),
-                    L.b0, L.b1}});
+      role *x = add(L.face, EXTRUDED_ENTITY, L.bottom.curves[0],
+                    tags(L.bottom, all), L.b0, L.b1);
+      if(sw.stations.empty() && L.bottom.curves.size() == 1 &&
+         L.top.curves.size() == 1) {
+        x->simple = true;
+        for(auto l : {L.l0, L.l1})
+          x->sides.push_back(sw.link.at(l).c.curves[0]);
+      }
       const chain &src = sw.lateral[L.column].bottom;
       for(std::size_t j = 0; j < L.top.curves.size(); j++)
-        r.push_back({L.top.curves[j],
-                     {COPIED_ENTITY, src.curves[L.copyOf[j][0]],
-                      tags(src, L.copyOf[j]), 0., L.b1}});
+        add(L.top.curves[j], COPIED_ENTITY, src.curves[L.copyOf[j][0]],
+            tags(src, L.copyOf[j]), 0., L.b1);
     }
     for(auto &l : sw.link)
-      for(std::size_t i = 0; i < l.second.c.curves.size(); i++)
-        r.push_back({l.second.c.curves[i],
-                     {EXTRUDED_ENTITY,
-                      l.second.v[i],
-                      {},
-                      l.second.b[i],
-                      l.second.b[i + 1]}});
+      for(std::size_t i = 0; i < l.second.c.curves.size(); i++) {
+        role *x = add(l.second.c.curves[i], EXTRUDED_ENTITY, l.second.v[i], {},
+                      l.second.b[i], l.second.b[i + 1]);
+        x->simple = sw.stations.empty() && l.second.c.curves.size() == 1;
+      }
   }
 
   // the number of elements along the links, from the mesh sizes
@@ -1165,7 +1251,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     std::string list;
     for(auto &sw : all)
       list += " " + std::to_string(sw.source->tag()) + "->" +
-              std::to_string(sw.target->tag());
+              std::to_string(sw.target->tag()) + (sw.wedge ? " (wedge)" : "");
     Msg::Debug("Volume %d: %zu possible sweeps:%s", r->tag(), all.size(),
                list.c_str());
     // the given sources, if one of them can be
@@ -1175,102 +1261,221 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     cand[i] = given.empty() ? all : given;
   }
 
-  // choose the sweeps one at a time: the ones agreeing with most of the
-  // sweeps already chosen first (shared lateral faces and links must be swept
-  // the same way, and a face can be the target of one sweep only), then those
-  // of the volumes with the fewest possible sweeps left (their neighbours then
+  // choose the sweeps one at a time: the ones that are not wedges first (with
+  // links much shorter on one side than on the other, or lateral faces much
+  // shorter at one end: the elements fold on the thin side), then those
+  // agreeing with most of the sweeps already chosen, then those of the
+  // volumes with the fewest possible sweeps left (their neighbours then
   // follow them), then the sweeps with the fewest stations (a sweep across a
   // profile cut by many sections is worse than along it), then the shortest
-  // links; the roles are stored by dimension
-  // and tag (GEntityPtrLessThan only compares the tags). A first choice can
-  // lock its neighbours out: the choices are made again from each possible
-  // first sweep (for not too many), keeping those sweeping the most volumes.
+  // links. A first choice can lock its neighbours out: the choices are made
+  // again from each possible first sweep (for not too many), keeping those
+  // sweeping the most volumes. The roles are stored by dimension and tag
+  // (GEntityPtrLessThan only compares the tags).
+  //
+  // An entity can have roles in several sweeps if they give it the same mesh
+  // (glued sweeps): the same role; for a curve, copies of the same curve, or
+  // links over whole sweeps (whose numbers of layers are then tied); for a
+  // face (meshed with quadrangles), a lateral face of two sweeps whose links
+  // are the bottom curves of the other one, or a lateral face of a sweep that
+  // is the target of another one, whose source is a lateral face as well (its
+  // structured mesh is copied, on the nodes of the target).
+  const bool glue = heights.empty(); // (layers the same both ways)
   auto key = [](GEntity *e) { return std::make_pair(e->dim(), e->tag()); };
-  std::map<std::pair<int, int>, role> assigned;
-  std::vector<sweep> chosen;
+  std::map<std::pair<int, int>, std::vector<role>> assigned;
+  std::vector<const sweep *> chosen;
+  std::vector<std::vector<std::pair<GEntity *, role>>> chosenRoles;
+  // pairs of sweeps whose numbers of layers must be the same
+  using tieList = std::vector<std::pair<const sweep *, const sweep *>>;
+  tieList ties;
   std::vector<bool> done(regs.size(), false);
+
+  // the origin of the nodes of a curve with role x: a curve (copies), the
+  // layers of a sweep (links), or unique (0, 1, 2; 3 for a cycle of copies)
+  struct origin {
+    int kind = 2;
+    int tag = 0;
+    const sweep *sw = nullptr;
+  };
+  const std::map<std::pair<int, int>, std::vector<role>> *mine = nullptr;
+  auto rolesOf = [&](GEntity *e) {
+    std::vector<const role *> r;
+    for(auto m : {(decltype(mine))&assigned, mine}) {
+      if(!m) continue;
+      auto it = m->find(key(e));
+      if(it != m->end())
+        for(auto &x : it->second)
+          if(x.mode != KEPT) r.push_back(&x);
+    }
+    return r;
+  };
+  std::function<origin(const role &, int)> originOf = [&](const role &x,
+                                                          int depth) {
+    origin o;
+    if(depth > 1000) {
+      o.kind = 3;
+      return o;
+    }
+    if(x.mode == COPIED_ENTITY && x.chain.empty() && x.source->dim() == 1) {
+      auto r = rolesOf(x.source);
+      if(r.empty()) {
+        o.kind = 0;
+        o.tag = x.source->tag();
+        return o;
+      }
+      return originOf(*r[0], depth + 1);
+    }
+    if(x.mode == EXTRUDED_ENTITY && x.source->dim() == 0 && x.simple) {
+      o.kind = 1;
+      o.sw = x.sw;
+    }
+    return o;
+  };
+  // whether two roles of an entity give it the same mesh (with the layers of
+  // sweeps to tie)
+  auto sameOrigin = [&](const origin &a, const origin &b, tieList &t) {
+    if(a.kind == 0 && b.kind == 0) return a.tag == b.tag;
+    if(a.kind == 1 && b.kind == 1) {
+      if(a.sw != b.sw) t.push_back({a.sw, b.sw});
+      return true;
+    }
+    return false;
+  };
+  auto compatible = [&](GEntity *e, const role &x, const role &y, tieList &t) {
+    // (an entity kept by a sweep closing a cycle keeps its mesh)
+    if(x.mode == KEPT) return false;
+    if(y.mode == KEPT) return true;
+    if(x == y) return true;
+    if(!glue) return false;
+    if(e->dim() == 1) return sameOrigin(originOf(x, 0), originOf(y, 0), t);
+    if(e->dim() != 2 || !recombine) return false;
+    auto has = [](const role &r, GEntity *c) {
+      return std::find(r.sides.begin(), r.sides.end(), c) != r.sides.end();
+    };
+    if(x.mode == EXTRUDED_ENTITY && y.mode == EXTRUDED_ENTITY)
+      return x.simple && y.simple && has(x, y.source) && has(y, x.source);
+    const role &lat = (x.mode == EXTRUDED_ENTITY) ? x : y;
+    const role &cop = (x.mode == EXTRUDED_ENTITY) ? y : x;
+    if(lat.mode != EXTRUDED_ENTITY || cop.mode != COPIED_ENTITY || !lat.simple)
+      return false;
+    for(auto r : rolesOf(cop.source))
+      if(r->mode == EXTRUDED_ENTITY && r->simple) return true;
+    return false;
+  };
+
   auto choose = [&](int firstVolume, int firstSweep) {
     assigned.clear();
     chosen.clear();
+    chosenRoles.clear();
+    ties.clear();
     done.assign(regs.size(), false);
     std::map<GFace *, GFace *, GEntityPtrLessThan> copiedFrom;
     while(true) {
-      int best = -1, bestShared = -1, bestLeft = 0, bestStations = 0;
-      double bestLength = 0.;
+      int best = -1;
+      std::tuple<bool, int, int, int, double> bestKey;
       const sweep *bestSweep = nullptr;
+      tieList bestTies;
+      std::vector<std::pair<GEntity *, role>> bestRoles;
+      bool bestClosing = false;
       for(std::size_t i = 0; i < regs.size(); i++) {
         if(done[i]) continue;
         if(firstVolume >= 0 && chosen.empty() && (int)i != firstVolume)
           continue;
-        std::vector<std::pair<const sweep *, int>> okSweeps;
+        struct option {
+          const sweep *sw;
+          int shared;
+          tieList ties;
+          std::vector<std::pair<GEntity *, role>> roles;
+          bool closing;
+        };
+        std::vector<option> okSweeps;
         for(std::size_t c = 0; c < cand[i].size(); c++) {
           const sweep &sw = cand[i][c];
           if(firstVolume >= 0 && chosen.empty() && (int)c != firstSweep)
             continue;
           std::vector<std::pair<GEntity *, role>> r;
           roles(sw, r);
+          // a sweep whose source is a copy of its target, through other
+          // sweeps (e.g. the last piece of a ring), closes a cycle of copies:
+          // its target and the curves of the target are not copied but kept
+          // as they are, if the copies of the curves go back to them
+          bool closing = false;
+          for(GFace *f = sw.source; f;) {
+            auto c = copiedFrom.find(f);
+            f = (c == copiedFrom.end()) ? nullptr : c->second;
+            if(f == sw.target) closing = true;
+          }
+          std::vector<std::pair<GEntity *, role>> kept;
+          if(closing) {
+            auto te = asSet(sw.target->edges());
+            for(auto &e : r)
+              if(e.second.mode == COPIED_ENTITY &&
+                 (e.first == sw.target ||
+                  (e.first->dim() == 1 &&
+                   te.count(static_cast<GEdge *>(e.first))))) {
+                kept.push_back(e);
+                e.second.mode = KEPT;
+              }
+          }
+          std::map<std::pair<int, int>, std::vector<role>> m;
+          for(auto &e : r) m[key(e.first)].push_back(e.second);
+          mine = &m;
           bool ok = true;
           int shared = 0;
+          tieList t;
+          for(auto &e : kept) {
+            if(e.first->dim() != 1) continue;
+            auto d = rolesOf(e.first);
+            origin o;
+            if(d.empty()) {
+              o.kind = 0;
+              o.tag = e.first->tag();
+            }
+            else
+              o = originOf(*d[0], 0);
+            if(!sameOrigin(originOf(e.second, 0), o, t)) ok = false;
+          }
           for(auto &e : r) {
+            // (no cycle of copies)
+            if(e.second.mode == COPIED_ENTITY && e.first->dim() == 1 &&
+               originOf(e.second, 0).kind == 3)
+              ok = false;
             auto it = assigned.find(key(e.first));
             if(it == assigned.end()) {
               if(hasExtrusion(e.first)) ok = false;
               continue;
             }
-            if(it->second == e.second)
-              shared++;
-            else
-              ok = false;
+            for(auto &x : it->second)
+              if(!compatible(e.first, x, e.second, t)) ok = false;
+            shared++;
           }
-          // the source curves and the source must not be swept themselves,
-          // but the source can be the target of another sweep, unless it leads
-          // back to the target (a cycle)
-          for(auto &L : sw.lateral)
-            if(L.b0 == 0.)
-              for(auto c : L.bottom.curves) {
-                auto it = assigned.find(key(c));
-                if(it != assigned.end() && it->second.mode == EXTRUDED_ENTITY)
-                  ok = false;
-              }
-          auto it = assigned.find(key(sw.source));
-          if(it != assigned.end()) {
-            if(it->second.mode == EXTRUDED_ENTITY) ok = false;
-            for(GFace *f = sw.source; f && ok;) {
-              auto c = copiedFrom.find(f);
-              f = (c == copiedFrom.end()) ? nullptr : c->second;
-              if(f == sw.target) ok = false;
-            }
-            if(ok) shared++;
-          }
-          if(ok) okSweeps.push_back({&sw, shared});
+          // (the source can be meshed by another sweep)
+          if(assigned.count(key(sw.source))) shared++;
+          mine = nullptr;
+          if(ok) okSweeps.push_back({&sw, shared, t, r, closing});
         }
         int left = okSweeps.size();
         for(auto &o : okSweeps) {
-          const sweep &sw = *o.first;
-          int shared = o.second;
-          int st = sw.stations.size();
-          if(!bestSweep || shared > bestShared ||
-             (shared == bestShared &&
-              (left < bestLeft ||
-               (left == bestLeft &&
-                (st < bestStations ||
-                 (st == bestStations && sw.linkLength < bestLength)))))) {
+          const sweep &sw = *o.sw;
+          auto key = std::make_tuple(sw.wedge, -o.shared, left,
+                                     (int)sw.stations.size(), sw.linkLength);
+          if(!bestSweep || key < bestKey) {
             best = i;
-            bestShared = shared;
-            bestLeft = left;
-            bestStations = st;
-            bestLength = sw.linkLength;
+            bestKey = key;
             bestSweep = &sw;
+            bestTies = o.ties;
+            bestRoles = o.roles;
+            bestClosing = o.closing;
           }
         }
       }
       if(!bestSweep) break;
       done[best] = true;
-      std::vector<std::pair<GEntity *, role>> r;
-      roles(*bestSweep, r);
-      for(auto &e : r) assigned[key(e.first)] = e.second;
-      copiedFrom[bestSweep->target] = bestSweep->source;
-      chosen.push_back(*bestSweep);
+      for(auto &e : bestRoles) assigned[key(e.first)].push_back(e.second);
+      if(!bestClosing) copiedFrom[bestSweep->target] = bestSweep->source;
+      chosen.push_back(bestSweep);
+      chosenRoles.push_back(bestRoles);
+      ties.insert(ties.end(), bestTies.begin(), bestTies.end());
     }
   };
   choose(-1, -1);
@@ -1299,14 +1504,31 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     for(auto &sw : cand[i]) {
       std::vector<std::pair<GEntity *, role>> r;
       roles(sw, r);
+      std::map<std::pair<int, int>, std::vector<role>> m;
+      for(auto &e : r) m[key(e.first)].push_back(e.second);
+      mine = &m;
       for(auto &e : r) {
         auto it = assigned.find(key(e.first));
-        if(it != assigned.end() && !(it->second == e.second))
-          Msg::Debug(" - from surface %d to %d: entity (%d, %d) swept "
-                     "differently",
-                     sw.source->tag(), sw.target->tag(), e.first->dim(),
-                     e.first->tag());
+        if(it == assigned.end()) continue;
+        tieList t;
+        for(auto &x : it->second)
+          if(!compatible(e.first, x, e.second, t)) {
+            auto name = [](const role &r) {
+              std::string n = (r.mode == EXTRUDED_ENTITY) ? "extruded" :
+                              (r.mode == COPIED_ENTITY)   ? "copied" :
+                                                            "kept";
+              return n + " from (" + std::to_string(r.source->dim()) + ", " +
+                     std::to_string(r.source->tag()) + ") over [" +
+                     std::to_string(r.a) + ", " + std::to_string(r.b) +
+                     "] in volume " + std::to_string(r.sw->region->tag());
+            };
+            Msg::Debug(" - from surface %d to %d: entity (%d, %d) %s, but %s",
+                       sw.source->tag(), sw.target->tag(), e.first->dim(),
+                       e.first->tag(), name(e.second).c_str(), name(x).c_str());
+            break;
+          }
       }
+      mine = nullptr;
     }
   }
   if(chosen.empty()) {
@@ -1315,7 +1537,9 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   }
 
   // the number of elements: given, or from the mesh sizes along the links,
-  // the same for the sweeps sharing links
+  // the same for the sweeps sharing links or tied
+  std::map<const sweep *, int> index;
+  for(std::size_t i = 0; i < chosen.size(); i++) index[chosen[i]] = i;
   std::vector<int> group(chosen.size());
   for(std::size_t i = 0; i < chosen.size(); i++) group[i] = i;
   std::function<int(int)> find = [&](int i) {
@@ -1323,7 +1547,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   };
   std::map<GEdge *, int, GEntityPtrLessThan> linkOwner;
   for(std::size_t i = 0; i < chosen.size(); i++)
-    for(auto &l : chosen[i].link)
+    for(auto &l : chosen[i]->link)
       for(auto c : l.second.c.curves) {
         auto it = linkOwner.find(c);
         if(it == linkOwner.end())
@@ -1331,45 +1555,56 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
         else
           group[find(i)] = find(it->second);
       }
+  for(auto &t : ties) group[find(index[t.first])] = find(index[t.second]);
   std::map<int, int> groupLayers;
   if(numElements.empty()) {
     for(std::size_t i = 0; i < chosen.size(); i++) {
       int &n = groupLayers[find(i)];
-      n = std::max(n, numLayers(chosen[i]));
+      n = std::max(n, numLayers(*chosen[i]));
+    }
+    // (the links can bound surfaces meshed with quadrangles only)
+    int algo = CTX::instance()->mesh.algoRecombine;
+    if(recombine && (algo == 2 || algo == 3))
+      for(auto &g : groupLayers) g.second += g.second % 2;
+  }
+
+  // the role of each entity in the mesh: its first one, but a lateral face
+  // rather than the target of a sweep (whose law then puts the nodes of the
+  // copy on its nodes)
+  std::vector<std::pair<GEntity *, role>> final;
+  std::map<std::pair<int, int>, std::size_t> where;
+  for(auto &r : chosenRoles) {
+    for(auto &e : r) {
+      if(e.second.mode == KEPT) continue;
+      auto it = where.find(key(e.first));
+      if(it == where.end()) {
+        where[key(e.first)] = final.size();
+        final.push_back(e);
+      }
+      else if(final[it->second].second.mode == COPIED_ENTITY &&
+              e.second.mode == EXTRUDED_ENTITY)
+        final[it->second].second = e.second;
     }
   }
 
+  std::vector<std::shared_ptr<sweepLaw>> laws(chosen.size());
+  std::vector<std::vector<int>> nes(chosen.size());
+  std::vector<std::vector<double>> hs(chosen.size());
   std::vector<int> tags;
   for(std::size_t i = 0; i < chosen.size(); i++) {
-    const sweep &sw = chosen[i];
-    auto law = std::make_shared<sweepLaw>(sw);
-    std::vector<int> ne = numElements;
-    std::vector<double> h = heights;
+    const sweep &sw = *chosen[i];
+    laws[i] = std::make_shared<sweepLaw>(sw);
+    auto it = where.find(key(sw.target));
+    if(it == where.end() || final[it->second].second.sw != &sw)
+      laws[i]->snapToTarget();
+    std::vector<int> &ne = nes[i];
+    std::vector<double> &h = hs[i];
+    ne = numElements;
+    h = heights;
     if(ne.empty()) ne.push_back(groupLayers[find(i)]);
     if(h.empty()) {
       for(std::size_t k = 0; k < ne.size(); k++)
         h.push_back((k + 1.) / ne.size());
-    }
-    std::vector<std::pair<GEntity *, role>> r;
-    roles(sw, r);
-    for(auto &e : r) {
-      if(hasExtrusion(e.first)) continue; // shared with a previous sweep
-      ExtrudeParams *ep = new ExtrudeParams(e.second.mode);
-      ep->fillSweep(law, e.second.a, e.second.b);
-      ep->geo.Source = e.second.source->tag();
-      ep->geo.chain = e.second.chain;
-      ep->mesh.ExtrudeMesh = true;
-      restrictLayers(ne, h, sw.stations,
-                     e.second.mode == COPIED_ENTITY ? 0. : e.second.a,
-                     e.second.b, ep->mesh.NbElmLayer, ep->mesh.hLayer);
-      ep->mesh.NbLayer = ep->mesh.hLayer.size();
-      ep->mesh.Recombine = recombine;
-      if(e.first->dim() == 1)
-        static_cast<GEdge *>(e.first)->meshAttributes.extrude = ep;
-      else if(e.first->dim() == 2)
-        static_cast<GFace *>(e.first)->meshAttributes.extrude = ep;
-      else
-        static_cast<GRegion *>(e.first)->meshAttributes.extrude = ep;
     }
     int n = std::accumulate(ne.begin(), ne.end(), 0);
     Msg::Info("Volume %d meshed by extrusion from surface %d to surface %d "
@@ -1378,6 +1613,26 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
               n > 1 ? "s" : "",
               sw.stations.empty() ? "" : ", through intermediate sections");
     tags.push_back(sw.region->tag());
+  }
+  for(auto &e : final) {
+    if(hasExtrusion(e.first)) continue;
+    std::size_t i = index[e.second.sw];
+    ExtrudeParams *ep = new ExtrudeParams(e.second.mode);
+    ep->fillSweep(laws[i], e.second.a, e.second.b);
+    ep->geo.Source = e.second.source->tag();
+    ep->geo.chain = e.second.chain;
+    ep->mesh.ExtrudeMesh = true;
+    restrictLayers(nes[i], hs[i], chosen[i]->stations,
+                   e.second.mode == COPIED_ENTITY ? 0. : e.second.a, e.second.b,
+                   ep->mesh.NbElmLayer, ep->mesh.hLayer);
+    ep->mesh.NbLayer = ep->mesh.hLayer.size();
+    ep->mesh.Recombine = recombine;
+    if(e.first->dim() == 1)
+      static_cast<GEdge *>(e.first)->meshAttributes.extrude = ep;
+    else if(e.first->dim() == 2)
+      static_cast<GFace *>(e.first)->meshAttributes.extrude = ep;
+    else
+      static_cast<GRegion *>(e.first)->meshAttributes.extrude = ep;
   }
   return tags;
 }
