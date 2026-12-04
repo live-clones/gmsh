@@ -115,6 +115,6 @@ solverButton::solverButton(int x, int y, int w, int h, int num, Fl_Color col)
   _popup->add("Remove", 0, (Fl_Callback *)solver_remove_cb,
               (void *)(intptr_t)num, 0);
 
-  end(); // close the group
+  end();
   resizable(_butt[0]);
 }

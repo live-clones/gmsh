@@ -21,10 +21,6 @@
 #include "EntityTraits.h"
 #include "MElement.h"
 
-/*
-  Overlap entities
- */
-
 class overlapFace : public discreteFace {
 private:
   partitionFace *_covered = nullptr;
@@ -116,9 +112,6 @@ public:
   }
 };
 
-/**
- * Minor helpers
- */
 // For all partitions (vector entry), collections of all entities-subset to save
 // pairs.
 template <int dim>

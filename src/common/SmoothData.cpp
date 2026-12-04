@@ -17,8 +17,8 @@ xyzv::xyzv(const xyzv &other)
   x = other.x;
   y = other.y;
   z = other.z;
-  scaleValue = other.scaleValue; // Added by Trevor Strickler 07/10/2013
-  scale_numvals = other.scale_numvals; // Added by Trevor Strickler 07/10/2013
+  scaleValue = other.scaleValue;
+  scale_numvals = other.scale_numvals;
   nbvals = other.nbvals;
   nboccurrences = other.nboccurrences;
   if(other.vals && other.nbvals) {
@@ -35,8 +35,8 @@ xyzv &xyzv::operator=(const xyzv &other)
     x = other.x;
     y = other.y;
     z = other.z;
-    scaleValue = other.scaleValue; // Added by Trevor Strickler 07/10/2013
-    scale_numvals = other.scale_numvals; // Added by Trevor Strickler 07/10/2013
+    scaleValue = other.scaleValue;
+    scale_numvals = other.scale_numvals;
     nbvals = other.nbvals;
     nboccurrences = other.nboccurrences;
     if(other.vals && other.nbvals) {
@@ -63,7 +63,6 @@ void xyzv::update(int n, double *v)
   nboccurrences++;
 }
 
-// Added by Trevor Strickler
 void xyzv::scale_update(double scale_inp)
 {
   if(std::abs(1.0 - scale_inp) <= eps) scale_inp = 1.0;
@@ -92,7 +91,6 @@ void smooth_data::add(double x, double y, double z, int n, double *vals)
   }
 }
 
-// added by Trevor Strickler
 void smooth_data::add_scale(double x, double y, double z, double scale_val)
 {
   xyzv xyz(x, y, z);
@@ -117,7 +115,6 @@ bool smooth_data::get(double x, double y, double z, int n, double *vals) const
   return true;
 }
 
-// added by Trevor Strickler
 bool smooth_data::get_scale(double x, double y, double z, double *scale_val) const
 {
   auto it = c.find(xyzv(x, y, z));

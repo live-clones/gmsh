@@ -108,7 +108,6 @@ void meshGFaceBamg(GFace *gf)
       (*it)->setIndex(index++);
     }
   }
-  // exit(1);
   int nbFixedVertices = index;
   for(auto it = all.begin(); it != all.end(); ++it) {
     // FIXME : SEAMS should have to be taken into account here !!!
@@ -177,7 +176,6 @@ void meshGFaceBamg(GFace *gf)
     for(int i = 0; i < 256; i++) args[i] = -1.1e100;
     args[16] = CTX::instance()->mesh.anisoMax;
     args[7] = CTX::instance()->mesh.smoothRatio;
-    // args[ 21] = 90.0;//cutoffrad = 90 degree
     computeMeshMetricsForBamg(gf, nbVert, bamgMesh->vertices, mm11, mm12, mm22);
 
     try {
@@ -205,10 +203,6 @@ void meshGFaceBamg(GFace *gf)
     Vertex2 &v = refinedBamgMesh->vertices[i];
     if(i >= nbFixedVertices) {
       GPoint gp = gf->point(SPoint2(v[0], v[1]));
-      // if (gp.x() > 2.){
-      //  printf("wrong vertex index=%d %g %g %g (%g %g)\n",
-      //         i, gp.x(), gp.y(), gp.z(), v[0], v[1]);
-      // }
       MFaceVertex *x = new MFaceVertex(gp.x(), gp.y(), gp.z(), gf, v[0], v[1]);
       yetAnother[i] = x;
       gf->mesh_vertices.push_back(x);
@@ -233,7 +227,6 @@ void meshGFaceBamg(GFace *gf)
                                           yetAnother[(*refinedBamgMesh)(v3)]));
   }
 
-  // delete pointers
   if(refinedBamgMesh) delete refinedBamgMesh;
   for(auto it = myParamElems.begin(); it != myParamElems.end(); it++)
     delete *it;

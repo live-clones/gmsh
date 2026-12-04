@@ -41,7 +41,6 @@ template <> void dofManager<double>::scatterSolution()
     if(status.MPI_TAG == 0)
       for(std::size_t j = 0; j < recvBuf[index].size(); j++) {
         ghostValue[ghostByProc[index][j]] = recvBuf[index][j];
-        // const Dof &dof = ghostByProc[index][j];
       }
   }
   MPI_Waitall(Msg::GetCommSize(), &reqSend[0], MPI_STATUS_IGNORE);

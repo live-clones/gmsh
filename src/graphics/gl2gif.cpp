@@ -175,7 +175,6 @@ static colorhist_vector ppm_colorhashtocolorhist(const colorhash_table cht,
       ++j;
     }
 
-  /* All done. */
   return chv;
 }
 
@@ -540,9 +539,6 @@ static colorhist_vector mediancut(colorhist_vector chv, int colors, int sum,
 #endif
   }
 
-  /*
-   * All done.
-   */
   free(bv);
   return colormap;
 }
@@ -1193,7 +1189,6 @@ void create_gif(FILE *outfile, PixelBuffer *buffer, int dither, int sort,
       nextgerr = (long *)Malloc((cols + 2) * sizeof(long));
       thisberr = (long *)Malloc((cols + 2) * sizeof(long));
       nextberr = (long *)Malloc((cols + 2) * sizeof(long));
-      /* srand( (int) ( time( 0 ) ^ getpid( ) ) ); */
       for(col = 0; col < cols + 2; ++col) {
         thisrerr[col] = rand() % (FS_SCALE * 2) - FS_SCALE;
         thisgerr[col] = rand() % (FS_SCALE * 2) - FS_SCALE;
@@ -1397,7 +1392,6 @@ void create_gif(FILE *outfile, PixelBuffer *buffer, int dither, int sort,
   else
     transparent = -1;
 
-  /* All set, let's do it. */
   GIFEncode(outfile, width, height, interlace, 0, transparent, BitsPerPixel,
             static_red, static_green, static_blue, GetPixel);
 

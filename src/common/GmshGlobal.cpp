@@ -280,7 +280,6 @@ int GmshFinalize()
   }
 #endif
 
-  // delete all models and views
   DeleteAllModelsAndViews();
 
   // clear remaining static data
@@ -399,19 +398,12 @@ int GmshBatch()
       GModel::current()->computeSizeField();
     }
     else if(CTX::instance()->batch == 69) {
-
-      //      void testRelaying();
-      //      testRelaying() ;
-      //
-      //
-
       std::vector<int> tags;
       computeCrossField(GModel::current(), tags);
       GoodbyeMessage();
       CTX::instance()->batch = 0;
       // still a bug in allocation somewhere
       exit(0);
-
     }
 #endif
   }
@@ -447,7 +439,6 @@ int GmshBatch()
 int GmshFLTK(int argc, char **argv)
 {
 #if defined(HAVE_FLTK) && defined(HAVE_POST)
-  // create the GUI
   FlGui::create(argc, argv);
 
   StartupMessage();
@@ -559,7 +550,6 @@ GMSH_API int GmshMainBatch(int argc, char **argv)
 
 GMSH_API int GmshMainFLTK(int argc, char **argv)
 {
-  // Create a new model
   new GModel();
 
   // Hack to generate automatic documentation (before getting

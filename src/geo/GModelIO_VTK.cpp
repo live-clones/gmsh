@@ -48,7 +48,6 @@ int GModel::writeVTK(const std::string &name, bool binary, bool saveAll,
     fprintf(fp, "ASCII\n");
   fprintf(fp, "DATASET UNSTRUCTURED_GRID\n");
 
-  // get all the entities in the model
   std::vector<GEntity *> entities;
   getEntities(entities);
 

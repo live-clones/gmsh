@@ -176,8 +176,7 @@ public:
     Msg::Error("Edge %d %d does not belong to the face", p1->iD, p2->iD);
     return nullptr;
   }
-  // removes every occurrence of t, keeping the order of the others, as the
-  // std::remove_if this used to do
+  // removes every occurrence of t, keeping the order of the others
   void del(BDS_Face *t)
   {
     if(!_nf) return;
@@ -429,12 +428,10 @@ public:
   std::vector<BDS_Point *> orphanPoints;
   std::vector<BDS_Edge *> edges;
   std::vector<BDS_Face *> triangles;
-  // Points
   BDS_Point *add_point(int num, double x, double y, double z);
   BDS_Point *add_point(int num, double u, double v, GFace *gf);
   void del_point(BDS_Point *p);
   BDS_Point *find_point(int num);
-  // Edges
   BDS_Edge *add_edge(int p1, int p2);
   BDS_Edge *add_edge(BDS_Point *p1, BDS_Point *p2);
   void del_edge(BDS_Edge *e);
@@ -442,16 +439,13 @@ public:
   BDS_Edge *find_edge(BDS_Point *p1, BDS_Point *p2);
   BDS_Edge *find_edge(BDS_Point *p1, int p2);
   BDS_Edge *find_edge(BDS_Point *p1, BDS_Point *p2, BDS_Face *t) const;
-  // Triangles
   BDS_Face *add_triangle(int p1, int p2, int p3);
   BDS_Face *add_triangle(BDS_Point *p1, BDS_Point *p2, BDS_Point *p3);
   BDS_Face *add_triangle(BDS_Edge *e1, BDS_Edge *e2, BDS_Edge *e3);
   void del_face(BDS_Face *t);
   BDS_Face *find_triangle(BDS_Edge *e1, BDS_Edge *e2, BDS_Edge *e3);
-  // Geom entities
   void add_geom(int degree, int tag);
   BDS_GeomEntity *get_geom(int p1, int p2);
-  // 2D operators
   BDS_Edge *recover_edge(int p1, int p2, bool &_fatal,
                          std::set<EdgeToRecover> *e2r = nullptr,
                          std::set<EdgeToRecover> *not_recovered = nullptr);
@@ -468,7 +462,6 @@ public:
                              BDS_SmoothScratch &scratch);
   bool split_edge(BDS_Edge *, BDS_Point *, bool check_area_param = false);
   bool edge_constraint(BDS_Point *p1, BDS_Point *p2);
-  // Global operators
   void cleanup();
   // Drop the points that edge collapses left without any edge from the point
   // set, so that the passes iterating it do not have to walk them. The points

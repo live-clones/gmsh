@@ -100,8 +100,8 @@ Segment DocRecord::LowerCommonTangent(DT vl, DT vr)
   PointNumero x, y, z, z1, z2, temp;
   Segment s;
 
-  x = vl.end; // vu le tri, c'est le point le + a droite
-  y = vr.begin; // idem, le + a gauche
+  x = vl.end; // rightmost point, the points being sorted
+  y = vr.begin; // leftmost point
   z = First(y);
   z1 = First(x);
   z2 = Predecessor(x, z1);
@@ -129,8 +129,8 @@ Segment DocRecord::UpperCommonTangent(DT vl, DT vr)
   PointNumero x, y, z, z1, z2, temp;
   Segment s;
 
-  x = vl.end; // vu le tri, c'est le point le + a droite
-  y = vr.begin; // idem, le + a gauche
+  x = vl.end; // rightmost point, the points being sorted
+  y = vr.begin; // leftmost point
   z = First(y);
   z1 = First(x);
   z2 = Predecessor(y, z);
@@ -256,11 +256,11 @@ DT DocRecord::RecurTrig(PointNumero left, PointNumero right)
 
   dt.begin = left;
   dt.end = right;
-  n = right - left + 1; // nombre de points a triangulariser
+  n = right - left + 1; // number of points to triangulate
   switch(n) {
   case 0:
   case 1:
-    // 0 ou 1 points -> rien a faire
+    // 0 or 1 point: nothing to do
     break;
 
   case 2: // deux points : cas trivial
@@ -444,7 +444,7 @@ int DocRecord::Delete(PointNumero a, PointNumero b)
   return rslt;
 }
 
-// compte les points sur le polygone convexe
+// count the points on the convex hull
 int DocRecord::CountPointsOnHull()
 {
   PointNumero p, p2, temp;
@@ -463,7 +463,7 @@ int DocRecord::CountPointsOnHull()
   return (i <= n) ? i : -1;
 }
 
-// compte les points sur le polygone convexe
+// list the points on the convex hull
 void DocRecord::ConvexHull()
 {
   PointNumero p, p2, temp;
@@ -579,7 +579,6 @@ void DocRecord::makePosView(const std::string &fileName, GFace *gf)
       double pc[2] = {(double)points[i].where.h, (double)points[i].where.v};
       if(!onHull(i)) {
         GPoint p0(pc[0], pc[1], 0.0);
-        // if (gf) p0 = gf->point(pc[0], pc[1]);
         fprintf(f, "SP(%g,%g,%g){%g};\n", p0.x(), p0.y(), p0.z(), (double)i);
         voronoiCell(i, pts);
         for(std::size_t j = 0; j < pts.size(); j++) {
@@ -587,10 +586,6 @@ void DocRecord::makePosView(const std::string &fileName, GFace *gf)
           SPoint2 pp2 = pts[(j + 1) % pts.size()];
           GPoint p1(pp1.x(), pp1.y(), 0.0);
           GPoint p2(pp2.x(), pp2.y(), 0.0);
-          // if (gf) {
-          //    p1 = gf->point(p1.x(), p1.y());
-          //    p2 = gf->point(p2.x(), p2.y());
-          // }
           fprintf(f, "SL(%g,%g,%g,%g,%g,%g){%g,%g};\n", p1.x(), p1.y(), p1.z(),
                   p2.x(), p2.y(), p2.z(), (double)i, (double)i);
         }
@@ -673,7 +668,7 @@ void centroidOfPolygon(SPoint2 &pc, std::vector<SPoint2> &pts, double &xc,
     const double lc = bgm ? (*bgm)((pa.x() + pb.x() + pc.x()) / 3.0,
                                    (pa.y() + pb.y() + pc.y()) / 3.0, 0.0) :
                             1.0;
-    const double fact = 1. / (lc * lc * lc * lc); // rho = 1/lc^4 (emi)
+    const double fact = 1. / (lc * lc * lc * lc); // rho = 1/lc^4
     areaCell += area;
     area_tot += area * fact;
     center += ((pa + pb + pc) * (area * fact / 3.0));
@@ -703,10 +698,10 @@ void centroidOfPolygon(SPoint2 &pc, std::vector<SPoint2> &pts, double &xc,
   yc = x.y();
 }
 
-// Convertir les listes d'adjacence en triangles
+// convert the adjacency lists to triangles
 int DocRecord::ConvertDListToTriangles()
 {
-  // on suppose que n >= 3. points est suppose OK.
+  // assumes n >= 3 and valid points
 
   int n = numPoints, i, j;
   int count = 0, count2 = 0;
@@ -716,20 +711,20 @@ int DocRecord::ConvertDListToTriangles()
 
   count2 = CountPointsOnHull();
 
-  // nombre de triangles que l'on doit obtenir
+  // number of triangles to obtain
   count2 = 2 * (n - 1) - count2;
 
   // FIXME ::: WHY 2 * ???????????????????
   triangles = new Triangle[2 * count2];
 
   for(i = 0; i < n; i++) {
-    // on cree une liste de points connectes au point i (t) + nombre
-    // de points (t_length)
+    // list of the points connected to point i (t) and their number
+    // (t_length)
     striangle[i].t =
       ConvertDlistToArray(&points[i].adjacent, &striangle[i].t_length);
   }
 
-  // on balaye les noeuds de gauche a droite -> on cree les triangles
+  // sweep the nodes from left to right and create the triangles
   count = 0;
   for(i = 0; i < n; i++) {
     for(j = 0; j < striangle[i].t_length; j++) {
@@ -753,7 +748,7 @@ int DocRecord::ConvertDListToTriangles()
   return 1;
 }
 
-//  Cette routine efface toutes les listes d'adjacence de points
+// remove all the adjacency lists of the points
 void DocRecord::RemoveAllDList()
 {
   int i;

@@ -381,7 +381,6 @@ public:
         throw std::runtime_error("Unix socket name too long");
       // delete the file if it already exists
       unlink(_sockname.c_str());
-      // create a socket
       tmpsock = socket(PF_UNIX, SOCK_STREAM, 0);
       if(tmpsock < 0) throw std::runtime_error("Couldn't create socket");
       // bind the socket to its name
@@ -404,7 +403,6 @@ public:
       // the system attributes at random an available port
       const char *port = strstr(_sockname.c_str(), ":");
       _portno = atoi(port + 1);
-      // create a socket
       tmpsock = socket(AF_INET, SOCK_STREAM, 0);
       char one = 1;
       setsockopt(tmpsock, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));

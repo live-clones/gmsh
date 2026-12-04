@@ -108,8 +108,6 @@ static bool breakForLargeAngle(MVertex *vprev, MVertex *vmid, MVertex *vpos,
 
 #endif
 
-// extern void discoverQuadrics(GModel *gm);
-
 void classifyFaces(GModel *gm, double curveAngleThreshold)
 {
   auto splitMap = std::map<int, std::vector<int>>();
@@ -140,9 +138,6 @@ void classifyFaces(GModel *gm, double curveAngleThreshold,
     Msg::Warning("Reverting to first order mesh for classification");
     gm->setOrderN(1, 0, 0, 0);
   }
-
-  // First Detect quadrics and subdivide the faces
-  //  discoverQuadrics(gm);
 
   // create a structure from mesh edges to geometrical curves, and remove curves
   // from the model
@@ -467,8 +462,6 @@ void classifyFaces(GModel *gm, double angleThreshold, bool includeBoundary,
                    bool forParametrization, double curveAngleThreshold,
                   std::map<int, std::vector<int>> &splitMap)
 {
-  //  bool _detectQuadrics = true;
-
 #if defined(HAVE_MESH)
   size_t MAX1 = gm->getMaxElementaryNumber(1);
 
@@ -502,9 +495,6 @@ void classifyFaces(GModel *gm, double angleThreshold, bool includeBoundary,
       edge->lines.push_back(new MLine(ea.v1, ea.v2));
     }
   }
-
-  //  std::vector<std::array<int,2> > q_detected;
-  //  if (_detectQuadrics)detectQuadrics (adj,q_detected);
 
   computeDiscreteCurvatures(gm);
   if(forParametrization)

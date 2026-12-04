@@ -566,7 +566,6 @@ bool reparamMeshVertexOnFace(MVertex const *v, const GFace *gf, SPoint2 &param,
       Msg::Warning("No parametric coordinate on node %d classified on curve %d",
                    v->getNum(), ge->tag());
       return false;
-      // param = gf->parFromPoint(SPoint3(v->x(), v->y(), v->z()), onSurface);
     }
 
     if(failOnSeam) {

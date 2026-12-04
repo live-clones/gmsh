@@ -71,7 +71,6 @@ public:
   virtual std::string getCopyright() const
   { return "C. Geuzaine, J.-F. Remacle"; }
 
-  // the options
   int getNbOptions() const { return (int)_numOptions.size(); }
   StringXNumber *getOption(int iopt) { return &_numOptions[iopt]; }
   int getNbOptionsStr() const { return (int)_strOptions.size(); }
@@ -110,7 +109,6 @@ public:
   static std::string listToString(const std::vector<double> &list);
   static bool stringToList(const std::string &str, std::vector<double> &list);
 
-  // run the plugin
   virtual int run() = 0;
 
 protected:
@@ -144,7 +142,6 @@ public:
   using GMSH_Plugin::GMSH_Plugin;
   inline GMSH_PLUGIN_TYPE getType() const
   { return GMSH_Plugin::GMSH_POST_PLUGIN; }
-  // run the plugin
   virtual int run()
   {
     PView *v = execute(nullptr);

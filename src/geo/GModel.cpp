@@ -1258,7 +1258,6 @@ void GModel::removePhysicalName(const std::string &name)
   auto it = _physicalNames.begin();
   while(it != _physicalNames.end()) {
     if(it->second == name)
-      // it = _physicalNames.erase(it); // C++11 only
       _physicalNames.erase(it++);
     else
       ++it;
@@ -1304,7 +1303,6 @@ void GModel::removeElementaryName(const std::string &name)
   auto it = _elementaryNames.begin();
   while(it != _elementaryNames.end()) {
     if(it->second == name)
-      // it = _elementaryNames.erase(it); // C++11 only
       _elementaryNames.erase(it++);
     else
       ++it;

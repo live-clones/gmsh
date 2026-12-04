@@ -72,11 +72,7 @@ static double LC_MVertex_CURV(GEntity *ge, double U, double V)
 {
   double Crv = 0;
   switch(ge->dim()) {
-  case 0:
-    Crv = max_edge_curvature((const GVertex *)ge);
-    // Crv = std::max(max_surf_curvature_vertex((const GVertex *)ge), Crv);
-    // Crv = max_surf_curvature((const GVertex *)ge);
-    break;
+  case 0: Crv = max_edge_curvature((const GVertex *)ge); break;
   case 1: {
     GEdge *ged = (GEdge *)ge;
     Crv = ged->curvature(U);
@@ -203,8 +199,6 @@ SMetric3 buildMetricTangentToCurve(SVector3 &t, double l_t, double l_n)
   t.normalize();
   SMetric3 Metric(1. / (l_t * l_t), 1. / (l_n * l_n), 1. / (l_n * l_n), t, b,
                   c);
-  //  printf("bmttc %g %g %g %g
-  //  %g\n",l_t,l_n,Metric(0,0),Metric(0,1),Metric(1,1));
   return Metric;
 }
 
@@ -311,7 +305,6 @@ double BGM_MeshSizeWithoutScaling(GEntity *ge, double U, double V, double X,
                 ((GEdge *)ge)->prescribedMeshSizeAtParam(U) :
                 MAX_LC;
 
-  // take the minimum
   double lc = std::min(std::min(std::min(std::min(l1, l2), l3), l4), l5);
 
   // lc from callback

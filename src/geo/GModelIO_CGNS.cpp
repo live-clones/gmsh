@@ -270,7 +270,7 @@ int GModel::writeCGNS(const std::string &name, bool saveAll,
                   entitiesPart[iPart], cgIndexFile, cgIndexBase, zoneName,
                   interfVert2Local, eleMshTypes, geomEntities);
       if(err == 0) return 0;
-    } // loop on partitions
+    }
     if(entitiesPer.size() > 0) {
       int err = writePeriodic(entitiesPer, cgIndexFile, cgIndexBase, zoneName,
                               interfVert2Local);
@@ -281,7 +281,7 @@ int GModel::writeCGNS(const std::string &name, bool saveAll,
                                 zoneName, interfVert2Local);
       if(err == 0) return 0;
     }
-  } // numPart == 0
+  }
 
   // write geometric entities in families
   if(geomEntities.size() > 0) {

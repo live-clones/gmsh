@@ -14,8 +14,6 @@ class FuncSpaceData;
 // orders and functions generating exponents of Pascal monomials in the same
 // order than Gmsh Points.
 
-// Points
-
 void gmshGeneratePoints(FuncSpaceData, fullMatrix<double> &);
 
 fullMatrix<double> gmshGeneratePointsLine(int order);
@@ -33,8 +31,6 @@ fullMatrix<double> gmshGeneratePointsPrism(int order, bool serendip = false);
 fullMatrix<double> gmshGeneratePointsPyramid(int order, bool serendip = false);
 fullMatrix<double> gmshGeneratePointsPyramidGeneral(bool pyr, int nij, int nk,
                                                     bool serendip = false);
-
-// Monomial exponents
 
 void gmshGenerateMonomials(FuncSpaceData, fullMatrix<double> &);
 

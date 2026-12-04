@@ -56,9 +56,7 @@ unsigned int getSelectionColor(GEntity *e)
 // changes without anything being rebuilt)
 unsigned int getColorByEntity(GEntity *e, bool withSelection)
 {
-  if(withSelection && e->getSelection()) { // selection
-    return getSelectionColor(e);
-  }
+  if(withSelection && e->getSelection()) { return getSelectionColor(e); }
   else if(e->useColor()) { // forced from a script
     return e->getColor();
   }

@@ -52,7 +52,6 @@ public:
   std::map<std::string, GMSH_Plugin *>::iterator end()
   { return allPlugins.end(); }
 
-  // Find a plugin named pluginName
   GMSH_Plugin *find(const std::string &pluginName);
 
   // run plugin p as the interfaces do: a post-processing plugin on each view

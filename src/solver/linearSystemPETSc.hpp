@@ -29,10 +29,6 @@ template <class scalar> void linearSystemPETSc<scalar>::_kspCreate()
   PC pc;
   _check(KSPGetPC(_ksp, &pc));
   // set some default options
-  //_check(PCSetType(pc, PCLU));//LU for direct solver and PCILU for indirect
-  //solver
-  /*    _check(PCFactorSetMatOrderingType(pc, MATORDERING_RCM));
-        _check(PCFactorSetLevels(pc, 1));*/
   _check(
     KSPSetTolerances(_ksp, 1.e-8, PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
   // override the default options with the ones from the option
@@ -444,59 +440,4 @@ void linearSystemPETSc<scalar>::printMatlab(const char *filename) const
   return;
 }
 
-/*template <class scalar>
-std::vector<scalar> linearSystemPETSc<scalar>::getData()
-{
-  _assembleMatrixIfNeeded();
-  PetscScalar *v;
-  _check(MatGetArray(_a,&v));
-  MatInfo info;
-  _check(MatGetInfo(_a,MAT_LOCAL,&info));
-  std::vector<scalar> data; // Maybe I should reserve or resize (SAM)
-
-#if defined(PETSC_USE_COMPLEX)
-  for (int i = 0; i < info.nz_allocated; i++)
-    data.push_back(v[i].real());
-#else
-  for (int i = 0; i < info.nz_allocated; i++)
-    data.push_back(v[i]);
-#endif
-  _check(MatRestoreArray(_a,&v));
-  return data;
-}*/
-/*
-template <class scalar>
-std::vector<int> linearSystemPETSc<scalar>::getRowPointers()
-{
-  _assembleMatrixIfNeeded();
-  const PetscInt *rows;
-  const PetscInt *columns;
-  PetscInt n;
-  PetscBool done;
-  _check(MatGetRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-//case done == PETSC_FALSE should be handled std::vector<int> rowPointers; //
-Maybe I should reserve or resize (SAM) for (int i = 0; i <= n; i++)
-    rowPointers.push_back(rows[i]);
-  _check(MatRestoreRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-  return rowPointers;
-}
-
-template <class scalar>
-std::vector<int> linearSystemPETSc<scalar>::getColumnsIndices()
-{
-  _assembleMatrixIfNeeded();
-  const PetscInt *rows;
-  const PetscInt *columns;
-  PetscInt n;
-  PetscBool done;
-  _check(MatGetRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-//case done == PETSC_FALSE should be handled MatInfo info;
-  _check(MatGetInfo(_a,MAT_LOCAL,&info));
-  std::vector<int> columnIndices; // Maybe I should reserve or resize (SAM)
-  for (int i = 0; i <  info.nz_allocated; i++)
-    columnIndices.push_back(columns[i]);
-  _check(MatRestoreRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-  return columnIndices;
-}
-*/
 #endif

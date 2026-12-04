@@ -167,7 +167,6 @@ int readEltNodeTransfo(int fileIndex, int baseIndex,
   cgnsErr = cg_nfamilies(fileIndex, baseIndex, &nbFam);
   if(cgnsErr != CG_OK) return cgnsError(__FILE__, __LINE__, fileIndex);
 
-  // loop over families
   for(int iFam = 1; iFam <= nbFam; iFam++) {
     // read number of element interpolation transformations
     int nbInterp;
@@ -265,7 +264,6 @@ void setPeriodicityInEntities(const std::vector<CGNSZone *> &allZones)
   EntConnect entCon;
   EntTransfo entTfo;
 
-  // loop over zones
   for(std::size_t iZone = 1; iZone < allZones.size(); iZone++) {
     CGNSZone *zone = allZones[iZone];
     // loop over periodic connections
@@ -314,7 +312,6 @@ int readPhysicals(int fileIndex, int baseIndex,
   cgnsErr = cg_nfamilies(fileIndex, baseIndex, &nbFam);
   if(cgnsErr != CG_OK) return cgnsError(__FILE__, __LINE__, fileIndex);
 
-  // loop over families
   for(int iFam = 1; iFam <= nbFam; iFam++) {
     // read family name (interpreted as name of geometrical entity)
     char rawFamName[CGNS_MAX_STR_LEN];
@@ -359,13 +356,11 @@ void setGeomAndPhysicalEntities(GModel *model, int meshDim,
                                 std::vector<std::string> &allPhysName,
                                 std::multimap<std::string, int> &geomName2Phys)
 {
-  // loop over dimensions
   for(int d = 0; d <= meshDim; d++) {
     // get entities fo dimension d
     std::vector<GEntity *> ent;
     model->getEntities(ent, d);
 
-    // loop over entities
     for(std::size_t iEnt = 0; iEnt < ent.size(); iEnt++) {
       // get entity tag and name
       int geomTag = ent[iEnt]->tag();

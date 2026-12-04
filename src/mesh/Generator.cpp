@@ -967,7 +967,6 @@ static void FindConnectedRegions(const std::vector<GRegion *> &del,
                                  std::vector<std::vector<GRegion *>> &connected)
 {
   std::vector<GRegion *> delaunay = del;
-  // test: connected.resize(1); connected[0] = delaunay; return;
 
   const std::size_t nbVolumes = delaunay.size();
   if(!nbVolumes) return;
@@ -1004,59 +1003,6 @@ static void FindConnectedRegions(const std::vector<GRegion *> &del,
             nbVolumes > 1 ? "s" : "", connected.size(),
             connected.size() > 1 ? "s" : "");
 }
-
-// JFR : use hex-splitting to resolve non conformity
-//     : if howto == 1 ---> split hexes
-//     : if howto == 2 ---> create transition elements
-
-/*
- v3        v2
-  x--------x
-  |\       |
-  |  \     |
-  |    \   |
-  |      \ |
-  x--------x
-  v0       v1
- */
-
-#if defined(HAVE_DOMHEX)
-/*
-static void TestConformity(GModel *gm)
-{
-  fs_cont search;
-  buildFaceSearchStructure(gm, search);
-  int count = 0;
-  for(auto rit = gm->firstRegion(); rit != gm->lastRegion(); ++rit) {
-    GRegion *gr = *rit;
-    std::set<MFace, MFaceLessThan> bnd;
-    double vol = 0.0;
-    for(std::size_t i = 0; i < gr->getNumMeshElements(); i++) {
-      MElement *e = gr->getMeshElement(i);
-      vol += fabs(e->getVolume());
-      for(int j = 0; j < e->getNumFaces(); j++) {
-        MFace f = e->getFace(j);
-        auto it = bnd.find(f);
-        if(it == bnd.end())
-          bnd.insert(f);
-        else
-          bnd.erase(it);
-      }
-    }
-    Msg::Info("vol(%d) = %12.5E", gr->tag(), vol);
-
-    for(auto itf = bnd.begin(); itf != bnd.end(); ++itf) {
-      GFace *gfound = findInFaceSearchStructure(*itf, search);
-      if(!gfound) { count++; }
-    }
-  }
-  if(!count)
-    Msg::Info("Mesh Conformity: OK");
-  else
-    Msg::Error("Mesh is not conforming (%d hanging faces)!", count);
-}
-*/
-#endif
 
 static void Mesh3D(GModel *m)
 {
@@ -1265,7 +1211,6 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter,
     for(auto it = m->firstRegion(); it != m->lastRegion(); it++) {
       optimizeMeshGRegion opt;
       opt(*it, force);
-      // RelocateVerticesOfPyramids(*it, 10, 1.e-6);
     }
     m->setAllVolumesPositive();
   }
@@ -2058,9 +2003,6 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
     Mesh2D(m);
     if(generateMeshDepth == 1)
       AddMeshStageTime("2D mesh", TimeOfDay() - w, Cpu() - c);
-    // if two passes --> juste fait le ...
-    //    createSizeFieldFromExistingMesh (m, false);
-    // Mesh2D(m);
   }
 
   if(m->getMeshStatus() >= 2 && CTX::instance()->mesh.optimizePyramids < 0.) {
@@ -2139,7 +2081,6 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
 
   Msg::PrintErrorCounter("Mesh generation error summary");
 
-  // FIXME TEST
   if(backgroundMeshAndGuidingFieldExists(m)) {
     removeAllMeshEntitiesThatHaveSmallEdges();
   }

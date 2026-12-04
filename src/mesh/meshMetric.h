@@ -63,7 +63,6 @@ private:
   std::map<int, simpleFunction<double> *> setOfFcts;
   std::map<int, std::vector<double> > setOfParameters;
   std::map<int, int> setOfTechniques;
-  //  std::map<int,nodalField> setOfDetMetric;
 
 public:
   meshMetric(std::vector<MElement *> elements);

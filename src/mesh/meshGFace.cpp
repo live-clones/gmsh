@@ -583,18 +583,6 @@ static bool pruneAndCleanupBDS(BDS_Mesh *m, BDS_GeomEntity *CLASS_F)
   return true;
 }
 
-// Recombine the surface mesh into quadrangles, for the recombination
-// algorithms that run at the end of the 2D mesher (the others run inside
-// quadMeshRemoveHalfOfOneDMesh).
-// On a surface with a seam and a pole (a degenerate curve collapsed to a
-// point), a coarse mesh can have an interior node adjacent to both sides of
-// the seam next to the pole: the two parametric triangles joining it to the
-// pole and to the first seam node are then the same real triangle, with
-// opposite orientations, and the pole belongs to nothing else. The two
-// triangles across the pole's ring (sharing the seam node - interior node
-// edge) span the pole without touching it. Repair: drop the pair and split
-// that edge at the pole, which gives a fan of four triangles around it.
-// Returns false when a duplicate pair cannot be repaired this way
 // whether a Delaunay-based mesh of the surface that fails is made again with
 // MeshAdapt (see the end of meshGFace::operator())
 static bool switchesToMeshAdapt(GFace *gf)
@@ -604,6 +592,15 @@ static bool switchesToMeshAdapt(GFace *gf)
          gf->geomType() != GEntity::Plane && algoDelaunay2D(gf);
 }
 
+// On a surface with a seam and a pole (a degenerate curve collapsed to a
+// point), a coarse mesh can have an interior node adjacent to both sides of
+// the seam next to the pole: the two parametric triangles joining it to the
+// pole and to the first seam node are then the same real triangle, with
+// opposite orientations, and the pole belongs to nothing else. The two
+// triangles across the pole's ring (sharing the seam node - interior node
+// edge) span the pole without touching it. Repair: drop the pair and split
+// that edge at the pole, which gives a fan of four triangles around it.
+// Returns false when a duplicate pair cannot be repaired this way
 static bool repairDuplicateTriangles(GFace *gf)
 {
   typedef std::array<MVertex *, 3> Key;
@@ -737,6 +734,9 @@ static void finishPackQuads(GFace *gf, bool quadsOnly = false)
 #endif
 }
 
+// Recombine the surface mesh into quadrangles, for the recombination
+// algorithms that run at the end of the 2D mesher (the others run inside
+// quadMeshRemoveHalfOfOneDMesh).
 static void recombineSurfaceMesh(GFace *gf)
 {
   if((CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
@@ -1264,12 +1264,6 @@ enum class EdgeRecovery {
            // faces are meshed serially
 };
 
-// Force the edges of the 1D mesh into the initial triangulation. Curves whose
-// mesh edges intersect cannot be recovered; those are split (when the caller
-// allows it) and the whole face has to be meshed again.
-//
-// The caller owns the BDS mesh and must delete it unless the result is
-// Recovered.
 // why the curve meshes of a failed surface are not subdivided, if the user
 // asked for it
 static const char *noSubdivisionHint()
@@ -1279,6 +1273,12 @@ static const char *noSubdivisionHint()
            " (Mesh.RepairSelfIntersecting1DMesh=0)";
 }
 
+// Force the edges of the 1D mesh into the initial triangulation. Curves whose
+// mesh edges intersect cannot be recovered; those are split (when the caller
+// allows it) and the whole face has to be meshed again.
+//
+// The caller owns the BDS mesh and must delete it unless the result is
+// Recovered.
 static EdgeRecovery
 recoverBoundaryEdges(GFace *gf, BDS_Mesh *m, std::vector<GEdge *> &edges,
                      std::vector<GEdge *> &emb_edges,
@@ -1383,7 +1383,6 @@ static void initialTriangulationPeriodic(
   FacePerturbation perturbation(gf, recurIter);
   int count = 0;
 
-  // Embedded Vertices
   // add embedded vertices
   std::vector<GVertex *> emb_vertx = gf->getEmbeddedVertices();
   auto itvx = emb_vertx.begin();
@@ -2115,7 +2114,6 @@ static bool buildConsecutiveListOfVertices(
              "%d, with tolerance %g",
              gf->tag(), tol);
 
-  // we're all set!
   recoverMap.insert(recoverMapLocal.begin(), recoverMapLocal.end());
 
   return true;
@@ -2618,7 +2616,6 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
   // remove fake duplicate nodes on seams
   for(auto eq : equivalence) delete eq.first;
 
-  // delete the mesh
   delete m;
 
   if(!repairDuplicateTriangles(gf)) {

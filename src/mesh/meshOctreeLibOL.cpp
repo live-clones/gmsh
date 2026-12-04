@@ -18,8 +18,6 @@ extern "C" {
 
 #include "robin_hood.h"
 
-// Debug vizu
-
 namespace SurfaceProjectorUtils {
   /* Copy useful functions from contrib/QuadMeshingTools/arrayGeometry.h
    * because this functions should work without QUADMESHINGTOOLS module */
@@ -319,9 +317,9 @@ SurfaceProjector::SurfaceProjector(GFace *gf_) : gf(NULL), OctIdx(0)
       Msg::Error("SurfaceProjector: GFace pointer is NULL");
       return;
   }
-  gf = gf_; // Assign the value, since it will be used later.
+  gf = gf_;
 
-  std::vector<MTriangle *> triangles; //Initialized as empty.
+  std::vector<MTriangle *> triangles;
   if(gf->quadrangles.size() > 0) {
     Msg::Error("SurfaceProjector: quads not implemented yet, should create "
                "fake MTriangle* just for initialize()");
@@ -525,10 +523,8 @@ bool SurfaceProjector::initialize(GFace *gf_,
   int32_t NmbVer = (int32_t)points.size();
   double *VerTab1 = points[0].data();
   double *VerTab2 = points[1].data();
-  // double* VerTab2  = VerTab1[3];
   int32_t NmbTri = (int32_t)triangles.size();
   int32_t *TriTab1 = triangles[0].data();
-  // int32_t* TriTab2  = TriTab1[3];
   int32_t *TriTab2 = triangles[1].data();
   Msg::Debug("create libOL octree (%i vertices and %i triangles)", NmbVer,
              NmbTri);

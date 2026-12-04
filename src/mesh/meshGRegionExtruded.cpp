@@ -371,7 +371,7 @@ static void phase1(GRegion *gr, extrudedNodes &pos,
             if(!edgeExists(v[4], v[2], edges)) createEdge(v[1], v[5], edges);
             if(!edgeExists(v[3], v[2], edges)) createEdge(v[0], v[5], edges);
           }
-          else { // from Michel Benhamou
+          else {
             if(v[1]->getNum() < v[0]->getNum())
               createEdge(v[1], v[3], edges);
             else

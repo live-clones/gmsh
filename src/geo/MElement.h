@@ -267,8 +267,6 @@ public:
   virtual const MElement *getBaseElement() const { return this; }
   virtual MElement *getBaseElement() { return this; }
 
-  // get and set domain for borders
-
   // get the type of the element
   virtual int getType() const = 0;
 

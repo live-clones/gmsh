@@ -728,7 +728,6 @@ int MergePostProcessingFile(const std::string &fileName, int showViews,
 void DeleteAllModelsAndViews()
 {
 #if defined(HAVE_POST)
-  // delete all views
   while(PView::list.size() > 0) delete PView::list[PView::list.size() - 1];
   std::vector<PView *>().swap(PView::list);
   PView::setGlobalTag(0);
@@ -747,7 +746,6 @@ void DeleteAllModelsAndViews()
   if(!Msg::GetCommRank())
     UnlinkFile(CTX::instance()->homeDir + CTX::instance()->tmpFileName);
 
-  // delete all models
   while(GModel::list.size() > 0) delete GModel::list[GModel::list.size() - 1];
   std::vector<GModel *>().swap(GModel::list);
 
@@ -813,7 +811,6 @@ static void openProjectLocked(const std::string &fileName, bool errorIfMissing)
   // temporary hack until we fill the current GModel on the fly during parsing
   ResetTemporaryBoundingBox();
 
-  // merge the file
   MergeFile(fileName, errorIfMissing);
 
   // fill recent opened file list

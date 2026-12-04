@@ -573,10 +573,10 @@ public:
   } color;
   // is the machine big-endian?
   int bigEndian;
-  // how RGBA values are packed and unpacked into/from an unsigned integer to be
-  // fed to gmshColor4ubv (depends on machine byte ordering!):
   // the bound set by General.GraphicsCacheSize, or derived from the machine
   double graphicsCacheMB();
+  // how RGBA values are packed and unpacked into/from an unsigned integer to be
+  // fed to gmshColor4ubv (depends on machine byte ordering!):
   unsigned int packColor(int R, int G, int B, int A);
   int unpackRed(unsigned int X);
   int unpackGreen(unsigned int X);

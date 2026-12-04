@@ -55,7 +55,6 @@ int GModel::writeMATLAB(const std::string &name, bool binary, bool saveAll,
   filetype = LOAD_GMSH2;
 
   if(binary) {
-    // TODO
     Msg::Warning(
       "Binary format not available for Matlab, saving into ASCII format");
     binary = false;
@@ -112,7 +111,6 @@ int GModel::writeMATLAB(const std::string &name, bool binary, bool saveAll,
     fprintf(fp, "nTri=size(gTri,1);\n");
   }
 
-  //  int nelemtype = 0; //number of element type
   if(filetype == LOAD_GMSH2) {
     fprintf(fp, "clear msh;\n");
     fprintf(fp, "msh.nbNod = %d;\n", numVertices);

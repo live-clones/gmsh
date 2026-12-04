@@ -235,9 +235,7 @@ public:
 
     return elements;
   }
-  // Builds the element-element (dual) graph in CSR form. The neighbor search
-  // is done in a single pass: the previous version probed the node-element
-  // adjacency twice, once to size _xadj and once to fill _adjncy.
+  // Builds the element-element (dual) graph in CSR form, in a single pass
   void createDualGraph(bool connectedAll)
   {
     // invert the element-node map into a node-element map
@@ -442,7 +440,6 @@ static void fillElementsToNodesMap(Graph &graph, GEntity *entity,
 static std::size_t getSizeOfEind(GModel *model)
 {
   std::size_t size = 0;
-  // Loop over volumes
   for(auto it = model->firstRegion(); it != model->lastRegion(); ++it) {
     size += 4 * (*it)->tetrahedra.size();
     size += 8 * (*it)->hexahedra.size();
@@ -451,18 +448,15 @@ static std::size_t getSizeOfEind(GModel *model)
     size += 4 * (*it)->trihedra.size();
   }
 
-  // Loop over surfaces
   for(auto it = model->firstFace(); it != model->lastFace(); ++it) {
     size += 3 * (*it)->triangles.size();
     size += 4 * (*it)->quadrangles.size();
   }
 
-  // Loop over curves
   for(auto it = model->firstEdge(); it != model->lastEdge(); ++it) {
     size += 2 * (*it)->lines.size();
   }
 
-  // Loop over points
   for(auto it = model->firstVertex(); it != model->lastVertex(); ++it) {
     size += 1 * (*it)->points.size();
   }
@@ -606,8 +600,6 @@ static int makeGraph(GModel *model, Graph &graph, int selectDim)
   return 0;
 }
 
-// Make lower-dim elements follow the bulk they bound, adopting a higher-dim
-// neighbor's partition; sweeps codim 1..3, so the highest-dimensional one wins.
 // whether a graph in CSR form is connected
 static bool isConnected(idx_t n, const idx_t *xadj, const idx_t *adjncy)
 {
@@ -629,6 +621,8 @@ static bool isConnected(idx_t n, const idx_t *xadj, const idx_t *adjncy)
   return numSeen == n;
 }
 
+// Make lower-dim elements follow the bulk they bound, adopting a higher-dim
+// neighbor's partition; sweeps codim 1..3, so the highest-dimensional one wins.
 static void correctTopology(const Graph &graph, std::vector<idx_t> &epart)
 {
   for(int codim : {1, 2, 3}) {
@@ -1167,24 +1161,20 @@ static void assignMeshVertices(GModel *model)
   removeVerticesEntity(model->firstFace(), model->lastFace());
   removeVerticesEntity(model->firstRegion(), model->lastRegion());
 
-  // Loop over points
   for(auto it = model->firstVertex(); it != model->lastVertex(); ++it) {
     setVerticesToEntity(*it, (*it)->points.begin(), (*it)->points.end());
   }
 
-  // Loop over curves
   for(auto it = model->firstEdge(); it != model->lastEdge(); ++it) {
     setVerticesToEntity(*it, (*it)->lines.begin(), (*it)->lines.end());
   }
 
-  // Loop over surfaces
   for(auto it = model->firstFace(); it != model->lastFace(); ++it) {
     setVerticesToEntity(*it, (*it)->triangles.begin(), (*it)->triangles.end());
     setVerticesToEntity(*it, (*it)->quadrangles.begin(),
                         (*it)->quadrangles.end());
   }
 
-  // Loop over volumes
   for(auto it = model->firstRegion(); it != model->lastRegion(); ++it) {
     setVerticesToEntity(*it, (*it)->tetrahedra.begin(),
                         (*it)->tetrahedra.end());
@@ -1195,12 +1185,8 @@ static void assignMeshVertices(GModel *model)
   }
 }
 
-// Splits the graph into connected components. The previous implementation
-// accumulated each component into a std::set<MElement *> and then deep-copied
-// it into the output, and it consumed _adjncy as it went (writing 0 over the
-// entries it had followed), which forced an O(#components x ne) rescan to find
-// the next seed. This keeps a visited flag instead and leaves the graph
-// intact.
+// Splits the graph into connected components, with a visited flag (the graph
+// is left intact).
 //
 // The seed order is preserved exactly, quirks included: index 0 doubles as
 // both a valid element and the "no edge" marker in _adjncy, so an element is
@@ -1278,7 +1264,7 @@ static void fillConnectedElements(
       }
     }
     // nothing left to seed from: the remaining elements, if any, are
-    // unreachable (the previous implementation looped forever here)
+    // unreachable
     if(startElement == 0) break;
   }
 }
@@ -1596,14 +1582,10 @@ divideNonConnectedEntities(GModel *model, int dim,
           std::vector<MVertex *> createdNodes;
 
           for(std::size_t i = 0; i < vertex->getNumMeshElements(); i++) {
-            // Create the new partitionVertex
             partitionVertex *pvertex = new partitionVertex(
               model, ++elementaryNumber, vertex->getPartitions());
-            // Assign parent entity
             pvertex->setParentEntity(vertex->getParentEntity());
-            // Add to model
             model->add(pvertex);
-            // Add elements
             MElement *point = vertex->getMeshElement(i);
             pvertex->addElement(point);
             created.push_back(pvertex);
@@ -1743,15 +1725,11 @@ divideNonConnectedEntities(GModel *model, int dim,
     for(std::size_t p = 0; p < pending.size(); p++) {
       PendingEdgeSplit &split = pending[p];
       for(std::size_t i = 0; i < split.components.size(); i++) {
-        // Create the new partitionEdge
         partitionEdge *pedge =
           new partitionEdge(model, ++elementaryNumber, nullptr, nullptr,
                             split.edge->getPartitions());
-        // Assign parent entity
         pedge->setParentEntity(split.edge->getParentEntity());
-        // Add to model
         model->add(pedge);
-        // Add elements
         for(std::size_t j = 0; j < split.elements[i].size(); j++)
           pedge->addElement(split.elements[i][j]);
         // Move B-Rep: only to the surfaces this component really bounds
@@ -1878,14 +1856,10 @@ divideNonConnectedEntities(GModel *model, int dim,
     for(std::size_t p = 0; p < pending.size(); p++) {
       PendingFaceSplit &split = pending[p];
       for(std::size_t i = 0; i < split.components.size(); i++) {
-        // Create the new partitionFace
         partitionFace *pface = new partitionFace(model, ++elementaryNumber,
                                                  split.face->getPartitions());
-        // Assign parent entity
         pface->setParentEntity(split.face->getParentEntity());
-        // Add to model
         model->add(pface);
-        // Add elements
         for(std::size_t j = 0; j < split.elements[i].size(); j++)
           pface->addElement(split.elements[i][j]);
         // Move B-Rep: only to the volumes this component really bounds
@@ -1979,16 +1953,12 @@ divideNonConnectedEntities(GModel *model, int dim,
         if(connectedElements.size() > 1) {
           ret = true;
           for(std::size_t i = 0; i < connectedElements.size(); i++) {
-            // Create the new partitionRegion
             partitionRegion *pregion = new partitionRegion(
               model, ++elementaryNumber, region->getPartitions());
-            // Assign  d parent entity
             pregion->setParentEntity(region->getParentEntity());
-            // Add to model
             model->add(pregion);
             for(auto itSet = connectedElements[i].begin();
                 itSet != connectedElements[i].end(); ++itSet) {
-              // Add elements
               pregion->addElement((*itSet));
             }
           }
@@ -2289,12 +2259,10 @@ getPartitionInVector(std::vector<int> &partitions,
   std::sort(partitions.begin(), partitions.end());
 }
 
-// Partition entities are looked up by their partition list. This used to be
-// keyed on a heap-constructed PART_ENTITY used purely as a probe, which meant
-// building and destroying a full GFace/GEdge/GVertex for every interface
-// facet of the mesh. A partition entity is also distinguished by the entity
-// of its reference element, and, if given, by the entity on the other side
-// (a partition surface between two volumes can only bound two volumes).
+// Partition entities are looked up by their partition list. A partition
+// entity is also distinguished by the entity of its reference element, and,
+// if given, by the entity on the other side (a partition surface between two
+// volumes can only bound two volumes).
 template <class PART_ENTITY> struct partitionEntityEntry {
   GEntity *reference, *other;
   PART_ENTITY *entity;
@@ -3380,28 +3348,24 @@ static void assignPhysicals(GModel *model)
   std::vector<GModel::piter> iterators;
   model->getInnerPhysicalNamesIterators(iterators);
   int numPhysical = model->getMaxPhysicalNumber(-1);
-  // Loop over volumes
   for(auto it = model->firstRegion(); it != model->lastRegion(); ++it) {
     if((*it)->geomType() == GEntity::PartitionVolume) {
       addPhysical(model, *it, nameToNumber, iterators, numPhysical);
     }
   }
 
-  // Loop over surfaces
   for(auto it = model->firstFace(); it != model->lastFace(); ++it) {
     if((*it)->geomType() == GEntity::PartitionSurface) {
       addPhysical(model, *it, nameToNumber, iterators, numPhysical);
     }
   }
 
-  // Loop over curves
   for(auto it = model->firstEdge(); it != model->lastEdge(); ++it) {
     if((*it)->geomType() == GEntity::PartitionCurve) {
       addPhysical(model, *it, nameToNumber, iterators, numPhysical);
     }
   }
 
-  // Loop over points
   for(auto it = model->firstVertex(); it != model->lastVertex(); ++it) {
     if((*it)->geomType() == GEntity::PartitionPoint) {
       addPhysical(model, *it, nameToNumber, iterators, numPhysical);
@@ -3953,7 +3917,6 @@ int UnpartitionMesh(GModel *model)
 
   std::set<MVertex *> verts;
 
-  // Loop over points
   for(auto it = vertices.begin(); it != vertices.end(); ++it) {
     GVertex *vertex = *it;
 
@@ -3975,7 +3938,6 @@ int UnpartitionMesh(GModel *model)
     }
   }
 
-  // Loop over curves
   for(auto it = edges.begin(); it != edges.end(); ++it) {
     GEdge *edge = *it;
     if(edge->geomType() == GEntity::PartitionCurve) {
@@ -3997,7 +3959,6 @@ int UnpartitionMesh(GModel *model)
     }
   }
 
-  // Loop over surfaces
   for(auto it = faces.begin(); it != faces.end(); ++it) {
     GFace *face = *it;
 
@@ -4031,7 +3992,6 @@ int UnpartitionMesh(GModel *model)
     }
   }
 
-  // Loop over volumes
   for(auto it = regions.begin(); it != regions.end(); ++it) {
     GRegion *region = *it;
 

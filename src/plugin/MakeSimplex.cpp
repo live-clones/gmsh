@@ -82,8 +82,6 @@ PView *GMSH_MakeSimplexPlugin::execute(PView *v)
   return v1;
 }
 
-// Utility class
-
 MakeSimplex::MakeSimplex(int numNodes, int numComponents, int numTimeSteps)
   : _numNodes(numNodes), _numComponents(numComponents),
     _numTimeSteps(numTimeSteps)

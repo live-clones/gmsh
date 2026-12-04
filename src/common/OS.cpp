@@ -403,7 +403,6 @@ double TotalRam()
 
 double TimeOfDay()
 {
-  //auto t = std::chrono::system_clock::now();
   auto t = std::chrono::steady_clock::now(); // guaranteed monotonic
   return std::chrono::duration<double>(t.time_since_epoch()).count();
 }

@@ -7,10 +7,6 @@
 #include <math.h>
 #include "GmshMessage.h"
 #include "ConjugateGradients.h"
-/*
-  min_a f(x+a*d);
-  f(x+a*d) = f(x) + f'(x) (
-*/
 
 static double _norm(std::vector<double> &x)
 {
@@ -72,11 +68,6 @@ static void gmshLineSearch(void (*func)(std::vector<double> &x, double &Obj,
     for(i = 0; i < n; i++) x[i] = xold[i] + alam * p[i];
     (*func)(x, f, false, grad, data);
 
-    //    printf("alam = %12.5E alamin = %12.5E f = %12.5E fold = %12.5E slope
-    //    %12.5E stuff %12.5E\n",alam,alamin,f,fold, slope,  ALF * alam *
-    //    slope);
-
-    //    f = (*func)(x, data);
     if(alam < alamin) {
       for(i = 0; i < n; i++) x[i] = xold[i];
       check = 1;
@@ -130,18 +121,13 @@ double GradientDescent(void (*func)(std::vector<double> &x, double &Obj,
   std::vector<double> dir(N);
   double f;
 
-  //  printf("entering gradient descent (%d unknowns)...\n",N);
-
   for(int iter = 0; iter < MAXIT; iter++) {
     // compute gradient of func
     double stpmax = 100000;
     func(x, f, true, grad, data);
-    //    printf("computing f ... %22.15E\n",f);
     for(int i = 0; i < N; i++) dir[i] = -grad[i];
     int check;
     gmshLineSearch(func, data, x, dir, grad, f, stpmax, check);
-    //    printf("line search is done, f reduces to %22.15E\n",f);
-    // printf("Line search done x = (%g %g) f = %g\n",x(0),x(1),f);
     if(check == 1) break;
   }
   return f;

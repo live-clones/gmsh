@@ -66,8 +66,6 @@ namespace {
     }
     else
       return iCN;
-    //  return std::min(sqrt(sigma1Sq), sqrt(sigma2Sq)) /
-    //  std::max(sqrt(sigma1Sq), sqrt(sigma2Sq));
   }
 
   // Compute the squared Frobenius norm of the inverse of a matrix

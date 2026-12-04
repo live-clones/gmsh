@@ -396,9 +396,8 @@ bool EndCurve(Curve *c)
       else {
         f1 = sqrt(1. / sol[0]);
         f2 = sqrt(1. / sol[1]);
-        // myasin() permet de contourner les problemes de precision
-        // sur y1/f2 ou y3/f2, qui peuvent legerement etre hors de
-        // [-1,1]
+        // myasin() works around precision problems on y1/f2 or y3/f2, which can
+        // be slightly outside [-1,1]
         if(x1 < 0)
           A1 = -myasin(y1 / f2) + A4 + M_PI;
         else
@@ -1957,7 +1956,6 @@ static void ReplaceDuplicatePointsNew(double tol = -1.)
   Msg::Info("New Coherence...");
   if(tol < 0) tol = CTX::instance()->geom.tolerance * CTX::instance()->lc;
 
-  // create rtree
   MVertexRTree pos(tol);
   std::map<MVertex *, Vertex *> v2V;
   std::vector<MVertex *> used, unused;
@@ -2475,15 +2473,10 @@ static void RemoveDegenerateCurves()
       List_Read(All, i, &s);
       List_T *ll = s->Generatrices;
       s->Generatrices = List_Create(4, 1, sizeof(Curve *));
-      // List_Delete(s->GeneratricesByTag);
-      // s->GeneratricesByTag = List_Create(4, 1, sizeof(int));
       for(int j = 0; j < List_Nbr(ll); j++) {
         Curve *c;
         List_Read(ll, j, &c);
-        if(!c->degenerate()) {
-          List_Add(s->Generatrices, &c);
-          // List_Add(s->GeneratricesByTag, &c->Num);
-        }
+        if(!c->degenerate()) { List_Add(s->Generatrices, &c); }
       }
       if(List_Nbr(ll) != List_Nbr(s->Generatrices))
         Msg::Info("Coherence: surface %d goes from %d to %d bounding curves",
@@ -2572,15 +2565,10 @@ static void RemoveDegenerateSurfaces()
 
     List_T *ll = s->Generatrices;
     s->Generatrices = List_Create(4, 1, sizeof(Curve *));
-    // List_Delete(s->GeneratricesByTag);
-    // s->GeneratricesByTag = List_Create(4, 1, sizeof(int));
     for(int j = 0; j < List_Nbr(ll); j++) {
       Curve *c;
       List_Read(ll, j, &c);
-      if(unique.find(c->Num) != unique.end()) {
-        List_Add(s->Generatrices, &c);
-        // List_Add(s->GeneratricesByTag, &c->Num);
-      }
+      if(unique.find(c->Num) != unique.end()) { List_Add(s->Generatrices, &c); }
     }
     List_Delete(ll);
 

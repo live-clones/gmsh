@@ -773,9 +773,6 @@ void _untanglePyramidsLocal(GRegion *region)
     std::set<MVertex *> _v_pyr_new;
     for(auto v_current : _v_pyr) {
       std::vector<MElement *> el = adj[v_current];
-      //      for (int k=0;k<=ITER;k++){
-      //	_addLayer (el,adj);
-      //      }
       std::vector<MVertex *> interior, boundary;
       _getVertices(el, interior, boundary);
       std::vector<std::array<double, 3>> points;
@@ -798,11 +795,6 @@ void _untanglePyramidsLocal(GRegion *region)
       X /= boundary.size();
       Y /= boundary.size();
       Z /= boundary.size();
-      //      if (interior.size() == 1){
-      //	points[0][0] = X / boundary.size();
-      //	points[0][1] = Y / boundary.size();
-      //	points[0][2] = Z / boundary.size();
-      //      }
 
       std::vector<std::array<uint32_t, 4>> tets;
       std::vector<std::array<std::array<double, 3>, 4>> tetIdealShapes;
@@ -934,7 +926,6 @@ int _untanglePyramids(GRegion *region, bool topological, bool geometrical)
                      {0, .5, 1. / (2. * std::sqrt(2.))},
                      {0, -.5, 1. / (2. * std::sqrt(2.))}};
 
-  // avgEdgeSize *= 0.2;
   std::array<std::array<double, 3>, 4> equi;
 
   for(size_t lv = 0; lv < 4; ++lv) {

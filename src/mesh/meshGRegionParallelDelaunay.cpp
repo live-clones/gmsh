@@ -70,8 +70,6 @@
 
 namespace pdel3d {
 
-  // Mesh
-
   void Mesh::reserveTets(std::size_t n)
   {
     if(n <= tetCapacity()) return;
@@ -1133,8 +1131,6 @@ namespace pdel3d {
 
   } // namespace
 
-  // driver
-
   void insertVertices(Mesh &m, DelaunayOptions &opt,
                       std::vector<vIdx> &toInsert,
                       std::vector<std::uint8_t> &status, DelaunayStats *stats,
@@ -1501,8 +1497,6 @@ namespace pdel3d {
                 totalCurveFiltered, totalDuplicates, totalConflicts, nrounds,
                 t2 - t0);
   }
-
-  // verification
 
   std::size_t Mesh::verify(bool delaunay) const
   {

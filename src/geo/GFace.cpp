@@ -621,7 +621,6 @@ void GFace::writePY(FILE *fp)
     fprintf(fp, "], %d)\n", tag());
   }
   else {
-    // TODO
     Msg::Warning("Skipping surface %d in export", tag());
   }
 }
@@ -1429,7 +1428,6 @@ bool GFace::normalToPlanarMesh(SVector3 &normal, bool orient) const
   samplingPnts[samplingPnts.size() - 2].position(p0);
   samplingPnts[samplingPnts.size() - 1].position(p1);
   normal.point().position(n);
-  //samplingPnts[1].position(p1);
   double sumAngle = 0;
   for (const auto &P : samplingPnts) {
     P.position(p2);
@@ -2501,7 +2499,7 @@ void GFace::setMeshMaster(GFace *master, const std::map<int, int> &edgeCopies)
     }
   }
 
-  // --- find out the transformation
+  // find out the transformation
 
   bool translation = true;
   SVector3 DX;
@@ -2626,8 +2624,8 @@ void GFace::setMeshMaster(GFace *master, const std::map<int, int> &edgeCopies)
     }
   }
 
-  // --- now check and encode the transformation
-  // --- including for edges and vertices
+  // now check and encode the transformation, including for edges and
+  // vertices
 
   setMeshMaster(master, tfo);
 }

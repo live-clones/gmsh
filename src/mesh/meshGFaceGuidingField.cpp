@@ -215,7 +215,6 @@ int fillSizemapFromTriangleSizes(const std::vector<MTriangle *> &triangles,
   for(size_t iter = 0; iter < iterMax; ++iter) {
     for(auto &kv : v2v) {
       MVertex *v = kv.first;
-      // if (v->onWhat()->dim() < 2) continue;
       double sum = 0.;
       double avg = 0.;
       for(MVertex *v2 : kv.second) {

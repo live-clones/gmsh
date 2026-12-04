@@ -53,8 +53,6 @@ public:
     if(_k) _k->setElement(e);
     if(_a) _a->setElement(e);
     // compute integration rule
-    // const int integrationOrder = (_a) ? 2 * e->getPolynomialOrder() :
-    // 2 * (e->getPolynomialOrder() - 1);
     const int integrationOrder = 2 * e->getPolynomialOrder() + 1;
 
     int npts;
@@ -68,9 +66,7 @@ public:
     double invjac[3][3];
     double Grads[100][3], grads[100][3];
     double sf[100];
-    // set the local matrix to 0
     m.setAll(0.);
-    // loop over integration points
     for(int i = 0; i < npts; i++) {
       // compute stuff at this point
       const double u = GP[i].pt[0];

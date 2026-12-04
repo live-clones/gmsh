@@ -209,8 +209,6 @@ void Msg::Initialize(int argc, char **argv)
   InitializeOnelab("Gmsh");
 
 #if defined(_OPENMP)
-  // this is deprecated
-  //omp_set_nested(true);
 #endif
 }
 
@@ -1254,9 +1252,7 @@ void Msg::InitializeOnelab(const std::string &name, const std::string &sockname)
 
     std::vector<onelab::string> ps;
     _onelabClient->get(ps, name + "/Action");
-    if(ps.size()){
-      //removed message, as terminal is set to 1 when we get here
-      //Info("Performing ONELAB '%s'", ps[0].getValue().c_str());
+    if(ps.size()) {
       if(ps[0].getValue() == "initialize") Exit(0);
     }
   }
@@ -1274,7 +1270,6 @@ void Msg::FinalizeOnelab()
       it != onelab::server::instance()->lastClient(); it++){
     (*it)->kill();
   }
-  // clear db
   onelab::server::instance()->clear();
   // delete local client
   if(_onelabClient){
@@ -1318,9 +1313,7 @@ void Msg::LoadOnelabClient(const std::string &clientName, const std::string &soc
     std::string action, cmd;
     std::vector<onelab::string> ps;
     client->get(ps, clientName + "/Action");
-    if(ps.size() && ps[0].getValue().size())
-      action.assign(ps[0].getValue());
-    //cmd.assign("");
+    if(ps.size() && ps[0].getValue().size()) action.assign(ps[0].getValue());
     if(!action.compare("compute")){
       std::vector<onelab::string> ps;
       client->get(ps,clientName+"/FullCmdLine");
@@ -1329,7 +1322,6 @@ void Msg::LoadOnelabClient(const std::string &clientName, const std::string &soc
 
       if(cmd.size()){
         Msg::Info("Loader calls <%s>", cmd.c_str());
-        //client->sendInfo(strcat("Loader calls",cmd.c_str()));
         std::cout << "Loader calls " << cmd << std::endl;
         SystemCall(cmd.c_str(), true); //true->blocking
       }

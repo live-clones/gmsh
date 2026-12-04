@@ -882,7 +882,6 @@ Affectation :
       List_Delete($8);
     }
 
-  //+++ TO FIX
   // lists of numbers with bracket notation
   | String__Index '[' FExpr ']' NumericAffectation FExpr tEND
     {
@@ -2764,7 +2763,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -2804,7 +2803,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -2845,7 +2844,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -5133,7 +5132,7 @@ FExpr :
   | tMin    LP FExpr ',' FExpr RP  { $$ = std::min($3, $5); }
 ;
 
-// FIXME: add +=, -=, *= et /=
+// FIXME: add +=, -=, *= and /=
 
 FExpr_Single :
 
@@ -5180,12 +5179,10 @@ FExpr_Single :
       $$ = treat_Struct_FullName_Float($1.char1, $1.char2);
     }
   | String__Index '[' FExpr ']'
-    //  | Struct_FullName '[' FExpr ']'
     {
       $$ = treat_Struct_FullName_Float(nullptr, $1, 2, (int)$3);
     }
   | String__Index '(' FExpr ')'
-    //  | Struct_FullName '(' FExpr ')'
     {
       $$ = treat_Struct_FullName_Float(nullptr, $1, 2, (int)$3);
     }
@@ -5635,7 +5632,7 @@ FExpr_Multi :
   | FExpr tDOTS FExpr tDOTS FExpr
     {
       $$ = List_Create(2, 1, sizeof(double));
-      if(!$5){  //|| ($1 < $3 && $5 < 0) || ($1 > $3 && $5 > 0)
+      if(!$5){
         yymsg(0, "Wrong increment in '%g:%g:%g'", $1, $3, $5);
       }
       else
@@ -7479,7 +7476,7 @@ char* treat_Struct_FullName_dot_tSTRING_String
 {
   std::string string_default(val_default? val_default : std::string(""));
   const std::string * out = nullptr;
-  std::string out_tmp; // PD: we should avoid that -> StringOption() to be changed
+  std::string out_tmp; // we should avoid that -> StringOption() to be changed
   std::string struct_namespace(c1? c1 : std::string("")), struct_name(c2);
   std::string key_member(c3);
   switch (gmsh_yynamespaces.getMember

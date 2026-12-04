@@ -61,7 +61,6 @@ public:
     e->getIntegrationPoints(integrationOrder, &npts, GP);
     return npts;
   }
-  // copy constructor
   GaussQuadrature(const GaussQuadrature &other)
     : order(other.order), info(other.info)
   {

@@ -537,7 +537,6 @@ static HXTStatus _delaunayMeshIn3DHxt(std::vector<MVertex *> &verts,
     nthreads // delaunayThreads (0 = omp_get_max_threads)
   };
 
-  // HXT_CHECK(hxtDelaunay(mesh, &delOptions));
   HXTNodeInfo *nodeInfo;
   HXT_CHECK(
     hxtAlignedMalloc(&nodeInfo, sizeof(HXTNodeInfo) * mesh->vertices.num));

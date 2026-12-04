@@ -2220,8 +2220,6 @@ void MElement::writeRAD(FILE *fp, int num)
       nid[6] = nid[5];
       nid[7] = nid[4];
       n = 8;
-//    }
-//    else if(n == 8) { n = 8;
     }
     else if (n == 10) {/* tetra 10, id line 1, nodes line2 */
       fprintf(fp, "\n");
@@ -2271,13 +2269,6 @@ void MElement::writeRAD(FILE *fp, int num)
       n = 8;
     }
   }
-//  else if(getDim() == 1) {
-//    if(n == 3) { /* elbow, write the third node on the next line */
-//      nid[8] = nid[2];
-//      for(i = 2; i < 8; i++) nid[i] = 0;
-//      n = 9;
-//    }
-//  }
   for(i = 0; i < n; i++) {
     fprintf(fp, "%10d", nid[i]);
   }
@@ -2946,9 +2937,6 @@ MElement *MElementFactory::create(int num, int type,
 
   MElement *element = create(type, vertices, num, part, false, parent);
 
-  //for(std::size_t j = 0; j < ghosts.size(); j++) {
-    // model->getGhostCells().insert(std::make_pair(element, ghosts[j]));
-  //}
   if(part > model->getNumPartitions()) model->setNumPartitions(part);
 
   return element;

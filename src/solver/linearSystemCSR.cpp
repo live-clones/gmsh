@@ -455,7 +455,6 @@ template <> int linearSystemCSRGmm<double>::systemSolve()
 
   // gmm reports errors (e.g. a zero pivot in the preconditioner) by throwing
   try {
-    //gmm::ildltt_precond<gmm::csr_matrix<double, 0> > P(M, 10, 1.e-10);
     gmm::ilu_precond<gmm::csr_matrix<double> > P(M);
     gmm::iteration iter(_tol);
     iter.set_noisy(_noisy);

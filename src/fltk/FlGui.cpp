@@ -594,7 +594,6 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   partition = tool(new partitionWindow(delta), "partition");
   help = new helpWindow();
 
-  // draw
   for(std::size_t i = 0; i < graph.size(); i++)
     for(std::size_t j = 0; j < graph[i]->gl.size(); j++)
       graph[i]->gl[j]->redraw();

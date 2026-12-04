@@ -234,25 +234,6 @@ int Cell::getNumBdElements() const
 
 int Cell::findBdCellOrientation(Cell *cell, int i) const
 {
-  /*std::vector<MVertex*> v1;
-  std::vector<MVertex*> v2;
-  this->findBdElement(i, v1);
-  cell->getMeshVertices(v2);
-
-  int perm = 1;
-  if(equalVertices(v1, v2)) return perm;
-  while(std::next_permutation(v2.begin(), v2.end(), MVertexPtrLessThan())) {
-    perm *= -1;
-    if(equalVertices(v1, v2)) return perm;
-  }
-  cell->getMeshVertices(v2);
-  perm = 1;
-  while(std::prev_permutation(v2.begin(), v2.end(), MVertexPtrLessThan())) {
-    perm *= -1;
-    if(equalVertices(v1, v2)) return perm;
-  }
-  return 0;*/
-
   // boundary cells have at most 4 vertices: gather their numbers on the
   // stack instead of copying the vertex vector on every call
   std::size_t vn[4] = {0, 0, 0, 0};

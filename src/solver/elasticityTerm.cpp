@@ -100,22 +100,6 @@ void elasticityTerm::elementMatrix(SElement *se, fullMatrix<double> &m) const
       }
     }
     else {
-      /*
-      se->gradNodalTestFunctions (u, v, w, invjac,GradsT);
-      for (int j = 0; j < nbSF; j++){
-        BT(j, 0) = Grads[j][0]; B(0, j) = GradsT[j][0];
-        BT(j, 3) = Grads[j][1]; B(3, j) = GradsT[j][1];
-        BT(j, 5) = Grads[j][2]; B(5, j) = GradsT[j][2];
-
-        BT(j + nbSF, 1) = Grads[j][1]; B(1, j + nbSF) = GradsT[j][1];
-        BT(j + nbSF, 3) = Grads[j][0]; B(3, j + nbSF) = GradsT[j][0];
-        BT(j + nbSF, 4) = Grads[j][2]; B(4, j + nbSF) = GradsT[j][2];
-
-        BT(j + 2 * nbSF, 2) = Grads[j][2]; B(2, j + 2 * nbSF) = GradsT[j][2];
-        BT(j + 2 * nbSF, 4) = Grads[j][1]; B(4, j + 2 * nbSF) = GradsT[j][1];
-        BT(j + 2 * nbSF, 5) = Grads[j][0]; B(5, j + 2 * nbSF) = GradsT[j][0];
-      }
-      */
     }
 
     BTH.setAll(0.);
@@ -247,38 +231,17 @@ void elasticityMixedTerm::elementMatrix(SElement *se,
       }
     }
 
-    /*
-    const double K3 = weight * detJ * _e/(2*(1+_nu));
-    for (int j = 0; j < _sizeN; j++){
-      for (int k = 0; k < _sizeN; k++){
-    const double fa = (Grads[j][0] * Grads[k][0] +
-               Grads[j][1] * Grads[k][1] +
-               Grads[j][2] * Grads[k][2]) * K3;
-    KUU(j+0*_sizeN, k+0*_sizeN) += fa;
-    KUU(j+1*_sizeN, k+1*_sizeN) += fa;
-    KUU(j+2*_sizeN, k+2*_sizeN) += fa;
-      }
-    }
-    */
-
     for(int j = 0; j < _sizeN; j++) {
-      //      printf("%g %g %g\n",Grads[j][0],Grads[j][1],Grads[j][2]);
-
       BDILT(j, 0) = BDIL(0, j) = Grads[j][0] / _dimension;
 
-      BT(j, 0) = B(0, j) = Grads[j][0]; //-Grads[j][0]/_dimension;
-      //      BT(j, 1) = B(1, j) =            -Grads[j][1]/_dimension;
-      //      BT(j, 2) = B(2, j) =            -Grads[j][2]/_dimension;
+      BT(j, 0) = B(0, j) = Grads[j][0];
 
       BT(j, 3) = B(3, j) = Grads[j][1];
       BT(j, 4) = B(4, j) = Grads[j][2];
 
       BDILT(j + _sizeN, 0) = BDIL(0, j + _sizeN) = Grads[j][1] / _dimension;
 
-      //      BT(j + _sizeN, 0) = B(0, j + _sizeN) = -Grads[j][0]/_dimension;
-      BT(j + _sizeN, 1) = B(1, j + _sizeN) =
-        Grads[j][1]; //-Grads[j][1]/_dimension;
-      //      BT(j + _sizeN, 2) = B(2, j + _sizeN) = -Grads[j][2]/_dimension;
+      BT(j + _sizeN, 1) = B(1, j + _sizeN) = Grads[j][1];
 
       BT(j + _sizeN, 3) = B(3, j + _sizeN) = Grads[j][0];
       BT(j + _sizeN, 5) = B(5, j + _sizeN) = Grads[j][2];
@@ -286,11 +249,7 @@ void elasticityMixedTerm::elementMatrix(SElement *se,
       BDILT(j + 2 * _sizeN, 0) = BDIL(0, j + 2 * _sizeN) =
         Grads[j][2] / _dimension;
 
-      //      BT(j + 2 * _sizeN, 0) = B(0, j + 2 * _sizeN) =
-      //      -Grads[j][0]/_dimension; BT(j + 2 * _sizeN, 1) = B(1, j + 2 *
-      //      _sizeN) =            -Grads[j][1]/_dimension;
-      BT(j + 2 * _sizeN, 2) = B(2, j + 2 * _sizeN) =
-        Grads[j][2]; //-Grads[j][2]/_dimension;
+      BT(j + 2 * _sizeN, 2) = B(2, j + 2 * _sizeN) = Grads[j][2];
 
       BT(j + 2 * _sizeN, 4) = B(4, j + 2 * _sizeN) = Grads[j][1];
       BT(j + 2 * _sizeN, 5) = B(5, j + 2 * _sizeN) = Grads[j][0];
@@ -300,9 +259,6 @@ void elasticityMixedTerm::elementMatrix(SElement *se,
       MT(j, 0) = M(0, j) = SF[j];
     }
 
-    // printf("BT (%d %d) x H (%d,%d) = BTH(%d,%d)\n",BT.size1(),BT.size2(),
-    // H.size1(),H.size2(),BTH.size1(),BTH.size2());
-
     BTH.setAll(0.);
     BTH.gemm(BT, H);
 
@@ -311,10 +267,6 @@ void elasticityMixedTerm::elementMatrix(SElement *se,
     }
 
     KUU.gemm(BTH, B, weight * detJ);
-    // KUP.gemm(BDILT, M, weight * detJ);
-    // KPG.gemm(MT, M, -weight * detJ);
-    // KUG.gemm(trBTH, M, weight * detJ/_dimension);
-    // KGG.gemm(MT, M, weight * detJ * (_k)/(_dimension*_dimension));
   }
   /*
           3*_sizeN  _sizeM _sizeM

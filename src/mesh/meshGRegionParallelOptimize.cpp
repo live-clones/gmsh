@@ -161,7 +161,6 @@ namespace pdel3d {
         return tetQuality(m, n[0], n[1], n[2], n[3]);
       }
 
-      // a free slot for a new tet
       // make sure n free slots are available before a cavity is modified
       bool ensureFreeSlots(Local &L, std::size_t n)
       {

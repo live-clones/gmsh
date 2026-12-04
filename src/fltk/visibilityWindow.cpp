@@ -396,11 +396,8 @@ public:
     }
     std::sort(_entities.begin(), _entities.end(), VisLessThan());
   }
-  // get the number of entities in the list
   int getNumEntities() { return _entities.size(); }
-  // the nth entity in the list
   Vis *getEntity(int i) { return _entities[i]; }
-  // get the visibility information for the nth entity in the list
   char getVisibility(int n) { return _entities[n]->getVisibility(); }
   // set the visibility information for the nth entity in the list
   void setVisibility(int n, char val, bool recursive = false,
@@ -454,15 +451,10 @@ public:
       for(int i = 0; i < getNumEntities(); i++) setVisibility(i, 0);
     }
   }
-  // get the dim of the nth entity in the list
   int getDim(int n) { return _entities[n]->getDim(); }
-  // get the tag of the nth entity in the list
   int getTag(int n) { return _entities[n]->getTag(); }
-  // get the browser line for the nth entity in the list
   std::string getBrowserLine(int n) { return _entities[n]->getBrowserLine(); }
-  // set the sort mode
   void setSortMode(int mode) { _sortMode = (_sortMode != mode) ? mode : -mode; }
-  // get the sort mode
   int getSortMode() { return _sortMode; }
 };
 

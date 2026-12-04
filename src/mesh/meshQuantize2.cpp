@@ -17,7 +17,6 @@
 
 using namespace std;
 
-// -------- GF(2) bit-matrix --------
 struct GF2Matrix {
     int rows = 0, cols = 0, W = 0;    // W = number of 64-bit words per row
     vector<vector<uint64_t>> a;       // a[r][w]
@@ -251,12 +250,10 @@ Solution compute_weighted_even_faces(const vector<int>& N,
     return {n, true, flips, bestCost};
 }
 
-// Example main
-
-
-// Remplit `faces` (faces -> indices de courbes [0..m-1]) et `N` (#elts 1D par courbe)
+// fills `faces` (faces -> curve indices [0..m-1]) and `N` (number of 1D
+// elements per curve)
 void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<int> &N) {
-    // --- 1. Lister toutes les surfaces (dim=2) et toutes les courbes (dim=1)
+  // --- 1. list all the surfaces (dim=2) and all the curves (dim=1)
   vector<vector<int>> faces;
   GModel *m = GModel::current();
   vector<pair<int,int>> surfaces, curves;
@@ -267,8 +264,7 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
 
   //    printf("%lu %lu\n",surfaces.size(),curves.size());
 
-  // --- 2. Map tag de courbe -> index compact [0..m-1]
-  //  vector<int> curveTags;
+  // --- 2. map curve tag -> compact index [0..m-1]
   curveTags.reserve(curves.size());
   for (const auto &c : curves) curveTags.push_back(c.second);
 
@@ -290,7 +286,7 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
     masterIdx[i] = (it != tag2idx.end()) ? it->second : (int)i;
   }
 
-  // --- 3. faces: pour chaque surface, récupérer le bord "courbes" (dim=1)
+  // --- 3. faces: for each surface, get its boundary curves (dim=1)
   faces.clear();
   faces.reserve(surfaces.size());
   for (const auto &s : surfaces) {
@@ -298,14 +294,14 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
     GFace *gf = m->getFaceByTag(s.second);
     if(gf && gf->meshAttributes.method == MESH_TRANSFINITE) continue;
     vector<pair<int,int>> boundary;
-    // combined=true (pas de doublons), oriented=false, recursive=false
+    // combined=true (no duplicates), oriented=true, recursive=false
     m->getBoundaryTags({s}, boundary, true, true, false);
     //    printf("face %d %lu bnd\n",s.second,boundary.size());
     vector<int> f;
     f.reserve(boundary.size());
     for (const auto &b : boundary) {
       //      printf("%d ",b.second);
-      if (b.first != 1) continue; // on ne garde que les entités 1D
+      if(b.first != 1) continue; // only the 1D entities are kept
       auto it = tag2idx.find(std::abs(b.second));
       if (it != tag2idx.end()) f.push_back(masterIdx[it->second]);
     }
@@ -322,8 +318,8 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
     faces.push_back(std::move(f));
   }
 
-  // --- 4. N_i = nombre d'éléments 1D maillés sur la courbe i
-  // NB: on additionne tous les types 1D retournés (2-node, 3-node, 4-node lines, etc.)
+  // --- 4. N_i = number of 1D mesh elements on curve i
+  // NB: all the 1D element types are counted (2-, 3-, 4-node lines, etc.)
   N.assign((int)curveTags.size(), 0);
 
   for (size_t i = 0; i < curveTags.size(); ++i) {
@@ -362,53 +358,3 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   N = sol.n;
   for (size_t i = 0; i < curveTags.size(); ++i) N[i] = N[masterIdx[i]];
 }
-/*
-int main(int argc, char **argv) {
-    gmsh::initialize();
-    // Ouvrir un modèle déjà maillé en 1D (ou qui contient un maillage de courbes)
-    gmsh::open(argv[1]);
-    gmsh::model::occ::synchronize();
-
-    // (Optionnel) Si vous n’êtes pas sûr que les courbes sont maillées,
-    // décommentez la ligne suivante pour générer le 1D :
-    // gmsh::model::mesh::generate(1);
-
-    vector<vector<int>> faces;
-    vector<int> N;
-    buildFacesAndN(faces, N);
-
-
-    auto sol = compute_weighted_even_faces(N, faces);
-
-    if(!sol.ok){
-        std::cerr << "No feasible solution under current locks.\n";
-        gmsh::finalize();
-        return 1;
-    }
-
-    std::cout << "Flips: " << sol.flips << "\n";
-    std::cout << "Weighted cost: " << sol.cost << "\n";
-    std::cout << "N = [";
-    for(size_t i=0;i<sol.n.size();++i){ if(i) std::cout << ", "; std::cout << N[i]; }
-    std::cout << "]\n";
-    std::cout << "n = [";
-    for(size_t i=0;i<sol.n.size();++i){ if(i) std::cout << ", "; std::cout << sol.n[i]; }
-    std::cout << "]\n";
-
-
-    // // Affichage rapide
-    // std::cout << "Curves (m): " << N.size() << "\n";
-    // for (size_t i = 0; i < N.size(); ++i) {
-    //     std::cout << "  curve #" << i << " -> N_i=" << N[i] << "\n";
-    // }
-    // std::cout << "Faces (f): " << faces.size() << "\n";
-    // for (size_t j = 0; j < faces.size(); ++j) {
-    //     std::cout << "  face #" << j << " :";
-    //     for (int cid : faces[j]) std::cout << " " << cid;
-    //     std::cout << "\n";
-    // }
-
-    gmsh::finalize();
-    return 0;
-}
-*/

@@ -511,7 +511,6 @@ int colorbarWindow::handle(int event)
   if(modify && (p1 || p2 || p3 || p4)) {
     // calculate which entry in color table to change
     entry = x_to_index(xpos);
-    // update
     if(move_marker) {
       // changing marker position
       marker_pos = entry;

@@ -24,11 +24,9 @@ std::string GMSH_Scal2VecPlugin::getHelp() const
 
 PView *GMSH_Scal2VecPlugin::execute(PView *v)
 {
-  // Load options
   int iView[3];
   for(int comp = 0; comp < 3; comp++) iView[comp] = (int)option(comp);
 
-  // Load data
   PView *vRef = nullptr, *vComp[3];
   for(int comp = 0; comp < 3; comp++) {
     if(iView[comp] < 0)
@@ -58,7 +56,6 @@ PView *GMSH_Scal2VecPlugin::execute(PView *v)
     }
   }
 
-  // Initialize the new view
   PView *vNew = new PView();
   PViewDataList *dataNew = getDataList(vNew);
 

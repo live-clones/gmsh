@@ -467,7 +467,6 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
       //      Msg::Info("Optimizing pyramids for hybrid mesh...");
       gr->model()->setAllVolumesPositive();
       RelocateVerticesOfPyramids(regions, 3);
-      // RelocateVertices(regions, 3);
       //      Msg::Info("Done optimizing pyramids for hybrid mesh");
     }
 
@@ -477,10 +476,6 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
       for(int i = 0; i < CTX::instance()->mesh.optimize; i++)
         for(auto r : regions) optimizeMeshGRegion()(r);
     }
-
-    // test:
-    // bool createBoundaryLayerOneLayer(GRegion *gr, std::vector<GFace *> &
-    // bls); createBoundaryLayerOneLayer(gr, allFaces);
   }
 }
 

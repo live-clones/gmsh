@@ -115,7 +115,6 @@ int MHexahedron::numCommonNodesInDualGraph(const MElement *const other) const
 static void _myGetEdgeRep(MHexahedron *hex, int num, double *x, double *y,
                           double *z, SVector3 *n, int numSubEdges)
 {
-  // const int numSubEdges = CTX::instance()->mesh.numSubEdges;
   static double pp[8][3] = {{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1},
                             {-1, -1, 1},  {1, -1, 1},  {1, 1, 1},  {-1, 1, 1}};
   static int ed[12][2] = {{0, 1}, {0, 3}, {0, 4}, {1, 2}, {1, 5}, {2, 3},
@@ -146,7 +145,6 @@ static void _myGetEdgeRep(MHexahedron *hex, int num, double *x, double *y,
   z[1] = pnt2.z();
 
   // not great, but better than nothing
-  // static const int f[6] = {0, 0, 0, 1, 2, 3};
   n[0] = n[1] = 1;
 }
 
@@ -207,7 +205,6 @@ void _myGetFaceRep(MHexahedron *hex, int num, double *x, double *y, double *z,
   int iVertex4 = hex->faces_hexa(iFace, 3);
 
   SPoint3 pnt1, pnt2, pnt3;
-  // double J1[3][3], J2[3][3], J3[3][3];
 
   /*
     0
@@ -467,24 +464,3 @@ void MHexahedronN::reverse()
   for(int i = 0; i < 8; ++i) { _v[i] = oldv[indices[i]]; }
   for(std::size_t i = 0; i < _vs.size(); ++i) { _vs[i] = oldv[indices[8 + i]]; }
 }
-
-// void _getIndicesHighOrderFace(int order, int numFace, int sign, int rot,
-//                              IndicesHighOrderFace &indices)
-//{
-//  fullMatrix<double> ref = gmshGenerateMonomialsHexahedron(order);
-//
-// faceClosure ???
-//
-//  indices.resize(ref.size1());
-//  for (int i = 0; i < ref.size1(); ++i) {
-//    const double u = ref(i, 0);
-//    const double v = ref(i, 1);
-//    const double w = ref(i, 2);
-//    for (int j = 0; j < ref.size1(); ++j) {
-//      if (u == ref(j, 1) && v == ref(j, 0) && w == ref(j, 2)) {
-//        indices[i] = j;
-//        break;
-//      }
-//    }
-//  }
-//}

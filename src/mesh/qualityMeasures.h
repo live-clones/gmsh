@@ -94,45 +94,19 @@ public:
                      const double &x4, const double &y4, const double &z4,
                      double *volume = nullptr);
   static double minNCJ(const MTetrahedron *e);
-  //  static void NCJRange(const MTetrahedron *e, double &valMin, double
-  //  &valMax);
   static inline int numNCJVal() { return 4; }
-  //  static void NCJ(const double &x0, const double &y0, const double &z0,
-  //                  const double &x1, const double &y1, const double &z1,
-  //                  const double &x2, const double &y2, const double &z2,
-  //                  const double &x3, const double &y3, const double &z3,
-  //                  fullVector<double> &ncj);
-  //  static void NCJAndGradients(const double &x0, const double &y0, const
-  //  double &z0,
-  //                              const double &x1, const double &y1, const
-  //                              double &z1, const double &x2, const double
-  //                              &y2, const double &z2, const double &x3, const
-  //                              double &y3, const double &z3,
-  //                              fullMatrix<double> &ncj);
 };
 
 class qmPrism {
 public:
   static double minNCJ(const MPrism *el);
   static inline int numNCJVal() { return 6; }
-  //  static void NCJ(const double &x0, const double &y0, const double &z0,
-  //                  const double &x1, const double &y1, const double &z1,
-  //                  const double &x2, const double &y2, const double &z2,
-  //                  const double &x3, const double &y3, const double &z3,
-  //                  const double &x4, const double &y4, const double &z4,
-  //                  fullVector<double> &ncj);
 };
 
 class qmHexahedron {
 public:
   static double angles(MHexahedron *el);
   static inline int numNCJVal() { return 8; }
-  //  static void NCJ(const double &x0, const double &y0, const double &z0,
-  //                  const double &x1, const double &y1, const double &z1,
-  //                  const double &x2, const double &y2, const double &z2,
-  //                  const double &x3, const double &y3, const double &z3,
-  //                  const double &x4, const double &y4, const double &z4,
-  //                  fullVector<double> &ncj);
 };
 
 #endif

@@ -435,8 +435,8 @@ void drawContext::drawScales()
     maxw = std::max(maxw, drawContext::global()->getStringWidth(label));
   }
 
-  const double tick = CTX::instance()->glFontSize; // used to be 10
-  const double bar_size = CTX::instance()->glFontSize; // used to be 16
+  const double tick = CTX::instance()->glFontSize;
+  const double bar_size = CTX::instance()->glFontSize;
   double width = 0., width_prev = 0., width_total = 0.;
   // what a horizontal scale takes above its bar: the labels, the line of
   // the time or step, and the title (see drawScaleLabel())

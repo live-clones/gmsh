@@ -914,7 +914,6 @@ int MeshTransfiniteSurface(GFace *gf)
                  ((i % 2 == 0 && j % 2 == 1) || (i % 2 == 1 && j % 2 == 0))) ||
                 (gf->meshAttributes.transfiniteArrangement == -2 &&
                  ((i % 2 == 0 && j % 2 == 0) || (i % 2 == 1 && j % 2 == 1)))) {
-          //        else if(rand() % 2 == 0){
           _addTriangle(gf, v1, v2, v3);
           _addTriangle(gf, v3, v4, v1);
         }

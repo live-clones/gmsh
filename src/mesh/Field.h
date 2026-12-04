@@ -478,7 +478,6 @@ public:
                             GEntity *ge = nullptr);
   virtual const char *getName() { return "GenericField"; };
 
-  // sets the callbacks
   void setCallbackWithData(ptrfunction fct, void *data);
   void setCallbackWithData(ptrfunctionextended fct, void *data);
 

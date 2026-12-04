@@ -267,7 +267,6 @@ void Frame_field::clear()
   vertexSearch.clear();
 }
 
-// double max(const double a, const double b) { return (b>a)?b:a;}
 double min(const double a, const double b) { return (b < a) ? b : a; }
 double squ(const double a) { return a * a; }
 
@@ -469,7 +468,6 @@ void Frame_field::initFace(GFace *gf)
       std::cout << "This should not happen: cross not found 2" << std::endl;
       std::cout << pVertex0->x() << "," << pVertex0->y() << "," << pVertex0->z()
                 << std::endl;
-      // exit(1);
       y = cross3D();
     }
     else
@@ -486,7 +484,6 @@ void Frame_field::initFace(GFace *gf)
     cross3D x = cross3D(
       (*iter).second); // nearest cross on contour, x.getFrst() is the normal
 
-    // STensor3 m = convert(cross3D(x.getFrst(),y.getScnd()));
     SVector3 v1 = y.getFrst();
     STensor3 m = convert(
       y.rotate(conj(x.rotationToOnSurf(y)))); // rotation around the normal
@@ -600,7 +597,7 @@ void Frame_field::buildSmoothness()
   GModel *m = GModel::current();
   std::vector<GEntity *> entities;
   m->getEntities(entities);
-  // pour commencer on va creer une map de connectique des Mvertex
+  // the neighbours of each mesh vertex
   std::map<MVertex *, std::vector<MVertex *> > Neighbours;
   for(unsigned int i = 0; i < entities.size(); i++) {
     GEntity *eTmp = entities[i];
@@ -620,7 +617,6 @@ void Frame_field::buildSmoothness()
   }
   for(unsigned int i = 0; i < entities.size(); i++) {
     for(unsigned int j = 0; j < entities[i]->mesh_vertices.size(); j++) {
-      // on va traiter chaque noeud
       std::set<MVertex *> V1;
       std::set<MVertex *> V2;
       std::set<MVertex *> V3;
@@ -702,8 +698,6 @@ double Frame_field::smoothRegion(GRegion *gr, int n)
 {
   double energy = 0;
   build_vertex_to_vertices(gr, 3);
-  // build_vertex_to_vertices(gr, 1, false);
-  // build_vertex_to_vertices(gr, 0, false);
   for(int i = 0; i < n; i++) {
     energy = smooth();
     std::cout << "energy = " << energy << std::endl;
@@ -717,10 +711,9 @@ double Frame_field::smooth()
   double enew, eold;
 
   double energy = 0;
-  for(std::map<MVertex *, std::set<MVertex *> >::const_iterator iter =
+  for(std::map<MVertex *, std::set<MVertex *>>::const_iterator iter =
         vertex_to_vertices.begin();
       iter != vertex_to_vertices.end(); ++iter) {
-    // MVertex* pVertex0 = iter->first;
     SVector3 T(0, 0, 0);
     std::map<MVertex *, STensor3>::iterator itA = crossField.find(iter->first);
     if(itA == crossField.end()) {
@@ -815,7 +808,6 @@ void Frame_field::recur_connect_vert(FILE *fi, int count, MVertex *v,
         }
       }
 
-      // check
       if(Id(0) + Id(1) + Id(2) != 3 ||
          (Id(0) == 1 && Id(1) == 1 && Id(2) == 1)) {
         std::cout << "This should not happen: sum should be 0+1+2" << std::endl;
@@ -835,7 +827,6 @@ void Frame_field::recur_connect_vert(FILE *fi, int count, MVertex *v,
       newcross.setMat(newmat);
       crossField[iter->first] = newcross;
 
-      // print info
       printf("************** COUNT = %d \n", count);
       if(Id(0) == 0 && Id(1) == 1 && Id(2) == 2)
         printf("orient OK Id=%d %d %d\n", Id(0), Id(1), Id(2));
@@ -851,7 +842,6 @@ void Frame_field::recur_connect_vert(FILE *fi, int count, MVertex *v,
         fprintf(fi, "SP(%g,%g,%g) {%g};\n", nextV->x(), nextV->y(), nextV->z(),
                 (double)count);
 
-      // continue recursion
       recur_connect_vert(fi, count, nextV, newcross, v2v, touched);
     }
   }
@@ -891,7 +881,6 @@ void Frame_field::continuousCrossField(GRegion *gr, GFace *gf)
     }
   }
 
-  // recursive loop
   MVertex *beginV = gf->getMeshVertex(0);
   std::set<MVertex *> touched;
   std::map<MVertex *, STensor3>::iterator iter = crossField.find(beginV);
@@ -925,8 +914,6 @@ void Frame_field::saveCrossField(const std::string &filename, double scale,
       it != crossField.end(); it++) {
     SPoint3 p = it->first->point();
     STensor3 m = it->second;
-    // double val1 = eulerAngleFromQtn(cross3D(m).rotationTo(origin))*180./M_PI,
-    // val2=val1;
     double val1 = 1.0, val2 = 1.0;
     p1 = SPoint3(p.x() + k * m.get_m11(), p.y() + k * m.get_m21(),
                  p.z() + k * m.get_m31());
@@ -1005,7 +992,6 @@ void Frame_field::save_energy(GRegion *gr, const std::string &filename)
     MTetrahedron *pTet =
       new MTetrahedron(pElem->getVertex(0), pElem->getVertex(1),
                        pElem->getVertex(2), pElem->getVertex(3));
-    // std::vector<double> *out = data->incrementList(1, TYPE_TET, NumNodes);
     std::vector<double> *out = data->incrementList(3, TYPE_TET, NumNodes);
     for(std::size_t j = 0; j < pTet->getNumVertices(); j++)
       out->push_back(pTet->getVertex(j)->x());
@@ -1033,25 +1019,19 @@ void Frame_field::save_energy(GRegion *gr, const std::string &filename)
         std::map<MEdge, double, MEdgeLessThan>::iterator it =
           crossDist.find(pTet->getEdge(k));
         sum += it->second * esf;
-        // sum += (pTet->getVertex(nod2)->z() - pTet->getVertex(nod1)->z()) *
-        // esf;
       }
       out->push_back(sum[0]);
       out->push_back(sum[1]);
       out->push_back(sum[2]);
-      // out->push_back(sum.norm());
     }
     delete pTet;
   }
   data->setName("energy");
-  // data->setFileName("energ.pos");
   data->writePOS(filename + ".pos");
   data->writeMSH(filename + ".msh");
   data->finalize();
 #endif
 }
-
-// static declarations
 
 std::vector<std::pair<SPoint3, STensor3> > Frame_field::field;
 std::vector<int> Frame_field::labels;

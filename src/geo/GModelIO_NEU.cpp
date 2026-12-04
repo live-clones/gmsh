@@ -164,7 +164,7 @@ int GModel::writeNEU(const std::string &name, bool saveAll,
 
   unsigned numElements = numTetrahedra + numHexahedra + numPrisms + numPyramids;
   // known problem : all the volumes have to be set as Physical Volumes
-  // otherwise set saveAll = true (20.10.2023)
+  // otherwise set saveAll = true
   indexMeshVertices(saveAll, 0, false);
   // create association map for vertices and faces
   hashMap<unsigned, std::vector<unsigned>>::_ vertmap;

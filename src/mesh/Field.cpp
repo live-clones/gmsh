@@ -147,7 +147,6 @@ void FieldManager::deleteField(int id)
   for(auto &f : *this) f.second->updateNeeded = true;
 }
 
-// StructuredField
 class StructuredField : public Field {
 private:
   double _o[3], _d[3];
@@ -1450,7 +1449,7 @@ public:
       }
       if(!_pipes.write((void *)xyz, 3 * sizeof(double)) ||
          !_pipes.read((void *)&f, sizeof(double))) {
-        f = 1e22; // std::numeric_limits<double>::max();
+        f = 1e22;
       }
     }
     return f;
@@ -3120,11 +3119,8 @@ double BoundaryLayerField::operator()(double x, double y, double z, GEntity *ge)
 
   if(dist > thickness * ratio) return 1.e22;
   currentDistance = dist;
-  // const double dist = (*field) (x, y, z);
-  // currentDistance = dist;
   double lc = dist * (ratio - 1) + hWallN;
 
-  // double lc =  hWallN;
   return std::min(hFar, lc);
 }
 
@@ -3484,7 +3480,6 @@ double GenericField::operator()(double x, double y, double z, GEntity *ge)
     if(!ok) { Msg::Warning("GenericField error from callback"); }
   }
 
-  // Take minimum value
   return (*std::min_element(sizes.begin(), sizes.end()));
 }
 

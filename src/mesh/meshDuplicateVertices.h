@@ -17,13 +17,12 @@ int getAppetiteForMotion(MVertex *v);
 class degeneratedVertices {
   // Union-Find
   std::unordered_map<MVertex *, MVertex *> parent;
-  std::unordered_map<MVertex *, int> ufRank; // rang UF (hauteur/size)
+  std::unordered_map<MVertex *, int> ufRank; // union-find rank (height/size)
 
-  // Meilleur représentant "par appétit" pour chaque racine
+  // best representative (largest appetite) of each root
   std::unordered_map<MVertex *, MVertex *>
-    best; // root -> vertex au max appétit
-  std::unordered_map<MVertex *, int>
-    bestAppetite; // root -> valeur d’appétit max
+    best; // root -> vertex of largest appetite
+  std::unordered_map<MVertex *, int> bestAppetite; // root -> largest appetite
 
   degeneratedVertices() = default;
 
@@ -33,8 +32,7 @@ class degeneratedVertices {
     parent[x] = x;
     ufRank[x] = 0;
     best[x] = x;
-    bestAppetite[x] =
-      getAppetiteForMotion(x); // snapshot (voir note ci-dessous)
+    bestAppetite[x] = getAppetiteForMotion(x); // snapshot
   }
 
   MVertex *findRoot(MVertex *x)
@@ -64,59 +62,56 @@ public:
     bestAppetite.clear();
   }
 
-  // Union avec priorité = max(appétit) sur la composante
+  // union, with priority to the largest appetite of the component
   void add(MVertex *a, MVertex *b)
   {
     MVertex *ra = findRoot(a);
     MVertex *rb = findRoot(b);
     if(ra == rb) return;
 
-    // Choisir le root "gagnant" : celui dont le bestAppetite est plus grand
+    // the winning root is the one with the larger bestAppetite
     int appA = bestAppetite[ra];
     int appB = bestAppetite[rb];
 
-    // on veut ra = root gagnant
+    // make ra the winning root
     if(appA < appB) {
       std::swap(ra, rb);
       std::swap(appA, appB);
     }
 
-    // égalité : tie-break avec ufRank
+    // tie: broken with ufRank
     if(appA == appB && ufRank[ra] < ufRank[rb]) std::swap(ra, rb);
 
-    // rattacher rb -> ra
+    // attach rb to ra
     parent[rb] = ra;
     if(appA == appB && ufRank[ra] == ufRank[rb]) ufRank[ra]++;
 
-    // Mettre à jour le "meilleur" de la composante ra
+    // update the best vertex of component ra
     if(bestAppetite[rb] > bestAppetite[ra]) {
       best[ra] = best[rb];
       bestAppetite[ra] = bestAppetite[rb];
     }
-    // Nettoyage optionnel : on peut effacer les entrées rb si on veut
-    // best.erase(rb); bestAppetite.erase(rb); ufRank.erase(rb); // pas
-    // obligatoire
   }
 
-  // Racine UF (technique)
+  // union-find root
   MVertex *find(MVertex *x) { return findRoot(x); }
 
-  // Représentant "prioritaire" (celui au plus grand appétit) de la famille de x
+  // the priority representative (largest appetite) of the family of x
   MVertex *representative(MVertex *x)
   {
     MVertex *r = findRoot(x);
     return best[r];
   }
 
-  // Appétit du représentant (utile si tu veux le comparer)
+  // appetite of the representative
   int representativeAppetite(MVertex *x)
   {
     MVertex *r = findRoot(x);
     return bestAppetite[r];
   }
 
-  // Optionnel : pré-enregistrer un ensemble de sommets (pour éviter la init
-  // paresseuse)
+  // optional: register a set of vertices beforehand (instead of the lazy
+  // initialization)
   void seed(const std::vector<MVertex *> &vs)
   {
     for(auto *v : vs) make_set(v);

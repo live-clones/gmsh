@@ -101,7 +101,6 @@ int MPrism::numCommonNodesInDualGraph(const MElement *const other) const
 static void _myGetEdgeRep(MPrism *pri, int num, double *x, double *y, double *z,
                           SVector3 *n, int numSubEdges)
 {
-  // const int numSubEdges = CTX::instance()->mesh.numSubEdges;
   static double pp[6][3] = {{0, 0, -1}, {1, 0, -1}, {0, 1, -1},
                             {0, 0, 1},  {1, 0, 1},  {0, 1, 1}};
   static int ed[9][2] = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 4},
@@ -132,7 +131,6 @@ static void _myGetEdgeRep(MPrism *pri, int num, double *x, double *y, double *z,
   z[1] = pnt2.z();
 
   // not great, but better than nothing
-  // static const int f[6] = {0, 0, 0, 1, 2, 3};
   n[0] = n[1] = 1;
 }
 
@@ -198,7 +196,6 @@ static void _myGetFaceRep(MPrism *pri, int num, double *x, double *y, double *z,
   int iVertex4 = pri->faces_prism(iFace, 3);
 
   SPoint3 pnt1, pnt2, pnt3;
-  // double J1[3][3], J2[3][3], J3[3][3];
 
   /*
     0

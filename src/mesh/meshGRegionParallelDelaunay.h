@@ -510,8 +510,6 @@ namespace pdel3d {
   inline double lcg01(std::uint32_t &seed)
   { return lcg(seed) * (1. / 4294967296.); }
 
-  // gmsh's gamma quality (3 inradius / circumradius) of the tet (p0, p1,
-  // p2, p3) whose orientation determinant is det (negative when valid);
   // a facet by its sorted nodes, to match the facets of tets
   struct FacetKey {
     vIdx v0, v1, v2;
@@ -570,7 +568,9 @@ namespace pdel3d {
     return false;
   }
 
-  // -1 for an inverted or flat tet
+  // gmsh's gamma quality (3 inradius / circumradius) of the tet (p0, p1,
+  // p2, p3) whose orientation determinant is det (negative when valid); -1
+  // for an inverted or flat tet
   inline double gammaQuality(const double *p0, const double *p1,
                              const double *p2, const double *p3, double det)
   {

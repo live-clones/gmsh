@@ -461,7 +461,7 @@ void sceneView::_lassoZoom()
 
   _ctx->s[0] *= (double)_ctx->viewport[2] / (_curr.win[0] - _click.win[0]);
   _ctx->s[1] *= (double)_ctx->viewport[3] / (_curr.win[1] - _click.win[1]);
-  _ctx->s[2] = std::min(_ctx->s[0], _ctx->s[1]); // bof...
+  _ctx->s[2] = std::min(_ctx->s[0], _ctx->s[1]);
 
   // recenter around the center of the lasso rectangle
   mousePosition tmp(_click);

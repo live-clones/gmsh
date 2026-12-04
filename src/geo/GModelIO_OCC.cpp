@@ -3305,8 +3305,6 @@ bool OCC_Internals::addThruSections(
     else if(continuity == "CN")
       ts.SetContinuity(GeomAbs_CN);
 
-    // ts.SetCriteriumWeight(1, 1, 1);
-
     if(maxDegree > 0)
       ts.SetMaxDegree(maxDegree);
     else if(CTX::instance()->geom.occThruSectionsDegree > 0)
@@ -7898,7 +7896,6 @@ void OCC_Internals::_addShapeToMaps(const TopoDS_Shape &shape)
 
               for(exp3.Init(face.Oriented(TopAbs_FORWARD), TopAbs_WIRE);
                   exp3.More(); exp3.Next()) {
-                // for(exp3.Init(face, TopAbs_WIRE); exp3.More(); exp3.Next()){
                 TopoDS_Wire wire = TopoDS::Wire(exp3.Current());
                 if(_wmap.FindIndex(wire) < 1) {
                   _wmap.Add(wire);

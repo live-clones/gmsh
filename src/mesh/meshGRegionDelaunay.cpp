@@ -1671,9 +1671,6 @@ static int makeCavityStarShaped(std::vector<faceXtet> &shell,
     if(!starShaped) { wrong.push_back(fxt); }
   }
   if(wrong.empty()) return 0;
-  // printf("cavity %p (shell size %d cavity size %d)is not star shaped "
-  //        "(%d faces not visible), correcting it\n",
-  //         v, shell.size(), cavity.size(), wrong.size());
   while(!wrong.empty()) {
     faceXtet &fxt = *(wrong.begin());
     if(std::find(shell.begin(), shell.end(), fxt) != shell.end()) {
@@ -1692,8 +1689,6 @@ static int makeCavityStarShaped(std::vector<faceXtet> &shell,
     }
     wrong.erase(wrong.begin());
   }
-  // printf("after : shell size %d cavity size %d\n", shell.size(),
-  // cavity.size());
   return 1;
 }
 
@@ -2010,32 +2005,6 @@ static void setLcs(MElement *t, std::unordered_map<MVertex *, double> &vSizes,
     MEdge e = t->getEdge(i);
     setLc(e.getVertex(0), e.getVertex(1));
   }
-
-  // use average edge length
-  /*
-  double l = 0;
-  for(int i = 0; i < 3; i++){
-    MEdge e = t->getEdge(i);
-    MVertex *vi = e.getVertex(0);
-    MVertex *vj = e.getVertex(1);
-    double dx = vi->x()-vj->x();
-    double dy = vi->y()-vj->y();
-    double dz = vi->z()-vj->z();
-    l += sqrt(dx * dx + dy * dy + dz * dz);
-  }
-  l /= 3;
-  for(int i = 0; i < 3; i++){
-    bndVertices.insert(t->getVertex(i));
-    MEdge e = t->getEdge(i);
-    MVertex *vi = e.getVertex(0);
-    MVertex *vj = e.getVertex(1);
-    auto iti = vSizes.find(vi);
-    auto itj = vSizes.find(vj);
-    // use largest edge length
-    if (iti == vSizes.end() || iti->second > l) vSizes[vi] = l;
-    if (itj == vSizes.end() || itj->second > l) vSizes[vj] = l;
-  }
-  */
 }
 
 static void setLcs(MTetrahedron *t,
@@ -2484,10 +2453,6 @@ void insertVerticesInRegion(GRegion *gr, int maxIter,
         setLcs(gf->quadrangles[i], vSizesMap, bndVertices);
       }
     }
-    // if(sqr) {
-    //      for(auto it = sqr->getTri().begin(); it != sqr->getTri().end();
-    //      ++it) setLcs(it->first, vSizesMap, bndVertices);
-    //}
     for(std::size_t i = 0; i < gr->tetrahedra.size(); i++)
       setLcs(gr->tetrahedra[i], vSizesMap, bndVertices);
 
@@ -2702,9 +2667,7 @@ refineRegionMTet4(GRegion *gr, int maxIter, double worstTetRadiusTarget,
       bool FOUND = false;
       for(auto itc = cavity.begin(); itc != cavity.end(); ++itc) {
         MTetrahedron *toto = (*itc)->tet();
-        // (*itc)->setDeleted(false);
         toto->xyz2uvw(center, uvw);
-        // f("uvw = %g %g %g\n", uvw[0], uvw[1], uvw[2]);
         if(toto->isInside(uvw[0], uvw[1], uvw[2])) {
           worst = (*itc);
           FOUND = true;

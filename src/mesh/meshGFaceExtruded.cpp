@@ -43,7 +43,6 @@ createQuaTri(std::vector<MVertex *> &v, GFace *to,
   else if(v[0] == v[3] || v[1] == v[2])
     Msg::Error("Incoherent extruded quadrangle in surface %d", to->tag());
   else {
-    // Trevor Strickler added the tri_quad_flag stuff here.
     if((ep->mesh.Recombine && tri_quad_flag != 2) || tri_quad_flag == 1) {
       if(!constrainedEdges)
         addQuadrangle(v[0], v[1], v[3], v[2], to);

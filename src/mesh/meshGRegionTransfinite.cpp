@@ -253,11 +253,9 @@ public:
       for(int j = 0; j <= _hh; j++)
         _list.push_back(_gf->transfinite_vertices[i][j]);
   }
-  // returns the surface
   GFace *getSurface() { return _gf; }
   // returns the index of the face in the reference hexahedron
   int index() const { return _index; }
-  // returns true if the face is recombined
   int recombined() const
   {
     // a periodic copy has the mesh of its master
@@ -537,7 +535,6 @@ int MeshTransfiniteVolume(GRegion *gr)
         for(int k = 0; k < N_k - 1; k++) {
 #if defined(HAVE_QUADTRI)
           if(gr->meshAttributes.QuadTri) {
-            // create vertex array
             std::vector<MVertex *> verts;
             verts.resize(8);
             verts[0] = tab[i][j][k];
@@ -702,7 +699,6 @@ int MeshTransfiniteVolume(GRegion *gr)
           for(int k = 0; k < N_k - 1; k++) {
 #if defined(HAVE_QUADTRI)
             if(gr->meshAttributes.QuadTri) {
-              // create vertex array
               std::vector<MVertex *> verts;
               verts.resize(8);
               verts[0] = tab[i][j][k];

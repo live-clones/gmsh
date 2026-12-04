@@ -209,14 +209,10 @@ static bool computeEquidistantParameters(GEdge *ge, double u0, double uN, int N,
 
   // newton algorithm
   // N is the total number of points (3 for quadratic, 4 for cubic ...)
-  // u[0] = u0;
-  // u[N-1] = uN;
   // initialize as equidistant in parameter space
   u[0] = u0;
   double du = (uN - u0) / (N - 1);
   for(int i = 1; i < N; i++) { u[i] = u[i - 1] + du; }
-
-  // return true;
 
   // create the tangent matrix
   const int M = N - 2;
@@ -269,8 +265,6 @@ static bool computeGLLParametersP6(GEdge *ge, double u0, double uN, int N,
 
   // newton algorithm
   // N is the total number of points (3 for quadratic, 4 for cubic ...)
-  // u[0] = u0;
-  // u[N-1] = uN;
   // initialize as equidistant in parameter space
   u[0] = u0;
   u[N - 1] = uN;
@@ -478,7 +472,6 @@ static bool getEdgeVerticesOnGeo(GEdge *ge, MVertex *v0, MVertex *v1,
     }
   }
 
-  //  GLLquad = false;
   return true;
 }
 
@@ -1510,8 +1503,6 @@ static void setHighOrder(GRegion *gr, edgeContainer &edgeVertices,
   gr->deleteVertexArrays();
 }
 
-// High-level functions
-
 template <class T>
 static void setFirstOrder(GEntity *e, std::vector<T *> &elements,
                           bool onlyVisible, bool skipDiscrete)
@@ -1599,19 +1590,6 @@ void checkHighOrderTriangles(const char *cc, GModel *m,
       else if(disto < 0.2)
         nbfair++;
     }
-    /*
-    for(std::size_t i = 0; i < (*it)->quadrangles.size(); i++){
-      MQuadrangle *t = (*it)->quadrangles[i];
-      double disto_ = t->distoShapeMeasure();
-      double gamma_ = t->gammaShapeMeasure();
-      double disto = disto_;
-      minJGlob = std::min(minJGlob, disto);
-      minGGlob = std::min(minGGlob, gamma_);
-      avg += disto; count++;
-      if (disto < 0) bad.push_back(t);
-      else if (disto < 0.2) nbfair++;
-    }
-    */
   }
   if(!count) return;
   if(minJGlob > 0)

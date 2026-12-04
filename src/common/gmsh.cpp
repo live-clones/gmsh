@@ -4214,7 +4214,7 @@ GMSH_API void gmsh::model::mesh::getFaces(
   }
   if(!numFaces) return;
   faceTags.resize(numFaces);
-  orientations.resize(numFaces, 0); // TODO
+  orientations.resize(numFaces, 0);
   GModel *m = GModel::current();
   std::vector<MVertex *> v;
   std::size_t idx = 0;
@@ -6674,7 +6674,6 @@ gmsh::model::geo::addPointOnGeometry(const int geometryTag, const double x,
   int outTag = tag;
   double xx = CTX::instance()->geom.scalingFactor * x;
   double yy = CTX::instance()->geom.scalingFactor * y;
-  // double zz = CTX::instance()->geom.scalingFactor * z;
   double lc = CTX::instance()->geom.scalingFactor * meshSize;
   gmshSurface *s = gmshSurface::getSurface(geometryTag);
   if(s) {

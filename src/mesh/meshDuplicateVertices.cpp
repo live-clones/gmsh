@@ -124,14 +124,11 @@ int getAppetiteForMotion(MVertex *v)
   bool nm;
   int d;
   analyseVertex(v, d, nm);
-  //  auto tag = v->onWhat()->tag();
   int val = 0;
   if(nm)
     val = -1000 + (d) * 100;
   else
     val = d * 100;
-  //  if (d == 0 && (tag == 293 || tag == 333))
-  //    printf("%d %d\n",tag,val);
   return -val;
 }
 
@@ -260,12 +257,6 @@ void removeAllMeshEntitiesThatHaveSmallEdges()
           ts.push_back(t);
         else {
           countLines++;
-          //	  printf("%d %d %lu --
-          //",b0->getNum(),b0->onWhat()->dim(),b0->onWhat()->edges().size());
-          //	  printf("%d %d %lu
-          //-->",b1->getNum(),b1->onWhat()->dim(),b1->onWhat()->edges().size());
-          //	  printf("%d %d %lu \n"
-          //,v1->getNum(),v1->onWhat()->dim(),v1->onWhat()->edges().size());
           delete t;
         }
       }

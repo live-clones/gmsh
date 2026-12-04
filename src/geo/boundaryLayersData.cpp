@@ -230,12 +230,6 @@ static void treat2Connections(GFace *gf, MVertex *_myVert, MEdge &e1, MEdge &e2,
           _dirs.push_back(x);
         }
       }
-      /*
-      else {
-        _dirs.push_back(N1[SIDE]);
-        _dirs.push_back(N2[SIDE]);
-        }
-      */
     }
   }
 }
@@ -291,15 +285,6 @@ static void treat3Connections(GFace *gf, MVertex *_myVert, MEdge &e1, MEdge &e2,
 static bool isEdgeOfFaceBL(GFace *gf, GEdge *ge, BoundaryLayerField *blf)
 {
   if(blf->isEdgeBL(ge->tag())) return true;
-  /*
-  std::list<GFace*> faces = ge->faces();
-  for(auto it = faces.begin(); it != faces.end() ; ++it){
-    if((*it) == gf)return false;
-  }
-  for(auto it = faces.begin(); it != faces.end() ; ++it){
-    if(blf->isFaceBL((*it)->tag()))return true;
-  }
-  */
   return false;
 }
 
@@ -583,10 +568,7 @@ bool buildAdditionalPoints2D(GFace *gf)
         for(std::size_t DIR = 0; DIR < _dirs.size(); DIR++) {
           SVector3 n = _dirs[DIR];
 
-          // < ------------------------------- > //
-          //   N = X(p0+ e n) - X(p0)            //
-          //     = e * (dX/du n_u + dX/dv n_v)   //
-          // < ------------------------------- > //
+          // N = X(p0 + e n) - X(p0) = e * (dX/du n_u + dX/dv n_v)
 
           if(endOfTheBL && dot(n, dirEndOfBL) > 0.99) {
             // end

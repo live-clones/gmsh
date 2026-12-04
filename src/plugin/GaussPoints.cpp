@@ -65,7 +65,6 @@ PView *GMSH_GaussPointsPlugin::execute(PView *v)
         double u = gp[i].pt[0];
         double v = gp[i].pt[1];
         double w = gp[i].pt[2];
-        // double weight = gp[i].weight;
         SPoint3 p;
         e->pnt(u, v, w, p);
         std::vector<double> *l = data2->incrementList(1, TYPE_PNT);

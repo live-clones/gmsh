@@ -190,8 +190,6 @@ public:
   virtual bool reorder(const int elementType,
                        const std::vector<std::size_t> &ordering);
 
-  // set the reverseMesh constraint in the bounding surfaces so that the
-  // boundary mesh has outward pointing normals, based on the STL triangulation
   // set the constraint to orient the meshes of the bounding surfaces so that
   // their normals point out of the volume, and orient them if they exist
   bool setOutwardOrientationMeshConstraint();

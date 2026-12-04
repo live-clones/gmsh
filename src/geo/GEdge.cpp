@@ -455,7 +455,6 @@ void GEdge::writePY(FILE *fp)
             getBeginVertex()->tag(), getEndVertex()->tag(), tag());
   }
   else {
-    // TODO
   }
 }
 
@@ -663,15 +662,12 @@ bool GEdge::refineProjection(const SVector3 &Q, double &u, int MaxIter,
 
     if(du < tol && dPQ.norm() > maxDist) du = 1;
 
-    // if (fabs(du) < tol) break;
-
     double uNew = u - relax * du;
     uNew = std::min(uMax, std::max(uMin, uNew));
     P = position(uNew);
 
     dPQ = P - Q;
     err = dPQ.norm();
-    // err2 = fabs(uNew - u);
     u = uNew;
   }
   return err <= maxDist;

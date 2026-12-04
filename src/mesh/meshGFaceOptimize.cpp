@@ -96,14 +96,10 @@ RecombineTriangle::RecombineTriangle(const MEdge &me, MElement *_t1,
                    0.5 * (me.getVertex(0)->y() + me.getVertex(1)->y()),
                    0.5 * (me.getVertex(0)->z() + me.getVertex(1)->z()), t1,
                    NULL);
-    //    double L1 = t1.norm();
     t1.normalize();
-    //    double L2 = t2.norm();
     t2.normalize();
     SVector3 n = crossprod(t1, t2);
     double ErrDir = std::min(fabs(dot(t1, t2)), n.norm());
-    //    double ErrL = fabs(L1-L2)/(L1);
-    //    printf("quality %g err %g L %g %g\n",quality,ErrL,L1,L2);
     quality /= ErrDir;
     if(n1->onWhat()->dim() < 2 || n2->onWhat()->dim() < 2) quality /= 10;
   }
@@ -356,10 +352,8 @@ static bool _tryToCollapseThatVertex2(GFace *gf, std::vector<MElement *> &e1,
   double worst_quality_old = 1.0;
   double worst_quality_new = 1.0;
 
-  // int count = 0;
   for(std::size_t j = 0; j < e.size(); ++j) {
     if(e[j] != q) {
-      // count++;
       worst_quality_old = std::min(worst_quality_old, e[j]->etaShapeMeasure());
       v1->x() = pp.x();
       v1->y() = pp.y();
@@ -421,10 +415,8 @@ static bool _tryToCollapseThatVertex(GFace *gf, std::vector<MElement *> &e1,
   GPoint pp = gf->point(0.5 * (uu1 + uu2), 0.5 * (vv1 + vv2));
   double worst_quality_old = 1.0;
   double worst_quality_new = 1.0;
-  // int count = 0;
   for(std::size_t j = 0; j < e.size(); ++j) {
     if(e[j] != q) {
-      // count++;
       worst_quality_old = std::min(worst_quality_old, e[j]->etaShapeMeasure());
       v1->x() = pp.x();
       v1->y() = pp.y();

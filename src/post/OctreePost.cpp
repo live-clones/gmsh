@@ -88,8 +88,6 @@ static const int searchOrder[8] = {4, 5, 6, 7, 2, 3, 1, 0};
 static int componentIndex(int numComp)
 { return (numComp == 1) ? 0 : (numComp == 3) ? 1 : 2; }
 
-// OctreePost implementation
-
 OctreePost::~OctreePost()
 {
   for(int c = 0; c < 3; c++)

@@ -74,36 +74,32 @@ static double _tetcircumcenter(double a[3], double b[3], double c[3],
   return xxx;
 }
 
-// Calcule la norme d'un vecteur 3D
 double norm(double x, double y, double z)
 {
   return std::sqrt(x * x + y * y + z * z);
 }
-// Calcule la distance d'un point P à une droite définie par A et la direction
-// unitaire u
+// the distance from the point P to the line through A of unit direction u
 double distanceToLine(const SPoint3 &P, const SPoint3 &A, const SPoint3 &u)
 {
-  // Vecteur AP
   double APx = P.x() - A.x();
   double APy = P.y() - A.y();
   double APz = P.z() - A.z();
-  // Projection de AP sur u
+  // projection of AP on u
   double proj = APx * u.x() + APy * u.y() + APz * u.z();
-  // Composante perpendiculaire
+  // perpendicular component
   double perpX = APx - proj * u.x();
   double perpY = APy - proj * u.y();
   double perpZ = APz - proj * u.z();
   return norm(perpX, perpY, perpZ);
 }
-// Évalue la fonction coût (somme des carrés des résidus) pour les paramètres
-// donnés params : [Ax, Ay, Az, theta, phi, r]
+// the cost function (sum of the squared residuals) for the parameters
+// params: [Ax, Ay, Az, theta, phi, r]
 
 double costFunction(const std::vector<SPoint3> &points, const double params[6])
 {
-  // Extraction des paramètres
   double Ax = params[0], Ay = params[1], Az = params[2];
   double theta = params[3], phi = params[4], r = params[5];
-  // Calcul de la direction u à partir de theta et phi
+  // the direction u from theta and phi
   SPoint3 u(std::sin(theta) * std::cos(phi), std::sin(theta) * std::sin(phi),
             std::cos(theta));
   SPoint3 A = {Ax, Ay, Az};
@@ -116,8 +112,8 @@ double costFunction(const std::vector<SPoint3> &points, const double params[6])
   return cost;
 }
 
-// Calcule numériquement le gradient de la fonction coût par rapport aux 6
-// paramètres
+// the gradient of the cost function with respect to the 6 parameters, by
+// finite differences
 void computeGradient(const std::vector<SPoint3> &points, const double params[6],
                      double grad[6])
 {
@@ -126,7 +122,6 @@ void computeGradient(const std::vector<SPoint3> &points, const double params[6],
   double cost_plus, cost_minus;
 
   for(int i = 0; i < 6; ++i) {
-    // Copie des paramètres
     for(int j = 0; j < 6; ++j) { paramsPerturbed[j] = params[j]; }
     paramsPerturbed[i] += epsilon;
     cost_plus = costFunction(points, paramsPerturbed);
@@ -285,7 +280,6 @@ void discoverQuadric(GFace *gf, int typeOfQuadric,
       }
       fprintf(f, "};\n");
       fclose(f);
-      // break;
     }
     delete gmshQ;
   }
@@ -296,9 +290,7 @@ void discoverQuadrics(GModel *gm)
   std::map<MTriangle *, int> _classified;
   for(auto it = gm->firstFace(); it != gm->lastFace(); it++) {
     discoverQuadric(*it, 1, _classified, 1.e-7, 30);
-    // discoverQuadric(*it,1,_classified);
     discoverQuadric(*it, 2, _classified, 1.e-7, 10);
     discoverQuadric(*it, 3, _classified, 1.e-7, 10);
-    // discoverQuadric(*it,3,_classified);
   }
 }

@@ -28,7 +28,6 @@ struct LocalData {
   unsigned int partition;
   cgsize_t index;
 };
-// typedef std::vector<LocalData> Global2LocalData;
 typedef std::map<MVertex *, std::vector<LocalData> > Vertex2LocalData;
 
 void getEntitiesToSave(const std::vector<GEntity *> &allEntities, bool saveAll,

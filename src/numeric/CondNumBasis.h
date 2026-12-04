@@ -34,17 +34,14 @@ private:
 public:
   CondNumBasis(int tag, int cnOrder = -1);
 
-  // Get methods
   inline int getCondNumOrder() const { return _condNumOrder; }
   inline int getNumCondNumNodes() const { return _nCondNumNodes; }
   inline int getNumMapNodes() const { return _nMapNodes; }
   inline int getNumPrimMapNodes() const { return _nPrimMapNodes; }
 
-  // Order calculation
   static int condNumOrder(int tag);
   static int condNumOrder(int parentType, int order);
 
-  // Condition number evaluation methods
   inline void getInvCondNum(const fullMatrix<double> &nodesXYZ,
                             fullVector<double> &invCond) const
   {

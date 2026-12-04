@@ -241,7 +241,7 @@ static double surface_triangle_param(BDS_Point *p1, BDS_Point *p2,
   if((p1->degenerated ? 1 : 0) + (p2->degenerated ? 1 : 0) +
        (p3->degenerated ? 1 : 0) >
      1)
-    c = 0; // vector_triangle_parametric(p1, p2, p3, c);
+    c = 0;
   else if(p1->degenerated == 1) {
     double du = fabs(p3->u - p2->u);
     c = 2 * fabs(0.5 * (p3->v + p2->v) - p1->v) * du;
@@ -424,7 +424,6 @@ BDS_Edge *BDS_Mesh::recover_edge(int num1, int num2, bool &_fatal,
          e->p2 != p2)
         if(Intersect_Edges_2d(e->p1->u, e->p1->v, e->p2->u, e->p2->v, p1->u,
                               p1->v, p2->u, p2->v, x)) {
-          // intersect
           if(e2r && e2r->find(EdgeToRecover(e->p1->iD, e->p2->iD, nullptr)) !=
                       e2r->end()) {
             auto itr1 = e2r->find(EdgeToRecover(e->p1->iD, e->p2->iD, nullptr));
@@ -486,9 +485,7 @@ BDS_Edge *BDS_Mesh::recover_edge(int num1, int num2, bool &_fatal,
 
 BDS_Edge *BDS_Mesh::find_edge(BDS_Point *p1, BDS_Point *p2, BDS_Face *t) const
 {
-  // this only needs the two ids in the order BDS_Edge would store them; it
-  // used to build two BDS_Points and a BDS_Edge on the stack to get them,
-  // which allocated the two points' edge lists on every call
+  // this only needs the two ids in the order BDS_Edge would store them
   const int a = std::min(p1->iD, p2->iD);
   const int b = std::max(p1->iD, p2->iD);
   if(t->e1->p1->iD == a && t->e1->p2->iD == b) return t->e1;
@@ -877,7 +874,6 @@ bool BDS_Mesh::split_edge(BDS_Edge *e, BDS_Point *mid, bool check_area_param)
   triangles.push_back(t4);
 
   return true;
-  // config has changed
   p1->config_modified = true;
   p2->config_modified = true;
   op[0]->config_modified = true;
@@ -919,8 +915,6 @@ bool BDS_SwapEdgeTestQuality::operator()(BDS_Point *_p1, BDS_Point *_p2,
   if(!testSmallTriangles) return true;
 
   // AVOID CREATING POINTS WITH 2 NEIGHBORING TRIANGLES
-  //  std::vector<BDS_Face*> f1 = p1->getTriangles();
-  //  std::vector<BDS_Face*> f2 = p2->getTriangles();
   if(_p1->g && _p1->g->classif_degree == 2 && _p1->edges.size() <= 4)
     return false;
   if(_p2->g && _p2->g->classif_degree == 2 && _p2->edges.size() <= 4)
@@ -1031,9 +1025,6 @@ bool BDS_Mesh::swap_edge(BDS_Edge *e, const BDS_SwapEdgeTest &theTest,
      // op1 p1 op2
      // op1 op2 p2
    */
-
-  // we test if the edge is deleted
-  // return false;
 
   BDS_Point *p1 = e->p1;
   BDS_Point *p2 = e->p2;
@@ -1157,7 +1148,7 @@ int BDS_Edge::numTriangles() const
   VERTICES C AND D LOSE ONE EDGE !!
   AS IF TWO EDGE SWAPS WERE DONE
 
-  OTHER GAIN EDGES --> NO SOUCI
+  OTHER GAIN EDGES --> NO PROBLEM
 
            C------B
          /  \    / \
@@ -1231,8 +1222,6 @@ bool BDS_Mesh::collapse_edge_parametric(BDS_Edge *e, BDS_Point *p, bool force)
   std::vector<BDS_Face *> t = p->getTriangles();
   BDS_Point *o = e->othervertex(p);
 
-  // these used to be four 1024-entry stack arrays, indexed by the number of
-  // triangles and of edges around p with no bound check at all
   struct Cavity {
     std::vector<BDS_Point *> pt[3], ept[2];
     std::vector<BDS_GeomEntity *> gs, egs;
@@ -1283,11 +1272,7 @@ bool BDS_Mesh::collapse_edge_parametric(BDS_Edge *e, BDS_Point *p, bool force)
     }
   }
 
-  // if(!force && nt == 2) return false;
-
   if(!force && fabs(area_old - area_new) > 1.e-12 * (area_old + area_new)) {
-    // printf("%g %g\n", fabs(area_old - area_new), 1.e-12 * (area_old +
-    // area_new));
     return false;
   }
   {
@@ -1335,7 +1320,6 @@ bool BDS_Mesh::collapse_edge_parametric(BDS_Edge *e, BDS_Point *p, bool force)
 }
 
 // Tutte's simple smoothing
-// other implementations are coming
 
 static inline bool validityOfCavity(const BDS_Point *p,
                                     const std::vector<BDS_Point *> &nbg)
@@ -1381,8 +1365,7 @@ static inline bool getOrderedNeighboringVertices(BDS_Point *p,
   if(ts.empty()) return false;
 
   // the two nodes of each triangle that are not p do not change while we walk
-  // around p, but the loop below used to recompute them - i.e. call getNodes()
-  // - once per triangle and per turn, making the walk quadratic
+  // around p: compute them once
   std::vector<BDS_Point *> opp(2 * ts.size(), nullptr);
   for(size_t i = 0; i < ts.size(); i++) {
     BDS_Point *pts[4];
@@ -1568,7 +1551,6 @@ static inline void computeSomeKindOfKernel(const BDS_Point *p,
       lc.push_back(nbg[i]->lc());
     }
   }
-  // return;
   if(p->iD == check) {
     for(size_t i = 0; i < kernel.size(); i++) {
       fprintf(f, "SL(%g,%g,0,%g,%g,0){4,4};\n", kernel[i].x(), kernel[i].y(),
@@ -1577,7 +1559,6 @@ static inline void computeSomeKindOfKernel(const BDS_Point *p,
     }
   }
 
-  //  bool changed = false;
   // we should compute the true kernel
   for(size_t i = 0; i < kernel.size(); i++) {
     SPoint2 p_now = kernel[i];
@@ -1591,7 +1572,6 @@ static inline void computeSomeKindOfKernel(const BDS_Point *p,
         if(x[0] > 0 && x[0] < 1.0) {
           p_now = (pp * (1. - x[0])) + (p_now * x[0]);
           lc_now = ll * (1. - x[0]) + lc_now * x[0];
-          //	  changed = true;
         }
       }
     }
@@ -1603,7 +1583,6 @@ static inline void computeSomeKindOfKernel(const BDS_Point *p,
     fprintf(f, "};\n");
     fclose(f);
   }
-  // if (changed)getchar();
 }
 
 static GPoint _closestPoint(BDS_Point *p, GFace *gf,

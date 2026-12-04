@@ -902,7 +902,6 @@ GPoint discreteFace::_intersectionWithCircle(const SVector3 &n1,
         m[1][1] = t.y();
         if(sys2x2(m, rhs, r)) { x0 = SVector3(r[0], r[1], 0); }
         else {
-          // printf("mauvaise pioche\n");
           continue;
         }
       }
@@ -939,7 +938,6 @@ GPoint discreteFace::_intersectionWithCircle(const SVector3 &n1,
 
   GPoint pp(0);
   pp.setNoSuccess();
-  // Msg::Warning("Could not intersect with circle");
   return pp;
 }
 

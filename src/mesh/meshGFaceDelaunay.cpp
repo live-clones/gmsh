@@ -58,10 +58,6 @@ static bool isActive(MTri3 *t, double limit_, int &active)
   for(active = 0; active < 3; active++) {
     MTri3 *neigh = t->getNeigh(active);
     if(!neigh || (neigh->getRadius() < limit_ && neigh->getRadius() > 0)) {
-      // int ip1 = active - 1 < 0 ? 2 : active - 1;
-      // int ip2 = active;
-      // if(distance(t->tri()->getVertex(ip1), t->tri()->getVertex(ip2))
-      // > 1.e-12)
       return true;
     }
   }
@@ -122,9 +118,7 @@ static void circumCenterMetric(double *pa, double *pb, double *pc,
            d * (pa[1] * pa[1] - pc[1] * pc[1]) +
            2. * b * (pa[0] * pa[1] - pc[0] * pc[1]);
 
-  if(!sys2x2(sys, rhs, x)) {
-    // printf("%g %g %g\n",a,b,d);
-  }
+  if(!sys2x2(sys, rhs, x)) {}
 
   Radius2 = (x[0] - pa[0]) * (x[0] - pa[0]) * a +
             (x[1] - pa[1]) * (x[1] - pa[1]) * d +
@@ -584,8 +578,7 @@ static int insertVertexB(std::vector<edgeXface> &shell,
     }
 
     if((d1 < LL * .5 || d2 < LL * .5 || d4 < LL * .4 || cosv < -.9999) &&
-       !force) { // d4 < LL * .01
-      //printf("%g %g %g %g (LL=%g, cosv=%g)\n", d1, d2, d3, d4, LL, cosv);
+       !force) {
       onePointIsTooClose = true;
     }
 
@@ -696,7 +689,6 @@ static MTri3 *search4Triangle(MTri3 *t, double pt[2], bidimMeshData &data,
                               std::set<MTri3 *, compareTri3Ptr> &AllTris,
                               double uv[2], bool force = false)
 {
-  // bool inside = t->inCircumCircle(pt);
   bool inside = invMapUV(t->tri(), pt, data, uv, 1.e-8);
 
   if(inside) return t;
@@ -736,7 +728,6 @@ static MTri3 *search4Triangle(MTri3 *t, double pt[2], bidimMeshData &data,
       if(inside) { return *itx; }
     }
   }
-  //  printf("argh %g %g!!!!\n", pt[0], pt[1]);
   return nullptr;
 }
 
@@ -760,9 +751,8 @@ insertAPoint(GFace *gf, std::set<MTri3 *, compareTri3Ptr>::iterator it,
     worst = *it;
 
   MTri3 *ptin = nullptr;
-  // reused across insertions: the cavity walk used to allocate one list node
-  // per shell edge and per cavity triangle. One buffer pair per thread, as
-  // faces are meshed in parallel.
+  // reused across insertions; one buffer pair per thread, as faces are meshed
+  // in parallel
   static thread_local std::vector<edgeXface> shell;
   static thread_local std::vector<MTri3 *> cavity;
   shell.clear();
@@ -1100,7 +1090,7 @@ static void transferDataStructure(GFace *gf,
         normal3points(v0->x(), v0->y(), v0->z(), v1->x(), v1->y(), v1->z(),
                       v2->x(), v2->y(), v2->z(), n2);
       }
-      // orient the bignou
+      // orient the triangle
       if(prosca(n1, n2) < 0.0) t->reverse();
     }
   }
@@ -1125,14 +1115,12 @@ void bowyerWatson(GFace *gf, int MAXPNT,
   }
 
   int ITER = 0;
-  //int NBDELETED = 0;
   while(1) {
     MTri3 *worst = *AllTris.begin();
     if(worst->isDeleted()) {
       delete worst->tri();
       delete worst;
       AllTris.erase(AllTris.begin());
-      //NBDELETED++;
     }
     else {
       if(ITER++ % 5000 == 0) {
@@ -1236,10 +1224,8 @@ static double optimalPointFrontal(GFace *gf, MTri3 *worst, int active_edge,
     std::sqrt(dir[0] * dir[0] * metric[0] + 2 * dir[1] * dir[0] * metric[1] +
               dir[1] * dir[1] * metric[2]);
 
-  const double rhoM1 =
-    0.5 * (data.vSizes[index0] + data.vSizes[index1]); // * RATIO;
-  const double rhoM2 =
-    0.5 * (data.vSizesBGM[index0] + data.vSizesBGM[index1]); // * RATIO;
+  const double rhoM1 = 0.5 * (data.vSizes[index0] + data.vSizes[index1]);
+  const double rhoM2 = 0.5 * (data.vSizesBGM[index0] + data.vSizesBGM[index1]);
   const double rhoM =
     Extend1dMeshIn2dSurfaces(gf) ? std::min(rhoM1, rhoM2) : rhoM2;
   const double rhoM_hat = rhoM;
@@ -1304,7 +1290,6 @@ static bool optimalPointFrontalB(
   // we look for a point that is
   // P = d * (n1 std::cos(t) + n2 std::sin(t)) that is on the surface
   // so we have to find t, starting with t = 0
-  //  return true;
 
 #if defined(HAVE_HXT)
   if(gf->geomType() == GEntity::DiscreteSurface) {
@@ -1353,9 +1338,6 @@ void bowyerWatsonFrontal(GFace *gf, std::map<MVertex *, MVertex *> *equivalence,
 
   Range<double> RU = gf->parBounds(0);
   Range<double> RV = gf->parBounds(1);
-  // THIS WAS ACTUALLY WRONG IF high is 0 !!!
-  //  SPoint2 FAR(2 * RU.high(), 2 * RV.high());
-  /// This is better !
   SPoint2 FAR(RU.high() + (RU.high()-RU.low()), RV.high() + (RV.high()-RV.low()));
   // the parametric domain test of the new points
   std::function<bool(double, double)> inside = nullptr;
@@ -1381,7 +1363,6 @@ void bowyerWatsonFrontal(GFace *gf, std::map<MVertex *, MVertex *> *equivalence,
     //   _printTris (name, ActiveTris.begin(), ActiveTris.end(), &DATA);
     // }
 
-    //    printf("%d active tris \n",ActiveTris.size());
     if(!ActiveTris.size()) break;
     MTri3 *worst = (*ActiveTris.begin());
     ActiveTris.erase(ActiveTris.begin());
@@ -1552,7 +1533,6 @@ void bowyerWatsonFrontalLayers(
 
   if(quad) {
     LIMIT_ = std::sqrt(2.0) * 0.99;
-    // LIMIT_ = 4./3.;//std::sqrt(2.) * .99;
     MTri3::radiusNorm = -1;
   }
 
@@ -1589,8 +1569,6 @@ void bowyerWatsonFrontalLayers(
 
     std::set<MTri3 *, compareTri3Ptr> ActiveTrisNotInFront;
 
-    // printf("%d active triangles\n",ActiveTris.size());
-
     while(1) {
       if(!ActiveTris.size()) break;
 
@@ -1609,9 +1587,6 @@ void bowyerWatsonFrontalLayers(
             isActive(worst, LIMIT_, active_edge) :
             isActive(worst, LIMIT_, active_edge, &_front)) &&
          worst->getRadius() > LIMIT_) {
-        // for (active_edge = 0 ; active_edge < 0 ; active_edge ++){
-        //   if (active_edges[active_edge])break;
-        // }
         if(ITER++ % 5000 == 0)
           Msg::Debug(
             "%7d points created -- Worst tri infinite radius is %8.3f -- "
@@ -1628,9 +1603,6 @@ void bowyerWatsonFrontalLayers(
 
         insertAPoint(gf, AllTris.end(), newPoint, nullptr, DATA, AllTris,
                      &ActiveTris, worst);
-        // else if (!worst->isDeleted() && worst->getRadius() > LIMIT_){
-        //   ActiveTrisNotInFront.insert(worst);
-        // }
 
         /*
          if(ITER % 1== 0){
@@ -1697,7 +1669,6 @@ void bowyerWatsonParallelograms(
     return;
   }
 
-  // std::sort(packed.begin(), packed.end(), MVertexPtrLessThanLexicographic());
   SortHilbert(packed);
   Msg::Debug("bowyerWatsonParallelograms: %li candidate points to insert in "
              "the triangulation",
@@ -1945,8 +1916,6 @@ bool swapedge(MVertex *v1, MVertex *v2, MVertex *v3, MVertex *v4, MTri3 *t1,
   MTriangle *t2b = new MTriangle(v4, v3, v1);
   double BEFORE = t1->tri()->getVolume() + t2->tri()->getVolume();
   double AFTER = t1b->getVolume() + t2b->getVolume();
-  // printf("swapping %d %d %d %d %g %g\n",
-  //        v1->getNum(),v2->getNum(),v3->getNum(),v4->getNum(),BEFORE,AFTER);
   if(std::abs(BEFORE - AFTER) / BEFORE > 1.e-8) {
     delete t1b;
     delete t2b;
@@ -1995,10 +1964,6 @@ static bool recoverEdgeBySwaps(std::vector<MTri3 *> &t, MVertex *mv1,
         SPoint3 po(o->x(), o->y(), 0);
         if(diffend(v1, v2, mv1, mv2)) {
           if(intersection_segments(p1, p2, pv1, pv2, xcc)) {
-            // if
-            // (std::binary_search(edges.begin(),edges.end(),MEdge(v1,v2),MEdgeLessThan)){
-            //  Msg::Error("1D mesh self intersects");
-            //	    }
             if(!intersection_segments(po, p3, pv1, pv2, xcc) ||
                (v3 == mv1 || o == mv1 || v3 == mv2 || o == mv2)) {
               if(swapedge(v1, v2, v3, o, t[i], j)) return true;
@@ -2012,7 +1977,6 @@ static bool recoverEdgeBySwaps(std::vector<MTri3 *> &t, MVertex *mv1,
 }
 
 // recover the edges by edge swapping in the triangulation.
-// edges are not supposed to
 
 void recoverEdges(std::vector<MTri3 *> &t, std::vector<MEdge> &edges)
 {
