@@ -124,7 +124,7 @@ namespace {
   struct sweep {
     GRegion *region = nullptr;
     GFace *source = nullptr, *target = nullptr;
-    std::map<GVertex *, link, GEntityPtrLessThan> link; // of each vertex
+    std::map<GVertex *, link, GEntityPtrLessThan> links; // of each vertex
     std::vector<lateralFace> lateral;
     std::vector<std::vector<int>> columns; // the faces of each column, upwards
     std::vector<double> stations; // the fractions of the sweep of the stations
@@ -387,10 +387,10 @@ namespace {
       sw.linkLength += length;
       minLength = std::min(minLength, length);
       maxLength = std::max(maxLength, length);
-      sw.link[v] = l;
+      sw.links[v] = l;
     }
-    if(sw.link.empty()) return false;
-    sw.linkLength /= sw.link.size();
+    if(sw.links.empty()) return false;
+    sw.linkLength /= sw.links.size();
     // (nearly collapsed links: not a sweep)
     if(minLength < 0.01 * maxLength) {
       Msg::Debug(" - links of lengths from %g to %g", minLength, maxLength);
@@ -405,7 +405,7 @@ namespace {
     for(auto v : sv) vb[v] = 0.;
     for(auto v : tv) vb[v] = 1.;
     std::map<GVertex *, std::pair<GVertex *, int>, GEntityPtrLessThan> where;
-    for(auto &l : sw.link)
+    for(auto &l : sw.links)
       for(std::size_t k = 1; k + 1 < l.second.v.size(); k++)
         where[l.second.v[k]] = {l.first, (int)k};
     std::map<GVertex *, GVertex *, GEntityPtrLessThan> parent;
@@ -430,13 +430,13 @@ namespace {
     std::map<GVertex *, std::pair<double, int>, GEntityPtrLessThan> mean;
     for(auto &w : where) {
       auto &m = mean[root(w.first)];
-      m.first += sw.link[w.second.first].b[w.second.second];
+      m.first += sw.links[w.second.first].b[w.second.second];
       m.second++;
     }
     for(auto &w : where) {
       auto &m = mean[root(w.first)];
       double b = m.first / m.second;
-      sw.link[w.second.first].b[w.second.second] = b;
+      sw.links[w.second.first].b[w.second.second] = b;
       vb[w.first] = b;
     }
     // (the inner vertices of the sections, on no link)
@@ -447,7 +447,7 @@ namespace {
         if(it == mean.end()) return false;
         vb[v] = it->second.first / it->second.second;
       }
-    for(auto &l : sw.link)
+    for(auto &l : sw.links)
       for(std::size_t k = 0; k + 1 < l.second.b.size(); k++)
         if(l.second.b[k + 1] <= l.second.b[k]) return false;
     for(auto &v : vb)
@@ -462,7 +462,7 @@ namespace {
     // the lateral faces: each one between two links (or a seam), from its
     // bottom chain to its top chain
     std::map<GEdge *, GVertex *, GEntityPtrLessThan> linkOf;
-    for(auto &l : sw.link)
+    for(auto &l : sw.links)
       for(auto c : l.second.c.curves) linkOf[c] = l.first;
     auto vertexB = [&](GVertex *v) {
       auto it = vb.find(v);
@@ -513,7 +513,7 @@ namespace {
       // the side links must span [b0, b1]
       std::vector<GVertex *> lv(sides.begin(), sides.end());
       for(auto l : lv) {
-        const link &k = sw.link[l];
+        const link &k = sw.links[l];
         auto in = [&](double b) {
           return b >= L.b0 - 1e-12 && b <= L.b1 + 1e-12;
         };
@@ -533,10 +533,10 @@ namespace {
     // the top of the face below it, and the links of its sides stay the same
     // (l0 at the start of the chains)
     std::map<GVertex *, GVertex *, GEntityPtrLessThan> at; // link of a vertex
-    for(auto &l : sw.link)
+    for(auto &l : sw.links)
       for(auto v : l.second.v) at[v] = l.first;
     auto vertexAt = [&](GVertex *l, double b) -> GVertex * {
-      const link &k = sw.link[l];
+      const link &k = sw.links[l];
       for(std::size_t i = 0; i < k.v.size(); i++)
         if(std::abs(k.b[i] - b) < 1e-12) return k.v[i];
       return nullptr;
@@ -677,11 +677,11 @@ namespace {
     }
     bool ok =
       sourceUsed.size() == se.size() && targetUsed.size() == te.size() &&
-      ns + sw.link.size() == sv.size() && nt + images.size() == tv.size();
+      ns + sw.links.size() == sv.size() && nt + images.size() == tv.size();
     if(!ok)
       Msg::Debug(" - source %zu/%zu curves, %zu+%zu/%zu points; target "
                  "%zu/%zu curves, %zu+%zu/%zu points",
-                 sourceUsed.size(), se.size(), ns, sw.link.size(), sv.size(),
+                 sourceUsed.size(), se.size(), ns, sw.links.size(), sv.size(),
                  targetUsed.size(), te.size(), nt, images.size(), tv.size());
     return ok;
   }
@@ -731,7 +731,7 @@ namespace {
     // station, the curve above it if from is true (the one below otherwise)
     GEdge *linkCurve(GVertex *l, double b, double &u, bool above = false) const
     {
-      const link &k = _sw.link.at(l);
+      const link &k = _sw.links.at(l);
       std::size_t i = 0;
       while(i + 2 < k.b.size() && (above ? b >= k.b[i + 1] : b > k.b[i + 1]))
         i++;
@@ -811,7 +811,7 @@ namespace {
     {
       if(b <= 0.) return p;
       if(n.v) {
-        const link &k = _sw.link.at(n.v);
+        const link &k = _sw.links.at(n.v);
         for(std::size_t i = 1; i < k.v.size(); i++)
           if(b == k.b[i]) return k.v[i]->xyz(); // at a station or the end
         double u;
@@ -838,7 +838,7 @@ namespace {
     // the parameters on the target of the image of a boundary node
     SPoint2 targetParam(const boundaryNode &n) const
     {
-      if(n.v) return _sw.link.at(n.v).v.back()->reparamOnFace(_sw.target, 1);
+      if(n.v) return _sw.links.at(n.v).v.back()->reparamOnFace(_sw.target, 1);
       const lateralFace &L = _sw.lateral[_sw.columns[n.column].back()];
       if(n.inner >= 0 && L.innerImage[n.inner])
         return L.innerImage[n.inner]->reparamOnFace(_sw.target, 1);
@@ -869,7 +869,7 @@ namespace {
       auto add = [&](MVertex *mv, const boundaryNode &n) {
         _boundary[{mv->x(), mv->y(), mv->z()}] = n;
       };
-      for(auto &l : _sw.link) {
+      for(auto &l : _sw.links) {
         boundaryNode n;
         n.v = l.first;
         for(auto mv : l.first->mesh_vertices) add(mv, n);
@@ -973,7 +973,7 @@ namespace {
   public:
     sweepLaw(const sweep &sw) : _sw(sw)
     {
-      for(auto &l : sw.link)
+      for(auto &l : sw.links)
         for(auto c : l.second.c.curves) _arc[c] = arcLength(c);
       for(auto &L : sw.lateral) {
         for(auto c : L.bottom.curves) _arc[c] = arcLength(c);
@@ -995,7 +995,7 @@ namespace {
       if(it == nodes.end() && a > 0.) {
         // a vertex at a station: the source vertex of its link
         const double tol = 1e-12 * CTX::instance()->lc;
-        for(auto &l : _sw.link)
+        for(auto &l : _sw.links)
           for(std::size_t i = 1; i < l.second.v.size(); i++)
             if(std::abs(l.second.b[i] - a) < 1e-12 &&
                p.distance(l.second.v[i]->xyz()) <= tol) {
@@ -1015,7 +1015,7 @@ namespace {
       if(it == nodes.end()) {
         // a vertex of the source not meshed yet (when meshing its link)
         const double tol = 1e-12 * CTX::instance()->lc;
-        for(auto &l : _sw.link) {
+        for(auto &l : _sw.links) {
           if(p.distance(l.first->xyz()) <= tol) {
             boundaryNode n;
             n.v = l.first;
@@ -1138,14 +1138,14 @@ namespace {
          L.top.curves.size() == 1) {
         x->simple = true;
         for(auto l : {L.l0, L.l1})
-          x->sides.push_back(sw.link.at(l).c.curves[0]);
+          x->sides.push_back(sw.links.at(l).c.curves[0]);
       }
       const chain &src = sw.lateral[L.column].bottom;
       for(std::size_t j = 0; j < L.top.curves.size(); j++)
         add(L.top.curves[j], COPIED_ENTITY, src.curves[L.copyOf[j][0]],
             tags(src, L.copyOf[j]), 0., L.b1);
     }
-    for(auto &l : sw.link)
+    for(auto &l : sw.links)
       for(std::size_t i = 0; i < l.second.c.curves.size(); i++) {
         role *x = add(l.second.c.curves[i], EXTRUDED_ENTITY, l.second.v[i], {},
                       l.second.b[i], l.second.b[i + 1]);
@@ -1157,7 +1157,7 @@ namespace {
   int numLayers(const sweep &sw)
   {
     int n = 1;
-    for(auto &l : sw.link) {
+    for(auto &l : sw.links) {
       double sum = 0.;
       for(auto e : l.second.c.curves) {
         if(e->meshAttributes.method == MESH_TRANSFINITE) {
@@ -1297,10 +1297,12 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     int tag = 0;
     const sweep *sw = nullptr;
   };
-  const std::map<std::pair<int, int>, std::vector<role>> *mine = nullptr;
+  using roleMap = std::map<std::pair<int, int>, std::vector<role>>;
+  const roleMap *mine = nullptr;
   auto rolesOf = [&](GEntity *e) {
     std::vector<const role *> r;
-    for(auto m : {(decltype(mine))&assigned, mine}) {
+    const roleMap *maps[2] = {&assigned, mine};
+    for(auto m : maps) {
       if(!m) continue;
       auto it = m->find(key(e));
       if(it != m->end())
@@ -1547,7 +1549,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   };
   std::map<GEdge *, int, GEntityPtrLessThan> linkOwner;
   for(std::size_t i = 0; i < chosen.size(); i++)
-    for(auto &l : chosen[i]->link)
+    for(auto &l : chosen[i]->links)
       for(auto c : l.second.c.curves) {
         auto it = linkOwner.find(c);
         if(it == linkOwner.end())
