@@ -854,8 +854,6 @@ void OpenProject(const std::string &fileName, bool errorIfMissing)
   Gui()->viewsChanged(true);
   Gui()->fieldsChanged();
   GModel::current()->setSelection(0);
-#if defined(HAVE_FLTK)
-#endif
 }
 
 void OpenProjectMacFinder(const char *fileName)

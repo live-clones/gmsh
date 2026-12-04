@@ -1145,7 +1145,7 @@ void create_gif(FILE *outfile, PixelBuffer *buffer, int dither, int sort,
   chv = ppm_computecolorhist(static_pixels, width, height, MAX_GIFCOLORS,
                              &static_nbcolors);
 
-  /* Fuck, there are more than 256 colors in the picture: we need to quantize */
+  /* more than 256 colors in the picture: quantize */
 
   if(chv == (colorhist_vector)nullptr) {
     Msg::Debug("GIF: too many colors in image");

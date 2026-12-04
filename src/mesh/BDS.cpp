@@ -826,7 +826,7 @@ bool BDS_Mesh::split_edge(BDS_Edge *e, BDS_Point *mid, bool check_area_param)
     g1 = e->faces(0)->g;
     del_face(e->faces(0));
   }
-  // not a bug !!!
+  // deleting the face shifts the other one to faces(0)
   if(e->faces(0)) {
     g2 = e->faces(0)->g;
     del_face(e->faces(0));
@@ -1101,7 +1101,7 @@ bool BDS_Mesh::swap_edge(BDS_Edge *e, const BDS_SwapEdgeTest &theTest,
     g1 = e->faces(0)->g;
     del_face(e->faces(0));
   }
-  // not a bug !!!
+  // deleting the face shifts the other one to faces(0)
   if(e->faces(0)) {
     g2 = e->faces(0)->g;
     del_face(e->faces(0));

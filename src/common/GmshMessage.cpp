@@ -207,9 +207,6 @@ void Msg::Initialize(int argc, char **argv)
   }
 
   InitializeOnelab("Gmsh");
-
-#if defined(_OPENMP)
-#endif
 }
 
 void Msg::Finalize()

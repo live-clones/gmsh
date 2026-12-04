@@ -2659,7 +2659,7 @@ refineRegionMTet4(GRegion *gr, int maxIter, double worstTetRadiusTarget,
       // floating-point operations as tetcircumcenter()
       worst->cachedCircumcenter(center);
 
-      // A TEST !!!
+      // the tet of the cavity that contains the circumcenter
       shell.clear();
       cavity.clear();
       MVertex vv(center[0], center[1], center[2], worst->onWhat());
@@ -2674,7 +2674,6 @@ refineRegionMTet4(GRegion *gr, int maxIter, double worstTetRadiusTarget,
           break;
         }
       }
-      // END TEST
 
       if(FOUND && (!allEmbeddedEdges.empty() || !allEmbeddedFaces.empty())) {
         FOUND =
