@@ -8,9 +8,10 @@ their own respective license:
 * discreteCADModeler: GNU Affero General Public License (AGPL) v. 3 or later
 * domhex: Gmsh License
 * DualMesh: GNU Affero General Public License (AGPL) v. 3 or later
-* eigen: BSD License
+* eigen: Mozilla Public License (MPL) v. 2.0 (a few files BSD or Apache)
 * fonts: SIL Open Font License 1.1
 * gmm: GNU Lesser General Public License (LGPL), v. 3 or later
+* HierarchicalBasis: Gmsh License
 * HighOrderMeshOptimizer: MIT/X11 License
 * hxt: GNU General Public License (GPL) v. 2 or later, with exception for
   linking with Gmsh under Gmsh license
