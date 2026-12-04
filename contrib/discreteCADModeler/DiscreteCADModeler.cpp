@@ -3069,7 +3069,7 @@ void DiscreteCAD_Internals::_addTopology(
   std::vector<std::array<std::array<double, 2>, 3> > &uv,
   const std::vector<char> &hasUV,
   const std::set<std::pair<int, int> > &creases, double curveAngle,
-  std::vector<int> &surfaceOf)
+  std::vector<int> &surfaceOf, const std::set<int> *ends)
 {
   const std::size_t nt = triangles.size();
 
@@ -3231,9 +3231,10 @@ void DiscreteCAD_Internals::_addTopology(
   // the curves: chains of these edges between the nodes where more or less
   // than two of them meet, where their kind changes, where the surfaces along
   // them change (where a surface stops along a curve going on: the end of a
-  // sheet hanging from the inside of a surface, its free edge going on) or
-  // where they turn by more than curveAngle, closed chains split in two arcs
-  // at the nodes where they turn the most
+  // sheet hanging from the inside of a surface, its free edge going on),
+  // where they turn by more than curveAngle or at the nodes of ends, closed
+  // chains without such a node split in two arcs at the nodes where they turn
+  // the most
   auto turn = [&](int p, int n, int q) {
     const std::array<double, 3> &a = _nodes[p], &x = _nodes[n],
                                 &b = _nodes[q];
@@ -3251,7 +3252,7 @@ void DiscreteCAD_Internals::_addTopology(
     return nb.size() != 2 ||
            special[std::minmax(n, nb[0])] != special[std::minmax(n, nb[1])] ||
            around[std::minmax(n, nb[0])] != around[std::minmax(n, nb[1])] ||
-           turn(nb[0], n, nb[1]) > curveAngle;
+           turn(nb[0], n, nb[1]) > curveAngle || (ends && ends->count(n));
   };
   std::map<int, int> vertexOf;
   auto vertex = [&](int n) {
@@ -3876,7 +3877,7 @@ bool DiscreteCAD_Internals::_build(
   std::vector<std::pair<int, int> > &outDimTags, Fit *fit,
   const std::map<int, std::vector<std::array<std::array<double, 2>, 3> > >
     *charts,
-  bool parametrize)
+  bool parametrize, const std::set<int> *ends)
 {
   const std::size_t nt = tri.size();
   const std::set<std::pair<int, int> > &sharp = barrier;
@@ -4177,7 +4178,7 @@ bool DiscreteCAD_Internals::_build(
     for(auto &e : inner)
       if(length[root(e.first)] >= minLength) creases.insert(e);
   }
-  _addTopology(tri, label, uv, hasUV, creases, curveAngle, surfaceOf);
+  _addTopology(tri, label, uv, hasUV, creases, curveAngle, surfaceOf, ends);
   for(std::size_t i = 0; i < nt; i++) {
     Surface &sf = _surfaces[surfaceOf[i]];
     if(!parametrize) sf.unparametrized = true;
@@ -4279,7 +4280,8 @@ bool DiscreteCAD_Internals::addTriangulation(
   const std::vector<double> &coord, const std::vector<std::size_t> &triangles,
   const std::vector<int> &pieces, double angle, double curveAngle,
   double tolerance, std::vector<std::pair<int, int> > &outDimTags,
-  bool parametrize, const std::vector<std::size_t> *features)
+  bool parametrize, const std::vector<std::size_t> *features,
+  const std::vector<std::size_t> *ends)
 {
   outDimTags.clear();
   std::vector<std::array<int, 3> > tri;
@@ -4296,10 +4298,17 @@ bool DiscreteCAD_Internals::addTriangulation(
       const int na = nodeOfIndex[a], nb = nodeOfIndex[b];
       if(na >= 0 && nb >= 0 && na != nb) sharp.insert(std::minmax(na, nb));
     }
+  // the ends of curves on the nodes of the modeler
+  std::set<int> endNodes;
+  if(ends)
+    for(std::size_t a : *ends)
+      if(a < nodeOfIndex.size() && nodeOfIndex[a] >= 0)
+        endNodes.insert(nodeOfIndex[a]);
   std::set<std::pair<int, int> > barrier;
   _patches(tri, piece, angle, label, barrier, features ? &sharp : nullptr);
   return _build(tri, label, barrier, angle, curveAngle, tolerance, parametrize,
-                outDimTags, nullptr, nullptr, parametrize);
+                outDimTags, nullptr, nullptr, parametrize,
+                endNodes.empty() ? nullptr : &endNodes);
 }
 
 bool DiscreteCAD_Internals::_readTriangulations(

@@ -226,7 +226,8 @@ private:
   // the parameters of the corners of their triangles jump, for those with
   // hasUV) and along the creases inside the surfaces (embedded curves), split
   // where more or less than two of them meet, where their kind changes and
-  // where they turn by more than curveAngle, the closed ones in two arcs; the
+  // where they turn by more than curveAngle and at the nodes of ends, the
+  // closed ones without such a node in two arcs; the
   // parameters made continuous across the seams of the surfaces that do not
   // go around them. The surface of each triangle in surfaceOf.
   void _addTopology(const std::vector<std::array<int, 3> > &triangles,
@@ -234,7 +235,8 @@ private:
                     std::vector<std::array<std::array<double, 2>, 3> > &uv,
                     const std::vector<char> &hasUV,
                     const std::set<std::pair<int, int> > &creases,
-                    double curveAngle, std::vector<int> &surfaceOf);
+                    double curveAngle, std::vector<int> &surfaceOf,
+                    const std::set<int> *ends = nullptr);
   // the volumes bounded by the surfaces of a triangulation (the surface of
   // each triangle in surfaceOf): the cells of space between them, found by
   // turning around their edges; those of a connected piece of the
@@ -288,7 +290,7 @@ private:
               const std::map<int, std::vector<std::array<std::array<double, 2>,
                                                          3> > > *charts =
                 nullptr,
-              bool parametrize = true);
+              bool parametrize = true, const std::set<int> *ends = nullptr);
   // the triangles of the surfaces of a mesh file, each surface a piece (see
   // importShapes)
   bool _readTriangulations(const std::string &fileName,
@@ -426,14 +428,16 @@ public:
   // computed: the surfaces are their triangulations (see
   // Surface::unparametrized). The edges of features (pairs of node indices)
   // are sharp whatever angle: curves, between two surfaces where they split
-  // a piece, embedded in it where they do not.
+  // a piece, embedded in it where they do not. The nodes of ends (indices)
+  // end the curves through them whatever angle: vertices.
   bool addTriangulation(const std::vector<double> &coord,
                         const std::vector<std::size_t> &triangles,
                         const std::vector<int> &pieces, double angle,
                         double curveAngle, double tolerance,
                         std::vector<std::pair<int, int> > &outDimTags,
                         bool parametrize = true,
-                        const std::vector<std::size_t> *features = nullptr);
+                        const std::vector<std::size_t> *features = nullptr,
+                        const std::vector<std::size_t> *ends = nullptr);
   // the triangulations of the surfaces of a mesh file (STL, MSH, OBJ, PLY,
   // OFF, VTK, MESH), each surface of the file a piece, and their topology
   // (see addTriangulation)
