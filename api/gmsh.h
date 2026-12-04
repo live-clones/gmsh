@@ -1956,6 +1956,33 @@ namespace gmsh { // Top-level functions
                                             const double cornerAngle = 2.35,
                                             const bool recombine = true);
 
+      // gmsh::model::mesh::setExtrudedAutomatic
+      //
+      // Set extrusion meshing constraints on the volumes in `dimTags', given as a
+      // vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty) that
+      // are sweeps of one of their surfaces to another one: volumes whose other
+      // surfaces all have 4 sides, joining a part of the boundary of the first
+      // surface (the source) to a part of the boundary of the second (the target),
+      // whatever the motion between them (translation, rotation, twist, scaling or
+      // any deformation). The points imprinted on one of the surfaces only are
+      // accepted on the source, and on the target where they face points of the
+      // source; the other surfaces can also be cut along the sweep by sections
+      // (e.g. the side of a pipe along several curves). These volumes are then
+      // meshed in layers, the target surface with a copy of the mesh of the
+      // source. The surfaces in `dimTags' are used as sources when they can be;
+      // otherwise the source of a volume is chosen to agree with its neighbours,
+      // then to have the shortest sweep. If `numElements' is not empty, it gives
+      // the number of elements in each layer, and `heights' the cumulative heights
+      // of the layers (as in `extrude'); otherwise the number of elements follows
+      // the mesh sizes along the sweep. If `recombine' is set, the layers are made
+      // of prisms or hexahedra. Return the tags `tags' of the volumes meshed by
+      // extrusion.
+      GMSH_API void setExtrudedAutomatic(std::vector<int> & tags,
+                                         const gmsh::vectorpair & dimTags = gmsh::vectorpair(),
+                                         const std::vector<int> & numElements = std::vector<int>(),
+                                         const std::vector<double> & heights = std::vector<double>(),
+                                         const bool recombine = true);
+
       // gmsh::model::mesh::setRecombine
       //
       // Set a recombination meshing constraint on the model entity of dimension

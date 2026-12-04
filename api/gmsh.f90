@@ -768,6 +768,8 @@ module gmsh
         gmshModelMeshSetTransfiniteVolume
     procedure, nopass :: setTransfiniteAutomatic => &
         gmshModelMeshSetTransfiniteAutomatic
+    procedure, nopass :: setExtrudedAutomatic => &
+        gmshModelMeshSetExtrudedAutomatic
     procedure, nopass :: setRecombine => &
         gmshModelMeshSetRecombine
     procedure, nopass :: setSmoothing => &
@@ -7627,6 +7629,77 @@ module gmsh
          recombine=optval_c_bool(.true., recombine), &
          ierr_=ierr)
   end subroutine gmshModelMeshSetTransfiniteAutomatic
+
+  !> Set extrusion meshing constraints on the volumes in `dimTags', given as a
+  !! vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty) that
+  !! are sweeps of one of their surfaces to another one: volumes whose other
+  !! surfaces all have 4 sides, joining a part of the boundary of the first
+  !! surface (the source) to a part of the boundary of the second (the target),
+  !! whatever the motion between them (translation, rotation, twist, scaling or
+  !! any deformation). The points imprinted on one of the surfaces only are
+  !! accepted on the source, and on the target where they face points of the
+  !! source; the other surfaces can also be cut along the sweep by sections
+  !! (e.g. the side of a pipe along several curves). These volumes are then
+  !! meshed in layers, the target surface with a copy of the mesh of the source.
+  !! The surfaces in `dimTags' are used as sources when they can be; otherwise
+  !! the source of a volume is chosen to agree with its neighbours, then to have
+  !! the shortest sweep. If `numElements' is not empty, it gives the number of
+  !! elements in each layer, and `heights' the cumulative heights of the layers
+  !! (as in `extrude'); otherwise the number of elements follows the mesh sizes
+  !! along the sweep. If `recombine' is set, the layers are made of prisms or
+  !! hexahedra. Return the tags `tags' of the volumes meshed by extrusion.
+  subroutine gmshModelMeshSetExtrudedAutomatic(tags, &
+                                               dimTags, &
+                                               numElements, &
+                                               heights, &
+                                               recombine, &
+                                               ierr)
+    interface
+    subroutine C_API(api_tags_, &
+                     api_tags_n_, &
+                     api_dimTags_, &
+                     api_dimTags_n_, &
+                     api_numElements_, &
+                     api_numElements_n_, &
+                     api_heights_, &
+                     api_heights_n_, &
+                     recombine, &
+                     ierr_) &
+      bind(C, name="gmshModelMeshSetExtrudedAutomatic")
+      use, intrinsic :: iso_c_binding
+      type(c_ptr), intent(out) :: api_tags_
+      integer(c_size_t), intent(out) :: api_tags_n_
+      integer(c_int), dimension(*), optional :: api_dimTags_
+      integer(c_size_t), value, intent(in) :: api_dimTags_n_
+      integer(c_int), dimension(*), optional :: api_numElements_
+      integer(c_size_t), value, intent(in) :: api_numElements_n_
+      real(c_double), dimension(*), optional :: api_heights_
+      integer(c_size_t), value, intent(in) :: api_heights_n_
+      integer(c_int), value, intent(in) :: recombine
+      integer(c_int), intent(out), optional :: ierr_
+    end subroutine C_API
+    end interface
+    integer(c_int), dimension(:), allocatable, intent(out) :: tags
+    integer(c_int), dimension(:,:), intent(in), optional :: dimTags
+    integer(c_int), dimension(:), intent(in), optional :: numElements
+    real(c_double), dimension(:), intent(in), optional :: heights
+    logical, intent(in), optional :: recombine
+    integer(c_int), intent(out), optional :: ierr
+    type(c_ptr) :: api_tags_
+    integer(c_size_t) :: api_tags_n_
+    call C_API(api_tags_=api_tags_, &
+         api_tags_n_=api_tags_n_, &
+         api_dimTags_=dimTags, &
+         api_dimTags_n_=size_gmsh_pair(dimTags), &
+         api_numElements_=numElements, &
+         api_numElements_n_=size_gmsh_int(numElements), &
+         api_heights_=heights, &
+         api_heights_n_=size_gmsh_double(heights), &
+         recombine=optval_c_bool(.true., recombine), &
+         ierr_=ierr)
+    tags = ovectorint_(api_tags_, &
+      api_tags_n_)
+  end subroutine gmshModelMeshSetExtrudedAutomatic
 
   !> Set a recombination meshing constraint on the model entity of dimension
   !! `dim' and tag `tag'. Currently only entities of dimension 2 (to recombine

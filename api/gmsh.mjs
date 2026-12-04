@@ -4142,6 +4142,47 @@ export function wrapGmsh(Module) {
   };
 
   /**
+   * gmsh.model.mesh.setExtrudedAutomatic(dimTags = [], numElements = [], heights = [], recombine = true)
+   *
+   * Set extrusion meshing constraints on the volumes in `dimTags', given as a
+   * vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty)
+   * that are sweeps of one of their surfaces to another one: volumes whose
+   * other surfaces all have 4 sides, joining a part of the boundary of the
+   * first surface (the source) to a part of the boundary of the second (the
+   * target), whatever the motion between them (translation, rotation, twist,
+   * scaling or any deformation). The points imprinted on one of the surfaces
+   * only are accepted on the source, and on the target where they face points
+   * of the source; the other surfaces can also be cut along the sweep by
+   * sections (e.g. the side of a pipe along several curves). These volumes
+   * are then meshed in layers, the target surface with a copy of the mesh of
+   * the source. The surfaces in `dimTags' are used as sources when they can
+   * be; otherwise the source of a volume is chosen to agree with its
+   * neighbours, then to have the shortest sweep. If `numElements' is not
+   * empty, it gives the number of elements in each layer, and `heights' the
+   * cumulative heights of the layers (as in `extrude'); otherwise the number
+   * of elements follows the mesh sizes along the sweep. If `recombine' is
+   * set, the layers are made of prisms or hexahedra. Return the tags `tags'
+   * of the volumes meshed by extrusion.
+   *
+   * Return `tags'.
+   */
+  gmsh.model.mesh.setExtrudedAutomatic = function(dimTags = [], numElements = [], heights = [], recombine = true) {
+    const tmp = [];
+    try {
+      const api_tags_ = _alloc(2 * _PS, tmp);
+      const [api_dimTags_, api_dimTags_n] = _ivectorpair(dimTags, tmp);
+      const [api_numElements_, api_numElements_n] = _ivector(numElements, 'int', tmp);
+      const [api_heights_, api_heights_n] = _ivector(heights, 'double', tmp);
+      M._gmshModelMeshSetExtrudedAutomatic(_P(api_tags_), _P(api_tags_ + _PS), _P(api_dimTags_), _S(api_dimTags_n), _P(api_numElements_), _S(api_numElements_n), _P(api_heights_), _S(api_heights_n), recombine ? 1 : 0, _P(ierr));
+      _check();
+      return _ovector(api_tags_, 'int');
+    }
+    finally {
+      tmp.forEach((p) => M._free(p));
+    }
+  };
+
+  /**
    * gmsh.model.mesh.setRecombine(dim, tag, angle = 45.)
    *
    * Set a recombination meshing constraint on the model entity of dimension

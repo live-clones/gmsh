@@ -3,365 +3,1381 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
-#include <vector>
+// Automatic extrusion constraints: the volumes that are sweeps of one of their
+// faces (the source) to another (the target), whatever the motion, are meshed
+// in layers. Each vertex of the source with a curve of the volume not on the
+// source or the target starts a chain of such curves (a link) ending on the
+// target; the links can go through vertices (stations), where the lateral
+// faces are cut by curves (sections of the sweep). Each lateral face has 4
+// sides: a chain of curves at the bottom (on the source or a station), a chain
+// at the top (on the target or a station), and two links (or a seam playing
+// both). The inner vertices of the chains (imprinted on one face, as often in
+// CAD files) have no link; those of the top must face those of the source (at
+// the same fraction of the length of the chain).
+//
+// The nodes follow a law built from the geometry: on a lateral face, a
+// transfinite interpolation between its 4 sides in its parameter plane; inside,
+// a least-squares affine map of the boundary at each layer plus an
+// interpolation of its residuals, projected on the target at the end.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <numeric>
+#include <set>
+#include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "GModel.h"
 #include "Context.h"
 #include "ExtrudeParams.h"
+#include "MVertex.h"
+#include "STensor3.h"
+#include "fullMatrix.h"
 
-static bool sameDir(const SVector3 &v1, const SVector3 &v2)
-{
-  const double tol = CTX::instance()->geom.tolerance * CTX::instance()->lc;
-  if(std::abs(v1.x() - v2.x()) < tol &&
-     std::abs(v1.y() - v2.y()) < tol &&
-     std::abs(v1.z() - v2.z()) < tol) return true;
-  return false;
-}
+#if defined(HAVE_MESH)
+#include "BackgroundMeshTools.h"
+#endif
 
-static bool sortDirCount(const std::pair<SVector3, int> &a,
-                         const std::pair<SVector3, int> &b)
-{
-  return (a.second > b.second);
-}
+namespace {
 
-class extrudeInfo {
-private:
-  GRegion *_region;
-  GFace *_sourceFace, *_targetFace;
-  SVector3 _direction;
-  void _fillExtrudeParams(ExtrudeParams *ep, int sourceTag,
-                          const std::vector<int> &numElements,
-                          const std::vector<double> &heights,
-                          const bool recombine)
-  {
-    ep->fill(TRANSLATE, _direction.x(), _direction.y(), _direction.z(),
-             0, 0, 0, 0, 0, 0, 0);
-    ep->geo.Source = sourceTag;
-    if(numElements.size()) {
-      ep->mesh.ExtrudeMesh = true;
-      ep->mesh.NbElmLayer = numElements;
-      ep->mesh.hLayer = heights;
-      if(ep->mesh.hLayer.empty()) {
-        ep->mesh.NbLayer = numElements.size();
-        for(int i = 0; i < ep->mesh.NbLayer; i++) {
-          ep->mesh.hLayer.push_back((i + 1.) / ep->mesh.NbLayer);
-        }
-      }
-      else {
-        ep->mesh.NbLayer = heights.size();
-      }
-      ep->mesh.Recombine = recombine;
-    }
-  }
-  bool _isCompatible(ExtrudeParams *ep1, ExtrudeParams *ep2)
-  {
-    if(ep1->geo.Mode != ep2->geo.Mode) return false;
-    if(ep1->geo.Type != ep2->geo.Type) return false;
-    if(ep1->geo.Source != ep2->geo.Source) return false;
-    for(int i = 0; i < 3; i++) {
-      if(ep1->geo.trans[i] != ep2->geo.trans[i]) return false;
-    }
-    if(ep1->mesh.ExtrudeMesh && ep2->mesh.ExtrudeMesh) {
-      if(ep1->mesh.NbElmLayer != ep2->mesh.NbElmLayer) return false;
-      if(ep1->mesh.hLayer != ep2->mesh.hLayer) return false;
-      if(ep1->mesh.NbLayer != ep2->mesh.NbLayer) return false;
-    }
-    return true;
-  }
+  // the parameter of a curve at a fraction of its length, and back
+  class arcLength {
+  private:
+    std::vector<double> _u, _s;
 
-public:
-  extrudeInfo(GRegion *r, GFace *s, GFace *t, SVector3 d)
-    : _region(r), _sourceFace(s), _targetFace(t), _direction(d)
-  {}
-  SVector3 getDirection() { return _direction; }
-  void print()
-  {
-    Msg::Info("Volume %d reverse-engineered as extruded from surface %d "
-              "to surface %d along (%g, %g, %g)", _region->tag(),
-              _sourceFace->tag(), _targetFace->tag(), _direction.x(),
-              _direction.y(), _direction.z());
-  }
-
-  bool fillExtrudeParams(const std::vector<int> &numElements,
-                         const std::vector<double> &heights,
-                         const bool recombine,
-                         bool checkOnly)
-  {
-    auto se = _sourceFace->edges();
-    std::set<GEdge *, GEntityPtrLessThan> sourceEdges(se.begin(), se.end());
-    auto te = _targetFace->edges();
-    std::set<GEdge *, GEntityPtrLessThan> targetEdges(te.begin(), te.end());
-
-    // volume
+  public:
+    double length = 0.;
+    arcLength() {}
+    arcLength(GEdge *e)
     {
-      ExtrudeParams *ep = new ExtrudeParams(EXTRUDED_ENTITY);
-      _fillExtrudeParams(ep, _sourceFace->tag(), numElements, heights, recombine);
-      if(_region->meshAttributes.extrude) {
-        if(!_isCompatible(_region->meshAttributes.extrude, ep)) {
-          Msg::Warning("Incompatible extrusion parameters on volume %d",
-                       _region->tag());
-          delete ep;
-          return false;
-        }
+      Range<double> r = e->parBounds(0);
+      const int n = 256;
+      _u.resize(n + 1);
+      _s.resize(n + 1);
+      GPoint p0 = e->point(r.low());
+      _u[0] = r.low();
+      _s[0] = 0.;
+      for(int i = 1; i <= n; i++) {
+        _u[i] = r.low() + (r.high() - r.low()) * i / n;
+        GPoint p = e->point(_u[i]);
+        _s[i] = _s[i - 1] + std::sqrt((p.x() - p0.x()) * (p.x() - p0.x()) +
+                                      (p.y() - p0.y()) * (p.y() - p0.y()) +
+                                      (p.z() - p0.z()) * (p.z() - p0.z()));
+        p0 = p;
       }
-      if(checkOnly)
-        delete ep;
-      else
-        _region->meshAttributes.extrude = ep;
+      length = _s[n];
+      for(int i = 0; i <= n; i++)
+        _s[i] = (length > 0.) ? _s[i] / length : (double)i / n;
     }
-
-    // top surface
+    static double interp(const std::vector<double> &x,
+                         const std::vector<double> &y, double v)
     {
-      ExtrudeParams *ep = new ExtrudeParams(COPIED_ENTITY);
-      _fillExtrudeParams(ep, _sourceFace->tag(), numElements, heights, recombine);
-      if(_targetFace->meshAttributes.extrude) {
-        if(!_isCompatible(_targetFace->meshAttributes.extrude, ep)) {
-          Msg::Warning("Incompatible extrusion parameters on surface %d",
-                       _targetFace->tag());
-          delete ep;
-          return false;
-        }
-      }
-      if(checkOnly)
-        delete ep;
-      else
-        _targetFace->meshAttributes.extrude = ep;
+      if(v <= x.front()) return y.front();
+      if(v >= x.back()) return y.back();
+      std::size_t i = std::upper_bound(x.begin(), x.end(), v) - x.begin();
+      double d = x[i] - x[i - 1];
+      double a = (d > 0.) ? (v - x[i - 1]) / d : 0.;
+      return y[i - 1] + a * (y[i] - y[i - 1]);
     }
+    double param(double f) const { return interp(_s, _u, f); }
+    double fraction(double u) const { return interp(_u, _s, u); }
+  };
 
-    // lateral surfaces and top curves
-    std::vector<GFace *> regionFaces = _region->faces();
-    for(auto e : _sourceFace->edges()) {
-      auto f = e->faces();
-      std::set<GFace *, GEntityPtrLessThan> edgeFaces(f.begin(), f.end());
-      for(auto f : regionFaces) {
-        if(f == _sourceFace || f == _targetFace) continue;
-        if(edgeFaces.find(f) != edgeFaces.end()) {
-          // lateral surface
-          ExtrudeParams *ep = new ExtrudeParams(EXTRUDED_ENTITY);
-          _fillExtrudeParams(ep, e->tag(), numElements, heights, recombine);
-          if(f->meshAttributes.extrude) {
-            if(!_isCompatible(f->meshAttributes.extrude, ep)) {
-              Msg::Warning("Incompatible extrusion parameters on surface %d",
-                           f->tag());
-              delete ep;
-              return false;
-            }
-          }
-          if(checkOnly)
-            delete ep;
-          else
-            f->meshAttributes.extrude = ep;
-          // top curve
-          for(auto fe : f->edges()) {
-            if(targetEdges.find(fe) != targetEdges.end()) {
-              ExtrudeParams *ep = new ExtrudeParams(COPIED_ENTITY);
-              _fillExtrudeParams(ep, e->tag(), numElements, heights, recombine);
-              if(fe->meshAttributes.extrude) {
-                if(!_isCompatible(fe->meshAttributes.extrude, ep)) {
-                  Msg::Warning("Incompatible extrusion parameters on curve %d",
-                               fe->tag());
-                  delete ep;
-                  return false;
-                }
-              }
-              if(checkOnly)
-                delete ep;
-              else
-                fe->meshAttributes.extrude = ep;
-            }
-          }
-        }
-      }
-    }
+  // a chain of curves, from vertex a to vertex b (or back to a)
+  struct chain {
+    std::vector<GEdge *> curves;
+    std::vector<int> sign; // orientation of each curve along the chain
+    std::vector<GVertex *> inner; // the vertices between the curves
+    std::vector<double> start; // fraction of the length where each curve starts
+    GVertex *a = nullptr, *b = nullptr;
+  };
 
-    // lateral curves
-    std::vector<GEdge *> regionEdges = _region->edges();
-    for(auto v : _sourceFace->vertices()) {
-      auto ve = v->edges();
-      std::set<GEdge*, GEntityPtrLessThan> vertexEdges(ve.begin(), ve.end());
-      for(auto e : regionEdges) {
-        if(sourceEdges.find(e) != sourceEdges.end()) continue;
-        if(targetEdges.find(e) != targetEdges.end()) continue;
-        if(vertexEdges.find(e) != vertexEdges.end()) {
-          ExtrudeParams *ep = new ExtrudeParams(EXTRUDED_ENTITY);
-          _fillExtrudeParams(ep, v->tag(), numElements, heights, recombine);
-          if(e->meshAttributes.extrude) {
-            if(!_isCompatible(e->meshAttributes.extrude, ep)) {
-              Msg::Warning("Incompatible extrusion parameters on curve %d",
-                           e->tag());
-              delete ep;
-              return false;
-            }
-          }
-          if(checkOnly)
-            delete ep;
-          else
-            e->meshAttributes.extrude = ep;
-        }
-      }
-    }
+  // the link of a source vertex: its chain of curves to the target, through
+  // the stations, with the fraction of the sweep b at each of its vertices
+  struct link {
+    chain c;
+    std::vector<GVertex *> v; // v[0] on the source, v.back() on the target
+    std::vector<double> b;
+  };
 
-    return true;
+  // a lateral face of a sweep: its bottom and top chains, at fractions b0 and
+  // b1 of the sweep, between the links of the source vertices l0 and l1
+  struct lateralFace {
+    GFace *face = nullptr;
+    chain bottom, top;
+    GVertex *l0 = nullptr, *l1 = nullptr;
+    double b0 = 0., b1 = 1.;
+    int column = -1; // the face at the bottom of its column (on the source)
+    // the top vertex facing each inner vertex of the source chain of the
+    // column, if any; and for each top curve, the source curves it copies
+    std::vector<GVertex *> innerImage;
+    std::vector<std::vector<int>> copyOf;
+  };
+
+  // a volume swept from its face s to its face t
+  struct sweep {
+    GRegion *region = nullptr;
+    GFace *source = nullptr, *target = nullptr;
+    std::map<GVertex *, link, GEntityPtrLessThan> link; // of each vertex
+    std::vector<lateralFace> lateral;
+    std::vector<std::vector<int>> columns; // the faces of each column, upwards
+    std::vector<double> stations; // the fractions of the sweep of the stations
+    double linkLength = 0.; // mean length of the links
+  };
+
+  template <class T> std::set<T *, GEntityPtrLessThan> asSet(std::vector<T *> v)
+  { return std::set<T *, GEntityPtrLessThan>(v.begin(), v.end()); }
+
+  double chainLength(const chain &ch)
+  {
+    double l = 0.;
+    for(auto c : ch.curves) l += arcLength(c).length;
+    return l;
   }
-};
 
-void getCandidateExtrudeInfo(GRegion *gr, std::vector<extrudeInfo> &info,
-                             std::vector<std::pair<SVector3, int>> &count)
-{
-  std::vector<GFace*> f = gr->faces();
-  for(auto f1 : f) {
-    auto f1v = f1->vertices();
-    auto f1e = f1->edges();
-    std::set<GVertex *, GEntityPtrLessThan> v1(f1v.begin(), f1v.end());
-    std::set<GEdge *, GEntityPtrLessThan> e1(f1e.begin(), f1e.end());
-    for(auto f2 : f) {
-      // for each pair of surfaces
-      if(f1 == f2) continue;
-
-      Msg::Debug("Testing surface pair %d - %d:", f1->tag(), f2->tag());
-      auto f2v = f2->vertices();
-      auto f2e = f2->edges();
-      std::set<GVertex *, GEntityPtrLessThan> v2(f2v.begin(), f2v.end());
-      std::set<GEdge *, GEntityPtrLessThan> e2(f2e.begin(), f2e.end());
-      // abort if different topology
-      if((v1.size() != v2.size()) || (e1.size() != e2.size())) {
-        Msg::Debug(" - incompatible surfaces %d (#points=%zu, #curves=%zu) - "
-                   "%d (#points=%zu, #curves=%zu)",
-                   f1->tag(), v1.size(), e1.size(),
-                   f2->tag(), v2.size(), e2.size());
-        continue;
-      }
-
-      SVector3 t0(0., 0., 0.);
-      bool translated = true;
-
-      std::set<GEdge*> perp;
-      for(auto e : gr->edges()) {
-        // skip curves that are on the boundary of the 2 surfaces
-        if(e1.find(e) != e1.end() || e2.find(e) != e2.end()) {
-          continue;
-        }
-        if((v1.find(e->getBeginVertex()) != v1.end() ||
-            v1.find(e->getEndVertex()) != v1.end()) &&
-           (v2.find(e->getBeginVertex()) != v2.end() ||
-            v2.find(e->getEndVertex()) != v2.end())) {
-          perp.insert(e);
-        }
-      }
-
-      if(perp.size() != v1.size()) {
-        Msg::Debug(" - number of extruded curves differs from number of "
-                   "source/target surface points (%zu != %zu)",
-                   perp.size(), v1.size());
-        continue;
-      }
-
-      if(perp.size() + e1.size() + e2.size() != gr->edges().size()) {
-        Msg::Debug(" - extra curves not connected to source/target surfaces");
-        continue;
-      }
-
-      for(auto e : perp) {
-        // straight lines with the same translation vector?
-        if(e->geomType() == GEntity::Line) {
-          GVertex *vs = e->getBeginVertex(), *vt = e->getEndVertex();
-          if(vs && vt) {
-            SVector3 t;
-            if(v1.find(vs) != v1.end() && v2.find(vt) != v2.end()) {
-              t = SVector3(vs->xyz(), vt->xyz());
-            }
-            else if(v1.find(vt) != v1.end() && v2.find(vs) != v2.end()) {
-              t = SVector3(vt->xyz(), vs->xyz());
-            }
-            else {
-              // should not happen
-              translated = false;
-              break;
-            }
-            if(t0.norm() == 0.) t0 = t;
-            if(!sameDir(t0, t)) {
-              Msg::Debug(" - straight line t=(%g, %g, %g) != t0=(%g, %g, %g)",
-                         t.x(), t.y(), t.z(), t0.x(), t0.y(), t0.z());
-              translated = false;
-              break;
-            }
-          }
-        }
-        else {
-          // TODO: could check here if all curves are circles to detect
-          // extrusions by rotation
-          translated = false;
+  // the chain of the curves c, between two end vertices (or from one back to
+  // itself) through inner vertices that are not ends; from start if given,
+  // otherwise from the end with the smaller tag
+  template <class F>
+  bool findChain(const std::vector<GEdge *> &c, F isEnd, GVertex *start,
+                 chain &ch)
+  {
+    ch = chain();
+    std::map<GVertex *, int, GEntityPtrLessThan> count;
+    for(auto e : c) {
+      if(!e->getBeginVertex() || !e->getEndVertex()) return false;
+      count[e->getBeginVertex()]++;
+      count[e->getEndVertex()]++;
+    }
+    std::vector<GVertex *> ends, marked;
+    for(auto &v : count) {
+      if(v.second % 2) ends.push_back(v.first);
+      if(isEnd(v.first)) marked.push_back(v.first);
+    }
+    if(ends.size() == 2) {
+      ch.a = ends[0];
+      ch.b = ends[1];
+      if(start == ch.b) std::swap(ch.a, ch.b);
+    }
+    else if(ends.empty() && marked.size() == 1)
+      ch.a = ch.b = marked[0];
+    else
+      return false;
+    if(!isEnd(ch.a) || !isEnd(ch.b) || (start && start != ch.a)) return false;
+    std::set<GEdge *, GEntityPtrLessThan> left(c.begin(), c.end());
+    GVertex *v = ch.a;
+    double length = 0.;
+    while(!left.empty()) {
+      GEdge *next = nullptr;
+      for(auto e : left)
+        if(e->getBeginVertex() == v || e->getEndVertex() == v) {
+          next = e;
           break;
         }
+      if(!next) return false;
+      left.erase(next);
+      int sign = (next->getBeginVertex() == v) ? 1 : -1;
+      ch.curves.push_back(next);
+      ch.sign.push_back(sign);
+      ch.start.push_back(length);
+      length += arcLength(next).length;
+      v = (sign > 0) ? next->getEndVertex() : next->getBeginVertex();
+      if(!left.empty()) {
+        if(isEnd(v)) return false; // inner vertices are not ends
+        ch.inner.push_back(v);
       }
-      if(translated && t0.norm() != 0.) {
-        for(auto v : v1) {
-          // common point is impossible, abort
-          if(v2.find(v) != v2.end()) continue;
+    }
+    for(auto &f : ch.start) f = (length > 0.) ? f / length : 0.;
+    return v == ch.b;
+  }
+
+  // the curve of a chain at fraction s of its length, and the fraction along
+  // that curve (in its own direction)
+  std::size_t chainCurve(const chain &ch, double s, double &f)
+  {
+    std::size_t k =
+      std::upper_bound(ch.start.begin(), ch.start.end(), s) - ch.start.begin();
+    k = std::min(std::max<std::size_t>(k, 1), ch.curves.size()) - 1;
+    double e = (k + 1 < ch.start.size()) ? ch.start[k + 1] : 1.;
+    f = (e > ch.start[k]) ? (s - ch.start[k]) / (e - ch.start[k]) : 0.;
+    if(ch.sign[k] < 0) f = 1. - f;
+    return k;
+  }
+
+  // the parameters on face of the chain at fraction s
+  SPoint2 chainUV(const chain &ch, GFace *face, double s)
+  {
+    double f;
+    std::size_t k = chainCurve(ch, s, f);
+    return ch.curves[k]->reparamOnFace(face, arcLength(ch.curves[k]).param(f),
+                                       1);
+  }
+
+  // the same chain, the other way round (from the same vertex if closed)
+  void reverseChain(chain &ch)
+  {
+    std::reverse(ch.curves.begin(), ch.curves.end());
+    std::reverse(ch.sign.begin(), ch.sign.end());
+    for(auto &g : ch.sign) g = -g;
+    std::reverse(ch.inner.begin(), ch.inner.end());
+    if(ch.a != ch.b) std::swap(ch.a, ch.b);
+    double length = 0.;
+    std::vector<double> l;
+    for(auto c : ch.curves) l.push_back(arcLength(c).length);
+    ch.start.clear();
+    for(auto x : l) {
+      ch.start.push_back(length);
+      length += x;
+    }
+    for(auto &x : ch.start) x = (length > 0.) ? x / length : 0.;
+  }
+
+  // the unit tangent of curve e at its vertex v, pointing into the curve
+  SVector3 tangentAt(GEdge *e, GVertex *v)
+  {
+    Range<double> r = e->parBounds(0);
+    bool begin = (e->getBeginVertex() == v);
+    double u = begin ? r.low() : r.high();
+    SVector3 t = e->firstDer(u);
+    if(!begin) t *= -1.;
+    double n = t.norm();
+    return (n > 0.) ? t * (1. / n) : t;
+  }
+
+  // the unit vector from vertex a to vertex b
+  SVector3 chord(GVertex *a, GVertex *b)
+  {
+    SVector3 d(b->x() - a->x(), b->y() - a->y(), b->z() - a->z());
+    double n = d.norm();
+    return (n > 0.) ? d * (1. / n) : d;
+  }
+
+  // the link from source vertex v: the curves of r not on s or t, through
+  // vertices not on s, each time the one going on the straightest, to t
+  bool findLink(GVertex *v, const std::set<GEdge *, GEntityPtrLessThan> &other,
+                const std::set<GVertex *, GEntityPtrLessThan> &sv,
+                const std::set<GVertex *, GEntityPtrLessThan> &tv, link &l)
+  {
+    l = link();
+    std::vector<GEdge *> first;
+    for(auto e : v->edges())
+      if(other.count(e)) first.push_back(e);
+    if(first.empty()) return true; // no link (an inner vertex of the source)
+    if(first.size() > 1) {
+      Msg::Debug(" - several links from point %d", v->tag());
+      return false;
+    }
+    std::vector<GEdge *> curves;
+    std::vector<GVertex *> verts(1, v);
+    GEdge *e = first[0];
+    GVertex *w = v;
+    std::set<GEdge *, GEntityPtrLessThan> used;
+    while(true) {
+      if(e->degenerate(0) || !used.insert(e).second) return false;
+      GVertex *b = e->getBeginVertex(), *n = e->getEndVertex();
+      if(!b || !n || b == n) return false;
+      if(n == w) std::swap(b, n);
+      if(b != w) return false;
+      curves.push_back(e);
+      verts.push_back(n);
+      if(tv.count(n)) break;
+      if(sv.count(n)) {
+        Msg::Debug(" - the curves from point %d reach the source at point %d",
+                   v->tag(), n->tag());
+        return false;
+      }
+      // go on with the curve the most in line with this one, by its tangent
+      // or its chord (e.g. a half circle going round a hollow, whose tangent
+      // turns as much as a section)
+      SVector3 in = tangentAt(e, n) * -1., inChord = chord(w, n);
+      GEdge *next = nullptr;
+      double best = -2.;
+      for(auto c : n->edges()) {
+        if(c == e || !other.count(c)) continue;
+        GVertex *o =
+          (c->getBeginVertex() == n) ? c->getEndVertex() : c->getBeginVertex();
+        if(!o || o == n) continue;
+        double d =
+          std::max(dot(in, tangentAt(c, n)), dot(inChord, chord(n, o)));
+        if(d > best) {
+          best = d;
+          next = c;
         }
-        // we have a candidate pair for extrusion by translation
-        Msg::Debug("Volume %d possible extrusion candidate from surface %d to "
-                   "surface %d along (%g, %g, %g)", gr->tag(), f1->tag(), f2->tag(),
-                   t0.x(), t0.y(), t0.z());
-        info.push_back(extrudeInfo(gr, f1, f2, t0));
-        // ... increase the popularity of the potential extrusion direction
+      }
+      if(!next || best < 0.5) {
+        Msg::Debug(" - the curves from point %d do not go on at point %d",
+                   v->tag(), n->tag());
+        return false;
+      }
+      e = next;
+      w = n;
+    }
+    // the chain of the link, and the fractions of its length at its vertices
+    l.v = verts;
+    l.c.a = v;
+    l.c.b = verts.back();
+    double length = 0.;
+    for(std::size_t k = 0; k < curves.size(); k++) {
+      l.c.curves.push_back(curves[k]);
+      l.c.sign.push_back(curves[k]->getBeginVertex() == verts[k] ? 1 : -1);
+      l.c.start.push_back(length);
+      length += arcLength(curves[k]).length;
+      if(k + 1 < curves.size()) l.c.inner.push_back(verts[k + 1]);
+    }
+    for(auto &f : l.c.start) f = (length > 0.) ? f / length : 0.;
+    l.b = l.c.start;
+    l.b.push_back(1.);
+    return true;
+  }
+
+  // whether region r is a sweep from its face s to its face t
+  bool findSweep(GRegion *r, GFace *s, GFace *t, sweep &sw)
+  {
+    if(s == t) return false;
+    if(!r->embeddedFaces().empty() || !r->embeddedEdges().empty() ||
+       !r->embeddedVertices().empty() || !s->embeddedEdges().empty() ||
+       !s->embeddedVertices().empty())
+      return false;
+    auto sv = asSet(s->vertices()), tv = asSet(t->vertices());
+    auto se = asSet(s->edges()), te = asSet(t->edges());
+    auto re = asSet(r->edges());
+    // the source can have more curves than the target, not fewer
+    if(sv.empty() || se.empty() || sv.size() < tv.size() ||
+       se.size() < te.size())
+      return false;
+    for(auto v : sv)
+      if(tv.count(v)) return false;
+    for(auto e : se)
+      if(te.count(e) || e->degenerate(0)) return false;
+    Msg::Debug("Volume %d: sweep from surface %d to %d?", r->tag(), s->tag(),
+               t->tag());
+    sw = sweep();
+    sw.region = r;
+    sw.source = s;
+    sw.target = t;
+    std::set<GEdge *, GEntityPtrLessThan> other;
+    for(auto e : re)
+      if(!se.count(e) && !te.count(e)) other.insert(e);
+
+    // the links, through the stations
+    std::set<GVertex *, GEntityPtrLessThan> images, stationVertices;
+    std::set<GEdge *, GEntityPtrLessThan> linkCurves;
+    for(auto v : sv) {
+      link l;
+      if(!findLink(v, other, sv, tv, l)) {
+        Msg::Debug(" - no link from point %d to the target", v->tag());
+        return false;
+      }
+      if(l.c.curves.empty()) continue;
+      if(!images.insert(l.v.back()).second) return false;
+      for(std::size_t k = 1; k + 1 < l.v.size(); k++)
+        if(!stationVertices.insert(l.v[k]).second) return false;
+      for(auto c : l.c.curves) linkCurves.insert(c);
+      sw.linkLength += chainLength(l.c);
+      sw.link[v] = l;
+    }
+    if(sw.link.empty()) return false;
+    sw.linkLength /= sw.link.size();
+
+    // the fraction of the sweep at the stations: the curves between them
+    // (the sections) join vertices at the same fraction, the mean of their
+    // fractions along their links
+    std::map<GVertex *, double, GEntityPtrLessThan> vb;
+    for(auto v : sv) vb[v] = 0.;
+    for(auto v : tv) vb[v] = 1.;
+    std::map<GVertex *, std::pair<GVertex *, int>, GEntityPtrLessThan> where;
+    for(auto &l : sw.link)
+      for(std::size_t k = 1; k + 1 < l.second.v.size(); k++)
+        where[l.second.v[k]] = {l.first, (int)k};
+    std::map<GVertex *, GVertex *, GEntityPtrLessThan> parent;
+    std::function<GVertex *(GVertex *)> root = [&](GVertex *v) {
+      auto it = parent.find(v);
+      if(it == parent.end() || it->second == v) return v;
+      return it->second = root(it->second);
+    };
+    std::vector<GEdge *> sections;
+    for(auto e : other) {
+      if(linkCurves.count(e)) continue;
+      GVertex *a = e->getBeginVertex(), *b = e->getEndVertex();
+      if(!a || !b) return false;
+      if(sv.count(a) || sv.count(b) || tv.count(a) || tv.count(b)) {
+        Msg::Debug(" - curve %d joins a station to the source or the target",
+                   e->tag());
+        return false;
+      }
+      parent[root(a)] = root(b);
+      sections.push_back(e);
+    }
+    std::map<GVertex *, std::pair<double, int>, GEntityPtrLessThan> mean;
+    for(auto &w : where) {
+      auto &m = mean[root(w.first)];
+      m.first += sw.link[w.second.first].b[w.second.second];
+      m.second++;
+    }
+    for(auto &w : where) {
+      auto &m = mean[root(w.first)];
+      double b = m.first / m.second;
+      sw.link[w.second.first].b[w.second.second] = b;
+      vb[w.first] = b;
+    }
+    // (the inner vertices of the sections, on no link)
+    for(auto e : sections)
+      for(auto v : {e->getBeginVertex(), e->getEndVertex()}) {
+        if(vb.count(v)) continue;
+        auto it = mean.find(root(v));
+        if(it == mean.end()) return false;
+        vb[v] = it->second.first / it->second.second;
+      }
+    for(auto &l : sw.link)
+      for(std::size_t k = 0; k + 1 < l.second.b.size(); k++)
+        if(l.second.b[k + 1] <= l.second.b[k]) return false;
+    for(auto &v : vb)
+      if(v.second > 0. && v.second < 1.) {
         bool found = false;
-        for(std::size_t i = 0; i < count.size(); i++) {
-          if(sameDir(count[i].first, t0)) {
-            count[i].second++;
-            found = true;
-            break;
+        for(auto x : sw.stations)
+          if(std::abs(x - v.second) < 1e-12) found = true;
+        if(!found) sw.stations.push_back(v.second);
+      }
+    std::sort(sw.stations.begin(), sw.stations.end());
+
+    // the lateral faces: each one between two links (or a seam), from its
+    // bottom chain to its top chain
+    std::map<GEdge *, GVertex *, GEntityPtrLessThan> linkOf;
+    for(auto &l : sw.link)
+      for(auto c : l.second.c.curves) linkOf[c] = l.first;
+    auto vertexB = [&](GVertex *v) {
+      auto it = vb.find(v);
+      return (it == vb.end()) ? -1. : it->second;
+    };
+    std::vector<lateralFace> faces;
+    for(auto f : r->faces()) {
+      if(f == s || f == t) continue;
+      lateralFace L;
+      L.face = f;
+      std::set<GVertex *, GEntityPtrLessThan> sides;
+      std::vector<GEdge *> rest;
+      L.b0 = 2.;
+      L.b1 = -1.;
+      for(auto e : asSet(f->edges())) {
+        auto it = linkOf.find(e);
+        if(it == linkOf.end()) {
+          rest.push_back(e);
+          continue;
+        }
+        sides.insert(it->second);
+        for(auto v : {e->getBeginVertex(), e->getEndVertex()}) {
+          L.b0 = std::min(L.b0, vertexB(v));
+          L.b1 = std::max(L.b1, vertexB(v));
+        }
+      }
+      if(sides.empty() || sides.size() > 2 || L.b0 < 0. || L.b1 <= L.b0) {
+        Msg::Debug(" - surface %d is not between two links", f->tag());
+        return false;
+      }
+      std::vector<GEdge *> bottom, top;
+      for(auto e : rest) {
+        double x = vertexB(e->getBeginVertex()), y = vertexB(e->getEndVertex());
+        if(std::abs(x - L.b0) < 1e-12 && std::abs(y - L.b0) < 1e-12)
+          bottom.push_back(e);
+        else if(std::abs(x - L.b1) < 1e-12 && std::abs(y - L.b1) < 1e-12)
+          top.push_back(e);
+        else {
+          Msg::Debug(" - curve %d of surface %d is neither at its bottom nor "
+                     "at its top",
+                     e->tag(), f->tag());
+          return false;
+        }
+      }
+      if(bottom.empty() || top.empty()) return false;
+      if((L.b0 == 0.) != (se.count(bottom[0]) > 0)) return false;
+      if((L.b1 == 1.) != (te.count(top[0]) > 0)) return false;
+      // the side links must span [b0, b1]
+      std::vector<GVertex *> lv(sides.begin(), sides.end());
+      for(auto l : lv) {
+        const link &k = sw.link[l];
+        auto in = [&](double b) {
+          return b >= L.b0 - 1e-12 && b <= L.b1 + 1e-12;
+        };
+        for(std::size_t i = 0; i < k.c.curves.size(); i++) {
+          bool inFace = false;
+          for(auto e : f->edges())
+            if(e == k.c.curves[i]) inFace = true;
+          if(inFace != (in(k.b[i]) && in(k.b[i + 1]))) return false;
+        }
+      }
+      L.l0 = lv[0];
+      L.l1 = lv.back();
+      faces.push_back(L);
+    }
+
+    // the columns of faces, from the source upwards: the bottom of a face is
+    // the top of the face below it, and the links of its sides stay the same
+    // (l0 at the start of the chains)
+    std::map<GVertex *, GVertex *, GEntityPtrLessThan> at; // link of a vertex
+    for(auto &l : sw.link)
+      for(auto v : l.second.v) at[v] = l.first;
+    auto vertexAt = [&](GVertex *l, double b) -> GVertex * {
+      const link &k = sw.link[l];
+      for(std::size_t i = 0; i < k.v.size(); i++)
+        if(std::abs(k.b[i] - b) < 1e-12) return k.v[i];
+      return nullptr;
+    };
+    std::vector<bool> done(faces.size(), false);
+    std::set<GEdge *, GEntityPtrLessThan> sourceUsed, targetUsed;
+    std::vector<int> order;
+    for(std::size_t pass = 0; pass <= sw.stations.size(); pass++) {
+      for(std::size_t i = 0; i < faces.size(); i++) {
+        lateralFace &L = faces[i];
+        if(done[i]) continue;
+        std::vector<GEdge *> bottom, top;
+        for(auto e : asSet(L.face->edges())) {
+          if(linkOf.count(e)) continue;
+          if(std::abs(vertexB(e->getBeginVertex()) - L.b0) < 1e-12)
+            bottom.push_back(e);
+          else
+            top.push_back(e);
+        }
+        if(L.b0 == 0.) {
+          // a face on the source: its chain from the end with the smaller tag
+          auto onSide = [&](GVertex *v) {
+            return v == vertexAt(L.l0, 0.) || v == vertexAt(L.l1, 0.);
+          };
+          if(!findChain(bottom, onSide, nullptr, L.bottom)) return false;
+          L.l0 = at[L.bottom.a];
+          L.l1 = at[L.bottom.b];
+          L.column = order.size();
+        }
+        else {
+          // the face below: its top is this bottom
+          int below = -1;
+          for(auto j : order) {
+            const lateralFace &B = faces[j];
+            if(std::abs(B.b1 - L.b0) > 1e-12) continue;
+            for(auto e : B.top.curves)
+              if(std::find(bottom.begin(), bottom.end(), e) != bottom.end())
+                below = j;
+          }
+          if(below < 0) continue; // not yet
+          const lateralFace &B = faces[below];
+          if(B.top.curves.size() != bottom.size()) return false;
+          L.bottom = B.top;
+          L.l0 = B.l0;
+          L.l1 = B.l1;
+          L.column = B.column;
+        }
+        auto onSideTop = [&](GVertex *v) {
+          return v == vertexAt(L.l0, L.b1) || v == vertexAt(L.l1, L.b1);
+        };
+        if(!findChain(top, onSideTop, vertexAt(L.l0, L.b1), L.top))
+          return false;
+        // a closed top goes round the way the bottom does
+        if(L.top.a == L.top.b) {
+          SPoint2 s0 = chainUV(L.bottom, L.face, 1e-3);
+          if(chainUV(L.top, L.face, 1. - 1e-3).distance(s0) <
+             chainUV(L.top, L.face, 1e-3).distance(s0))
+            reverseChain(L.top);
+        }
+        done[i] = true;
+        order.push_back(i);
+      }
+    }
+    for(auto d : done)
+      if(!d) {
+        Msg::Debug(" - lateral surfaces not stacked on the source");
+        return false;
+      }
+    sw.lateral.clear();
+    std::map<int, int> index;
+    for(auto i : order) {
+      index[i] = sw.lateral.size();
+      sw.lateral.push_back(faces[i]);
+    }
+    for(auto &L : sw.lateral) L.column = index[order[L.column]];
+    sw.columns.clear();
+    std::map<int, int> columnOf;
+    for(std::size_t i = 0; i < sw.lateral.size(); i++) {
+      lateralFace &L = sw.lateral[i];
+      if(!columnOf.count(L.column)) {
+        columnOf[L.column] = sw.columns.size();
+        sw.columns.push_back({});
+      }
+      sw.columns[columnOf[L.column]].push_back(i);
+    }
+
+    // each inner vertex of a top chain faces an inner vertex of the source
+    // chain of its column, and each top curve copies the source curves
+    // between them
+    const double tol = 1e-6;
+    for(auto &L : sw.lateral) {
+      const chain &src = sw.lateral[L.column].bottom;
+      L.innerImage.assign(src.inner.size(), nullptr);
+      std::vector<std::size_t> cut(1, 0);
+      for(std::size_t j = 0; j < L.top.inner.size(); j++) {
+        double ft = L.top.start[j + 1];
+        std::size_t k = 0;
+        while(k < src.inner.size() && std::abs(src.start[k + 1] - ft) > tol)
+          k++;
+        if(k == src.inner.size()) {
+          Msg::Debug(" - point %d of surface %d faces no point of the "
+                     "source",
+                     L.top.inner[j]->tag(), L.face->tag());
+          return false;
+        }
+        L.innerImage[k] = L.top.inner[j];
+        cut.push_back(k + 1);
+      }
+      cut.push_back(src.curves.size());
+      L.copyOf.clear();
+      for(std::size_t j = 0; j + 1 < cut.size(); j++) {
+        if(cut[j + 1] <= cut[j]) return false;
+        std::vector<int> c;
+        for(std::size_t k = cut[j]; k < cut[j + 1]; k++) c.push_back(k);
+        L.copyOf.push_back(c);
+      }
+      if(L.b0 == 0.)
+        for(auto e : L.bottom.curves)
+          if(!sourceUsed.insert(e).second) return false;
+      if(L.b1 == 1.)
+        for(auto e : L.top.curves)
+          if(!targetUsed.insert(e).second) return false;
+    }
+    // all the curves and points of s and t are on the lateral faces
+    std::size_t ns = 0, nt = 0;
+    for(auto &L : sw.lateral) {
+      if(L.b0 == 0.) ns += L.bottom.inner.size();
+      if(L.b1 == 1.) nt += L.top.inner.size();
+    }
+    bool ok =
+      sourceUsed.size() == se.size() && targetUsed.size() == te.size() &&
+      ns + sw.link.size() == sv.size() && nt + images.size() == tv.size();
+    if(!ok)
+      Msg::Debug(" - source %zu/%zu curves, %zu+%zu/%zu points; target "
+                 "%zu/%zu curves, %zu+%zu/%zu points",
+                 sourceUsed.size(), se.size(), ns, sw.link.size(), sv.size(),
+                 targetUsed.size(), te.size(), nt, images.size(), tv.size());
+    return ok;
+  }
+
+  // the law of a sweep: where a node of the source is at the fraction b of the
+  // sweep (or a node at fraction a, as computed by the law)
+  class sweepLaw : public ExtrudeLaw {
+  private:
+    // the paths on a lateral face: its sides in its parameter plane
+    struct lateralUV {
+      int dir[2] = {1, 1}; // the pcurves of the links (sides of a seam)
+      SPoint2 corner[4]; // bottom start, bottom end, top start, top end
+    };
+    sweep _sw;
+    std::map<GEdge *, arcLength, GEntityPtrLessThan> _arc;
+    std::vector<lateralUV> _uv;
+    // the boundary nodes of the source, by coordinates: their linked vertex,
+    // or their column and their fraction along its source chain (and the
+    // inner source vertex they are, if any)
+    struct boundaryNode {
+      GVertex *v = nullptr;
+      int column = -1, inner = -1;
+      double s = 0.;
+    };
+    mutable std::map<std::array<double, 3>, boundaryNode> _boundary;
+    // the same at the fractions a of the stations: by their positions there
+    mutable std::map<double, std::map<std::array<double, 3>, boundaryNode>>
+      _levels;
+    mutable std::size_t _signature = 0;
+    // the affine map and the residuals of the boundary at each fraction
+    struct frame {
+      SVector3 c0, c1;
+      double B[3][3];
+      std::vector<SVector3> p, r;
+      std::vector<SPoint2> uv; // at the end: on the target, to start projecting
+    };
+    mutable std::map<double, frame> _frames;
+    mutable std::mutex _mutex;
+
+    const arcLength &arc(GEdge *e) const { return _arc.at(e); }
+    // the curve of link l at fraction b of the sweep, and its parameter; at a
+    // station, the curve above it if from is true (the one below otherwise)
+    GEdge *linkCurve(GVertex *l, double b, double &u, bool above = false) const
+    {
+      const link &k = _sw.link.at(l);
+      std::size_t i = 0;
+      while(i + 2 < k.b.size() && (above ? b >= k.b[i + 1] : b > k.b[i + 1]))
+        i++;
+      double f = (b - k.b[i]) / (k.b[i + 1] - k.b[i]);
+      f = std::min(1., std::max(0., f));
+      if(k.c.sign[i] < 0) f = 1. - f;
+      GEdge *c = k.c.curves[i];
+      u = arc(c).param(f);
+      return c;
+    }
+    // the parameters of a chain at fraction s on a face
+    SPoint2 chainParam(const chain &ch, GFace *face, double s) const
+    {
+      double f;
+      std::size_t k = chainCurve(ch, s, f);
+      GEdge *c = ch.curves[k];
+      return c->reparamOnFace(face, arc(c).param(f), 1);
+    }
+    SPoint2 linkUV(const lateralFace &L, const lateralUV &u, int i,
+                   double b) const
+    {
+      // (the curve of the link on this face: above its bottom)
+      double t;
+      GEdge *c = linkCurve(i ? L.l1 : L.l0, b, t, b < L.b1);
+      return c->reparamOnFace(L.face, t, u.dir[i]);
+    }
+    void setLateral(const lateralFace &L)
+    {
+      lateralUV u;
+      // the sides of a seam: the pcurve starting next to each end of the chain
+      SPoint2 s0 = chainParam(L.bottom, L.face, 1e-3);
+      SPoint2 s1 = chainParam(L.bottom, L.face, 1. - 1e-3);
+      if(L.l0 == L.l1) {
+        u.dir[0] = 1;
+        u.dir[1] = -1;
+        SPoint2 a = linkUV(L, u, 0, L.b0), b = linkUV(L, u, 1, L.b0);
+        if(a.distance(s0) + b.distance(s1) > a.distance(s1) + b.distance(s0))
+          std::swap(u.dir[0], u.dir[1]);
+      }
+      for(int i = 0; i < 2; i++) {
+        u.corner[i] = linkUV(L, u, i, L.b0);
+        u.corner[2 + i] = linkUV(L, u, i, L.b1);
+      }
+      _uv.push_back(u);
+    }
+    // the transfinite interpolation of the sides of lateral face i
+    SPoint3 lateralPoint(int i, double s, double b) const
+    {
+      const lateralFace &L = _sw.lateral[i];
+      const lateralUV &u = _uv[i];
+      double t = (b - L.b0) / (L.b1 - L.b0);
+      SPoint2 S = chainParam(L.bottom, L.face, s);
+      SPoint2 T = chainParam(L.top, L.face, s);
+      SPoint2 L0 = linkUV(L, u, 0, b), L1 = linkUV(L, u, 1, b);
+      SPoint2 uv =
+        S * (1. - t) + T * t + L0 * (1. - s) + L1 * s -
+        (u.corner[0] * ((1. - s) * (1. - t)) + u.corner[1] * (s * (1. - t)) +
+         u.corner[2] * ((1. - s) * t) + u.corner[3] * (s * t));
+      GPoint p = L.face->point(uv.x(), uv.y());
+      return SPoint3(p.x(), p.y(), p.z());
+    }
+    // the position of a boundary node at fraction b
+    SPoint3 boundaryPoint(const boundaryNode &n, const SPoint3 &p,
+                          double b) const
+    {
+      if(b <= 0.) return p;
+      if(n.v) {
+        const link &k = _sw.link.at(n.v);
+        for(std::size_t i = 1; i < k.v.size(); i++)
+          if(b == k.b[i]) return k.v[i]->xyz(); // at a station or the end
+        double u;
+        GEdge *c = linkCurve(n.v, b, u);
+        GPoint q = c->point(u);
+        return SPoint3(q.x(), q.y(), q.z());
+      }
+      // the face of the column at b; at the top of a face, the vertex the
+      // inner vertex faces, if any
+      const std::vector<int> &col = _sw.columns[n.column];
+      int i = col.back();
+      for(auto j : col)
+        if(b < _sw.lateral[j].b1) {
+          i = j;
+          break;
+        }
+      for(auto j : col) {
+        const lateralFace &L = _sw.lateral[j];
+        if(b == L.b1 && n.inner >= 0 && L.innerImage[n.inner])
+          return L.innerImage[n.inner]->xyz();
+      }
+      return lateralPoint(i, n.s, b);
+    }
+    // the parameters on the target of the image of a boundary node
+    SPoint2 targetParam(const boundaryNode &n) const
+    {
+      if(n.v) return _sw.link.at(n.v).v.back()->reparamOnFace(_sw.target, 1);
+      const lateralFace &L = _sw.lateral[_sw.columns[n.column].back()];
+      if(n.inner >= 0 && L.innerImage[n.inner])
+        return L.innerImage[n.inner]->reparamOnFace(_sw.target, 1);
+      return chainParam(L.top, _sw.target, n.s);
+    }
+    // the boundary nodes of the source as meshed now
+    void indexBoundary() const
+    {
+      std::size_t sig = 0;
+      for(auto v : _sw.source->vertices()) sig += v->mesh_vertices.size();
+      for(auto e : _sw.source->edges()) {
+        sig = sig * 31 + e->mesh_vertices.size();
+        if(!e->mesh_vertices.empty()) sig += e->mesh_vertices[0]->getNum();
+      }
+      if(sig == _signature && !_boundary.empty()) return;
+      _signature = sig;
+      _boundary.clear();
+      _levels.clear();
+      _frames.clear();
+      auto add = [&](MVertex *mv, const boundaryNode &n) {
+        _boundary[{mv->x(), mv->y(), mv->z()}] = n;
+      };
+      for(auto &l : _sw.link) {
+        boundaryNode n;
+        n.v = l.first;
+        for(auto mv : l.first->mesh_vertices) add(mv, n);
+        if(l.first->mesh_vertices.empty())
+          _boundary[{l.first->x(), l.first->y(), l.first->z()}] = n;
+      }
+      for(std::size_t ci = 0; ci < _sw.columns.size(); ci++) {
+        const chain &ch = _sw.lateral[_sw.columns[ci][0]].bottom;
+        for(std::size_t k = 0; k < ch.curves.size(); k++) {
+          GEdge *c = ch.curves[k];
+          double e = (k + 1 < ch.start.size()) ? ch.start[k + 1] : 1.;
+          for(auto mv : c->mesh_vertices) {
+            double t;
+            if(!mv->getParameter(0, t)) t = c->parFromPoint(mv->point());
+            double f = arc(c).fraction(t);
+            if(ch.sign[k] < 0) f = 1. - f;
+            boundaryNode n;
+            n.column = ci;
+            n.s = ch.start[k] + f * (e - ch.start[k]);
+            add(mv, n);
+          }
+          if(k + 1 < ch.curves.size()) {
+            boundaryNode n;
+            n.column = ci;
+            n.s = e;
+            n.inner = k;
+            for(auto mv : ch.inner[k]->mesh_vertices) add(mv, n);
           }
         }
-        if(!found) count.push_back(std::make_pair(t0, 1));
       }
     }
-  }
-}
-
-bool GModel::addAutomaticExtrusionConstraints(const std::vector<int> &numElements,
-                                              const std::vector<double> &heights,
-                                              const bool recombine,
-                                              const std::vector<int> &regionTags)
-{
-  std::vector<GRegion *> regs;
-  if(regionTags.empty()) {
-    regs.insert(regs.end(), regions.begin(), regions.end());
-  }
-  else {
-    for(auto t : regionTags) {
-      GRegion *r = getRegionByTag(t);
-      if(r) regs.push_back(r);
-      else Msg::Error("Unknown volume %d for automatic extrusion constraints");
+    // the boundary nodes at fraction a, by their positions there
+    const std::map<std::array<double, 3>, boundaryNode> &level(double a) const
+    {
+      auto it = _levels.find(a);
+      if(it != _levels.end()) return it->second;
+      std::map<std::array<double, 3>, boundaryNode> m;
+      for(auto &n : _boundary) {
+        SPoint3 p(n.first[0], n.first[1], n.first[2]);
+        SPoint3 q = boundaryPoint(n.second, p, a);
+        m[{q.x(), q.y(), q.z()}] = n.second;
+      }
+      return _levels[a] = m;
     }
-  }
+    const frame &getFrame(double b) const
+    {
+      auto it = _frames.find(b);
+      if(it != _frames.end()) return it->second;
+      frame f;
+      for(auto &n : _boundary) {
+        SPoint3 p(n.first[0], n.first[1], n.first[2]);
+        f.p.push_back(SVector3(p.x(), p.y(), p.z()));
+        SPoint3 q = boundaryPoint(n.second, p, b);
+        f.r.push_back(SVector3(q.x(), q.y(), q.z()));
+        if(b >= 1.) f.uv.push_back(targetParam(n.second));
+      }
+      const double N = f.p.size();
+      for(std::size_t i = 0; i < f.p.size(); i++) {
+        f.c0 += f.p[i] * (1. / N);
+        f.c1 += f.r[i] * (1. / N);
+      }
+      // B = M C^+ with C = sum x x^T, M = sum y x^T
+      STensor3 C(0.);
+      double M[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+      for(std::size_t i = 0; i < f.p.size(); i++) {
+        SVector3 x = f.p[i] - f.c0, y = f.r[i] - f.c1;
+        for(int a = 0; a < 3; a++)
+          for(int c = 0; c < 3; c++) {
+            C(a, c) += x[a] * x[c];
+            M[a][c] += y[a] * x[c];
+          }
+      }
+      fullMatrix<double> V(3, 3);
+      fullVector<double> S(3);
+      C.eig(V, S, true);
+      double smax =
+        std::max(std::abs(S(0)), std::max(std::abs(S(1)), std::abs(S(2))));
+      double Ci[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+      for(int k = 0; k < 3; k++) {
+        if(std::abs(S(k)) <= 1e-12 * smax) continue;
+        for(int a = 0; a < 3; a++)
+          for(int c = 0; c < 3; c++) Ci[a][c] += V(a, k) * V(c, k) / S(k);
+      }
+      for(int a = 0; a < 3; a++)
+        for(int c = 0; c < 3; c++) {
+          f.B[a][c] = 0.;
+          for(int k = 0; k < 3; k++) f.B[a][c] += M[a][k] * Ci[k][c];
+        }
+      // the residuals of the boundary nodes
+      for(std::size_t i = 0; i < f.p.size(); i++) f.r[i] -= affine(f, f.p[i]);
+      return _frames[b] = f;
+    }
+    static SVector3 affine(const frame &f, const SVector3 &p)
+    {
+      SVector3 x = p - f.c0, q = f.c1;
+      for(int a = 0; a < 3; a++)
+        for(int c = 0; c < 3; c++) q[a] += f.B[a][c] * x[c];
+      return q;
+    }
 
-  // get pairs of surfaces that could be candidates for extrusion by translation
-  std::vector<extrudeInfo> candidates;
-  std::vector<std::pair<SVector3, int>> dirCount;
-  for(auto r : regs) getCandidateExtrudeInfo(r, candidates, dirCount);
+  public:
+    sweepLaw(const sweep &sw) : _sw(sw)
+    {
+      for(auto &l : sw.link)
+        for(auto c : l.second.c.curves) _arc[c] = arcLength(c);
+      for(auto &L : sw.lateral) {
+        for(auto c : L.bottom.curves) _arc[c] = arcLength(c);
+        for(auto c : L.top.curves) _arc[c] = arcLength(c);
+      }
+      for(auto &L : sw.lateral) setLateral(L);
+    }
+    void move(double a, double b, double &x, double &y,
+              double &z) const override
+    {
+      if(b == a) return;
+      std::lock_guard<std::mutex> lock(_mutex);
+      indexBoundary();
+      SPoint3 p(x, y, z), q;
+      const std::map<std::array<double, 3>, boundaryNode> &nodes =
+        (a > 0.) ? level(a) : _boundary;
+      auto it = nodes.find({x, y, z});
+      if(it == nodes.end() && a > 0.) {
+        // a vertex at a station: the source vertex of its link
+        const double tol = 1e-12 * CTX::instance()->lc;
+        for(auto &l : _sw.link)
+          for(std::size_t i = 1; i < l.second.v.size(); i++)
+            if(std::abs(l.second.b[i] - a) < 1e-12 &&
+               p.distance(l.second.v[i]->xyz()) <= tol) {
+              boundaryNode n;
+              n.v = l.first;
+              q = boundaryPoint(n, p, b);
+              x = q.x();
+              y = q.y();
+              z = q.z();
+              return;
+            }
+        Msg::Warning("Point (%g, %g, %g) not found at %g of the sweep of "
+                     "volume %d",
+                     x, y, z, a, _sw.region->tag());
+        return;
+      }
+      if(it == nodes.end()) {
+        // a vertex of the source not meshed yet (when meshing its link)
+        const double tol = 1e-12 * CTX::instance()->lc;
+        for(auto &l : _sw.link) {
+          if(p.distance(l.first->xyz()) <= tol) {
+            boundaryNode n;
+            n.v = l.first;
+            q = boundaryPoint(n, p, b);
+            x = q.x();
+            y = q.y();
+            z = q.z();
+            return;
+          }
+        }
+      }
+      if(it != nodes.end()) { q = boundaryPoint(it->second, p, b); }
+      else {
+        // inside: the affine map of the boundary and its residuals, weighted
+        // by the inverse squared distances to the boundary nodes
+        const frame &f = getFrame(b);
+        SVector3 P(x, y, z), Q = affine(f, P), R(0., 0., 0.);
+        SPoint2 uv(0., 0.);
+        double w = 0.;
+        for(std::size_t i = 0; i < f.p.size(); i++) {
+          double d2 = (P - f.p[i]).normSq();
+          if(d2 == 0.) { d2 = 1e-300; }
+          R += f.r[i] * (1. / d2);
+          if(!f.uv.empty()) uv += f.uv[i] * (1. / d2);
+          w += 1. / d2;
+        }
+        if(w > 0.) {
+          Q += R * (1. / w);
+          uv *= 1. / w;
+        }
+        q = SPoint3(Q.x(), Q.y(), Q.z());
+        if(b >= 1.) {
+          // projected on the target, from the parameters of the boundary
+          double guess[2] = {uv.x(), uv.y()};
+          GPoint g = _sw.target->closestPointFromTrustedGuess(q, guess);
+          if(g.succeeded()) q = SPoint3(g.x(), g.y(), g.z());
+        }
+      }
+      x = q.x();
+      y = q.y();
+      z = q.z();
+    }
+  };
 
-  if(candidates.empty()) {
-    Msg::Info("No candidates found for automatic extrusion constraints");
+  bool hasExtrusion(GEntity *e)
+  {
+    if(e->dim() == 1) return static_cast<GEdge *>(e)->meshAttributes.extrude;
+    if(e->dim() == 2) return static_cast<GFace *>(e)->meshAttributes.extrude;
+    if(e->dim() == 3) return static_cast<GRegion *>(e)->meshAttributes.extrude;
     return false;
   }
 
-  // sort the extrusion directions by popularity
-  std::sort(dirCount.begin(), dirCount.end(), sortDirCount);
+  // the role of an entity in a sweep: extruded from, or copied from, a source
+  // entity (the first curve of a chain), or a chain of curves (signed tags),
+  // over the part [a, b] of the sweep
+  struct role {
+    int mode;
+    GEntity *source;
+    std::vector<int> chain;
+    double a = 0., b = 1.;
+    bool operator==(const role &o) const
+    {
+      return mode == o.mode && source == o.source && chain == o.chain &&
+             a == o.a && b == o.b;
+    }
+  };
 
-  // keep candidates corresponding to the most popular extrusion direction
-  std::vector<extrudeInfo> matches;
-  for(auto c : candidates) {
-    if(sameDir(c.getDirection(), dirCount.front().first)) matches.push_back(c);
+  void roles(const sweep &sw, std::vector<std::pair<GEntity *, role>> &r)
+  {
+    r.push_back({sw.region, {EXTRUDED_ENTITY, sw.source, {}}});
+    r.push_back({sw.target, {COPIED_ENTITY, sw.source, {}}});
+    auto tags = [](const chain &ch, const std::vector<int> &k) {
+      std::vector<int> t;
+      if(k.size() > 1)
+        for(auto i : k) t.push_back(ch.sign[i] * ch.curves[i]->tag());
+      return t;
+    };
+    for(auto &L : sw.lateral) {
+      // extruded from its bottom chain; its top curves are copies of the
+      // source curves below them
+      std::vector<int> all(L.bottom.curves.size());
+      std::iota(all.begin(), all.end(), 0);
+      r.push_back({L.face,
+                   {EXTRUDED_ENTITY, L.bottom.curves[0], tags(L.bottom, all),
+                    L.b0, L.b1}});
+      const chain &src = sw.lateral[L.column].bottom;
+      for(std::size_t j = 0; j < L.top.curves.size(); j++)
+        r.push_back({L.top.curves[j],
+                     {COPIED_ENTITY, src.curves[L.copyOf[j][0]],
+                      tags(src, L.copyOf[j]), 0., L.b1}});
+    }
+    for(auto &l : sw.link)
+      for(std::size_t i = 0; i < l.second.c.curves.size(); i++)
+        r.push_back({l.second.c.curves[i],
+                     {EXTRUDED_ENTITY,
+                      l.second.v[i],
+                      {},
+                      l.second.b[i],
+                      l.second.b[i + 1]}});
   }
 
-  // compute extrude information
-  for(auto m : matches) {
-    if(m.fillExtrudeParams(numElements, heights, recombine, true)) {
-      m.fillExtrudeParams(numElements, heights, recombine, false);
-      m.print();
+  // the number of elements along the links, from the mesh sizes
+  int numLayers(const sweep &sw)
+  {
+    int n = 1;
+    for(auto &l : sw.link) {
+      double sum = 0.;
+      for(auto e : l.second.c.curves) {
+        if(e->meshAttributes.method == MESH_TRANSFINITE) {
+          sum += e->meshAttributes.nbPointsTransfinite - 1;
+          continue;
+        }
+        Range<double> r = e->parBounds(0);
+        const int N = 20;
+        GPoint p0 = e->point(r.low());
+        for(int i = 1; i <= N; i++) {
+          double u = r.low() + (r.high() - r.low()) * i / N;
+          double um = r.low() + (r.high() - r.low()) * (i - 0.5) / N;
+          GPoint p = e->point(u), pm = e->point(um);
+          double ds = std::sqrt((p.x() - p0.x()) * (p.x() - p0.x()) +
+                                (p.y() - p0.y()) * (p.y() - p0.y()) +
+                                (p.z() - p0.z()) * (p.z() - p0.z()));
+          p0 = p;
+#if defined(HAVE_MESH)
+          double h = BGM_MeshSize(e, um, 0, pm.x(), pm.y(), pm.z());
+#else
+          double h = CTX::instance()->lc / 10.;
+#endif
+          if(h > 0.) sum += ds / h;
+        }
+      }
+      n = std::max(n, (int)std::ceil(sum - 1e-6));
+    }
+    return n;
+  }
+
+  // the layers of the part [a, b] of a sweep whose layers are ne (numbers of
+  // elements) and h (cumulative heights), cut at the stations
+  void restrictLayers(const std::vector<int> &ne, const std::vector<double> &h,
+                      const std::vector<double> &stations, double a, double b,
+                      std::vector<int> &ne1, std::vector<double> &h1)
+  {
+    ne1.clear();
+    h1.clear();
+    double h0 = 0.;
+    for(std::size_t i = 0; i < h.size(); i++) {
+      std::vector<double> cuts = {h0};
+      for(double c : stations)
+        if(c > h0 + 1e-12 && c < h[i] - 1e-12) cuts.push_back(c);
+      cuts.push_back(h[i]);
+      for(std::size_t j = 0; j + 1 < cuts.size(); j++) {
+        if(cuts[j] < a - 1e-12 || cuts[j + 1] > b + 1e-12) continue;
+        ne1.push_back(std::max(
+          1, (int)std::lround(ne[i] * (cuts[j + 1] - cuts[j]) / (h[i] - h0))));
+        h1.push_back((cuts[j + 1] - a) / (b - a));
+      }
+      h0 = h[i];
+    }
+    if(h1.empty()) { // (a copy only uses the end)
+      ne1.push_back(1);
+      h1.push_back(1.);
+    }
+    h1.back() = 1.;
+  }
+
+} // namespace
+
+std::vector<int> GModel::addAutomaticExtrusionConstraints(
+  const std::vector<int> &regionTags, const std::vector<int> &sourceTags,
+  const std::vector<int> &numElements, const std::vector<double> &heights,
+  bool recombine)
+{
+  std::vector<GRegion *> regs;
+  if(regionTags.empty()) regs.insert(regs.end(), firstRegion(), lastRegion());
+  for(auto t : regionTags) {
+    GRegion *r = getRegionByTag(t);
+    if(r)
+      regs.push_back(r);
+    else
+      Msg::Error("Unknown volume %d for automatic extrusion", t);
+  }
+  std::set<int> sources(sourceTags.begin(), sourceTags.end());
+
+  // the possible sweeps of each volume
+  std::vector<std::vector<sweep>> cand(regs.size());
+  for(std::size_t i = 0; i < regs.size(); i++) {
+    GRegion *r = regs[i];
+    if(r->meshAttributes.extrude ||
+       r->meshAttributes.method == MESH_TRANSFINITE)
+      continue;
+    std::vector<sweep> all;
+    for(auto s : r->faces())
+      for(auto t : r->faces()) {
+        sweep sw;
+        if(findSweep(r, s, t, sw)) all.push_back(sw);
+      }
+    std::string list;
+    for(auto &sw : all)
+      list += " " + std::to_string(sw.source->tag()) + "->" +
+              std::to_string(sw.target->tag());
+    Msg::Debug("Volume %d: %zu possible sweeps:%s", r->tag(), all.size(),
+               list.c_str());
+    // the given sources, if one of them can be
+    std::vector<sweep> given;
+    for(auto &sw : all)
+      if(sources.count(sw.source->tag())) given.push_back(sw);
+    cand[i] = given.empty() ? all : given;
+  }
+
+  // choose the sweeps one at a time: the ones agreeing with most of the
+  // sweeps already chosen first (shared lateral faces and links must be swept
+  // the same way, and a face can be the target of one sweep only), then those
+  // of the volumes with the fewest possible sweeps left (their neighbours then
+  // follow them), then the sweeps with the fewest stations (a sweep across a
+  // profile cut by many sections is worse than along it), then the shortest
+  // links; the roles are stored by dimension
+  // and tag (GEntityPtrLessThan only compares the tags). A first choice can
+  // lock its neighbours out: the choices are made again from each possible
+  // first sweep (for not too many), keeping those sweeping the most volumes.
+  auto key = [](GEntity *e) { return std::make_pair(e->dim(), e->tag()); };
+  std::map<std::pair<int, int>, role> assigned;
+  std::vector<sweep> chosen;
+  std::vector<bool> done(regs.size(), false);
+  auto choose = [&](int firstVolume, int firstSweep) {
+    assigned.clear();
+    chosen.clear();
+    done.assign(regs.size(), false);
+    std::map<GFace *, GFace *, GEntityPtrLessThan> copiedFrom;
+    while(true) {
+      int best = -1, bestShared = -1, bestLeft = 0, bestStations = 0;
+      double bestLength = 0.;
+      const sweep *bestSweep = nullptr;
+      for(std::size_t i = 0; i < regs.size(); i++) {
+        if(done[i]) continue;
+        if(firstVolume >= 0 && chosen.empty() && (int)i != firstVolume)
+          continue;
+        std::vector<std::pair<const sweep *, int>> okSweeps;
+        for(std::size_t c = 0; c < cand[i].size(); c++) {
+          const sweep &sw = cand[i][c];
+          if(firstVolume >= 0 && chosen.empty() && (int)c != firstSweep)
+            continue;
+          std::vector<std::pair<GEntity *, role>> r;
+          roles(sw, r);
+          bool ok = true;
+          int shared = 0;
+          for(auto &e : r) {
+            auto it = assigned.find(key(e.first));
+            if(it == assigned.end()) {
+              if(hasExtrusion(e.first)) ok = false;
+              continue;
+            }
+            if(it->second == e.second)
+              shared++;
+            else
+              ok = false;
+          }
+          // the source curves and the source must not be swept themselves,
+          // but the source can be the target of another sweep, unless it leads
+          // back to the target (a cycle)
+          for(auto &L : sw.lateral)
+            if(L.b0 == 0.)
+              for(auto c : L.bottom.curves) {
+                auto it = assigned.find(key(c));
+                if(it != assigned.end() && it->second.mode == EXTRUDED_ENTITY)
+                  ok = false;
+              }
+          auto it = assigned.find(key(sw.source));
+          if(it != assigned.end()) {
+            if(it->second.mode == EXTRUDED_ENTITY) ok = false;
+            for(GFace *f = sw.source; f && ok;) {
+              auto c = copiedFrom.find(f);
+              f = (c == copiedFrom.end()) ? nullptr : c->second;
+              if(f == sw.target) ok = false;
+            }
+            if(ok) shared++;
+          }
+          if(ok) okSweeps.push_back({&sw, shared});
+        }
+        int left = okSweeps.size();
+        for(auto &o : okSweeps) {
+          const sweep &sw = *o.first;
+          int shared = o.second;
+          int st = sw.stations.size();
+          if(!bestSweep || shared > bestShared ||
+             (shared == bestShared &&
+              (left < bestLeft ||
+               (left == bestLeft &&
+                (st < bestStations ||
+                 (st == bestStations && sw.linkLength < bestLength)))))) {
+            best = i;
+            bestShared = shared;
+            bestLeft = left;
+            bestStations = st;
+            bestLength = sw.linkLength;
+            bestSweep = &sw;
+          }
+        }
+      }
+      if(!bestSweep) break;
+      done[best] = true;
+      std::vector<std::pair<GEntity *, role>> r;
+      roles(*bestSweep, r);
+      for(auto &e : r) assigned[key(e.first)] = e.second;
+      copiedFrom[bestSweep->target] = bestSweep->source;
+      chosen.push_back(*bestSweep);
+    }
+  };
+  choose(-1, -1);
+  std::size_t total = 0;
+  for(auto &c : cand) total += c.size();
+  int bestVolume = -1, bestSweep = -1;
+  std::size_t bestCount = chosen.size();
+  if(total <= 200) {
+    for(std::size_t i = 0; i < regs.size(); i++)
+      for(std::size_t c = 0; c < cand[i].size(); c++) {
+        if(bestCount == regs.size()) break;
+        choose(i, c);
+        if(chosen.size() > bestCount) {
+          bestCount = chosen.size();
+          bestVolume = i;
+          bestSweep = c;
+        }
+      }
+  }
+  choose(bestVolume, bestSweep);
+  for(std::size_t i = 0; i < regs.size(); i++) {
+    if(done[i] || cand[i].empty()) continue;
+    Msg::Info("Volume %d not swept: its sweeps conflict with those of its "
+              "neighbours",
+              regs[i]->tag());
+    for(auto &sw : cand[i]) {
+      std::vector<std::pair<GEntity *, role>> r;
+      roles(sw, r);
+      for(auto &e : r) {
+        auto it = assigned.find(key(e.first));
+        if(it != assigned.end() && !(it->second == e.second))
+          Msg::Debug(" - from surface %d to %d: entity (%d, %d) swept "
+                     "differently",
+                     sw.source->tag(), sw.target->tag(), e.first->dim(),
+                     e.first->tag());
+      }
+    }
+  }
+  if(chosen.empty()) {
+    Msg::Info("No volume can be meshed by extrusion");
+    return {};
+  }
+
+  // the number of elements: given, or from the mesh sizes along the links,
+  // the same for the sweeps sharing links
+  std::vector<int> group(chosen.size());
+  for(std::size_t i = 0; i < chosen.size(); i++) group[i] = i;
+  std::function<int(int)> find = [&](int i) {
+    return group[i] == i ? i : group[i] = find(group[i]);
+  };
+  std::map<GEdge *, int, GEntityPtrLessThan> linkOwner;
+  for(std::size_t i = 0; i < chosen.size(); i++)
+    for(auto &l : chosen[i].link)
+      for(auto c : l.second.c.curves) {
+        auto it = linkOwner.find(c);
+        if(it == linkOwner.end())
+          linkOwner[c] = i;
+        else
+          group[find(i)] = find(it->second);
+      }
+  std::map<int, int> groupLayers;
+  if(numElements.empty()) {
+    for(std::size_t i = 0; i < chosen.size(); i++) {
+      int &n = groupLayers[find(i)];
+      n = std::max(n, numLayers(chosen[i]));
     }
   }
 
-  return true;
+  std::vector<int> tags;
+  for(std::size_t i = 0; i < chosen.size(); i++) {
+    const sweep &sw = chosen[i];
+    auto law = std::make_shared<sweepLaw>(sw);
+    std::vector<int> ne = numElements;
+    std::vector<double> h = heights;
+    if(ne.empty()) ne.push_back(groupLayers[find(i)]);
+    if(h.empty()) {
+      for(std::size_t k = 0; k < ne.size(); k++)
+        h.push_back((k + 1.) / ne.size());
+    }
+    std::vector<std::pair<GEntity *, role>> r;
+    roles(sw, r);
+    for(auto &e : r) {
+      if(hasExtrusion(e.first)) continue; // shared with a previous sweep
+      ExtrudeParams *ep = new ExtrudeParams(e.second.mode);
+      ep->fillSweep(law, e.second.a, e.second.b);
+      ep->geo.Source = e.second.source->tag();
+      ep->geo.chain = e.second.chain;
+      ep->mesh.ExtrudeMesh = true;
+      restrictLayers(ne, h, sw.stations,
+                     e.second.mode == COPIED_ENTITY ? 0. : e.second.a,
+                     e.second.b, ep->mesh.NbElmLayer, ep->mesh.hLayer);
+      ep->mesh.NbLayer = ep->mesh.hLayer.size();
+      ep->mesh.Recombine = recombine;
+      if(e.first->dim() == 1)
+        static_cast<GEdge *>(e.first)->meshAttributes.extrude = ep;
+      else if(e.first->dim() == 2)
+        static_cast<GFace *>(e.first)->meshAttributes.extrude = ep;
+      else
+        static_cast<GRegion *>(e.first)->meshAttributes.extrude = ep;
+    }
+    int n = std::accumulate(ne.begin(), ne.end(), 0);
+    Msg::Info("Volume %d meshed by extrusion from surface %d to surface %d "
+              "(%d element%s%s)",
+              sw.region->tag(), sw.source->tag(), sw.target->tag(), n,
+              n > 1 ? "s" : "",
+              sw.stations.empty() ? "" : ", through intermediate sections");
+    tags.push_back(sw.region->tag());
+  }
+  return tags;
 }

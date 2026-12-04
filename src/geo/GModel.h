@@ -908,11 +908,13 @@ public:
     return _curvatures;
   }
 
-  // reverse engineering of extruded shapes
-  bool addAutomaticExtrusionConstraints(const std::vector<int> &numElements,
-                                        const std::vector<double> &heights,
-                                        const bool recombine,
-                                        const std::vector<int> &regionTag);
+  // mesh by extrusion the volumes (all if regionTags is empty) that are sweeps
+  // of one of their faces, preferably one of sourceTags, with numElements
+  // layers (from the mesh sizes if empty); return the tags of these volumes
+  std::vector<int> addAutomaticExtrusionConstraints(
+    const std::vector<int> &regionTags, const std::vector<int> &sourceTags,
+    const std::vector<int> &numElements, const std::vector<double> &heights,
+    bool recombine);
 
   // get additional attributes
   std::map<std::string, std::vector<std::string>> &getAttributes()

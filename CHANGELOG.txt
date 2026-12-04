@@ -30,10 +30,12 @@ and offsets; OpenCASCADE pipes now start at the extruded entities instead of
 copies of them; numeric options that take one of a few values (algorithms,
 display types, ...) can now be set by the name of the value, in scripts, with
 the API and on the command line (e.g. Mesh.Algorithm = "delquad"); -quad now
-generates quadrangle-only meshes with the packing of parallelograms; improved
-export of views on several meshes (one file per mesh, plus a name.ext.geo script
-to read them back); the Extend mesh size field is now
-applied per entity and takes an element growth rate as input; rewritten
+generates quadrangle-only meshes with the packing of parallelograms; new
+automatic extruded meshes for the volumes that are sweeps of one of their
+surfaces, whatever the motion (mesh/setExtrudedAutomatic, Extrude { Volume{...};
+... }, -autoextrude); improved export of views on several meshes (one file per
+mesh, plus a name.ext.geo script to read them back); the Extend mesh size field
+is now applied per entity and takes an element growth rate as input; rewritten
 AutomaticMeshSizeField using a self-contained octree implementation; improved
 XAO export that preserves entity tags; new VTK/Paraview IO for meshes and
 post-processing views; new Curvature Curve/Surface, CreateMeshEdges/Faces and

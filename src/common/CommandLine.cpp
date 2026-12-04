@@ -85,6 +85,10 @@ std::vector<std::pair<std::string, std::string> > GetUsage()
                  "then exit"));
   s.push_back(mp("-reclassify angle", "Reclassify surface mesh, then exit"));
   s.push_back(mp("-reparam angle", "Reparametrize surface mesh, then exit"));
+  s.push_back(mp("-autoextrude",
+                 "Mesh by extrusion the volumes that are "
+                 "sweeps of one of their surfaces, with layers from the mesh "
+                 "sizes"));
   s.push_back(mp("-quad", "Generate a full-quad surface mesh (sets "
                  "Mesh.Algorithm=9, Mesh.RecombineAll=1, "
                  "Mesh.RecombinationAlgorithm=3 (2 without Blossom); the "
@@ -358,7 +362,7 @@ static bool GetGeometryOption(const std::vector<std::string> &argv,
       if(exitOnError) Msg::Exit(1);
     }
   }
-  else if(argv[i] == "-autoex") { // FIXME: temporary for auto-extrude testing
+  else if(argv[i] == "-autoextrude") {
     CTX::instance()->geom.autoExtrude = 1;
     i++;
   }

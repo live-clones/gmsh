@@ -3843,7 +3843,26 @@ Extrude :
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($3, inDimTags);
       bool r = true;
-      if($7[0] == 1 || $7[0] == 2){ // pipe or offset, with extruded meshes
+      std::vector<int> regions, sources;
+      for(auto &dt : inDimTags) {
+        if(dt.first == 3) regions.push_back(dt.second);
+        else if(dt.first == 2) sources.push_back(dt.second);
+      }
+      if($7[0] == 0 && !regions.empty()){
+        // volumes: mesh by extrusion those that are sweeps of one of their
+        // surfaces, from the given surfaces if they can be
+        syncCAD();
+        std::vector<int> n, tags;
+        std::vector<double> h;
+        if(extr.mesh.ExtrudeMesh) {
+          n = extr.mesh.NbElmLayer;
+          h = extr.mesh.hLayer;
+        }
+        tags = GModel::current()->addAutomaticExtrusionConstraints
+          (regions, sources, n, h, extr.mesh.Recombine);
+        for(auto t : tags) outDimTags.push_back(std::make_pair(3, t));
+      }
+      else if($7[0] == 1 || $7[0] == 2){ // pipe or offset, with extruded meshes
         if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
           if($7[0] == 1)
             r = GModel::current()->getOCCInternals()->addPipe

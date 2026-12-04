@@ -1751,6 +1751,31 @@ GMSH_API void gmshModelMeshSetTransfiniteAutomatic(const int * dimTags, const si
                                                    const int recombine,
                                                    int * ierr);
 
+/* Set extrusion meshing constraints on the volumes in `dimTags', given as a
+ * vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty) that
+ * are sweeps of one of their surfaces to another one: volumes whose other
+ * surfaces all have 4 sides, joining a part of the boundary of the first
+ * surface (the source) to a part of the boundary of the second (the target),
+ * whatever the motion between them (translation, rotation, twist, scaling or
+ * any deformation). The points imprinted on one of the surfaces only are
+ * accepted on the source, and on the target where they face points of the
+ * source; the other surfaces can also be cut along the sweep by sections
+ * (e.g. the side of a pipe along several curves). These volumes are then
+ * meshed in layers, the target surface with a copy of the mesh of the source.
+ * The surfaces in `dimTags' are used as sources when they can be; otherwise
+ * the source of a volume is chosen to agree with its neighbours, then to have
+ * the shortest sweep. If `numElements' is not empty, it gives the number of
+ * elements in each layer, and `heights' the cumulative heights of the layers
+ * (as in `extrude'); otherwise the number of elements follows the mesh sizes
+ * along the sweep. If `recombine' is set, the layers are made of prisms or
+ * hexahedra. Return the tags `tags' of the volumes meshed by extrusion. */
+GMSH_API void gmshModelMeshSetExtrudedAutomatic(int ** tags, size_t * tags_n,
+                                                const int * dimTags, const size_t dimTags_n,
+                                                const int * numElements, const size_t numElements_n,
+                                                const double * heights, const size_t heights_n,
+                                                const int recombine,
+                                                int * ierr);
+
 /* Set a recombination meshing constraint on the model entity of dimension
  * `dim' and tag `tag'. Currently only entities of dimension 2 (to recombine
  * triangles into quadrangles) are supported; `angle' specifies the threshold

@@ -82,17 +82,22 @@ createQuaTri(std::vector<MVertex *> &v, GFace *to,
   }
 }
 
+// (inner: the nodes of the points between the curves of a chain, whose paths
+// are inside the surface too)
 static void
 extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
-            std::set<std::pair<MVertex *, MVertex *> > *constrainedEdges)
+            std::set<std::pair<MVertex *, MVertex *>> *constrainedEdges,
+            const std::vector<MVertex *> &inner = std::vector<MVertex *>())
 {
   ExtrudeParams *ep = to->meshAttributes.extrude;
 
   // create vertices (if the edges are constrained, they already exist)
   if(!constrainedEdges) {
-    for(std::size_t i = 0; i < from->mesh_vertices.size(); i++) {
+    std::vector<MVertex *> nodes = from->mesh_vertices;
+    nodes.insert(nodes.end(), inner.begin(), inner.end());
+    for(std::size_t i = 0; i < nodes.size(); i++) {
       std::vector<MVertex *> extruded_vertices;
-      MVertex *v = from->mesh_vertices[i];
+      MVertex *v = nodes[i];
       MEdgeVertex *mv = dynamic_cast<MEdgeVertex *>(v);
       if(mv) mv->bl_data = new MVertexBoundaryLayerData();
       for(int j = 0; j < ep->mesh.NbLayer; j++) {
@@ -311,20 +316,35 @@ int MeshExtrudedSurface(
   pos.insert(embedded);
 
   if(ep->geo.Mode == EXTRUDED_ENTITY) {
-    // surface is extruded from a curve
-    GEdge *from = gf->model()->getEdgeByTag(std::abs(ep->geo.Source));
-    if(!from) {
-      Msg::Error("Unknown source curve %d for extrusion", ep->geo.Source);
-      return 0;
+    // surface is extruded from a curve, or from a chain of curves
+    std::vector<int> sources = ep->geo.chain;
+    if(sources.empty()) sources.push_back(ep->geo.Source);
+    for(auto t : sources) {
+      GEdge *from = gf->model()->getEdgeByTag(std::abs(t));
+      if(!from) {
+        Msg::Error("Unknown source curve %d for extrusion", t);
+        return 0;
+      }
+      if(!extrudableMesh(from)) return 0;
+      // after a full turn the last layer is the source curve, which need not
+      // bound the surface
+      pos.insert(from->mesh_vertices);
+      if(from->getBeginVertex())
+        pos.insert(from->getBeginVertex()->mesh_vertices);
+      if(from->getEndVertex()) pos.insert(from->getEndVertex()->mesh_vertices);
     }
-    if(!extrudableMesh(from)) return 0;
-    // after a full turn the last layer is the source curve, which need not
-    // bound the surface
-    pos.insert(from->mesh_vertices);
-    if(from->getBeginVertex())
-      pos.insert(from->getBeginVertex()->mesh_vertices);
-    if(from->getEndVertex()) pos.insert(from->getEndVertex()->mesh_vertices);
-    extrudeMesh(from, gf, pos, constrainedEdges);
+    // the nodes of the points between the curves of a chain
+    std::vector<MVertex *> inner;
+    for(std::size_t k = 0; k + 1 < sources.size(); k++) {
+      GEdge *e = gf->model()->getEdgeByTag(std::abs(sources[k]));
+      GVertex *v = (sources[k] > 0) ? e->getEndVertex() : e->getBeginVertex();
+      if(v)
+        inner.insert(inner.end(), v->mesh_vertices.begin(),
+                     v->mesh_vertices.end());
+    }
+    for(std::size_t k = 0; k < sources.size(); k++)
+      extrudeMesh(gf->model()->getEdgeByTag(std::abs(sources[k])), gf, pos,
+                  constrainedEdges, k ? std::vector<MVertex *>() : inner);
   }
   else {
     // surface is a copy of another surface (the "top" of the extrusion)

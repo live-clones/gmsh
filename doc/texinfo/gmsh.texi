@@ -4129,6 +4129,29 @@ Offset both the geometry and the mesh of surfaces along their normal
 (@pxref{Extrusions}). The @var{layers} option is defined as above. Only
 available with the OpenCASCADE geometry kernel.
 
+@item Extrude @{ Volume @{ @var{expression-list} @}; < Surface @{ @var{expression-list} @}; > @var{layers} @}
+Extrude the mesh of the volumes that are sweeps of one of their surfaces
+to another, without changing the geometry: volumes whose other surfaces
+all have 4 sides, joining a part of the boundary of the first surface
+(the source) to a part of the boundary of the second (the target),
+whatever the motion between them (translation, rotation, twist, scaling
+or any deformation). The points imprinted on one of the surfaces only
+(as often in CAD files) are accepted on the source, and on the target
+where they face points of the source; the other surfaces can also be
+cut along the sweep by sections (e.g. the side of a pipe along several
+curves). These
+volumes are meshed in layers, the target with a copy of the mesh of the
+source, the nodes inside following the shape of the volume. The
+surfaces in the list are used as sources when they can be; otherwise
+the source of a volume is chosen to agree with its neighbours, then to
+have the shortest sweep. The @var{layers} option is defined as above;
+without @code{Layers}, the number of elements follows the mesh sizes
+along the sweep. Volumes that are not sweeps are left to the 3D mesh
+algorithm. The command applies to the model as it is when it is read;
+it returns the volumes meshed by extrusion. See also
+@code{gmsh/model/mesh/setExtrudedAutomatic} in the API, and the
+@code{-autoextrude} command-line switch.
+
 @item Extrude @{ Surface @{ @var{expression-list} @}; @var{layers} < Using Index[@var{expr}]; > < Using View[@var{expr}]; > < ScaleLastLayer; > @}
 Extrude a ``topological'' boundary layer from the specified surfaces. If
 no view is specified, the mesh of the boundary layer entities is created

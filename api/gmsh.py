@@ -5166,6 +5166,56 @@ class model:
         set_transfinite_automatic = setTransfiniteAutomatic
 
         @staticmethod
+        def setExtrudedAutomatic(dimTags=[], numElements=[], heights=[], recombine=True):
+            """
+            gmsh.model.mesh.setExtrudedAutomatic(dimTags=[], numElements=[], heights=[], recombine=True)
+
+            Set extrusion meshing constraints on the volumes in `dimTags', given as a
+            vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty) that
+            are sweeps of one of their surfaces to another one: volumes whose other
+            surfaces all have 4 sides, joining a part of the boundary of the first
+            surface (the source) to a part of the boundary of the second (the target),
+            whatever the motion between them (translation, rotation, twist, scaling or
+            any deformation). The points imprinted on one of the surfaces only are
+            accepted on the source, and on the target where they face points of the
+            source; the other surfaces can also be cut along the sweep by sections
+            (e.g. the side of a pipe along several curves). These volumes are then
+            meshed in layers, the target surface with a copy of the mesh of the source.
+            The surfaces in `dimTags' are used as sources when they can be; otherwise
+            the source of a volume is chosen to agree with its neighbours, then to have
+            the shortest sweep. If `numElements' is not empty, it gives the number of
+            elements in each layer, and `heights' the cumulative heights of the layers
+            (as in `extrude'); otherwise the number of elements follows the mesh sizes
+            along the sweep. If `recombine' is set, the layers are made of prisms or
+            hexahedra. Return the tags `tags' of the volumes meshed by extrusion.
+
+            Return `tags'.
+
+            Types:
+            - `tags': vector of integers
+            - `dimTags': vector of pairs of integers
+            - `numElements': vector of integers
+            - `heights': vector of doubles
+            - `recombine': boolean
+            """
+            api_tags_, api_tags_n_ = POINTER(c_int)(), c_size_t()
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            api_numElements_, api_numElements_n_ = _ivectorint(numElements)
+            api_heights_, api_heights_n_ = _ivectordouble(heights)
+            ierr = c_int()
+            lib.gmshModelMeshSetExtrudedAutomatic(
+                byref(api_tags_), byref(api_tags_n_),
+                api_dimTags_, api_dimTags_n_,
+                api_numElements_, api_numElements_n_,
+                api_heights_, api_heights_n_,
+                c_int(bool(recombine)),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return _ovectorint(api_tags_, api_tags_n_.value)
+        set_extruded_automatic = setExtrudedAutomatic
+
+        @staticmethod
         def setRecombine(dim, tag, angle=45.):
             """
             gmsh.model.mesh.setRecombine(dim, tag, angle=45.)

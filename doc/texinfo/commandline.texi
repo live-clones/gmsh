@@ -30,6 +30,8 @@ Perform barycentric mesh refinement, then exit
 Reclassify surface mesh, then exit
 @item -reparam angle
 Reparametrize surface mesh, then exit
+@item -autoextrude
+Mesh by extrusion the volumes that are sweeps of one of their surfaces, with layers from the mesh sizes
 @item -quad
 Generate a full-quad surface mesh (sets Mesh.Algorithm=9, Mesh.RecombineAll=1, Mesh.RecombinationAlgorithm=3 (2 without Blossom); the options given after it override these)
 @item -hybrid

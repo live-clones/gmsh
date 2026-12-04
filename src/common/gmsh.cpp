@@ -5532,6 +5532,30 @@ GMSH_API void gmsh::model::mesh::setTransfiniteAutomatic(
 #endif
 }
 
+GMSH_API void gmsh::model::mesh::setExtrudedAutomatic(
+  std::vector<int> &tags, const vectorpair &dimTags,
+  const std::vector<int> &numElements, const std::vector<double> &heights,
+  const bool recombine)
+{
+  if(!_checkInit()) return;
+  tags.clear();
+  std::vector<int> regions, sources;
+  for(auto &dt : dimTags) {
+    if(dt.first == 3)
+      regions.push_back(dt.second);
+    else if(dt.first == 2)
+      sources.push_back(dt.second);
+  }
+  // only surfaces: all the volumes, swept from them when they can be
+  if(!dimTags.empty() && regions.empty()) {
+    for(auto it = GModel::current()->firstRegion();
+        it != GModel::current()->lastRegion(); ++it)
+      regions.push_back((*it)->tag());
+  }
+  tags = GModel::current()->addAutomaticExtrusionConstraints(
+    regions, sources, numElements, heights, recombine);
+}
+
 GMSH_API void gmsh::model::mesh::setRecombine(const int dim, const int tag,
                                               const double angle)
 {

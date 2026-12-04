@@ -140,7 +140,8 @@ struct contextGeometryOptions {
   int extrudeSplinePoints, extrudeReturnLateral;
   std::string pipeDefaultTrihedron;
   int autoCoherence;
-  int autoExtrude; // FIXME: temporary for auto-extrude testing
+  // mesh by extrusion the volumes that are sweeps (-autoextrude)
+  int autoExtrude;
   double tolerance, toleranceBoolean, snap[3], transform[3][3], offset[3];
   double discreteTolerance;
   int occAutoFix, occAutoEmbed, occFastUnbind;

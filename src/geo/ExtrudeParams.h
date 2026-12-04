@@ -65,6 +65,9 @@ public:
     double axe[3], pt[3], angle;
     // SWEEP: the part [range[0], range[1]] of the sweep the entity spans
     double range[2];
+    // SWEEP: the source as a chain of curves (signed tags, in order), if
+    // several, for a surface extruded from them or a curve copied from them
+    std::vector<int> chain;
   } geo;
   // SWEEP: the motion, shared by the entities of the sweep
   std::shared_ptr<ExtrudeLaw> law;

@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <algorithm>
 #include <set>
 #include "GModel.h"
 #include "MLine.h"
@@ -35,11 +36,17 @@ static void extrudeMesh(GVertex *from, GEdge *to)
       if(j != ep->mesh.NbLayer - 1 || k != ep->mesh.NbElmLayer[j] - 1) {
         Range<double> r = to->parBounds(0);
         double t = r.low() + ep->u(j, k + 1) * (r.high() - r.low());
+        // (a sweep need not follow the parametrization of the curve)
+        if(ep->geo.Type == SWEEP) t = to->parFromPoint(SPoint3(x, y, z));
         MEdgeVertex *newv = new MEdgeVertex(x, y, z, to, t);
         to->mesh_vertices.push_back(newv);
       }
     }
   }
+  // the nodes are stored from the begin point of the curve (it can be the end
+  // of the extrusion, e.g. for automatic extrusions)
+  if(to->getBeginVertex() != from && to->getEndVertex() == from)
+    std::reverse(to->mesh_vertices.begin(), to->mesh_vertices.end());
   createElements(to);
 }
 
@@ -94,11 +101,55 @@ static void copyMesh(GEdge *from, GEdge *to)
     double u;
     v->getParameter(0, u);
     double newu = (direction > 0) ? u : (u_max - u + u_min);
+    // (a sweep need not keep the parametrization of the curve)
+    if(ep->geo.Type == SWEEP) newu = to->parFromPoint(SPoint3(x, y, z));
     MEdgeVertex *newv = new MEdgeVertex(x, y, z, to, newu);
     to->mesh_vertices.push_back(newv);
   }
 #endif
 
+  createElements(to);
+}
+
+// the copy of the mesh of a chain of curves (signed tags, in order): their
+// nodes and the nodes of the points between them, in order
+static void copyChainMesh(const std::vector<GEdge *> &chain,
+                          const std::vector<int> &signs, GEdge *to)
+{
+  ExtrudeParams *ep = to->meshAttributes.extrude;
+  std::vector<MVertex *> nodes;
+  for(std::size_t c = 0; c < chain.size(); c++) {
+    GEdge *e = chain[c];
+    std::vector<MVertex *> n;
+    for(int i = 0; i < (int)e->lines.size() - 1; i++)
+      n.push_back(e->lines[i]->getVertex(1));
+    if(signs[c] < 0) std::reverse(n.begin(), n.end());
+    nodes.insert(nodes.end(), n.begin(), n.end());
+    if(c + 1 < chain.size()) {
+      GVertex *v = (signs[c] > 0) ? e->getEndVertex() : e->getBeginVertex();
+      if(v && !v->mesh_vertices.empty()) nodes.push_back(v->mesh_vertices[0]);
+    }
+  }
+  // the copy goes the way the start of the chain is taken to
+  GVertex *start =
+    (signs[0] > 0) ? chain[0]->getBeginVertex() : chain[0]->getEndVertex();
+  if(start && !start->mesh_vertices.empty()) {
+    MVertex *v = start->mesh_vertices[0];
+    double x = v->x(), y = v->y(), z = v->z();
+    ep->Extrude(ep->mesh.NbLayer - 1, ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1],
+                x, y, z);
+    SPoint3 p(x, y, z);
+    if(p.distance(to->getEndVertex()->xyz()) <
+       p.distance(to->getBeginVertex()->xyz()))
+      std::reverse(nodes.begin(), nodes.end());
+  }
+  for(auto v : nodes) {
+    double x = v->x(), y = v->y(), z = v->z();
+    ep->Extrude(ep->mesh.NbLayer - 1, ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1],
+                x, y, z);
+    double u = to->parFromPoint(SPoint3(x, y, z));
+    to->mesh_vertices.push_back(new MEdgeVertex(x, y, z, to, u));
+  }
   createElements(to);
 }
 
@@ -145,6 +196,25 @@ int MeshExtrudedCurve(GEdge *ge)
       return 0;
     }
     extrudeMesh(from, ge);
+  }
+  else if(!ep->geo.chain.empty()) {
+    // curve is a copy of a chain of curves
+    std::vector<GEdge *> chain;
+    std::vector<int> signs;
+    for(auto t : ep->geo.chain) {
+      GEdge *from = ge->model()->getEdgeByTag(std::abs(t));
+      if(!from) {
+        Msg::Error("Unknown source curve %d for extrusion", t);
+        return 0;
+      }
+      if(from->geomType() != GEntity::DiscreteCurve &&
+         from->meshStatistics.status != GEdge::DONE)
+        return 1; // cannot mesh this curve yet: will do it later
+      if(!extrudableMesh(from)) return 0;
+      chain.push_back(from);
+      signs.push_back(t > 0 ? 1 : -1);
+    }
+    copyChainMesh(chain, signs, ge);
   }
   else {
     GEdge *from = ge->model()->getEdgeByTag(std::abs(ep->geo.Source));

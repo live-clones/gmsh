@@ -4536,6 +4536,51 @@ end
 const set_transfinite_automatic = setTransfiniteAutomatic
 
 """
+    gmsh.model.mesh.setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true)
+
+Set extrusion meshing constraints on the volumes in `dimTags`, given as a vector
+of (dim, tag) pairs (on all the volumes if `dimTags` is empty) that are sweeps
+of one of their surfaces to another one: volumes whose other surfaces all have 4
+sides, joining a part of the boundary of the first surface (the source) to a
+part of the boundary of the second (the target), whatever the motion between
+them (translation, rotation, twist, scaling or any deformation). The points
+imprinted on one of the surfaces only are accepted on the source, and on the
+target where they face points of the source; the other surfaces can also be cut
+along the sweep by sections (e.g. the side of a pipe along several curves).
+These volumes are then meshed in layers, the target surface with a copy of the
+mesh of the source. The surfaces in `dimTags` are used as sources when they can
+be; otherwise the source of a volume is chosen to agree with its neighbours,
+then to have the shortest sweep. If `numElements` is not empty, it gives the
+number of elements in each layer, and `heights` the cumulative heights of the
+layers (as in `extrude`); otherwise the number of elements follows the mesh
+sizes along the sweep. If `recombine` is set, the layers are made of prisms or
+hexahedra. Return the tags `tags` of the volumes meshed by extrusion.
+
+Return `tags`.
+
+Types:
+ - `tags`: vector of integers
+ - `dimTags`: vector of pairs of integers
+ - `numElements`: vector of integers
+ - `heights`: vector of doubles
+ - `recombine`: boolean
+"""
+function setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true)
+    api_tags_ = Ref{Ptr{Cint}}()
+    api_tags_n_ = Ref{Csize_t}()
+    api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
+    api_dimTags_n_ = length(api_dimTags_)
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshSetExtrudedAutomatic, gmsh.lib), Cvoid,
+          (Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Ptr{Cint}),
+          api_tags_, api_tags_n_, api_dimTags_, api_dimTags_n_, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    tags = unsafe_wrap(Array, api_tags_[], api_tags_n_[], own = true)
+    return tags
+end
+const set_extruded_automatic = setExtrudedAutomatic
+
+"""
     gmsh.model.mesh.setRecombine(dim, tag, angle = 45.)
 
 Set a recombination meshing constraint on the model entity of dimension `dim`
