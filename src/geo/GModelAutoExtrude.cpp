@@ -1224,6 +1224,8 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   const std::vector<int> &numElements, const std::vector<double> &heights,
   bool recombine)
 {
+  Msg::Info("Setting automatic extrusion constraints...");
+
   std::vector<GRegion *> regs;
   if(regionTags.empty()) regs.insert(regs.end(), firstRegion(), lastRegion());
   for(auto t : regionTags) {
@@ -1636,5 +1638,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     else
       static_cast<GRegion *>(e.first)->meshAttributes.extrude = ep;
   }
+  Msg::Info("Done setting automatic extrusion constraints");
+
   return tags;
 }

@@ -1258,7 +1258,7 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
       ne += 1;
     }
   }
-  Msg::Debug("transfinite automatic: transfinite set on %li edges", ne);
+  Msg::Info("Transfinite constraints set on %li curves", ne);
 
   std::size_t nf = 0;
   for(GFace *gf : faces) {
@@ -1283,6 +1283,6 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
       }
     }
   }
-  Msg::Debug("transfinite automatic: transfinite set on %li faces", nf);
+  Msg::Info("Transfinite constraints set on %li surfaces", nf);
   return true;
 }
