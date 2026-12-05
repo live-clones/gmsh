@@ -87,23 +87,21 @@ and uses Eigen 5.0 by default; official binary builds now use FLTK 1.5-dev, OCC
   mesh/getBoundaryOverlapParent, mesh/getOverlapOverlappedEntity,
   mesh/writePartitions, mesh/setNodes, mesh/addPolygons, mesh/getPolygons,
   mesh/addPolyhedra, mesh/getPolyhedra, mesh/getPolytopeSimplices,
-  mesh/setPolytopeSimplices, mesh/createPolytopeSimplices,
-  mesh/getFacesByType, mesh/getElementFaceNodesByType,
-  mesh/setMetricCallback, mesh/removeMetricCallback, mesh/clearEdges,
-  mesh/clearFaces, geo/isSynchronized, occ/isSynchronized,
-  algorithm/refineTetrahedra, plugin/load, fltk/pick, discrete/addBox,
-  discrete/addSphere, discrete/addCylinder, discrete/addCone, discrete/addTorus,
-  discrete/addRectangle, discrete/addDisk,
-  discrete/addTriangulation, discrete/importShapes, discrete/fuse,
-  discrete/cut, discrete/intersect, discrete/fillet, discrete/remove,
-  discrete/synchronize, discrete/isSynchronized,
-  graphics/drawInCurrentContext
+  mesh/setPolytopeSimplices, mesh/createPolytopeSimplices, mesh/getFacesByType,
+  mesh/getElementFaceNodesByType, mesh/setMetricCallback,
+  mesh/removeMetricCallback, mesh/clearEdges, mesh/clearFaces,
+  geo/isSynchronized, occ/isSynchronized, algorithm/refineTetrahedra,
+  plugin/load, fltk/pick, discrete/addBox, discrete/addSphere,
+  discrete/addCylinder, discrete/addCone, discrete/addTorus,
+  discrete/addRectangle, discrete/addDisk, discrete/addTriangulation,
+  discrete/importShapes, discrete/fuse, discrete/cut, discrete/intersect,
+  discrete/fillet, discrete/remove, discrete/synchronize,
+  discrete/isSynchronized, graphics/drawInCurrentContext
 
 * Incompatible API changes: new optional arguments to mesh/optimize,
-  mesh/relocateNodes and occ/healShapes; new arguments to
-  mesh/classifySurfaces; new and/or modified arguments to mesh/getFaces and
-  mesh/getElementFaceNodes (use
-  getFacesByType and getElementFaceNodesByType for the old behavior),
+  mesh/relocateNodes and occ/healShapes; new arguments to mesh/classifySurfaces;
+  new and/or modified arguments to mesh/getFaces and mesh/getElementFaceNodes
+  (use getFacesByType and getElementFaceNodesByType for the old behavior),
   mesh/getAllFaces, mesh/addFaces; hierarchical basis function type keys
   (mesh/getKeys, mesh/getKeysForElement, mesh/getPeriodicKeys) are now 4 times
   the position of the function on its node, edge, face or element plus the type
@@ -114,8 +112,8 @@ and uses Eigen 5.0 by default; official binary builds now use FLTK 1.5-dev, OCC
   touching periodic curves and surfaces are oriented with the tags of the master
   nodes, so that mesh/getPeriodicKeys maps the keys of all the hierarchical
   function spaces one-to-one, to master keys at the end of the chains of
-  periodic entities, which are never periodic themselves);
-  mesh/getGhostElements takes a partition
+  periodic entities, which are never periodic themselves); mesh/getGhostElements
+  takes a partition
 
 4.15.2 (March 24, 2026): fixed issue in 3D structured CGNS output.
 
