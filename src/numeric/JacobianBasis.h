@@ -76,7 +76,6 @@ private:
 public:
   JacobianBasis(int elementTag, FuncSpaceData);
 
-  // Get methods
   inline int getJacOrder() const { return _data.getSpaceOrder(); }
   inline int getNumSamplingPnts() const { return numSamplingPnts; }
   inline int getNumSamplingPntsFast() const { return numSamplingPntsFast; }
@@ -85,7 +84,6 @@ public:
   inline int getNumPrimMapNodes() const { return numPrimMapNodes; }
   inline FuncSpaceData getFuncSpaceData() const { return _data; }
 
-  // Jacobian evaluation methods
   double getPrimNormals1D(const fullMatrix<double> &nodesXYZ,
                           fullMatrix<double> &result) const;
   double getPrimNormal2D(const fullMatrix<double> &nodesXYZ,

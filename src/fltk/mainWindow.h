@@ -10,7 +10,7 @@
 #include <FL/Fl_Double_Window.H>
 #include <FL/fl_ask.H>
 #include "windowPlacement.h"
-#include "paletteWindow.h"
+#include "graphicWindow.h"
 
 // The main graphic window, double buffered like the tool windows: drawn
 // straight to the screen it flickered on Windows and on X11 without a
@@ -22,8 +22,9 @@ public:
   // between light and dark meanwhile, see FlGui)
   inline static void (*focusHook)() = nullptr;
   mainWindow(int w, int h, bool nonModal, const char *l = nullptr,
-             int *offset = nullptr)
-    : gmshWindow(w, h, nonModal, l, offset)
+             int *offset = nullptr, int *keptW = nullptr,
+             int *keptH = nullptr)
+    : gmshWindow(w, h, nonModal, l, offset, keptW, keptH)
   {
   }
   virtual int handle(int event)

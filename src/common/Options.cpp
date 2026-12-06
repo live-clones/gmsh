@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <stdio.h>
 #include <algorithm>
+#include <cctype>
+#include <sstream>
 #include <limits>
 #include "GmshConfig.h"
 #include "GmshVersion.h"
@@ -49,26 +51,7 @@
 #include "drawContext.h"
 #endif
 
-#if defined(__EMSCRIPTEN__)
-#include <emscripten.h>
-#endif
-
-#if defined(HAVE_FLTK)
-#include "desktop.h"
-#include <FL/Fl_Tooltip.H>
-#include "FlGui.h"
-#include "drawContextFltk.h"
-#include "graphicWindow.h"
-#include "openglWindow.h"
-#include "optionWindow.h"
-#include "manipWindow.h"
-#include "contextWindow.h"
-#include "clippingWindow.h"
-#include "onelabGroup.h"
-#include "viewButton.h"
-#include "drawContextFltkStringTexture.h"
-#include "drawContextFltkEmbedded.h"
-#endif
+#include "GuiListener.h"
 
 // A colour that strings are drawn in has changed. The native font engine
 // keeps a texture of every string, in the colour it was drawn in, so they
@@ -77,24 +60,22 @@
 // GUI or from a script.
 static void stringColorsChanged()
 {
-#if defined(HAVE_FLTK)
+#if defined(HAVE_OPENGL)
   drawContext::global()->resetFontTextures();
 #endif
 }
 
-// General routines for string options
-
-// an option set by its name for the graphical interface (GMSH_GUI): the
-// widgets bound to it show its new value (see optionWindow::showOption(); the
-// option functions that do more for the interface do it themselves)
-static void showInGui(int action, const char *category, int num,
-                      const char *name)
+// the names of a choice, separated by spaces
+static std::vector<std::string> choiceNames(const OptionChoice &c)
 {
-#if defined(HAVE_FLTK)
-  if((action & GMSH_GUI) && FlGui::available())
-    FlGui::instance()->options->showOption(category, num, name);
-#endif
+  std::vector<std::string> names;
+  std::istringstream in(c.names);
+  std::string n;
+  while(in >> n) names.push_back(n);
+  return names;
 }
+
+// General routines for string options
 
 // The options of each category (see DefaultOptions.h): its name, its title in
 // the option files, the file of the reference manual that lists them, and its
@@ -148,6 +129,18 @@ bool StringOption(int action, const char *category, int num, const char *name,
   int i = 0;
   while(s[i].str && strcmp(s[i].str, name)) i++;
   if(!s[i].str) {
+    // a number option that takes one of a few values can be set by name
+    std::string option = std::string(category) + "." + name;
+    if((action & GMSH_SET) && !(action & GMSH_SET_DEFAULT) &&
+       OptionChoices.count(option)) {
+      double v;
+      if(!GetOptionChoiceValue(option, val, v)) {
+        Msg::Error("Unknown value '%s' for option '%s' (%s)", val.c_str(),
+                   option.c_str(), GetOptionChoiceNames(option).c_str());
+        return false;
+      }
+      return NumberOption(action, category, num, name, v, warnIfUnknown);
+    }
     if(warnIfUnknown)
       Msg::Error("Unknown string option '%s.%s'", category, name);
     return false;
@@ -159,7 +152,6 @@ bool StringOption(int action, const char *category, int num, const char *name,
     val = s[i].function(num, action | GMSH_SET, s[i].def);
   else
     val = s[i].function(num, action, val);
-  showInGui(action, category, num, name);
   return true;
 }
 
@@ -190,20 +182,19 @@ static void PrintStringOptions(int num, int level, int diff, int help,
   while(s[i].str) {
     if((s[i].level & level) && !(s[i].level & GMSH_DEPRECATED)) {
       if(!diff || s[i].function(num, GMSH_GET, "") != s[i].def) {
-        char tmp[1024];
-        sprintf(tmp, "%s%s = \"%s\";%s%s", prefix, s[i].str,
-                s[i].function(num, GMSH_GET, "").c_str(), help ? " // " : "",
-                help ? s[i].help : "");
+        std::string tmp = std::string(prefix) + s[i].str + " = \"" +
+                          s[i].function(num, GMSH_GET, "") + "\";";
+        if(help) tmp += std::string(" // ") + s[i].help;
         if(file)
-          fprintf(file, "%s\n", tmp);
+          fprintf(file, "%s\n", tmp.c_str());
         else {
           // remove \n, \t, \r
-          for(std::size_t i = 0; i < strlen(tmp); i++)
-            if(tmp[i] == '\n' || tmp[i] == '\t' || tmp[i] == '\r') tmp[i] = ' ';
+          for(char &c : tmp)
+            if(c == '\n' || c == '\t' || c == '\r') c = ' ';
           if(vec)
-            vec->push_back(std::string(tmp) + '\0' + "string");
+            vec->push_back(tmp + '\0' + "string");
           else
-            Msg::Direct("%s", tmp);
+            Msg::Direct("%s", tmp.c_str());
         }
       }
     }
@@ -271,7 +262,6 @@ bool NumberOption(int action, const char *category, int num, const char *name,
   else
     val = s[i].function(num, action, val);
 
-  showInGui(action, category, num, name);
   return true;
 }
 
@@ -368,7 +358,6 @@ bool ColorOption(int action, const char *category, int num, const char *name,
   else
     val = s[i].function(num, action, val);
 
-  showInGui(action, category, num, name);
   return true;
 }
 
@@ -410,15 +399,8 @@ static int colorSchemeInUse()
   int scheme = CTX::instance()->colorScheme;
   if(scheme != 3) return scheme;
   if(_desktopScheme < 0) {
-    _desktopScheme = 1;
-#if defined(HAVE_FLTK)
-    if(FlGui::available()) _desktopScheme = (desktopDark() == 1) ? 2 : 0;
-#elif defined(__EMSCRIPTEN__)
-    _desktopScheme = EM_ASM_INT({
-      if(typeof matchMedia !== 'function') return 1;
-      return matchMedia('(prefers-color-scheme: dark)').matches ? 2 : 0;
-    });
-#endif
+    int dark = Gui()->desktopDark();
+    _desktopScheme = (dark < 0) ? 1 : dark ? 2 : 0;
   }
   return _desktopScheme;
 }
@@ -444,15 +426,6 @@ static void switchColorOptions(int num, StringXColor s[], int from, int to)
   for(int i = 0; s[i].str; i++)
     if(s[i].function(num, GMSH_GET, 0) == schemeColor(s[i], from))
       s[i].function(num, GMSH_SET_DEFAULT | GMSH_SET, schemeColor(s[i], to));
-}
-
-static void SetColorOptionsGUI(int num, StringXColor s[])
-{
-  int i = 0;
-  while(s[i].str) {
-    s[i].function(num, GMSH_GUI, 0);
-    i++;
-  }
 }
 
 static void PrintColorOptions(int num, int level, int diff, int help,
@@ -572,13 +545,9 @@ void InitOptionsGUI(int num)
     if(!strcmp(c.name, "View")) continue;
     SetStringOptionsGUI(num, c.strings);
     SetNumberOptionsGUI(num, c.numbers);
-    SetColorOptionsGUI(num, c.colors);
   }
 
-#if defined(HAVE_FLTK)
-  // the widgets of the options window
-  if(FlGui::available()) FlGui::instance()->options->showOptions();
-#endif
+  Gui()->optionsChanged();
 }
 
 static void PrintOptionCategory(int level, int diff, int help, const char *cat,
@@ -694,9 +663,7 @@ void PrintOptions(int num, int level, int diff, int help, const char *filename,
                   std::vector<std::string> *vec)
 {
   keepMeshStatistics keep;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) FlGui::instance()->storeCurrentWindowsInfo();
-#endif
+  Gui()->beforeOptionsSaved();
 
   FILE *file;
 
@@ -778,10 +745,38 @@ GetOptionChoices(const std::string &option)
   for(auto &c : it->second) {
     bool available = true;
     for(auto &u : UnlistedOptionChoices)
-      if(u.first == option && u.second == c.first) available = false;
-    if(available) choices.push_back({c.first, c.second});
+      if(u.first == option && u.second == c.value) available = false;
+    if(available) choices.push_back({c.value, c.label});
   }
   return choices;
+}
+
+std::string GetOptionChoiceNames(const std::string &option)
+{
+  std::string names;
+  auto it = OptionChoices.find(option);
+  if(it == OptionChoices.end()) return names;
+  for(auto &c : it->second)
+    names += (names.empty() ? "" : ", ") + choiceNames(c)[0];
+  return names;
+}
+
+bool GetOptionChoiceValue(const std::string &option, const std::string &name,
+                          double &value)
+{
+  auto it = OptionChoices.find(option);
+  if(it == OptionChoices.end()) return false;
+  std::string lower = name;
+  for(char &c : lower) c = std::tolower(c);
+  for(auto &c : it->second) {
+    for(auto &n : choiceNames(c)) {
+      if(n == lower) {
+        value = c.value;
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 const OptionRange *GetOptionRange(const std::string &option)
@@ -799,16 +794,17 @@ std::string GetOptionHelp(const std::string &option, const char *help)
   if(b != std::string::npos) name.erase(b, name.find(']') - b + 1);
   auto it = OptionChoices.find(name);
   if(it == OptionChoices.end()) return h;
-  std::vector<std::pair<double, const char *>> all = it->second;
-  std::sort(
-    all.begin(), all.end(),
-    [](const std::pair<double, const char *> &a,
-       const std::pair<double, const char *> &b) { return a.first < b.first; });
+  std::vector<OptionChoice> all = it->second;
+  std::sort(all.begin(), all.end(),
+            [](const OptionChoice &a, const OptionChoice &b) {
+              return a.value < b.value;
+            });
   h += " (";
   for(std::size_t i = 0; i < all.size(); i++) {
     char v[32];
-    snprintf(v, sizeof(v), "%g", all[i].first);
-    h += (i ? ", " : "") + std::string(v) + ": " + all[i].second;
+    snprintf(v, sizeof(v), "%g", all[i].value);
+    h += (i ? ", " : "") + std::string(v) + ": " + all[i].label + " \"" +
+         choiceNames(all[i])[0] + "\"";
   }
   return h + ")";
 }
@@ -876,6 +872,18 @@ void PrintOptionsDoc()
           StringXString *sxs = p->getOptionStr(i);
           fprintf(file, "@item %s\n", sxs->str);
           fprintf(file, "Default value: @code{\"%s\"}\n", sxs->def.c_str());
+        }
+        fprintf(file, "@end table\n");
+      }
+      int l = p->getNbOptionsList();
+      if(l) {
+        fprintf(file, "List options:\n");
+        fprintf(file, "@table @code\n");
+        for(int i = 0; i < l; i++) {
+          StringXNumbers *sxl = p->getOptionList(i);
+          fprintf(file, "@item %s\n", sxl->str);
+          fprintf(file, "Default value: @code{@{%s@}}\n",
+                  GMSH_Plugin::listToString(sxl->def).c_str());
         }
         fprintf(file, "@end table\n");
       }
@@ -1079,17 +1087,7 @@ std::string opt_general_display(OPT_ARGS_STR)
 std::string opt_general_background_image_filename(OPT_ARGS_STR)
 {
   if(action & GMSH_SET) {
-#if defined(HAVE_FLTK)
-    if(CTX::instance()->bgImageFileName != val && FlGui::available()) {
-      for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
-        for(std::size_t j = 0; j < FlGui::instance()->graph[i]->gl.size(); j++)
-          FlGui::instance()
-            ->graph[i]
-            ->gl[j]
-            ->getDrawContext()
-            ->invalidateBgImageTexture();
-    }
-#endif
+    if(CTX::instance()->bgImageFileName != val) Gui()->backgroundImageChanged();
     CTX::instance()->bgImageFileName = val;
   }
   return CTX::instance()->bgImageFileName;
@@ -1130,10 +1128,7 @@ std::string opt_general_executable_filename(OPT_ARGS_STR)
 std::string opt_general_floating_tools(OPT_ARGS_STR)
 {
   if(action & GMSH_SET) CTX::instance()->floatingTools = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->applyFloatingTools();
-#endif
+  if(action & GMSH_GUI) Gui()->floatingToolsChanged();
   return CTX::instance()->floatingTools;
 }
 
@@ -1266,12 +1261,10 @@ std::string opt_general_watch_file_pattern(OPT_ARGS_STR)
 std::string opt_general_gui_theme(OPT_ARGS_STR)
 {
   if(action & GMSH_SET) {
-#if defined(HAVE_FLTK)
     // the theme of the interface is set for the session
-    if(FlGui::available() && val != CTX::instance()->guiTheme)
+    if(Gui()->running() && val != CTX::instance()->guiTheme)
       Msg::Warning("General.FltkTheme will be '%s' from the next start",
                    val.c_str());
-#endif
     CTX::instance()->guiTheme = val;
   }
   return CTX::instance()->guiTheme;
@@ -1316,7 +1309,6 @@ std::string opt_general_graphics_font_engine(OPT_ARGS_STR)
     }
   }
 
-#if defined(HAVE_FLTK)
   if(action & GMSH_SET) {
     // the native engine draws at the raster position, which a core profile
     // has none of
@@ -1326,18 +1318,8 @@ std::string opt_general_graphics_font_engine(OPT_ARGS_STR)
                    "(General.Shaders = 0): using 'Embedded'");
       engine = "Embedded";
     }
-    drawContextGlobal *old = drawContext::global();
-    if(!old || old->getName() != engine) {
-      if(engine == "StringTexture")
-        drawContext::setGlobal(new drawContextFltkStringTexture);
-      else if(engine == "Embedded")
-        drawContext::setGlobal(new drawContextFltkEmbedded);
-      else
-        drawContext::setGlobal(new drawContextFltk);
-      if(old) delete old;
-    }
+    MakeFontEngine(engine);
   }
-#endif
 
   return CTX::instance()->glFontEngine;
 }
@@ -1691,13 +1673,6 @@ std::string opt_post_double_clicked_graph_point_command(OPT_ARGS_STR)
   return CTX::instance()->post.doubleClickedGraphPointCommand;
 }
 
-#if defined(HAVE_FLTK)
-int _gui_action_valid(int action, int num)
-{
-  if(!FlGui::available()) return 0;
-  return (action & GMSH_GUI) && (num == FlGui::instance()->options->view.index);
-}
-#endif
 
 std::string opt_view_name(OPT_ARGS_STR)
 {
@@ -1706,20 +1681,7 @@ std::string opt_view_name(OPT_ARGS_STR)
   if(!data) return "";
   if(action & GMSH_SET) {
     data->setName(val);
-#if defined(HAVE_FLTK)
-    // change name in GUI for the view and its aliases
-    if(FlGui::available()) {
-      for(int i = 0; i < (int)PView::list.size(); i++) {
-        if((i == num || PView::list[i]->getAliasOf() == view->getTag() ||
-            PView::list[i]->getTag() == view->getAliasOf()) &&
-           FlGui::instance()->onelab->getViewButton(i)) {
-          FlGui::instance()->onelab->getViewButton(i)->copy_label(
-            "[" + std::to_string(i) + "] " + data->getName());
-          FlGui::instance()->onelab->getViewButton(i)->redraw();
-        }
-      }
-    }
-#endif
+    Gui()->viewRenamed(num);
   }
   return data->getName();
 #else
@@ -2123,11 +2085,7 @@ double opt_general_fontsize(OPT_ARGS_NUM)
 double opt_general_gui_color_scheme(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->guiColorScheme = (int)val;
-#if defined(HAVE_FLTK)
-  if(action & GMSH_SET && FlGui::available()) {
-    FlGui::instance()->applyColorScheme(true);
-  }
-#endif
+  if(action & GMSH_SET) Gui()->colorSchemeChanged();
   return CTX::instance()->guiColorScheme;
 }
 
@@ -2185,11 +2143,7 @@ double opt_general_graphics_size0(OPT_ARGS_NUM)
     CTX::instance()->glSize[0] = (int)val;
     if(CTX::instance()->glSize[0] <= 0) CTX::instance()->glSize[0] = 600;
   }
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->graph[0]->setGlWidth(CTX::instance()->glSize[0]);
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->graphicSizeChanged();
   return CTX::instance()->glSize[0];
 }
 
@@ -2199,11 +2153,7 @@ double opt_general_graphics_size1(OPT_ARGS_NUM)
     CTX::instance()->glSize[1] = (int)val;
     if(CTX::instance()->glSize[1] <= 0) CTX::instance()->glSize[1] = 600;
   }
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->graph[0]->setGlHeight(CTX::instance()->glSize[1]);
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->graphicSizeChanged();
   return CTX::instance()->glSize[1];
 }
 
@@ -2269,12 +2219,7 @@ double opt_general_message_fontsize(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
     CTX::instance()->msgFontSize = (int)val;
-#if defined(HAVE_FLTK)
-    if(FlGui::available() && (action & GMSH_GUI)) {
-      FlGui::instance()->graph[0]->setMessageFontSize(
-        CTX::instance()->msgFontSize);
-    }
-#endif
+    if(action & GMSH_GUI) Gui()->messageFontSizeChanged();
   }
   return CTX::instance()->msgFontSize;
 }
@@ -2282,14 +2227,7 @@ double opt_general_message_fontsize(OPT_ARGS_NUM)
 double opt_general_detached_menu(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) { CTX::instance()->detachedMenu = (int)val; }
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    if(CTX::instance()->detachedMenu)
-      FlGui::instance()->graph[0]->detachMenu();
-    else
-      FlGui::instance()->graph[0]->attachMenu();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->menuAttachedChanged();
   return CTX::instance()->detachedMenu;
 }
 
@@ -2311,14 +2249,7 @@ double opt_general_menu_size0(OPT_ARGS_NUM)
     CTX::instance()->menuSize[0] = (int)val;
     if(CTX::instance()->menuSize[0] < 0) CTX::instance()->menuSize[0] = 0;
   }
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    if(CTX::instance()->menuSize[0] > 0)
-      FlGui::instance()->graph[0]->setMenuWidth(CTX::instance()->menuSize[0]);
-    else
-      FlGui::instance()->graph[0]->hideMenu();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->menuWidthChanged();
   return CTX::instance()->menuSize[0];
 }
 
@@ -2361,6 +2292,15 @@ double opt_general_option_height(OPT_ARGS_NUM)
   return CTX::instance()->optHeight;
 }
 
+double opt_general_option_single_section(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) {
+    CTX::instance()->optSingleSection = (int)val;
+    Gui()->optionSectionsChanged();
+  }
+  return CTX::instance()->optSingleSection;
+}
+
 double opt_general_plugin_offset0(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->pluginOffset[0] = (int)val;
@@ -2383,6 +2323,30 @@ double opt_general_plugin_size1(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->pluginSize[1] = (int)val;
   return CTX::instance()->pluginSize[1];
+}
+
+double opt_general_editor_offset0(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->editorOffset[0] = (int)val;
+  return CTX::instance()->editorOffset[0];
+}
+
+double opt_general_editor_offset1(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->editorOffset[1] = (int)val;
+  return CTX::instance()->editorOffset[1];
+}
+
+double opt_general_editor_size0(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->editorSize[0] = (int)val;
+  return CTX::instance()->editorSize[0];
+}
+
+double opt_general_editor_size1(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->editorSize[1] = (int)val;
+  return CTX::instance()->editorSize[1];
 }
 
 double opt_general_field_offset0(OPT_ARGS_NUM)
@@ -2544,11 +2508,10 @@ double opt_general_confirm_overwrite(OPT_ARGS_NUM)
 double opt_general_rotation0(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpRotation[0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->r[0] = val;
-    return gl->getDrawContext()->r[0];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->r[0] = val;
+    return ctx->r[0];
   }
 #endif
   return CTX::instance()->tmpRotation[0];
@@ -2557,11 +2520,10 @@ double opt_general_rotation0(OPT_ARGS_NUM)
 double opt_general_rotation1(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpRotation[1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->r[1] = val;
-    return gl->getDrawContext()->r[1];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->r[1] = val;
+    return ctx->r[1];
   }
 #endif
   return CTX::instance()->tmpRotation[1];
@@ -2570,11 +2532,10 @@ double opt_general_rotation1(OPT_ARGS_NUM)
 double opt_general_rotation2(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpRotation[2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->r[2] = val;
-    return gl->getDrawContext()->r[2];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->r[2] = val;
+    return ctx->r[2];
   }
 #endif
   return CTX::instance()->tmpRotation[2];
@@ -2601,12 +2562,11 @@ double opt_general_rotation_center2(OPT_ARGS_NUM)
 double opt_general_quaternion0(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpQuaternion[0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->quaternion[0] = val;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->quaternion[0];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->quaternion[0] = val;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->quaternion[0];
   }
 #endif
   return CTX::instance()->tmpQuaternion[0];
@@ -2615,12 +2575,11 @@ double opt_general_quaternion0(OPT_ARGS_NUM)
 double opt_general_quaternion1(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpQuaternion[1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->quaternion[1] = val;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->quaternion[1];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->quaternion[1] = val;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->quaternion[1];
   }
 #endif
   return CTX::instance()->tmpQuaternion[1];
@@ -2629,12 +2588,11 @@ double opt_general_quaternion1(OPT_ARGS_NUM)
 double opt_general_quaternion2(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpQuaternion[2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->quaternion[2] = val;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->quaternion[2];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->quaternion[2] = val;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->quaternion[2];
   }
 #endif
   return CTX::instance()->tmpQuaternion[2];
@@ -2643,12 +2601,11 @@ double opt_general_quaternion2(OPT_ARGS_NUM)
 double opt_general_quaternion3(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpQuaternion[3] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->quaternion[3] = val;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->quaternion[3];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->quaternion[3] = val;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->quaternion[3];
   }
 #endif
   return CTX::instance()->tmpQuaternion[3];
@@ -2657,12 +2614,11 @@ double opt_general_quaternion3(OPT_ARGS_NUM)
 double opt_general_translation0(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpTranslation[0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->t[0] = val;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->t[0];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->t[0] = val;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->t[0];
   }
 #endif
   return CTX::instance()->tmpTranslation[0];
@@ -2671,12 +2627,11 @@ double opt_general_translation0(OPT_ARGS_NUM)
 double opt_general_translation1(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpTranslation[1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->t[1] = val;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->t[1];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->t[1] = val;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->t[1];
   }
 #endif
   return CTX::instance()->tmpTranslation[1];
@@ -2685,12 +2640,11 @@ double opt_general_translation1(OPT_ARGS_NUM)
 double opt_general_translation2(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpTranslation[2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->t[2] = val;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->t[2];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->t[2] = val;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->t[2];
   }
 #endif
   return CTX::instance()->tmpTranslation[2];
@@ -2699,12 +2653,11 @@ double opt_general_translation2(OPT_ARGS_NUM)
 double opt_general_scale0(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpScale[0] = val ? val : 1.0;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->s[0] = val ? val : 1.0;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->s[0];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->s[0] = val ? val : 1.0;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->s[0];
   }
 #endif
   return CTX::instance()->tmpScale[0];
@@ -2713,12 +2666,11 @@ double opt_general_scale0(OPT_ARGS_NUM)
 double opt_general_scale1(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpScale[1] = val ? val : 1.0;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->s[1] = val ? val : 1.0;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->s[1];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->s[1] = val ? val : 1.0;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->s[1];
   }
 #endif
   return CTX::instance()->tmpScale[1];
@@ -2727,12 +2679,11 @@ double opt_general_scale1(OPT_ARGS_NUM)
 double opt_general_scale2(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->tmpScale[2] = val ? val : 1.0;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-    if(action & GMSH_SET) gl->getDrawContext()->s[2] = val ? val : 1.0;
-    if(action & GMSH_GUI) FlGui::instance()->manip->update();
-    return gl->getDrawContext()->s[2];
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
+    if(action & GMSH_SET) ctx->s[2] = val ? val : 1.0;
+    if(action & GMSH_GUI) Gui()->sceneTransformChanged();
+    return ctx->s[2];
   }
 #endif
   return CTX::instance()->tmpScale[2];
@@ -2907,19 +2858,15 @@ double opt_view_opacity(OPT_ARGS_NUM)
 double opt_general_shaders(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
-#if defined(HAVE_FLTK)
     int old = CTX::instance()->shaders;
-#endif
     CTX::instance()->shaders = (int)val;
-#if defined(HAVE_FLTK)
     // the pipeline is chosen when the context is made; the font engine
     // depends on it
     if(CTX::instance()->shaders != old) {
-      resetOpenglMode();
+      Gui()->shadersChanged();
       opt_general_graphics_font_engine(0, GMSH_SET | GMSH_GUI,
                                        CTX::instance()->glFontEngine);
     }
-#endif
   }
   return CTX::instance()->shaders;
 }
@@ -2952,12 +2899,7 @@ double opt_general_tooltips(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
     CTX::instance()->tooltips = (int)val;
-#if defined(HAVE_FLTK)
-    if(CTX::instance()->tooltips)
-      Fl_Tooltip::enable();
-    else
-      Fl_Tooltip::disable();
-#endif
+    Gui()->tooltipsChanged();
   }
   return CTX::instance()->tooltips;
 }
@@ -2971,30 +2913,21 @@ double opt_general_input_scrolling(OPT_ARGS_NUM)
 double opt_general_orthographic(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->ortho = (int)val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    if(CTX::instance()->ortho) {
-      if(FlGui::available()) Msg::StatusBar(false, "Orthographic projection");
-    }
-    else {
-      if(FlGui::available()) Msg::StatusBar(false, "Perspective projection");
-    }
-  }
-#endif
+  if(action & GMSH_GUI)
+    Msg::StatusBar(false, CTX::instance()->ortho ? "Orthographic projection" :
+                                                   "Perspective projection");
   return CTX::instance()->ortho;
 }
 
 double opt_general_mouse_selection(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->mouseSelection = (int)val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
+  if(action & GMSH_GUI) {
     Msg::StatusBar(false, CTX::instance()->mouseSelection ?
                             "Mouse selection ON" :
                             "Mouse selection OFF");
-    updateModeButtons();
+    Gui()->mouseSelectionChanged();
   }
-#endif
   return CTX::instance()->mouseSelection;
 }
 
@@ -3255,9 +3188,7 @@ double opt_general_double_buffer(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
     CTX::instance()->db = (int)val;
-#if defined(HAVE_FLTK)
-    resetOpenglMode();
-#endif
+    Gui()->openglModeChanged();
   }
   return CTX::instance()->db;
 }
@@ -3266,9 +3197,7 @@ double opt_general_antialiasing(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
     CTX::instance()->antialiasing = (int)val;
-#if defined(HAVE_FLTK)
-    resetOpenglMode();
-#endif
+    Gui()->openglModeChanged();
   }
   return CTX::instance()->antialiasing;
 }
@@ -3328,15 +3257,10 @@ bool followDesktopColorScheme(bool dark)
   StringXColor *tables[] = {GeneralOptions_Color, GeometryOptions_Color,
                             MeshOptions_Color, SolverOptions_Color,
                             PostProcessingOptions_Color, PrintOptions_Color};
-  for(auto t : tables) {
-    switchColorOptions(0, t, from, to);
-    SetColorOptionsGUI(0, t);
-  }
+  for(auto t : tables) switchColorOptions(0, t, from, to);
 #if defined(HAVE_POST)
-  for(std::size_t i = 0; i < PView::list.size(); i++) {
+  for(std::size_t i = 0; i < PView::list.size(); i++)
     switchColorOptions(i, ViewOptions_Color, from, to);
-    SetColorOptionsGUI(i, ViewOptions_Color);
-  }
   // horrible trick so that opt_view_XXX will act on the reference view
   std::vector<PView *> tmp = PView::list;
   PView::list.clear();
@@ -3362,17 +3286,6 @@ double opt_general_color_scheme(OPT_ARGS_NUM)
       SetDefaultColorOptions(i, ViewOptions_Color);
 #endif
     SetDefaultColorOptions(0, PrintOptions_Color);
-
-    SetColorOptionsGUI(0, GeneralOptions_Color);
-    SetColorOptionsGUI(0, GeometryOptions_Color);
-    SetColorOptionsGUI(0, MeshOptions_Color);
-    SetColorOptionsGUI(0, SolverOptions_Color);
-    SetColorOptionsGUI(0, PostProcessingOptions_Color);
-#if defined(HAVE_POST)
-    for(std::size_t i = 0; i < PView::list.size(); i++)
-      SetColorOptionsGUI(i, ViewOptions_Color);
-#endif
-    SetColorOptionsGUI(0, PrintOptions_Color);
 
 #if defined(HAVE_POST)
     // horrible trick so that opt_view_XXX will act on the reference view
@@ -3452,7 +3365,7 @@ double opt_general_gamepad(OPT_ARGS_NUM)
         // (the gamepad moves a camera: said, and shown in the options)
         if(CTX::instance()->gamepad->active &&
            !opt_general_camera_mode(0, GMSH_GET, 0)) {
-          Msg::Warning("General.CameraMode turned on for the gamepad");
+          Msg::Warning("General.Camera turned on for the gamepad");
           opt_general_camera_mode(0, GMSH_SET | GMSH_GUI, 1);
         }
       }
@@ -3501,9 +3414,7 @@ double opt_general_stereo_mode(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
     CTX::instance()->stereo = (int)val;
-#if defined(HAVE_FLTK)
-    resetOpenglMode();
-#endif
+    Gui()->openglModeChanged();
   }
   if(CTX::instance()->stereo) opt_general_camera_mode(num, action, 1.);
   return CTX::instance()->stereo;
@@ -3529,247 +3440,183 @@ double opt_general_camera_aperture(OPT_ARGS_NUM)
 
 double opt_general_camera_mode(OPT_ARGS_NUM)
 {
-  if(action & GMSH_SET) CTX::instance()->camera = (int)val;
+  if(action & GMSH_SET) {
+    CTX::instance()->camera = (int)val;
+    // (the gamepad moves the camera: said, and shown in the options)
+    if(!CTX::instance()->camera && CTX::instance()->gamepad &&
+       CTX::instance()->gamepad->active) {
+      Msg::Warning("General.Gamepad turned off with the camera");
+      opt_general_gamepad(0, GMSH_SET | GMSH_GUI, 0);
+    }
+  }
   return CTX::instance()->camera;
 }
 
 double opt_general_clip0a(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[0][0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[0][0];
 }
 
 double opt_general_clip0b(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[0][1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[0][1];
 }
 
 double opt_general_clip0c(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[0][2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[0][2];
 }
 
 double opt_general_clip0d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[0][3] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[0][3];
 }
 
 double opt_general_clip1a(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[1][0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[1][0];
 }
 
 double opt_general_clip1b(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[1][1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[1][1];
 }
 
 double opt_general_clip1c(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[1][2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[1][2];
 }
 
 double opt_general_clip1d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[1][3] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[1][3];
 }
 
 double opt_general_clip2a(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[2][0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[2][0];
 }
 
 double opt_general_clip2b(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[2][1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[2][1];
 }
 
 double opt_general_clip2c(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[2][2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[2][2];
 }
 
 double opt_general_clip2d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[2][3] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[2][3];
 }
 
 double opt_general_clip3a(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[3][0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[3][0];
 }
 
 double opt_general_clip3b(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[3][1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[3][1];
 }
 
 double opt_general_clip3c(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[3][2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[3][2];
 }
 
 double opt_general_clip3d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[3][3] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[3][3];
 }
 
 double opt_general_clip4a(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[4][0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[4][0];
 }
 
 double opt_general_clip4b(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[4][1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[4][1];
 }
 
 double opt_general_clip4c(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[4][2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[4][2];
 }
 
 double opt_general_clip4d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[4][3] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[4][3];
 }
 
 double opt_general_clip5a(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[5][0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[5][0];
 }
 
 double opt_general_clip5b(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[5][1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[5][1];
 }
 
 double opt_general_clip5c(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[5][2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[5][2];
 }
 
 double opt_general_clip5d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipPlane[5][3] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipPlane[5][3];
 }
 
@@ -3786,26 +3633,14 @@ double opt_general_clip_capping(OPT_ARGS_NUM)
 #endif
     }
   }
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->clipping->butt[0]->value(
-      CTX::instance()->clipCapping);
-    FlGui::instance()->clipping->activateButtons();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipCapping;
 }
 
 double opt_general_clip_whole_elements(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipWholeElements = (int)val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->clipping->butt[1]->value(
-      CTX::instance()->clipWholeElements);
-    FlGui::instance()->clipping->activateButtons();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipWholeElements;
 }
 
@@ -3813,26 +3648,14 @@ double opt_general_clip_only_draw_intersecting_volume(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET)
     CTX::instance()->clipOnlyDrawIntersectingVolume = (int)val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->clipping->butt[2]->value(
-      CTX::instance()->clipOnlyDrawIntersectingVolume);
-    FlGui::instance()->clipping->activateButtons();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipOnlyDrawIntersectingVolume;
 }
 
 double opt_general_clip_only_volume(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->clipOnlyVolume = (int)val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->clipping->butt[3]->value(
-      CTX::instance()->clipOnlyVolume);
-    FlGui::instance()->clipping->activateButtons();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->clipOnlyVolume;
 }
 
@@ -3845,42 +3668,21 @@ double opt_general_light0(OPT_ARGS_NUM)
 double opt_general_light00(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->lightPosition[0][0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->options->general.sphere->setValue(
-      CTX::instance()->lightPosition[0][0],
-      CTX::instance()->lightPosition[0][1],
-      CTX::instance()->lightPosition[0][2]);
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->lightChanged();
   return CTX::instance()->lightPosition[0][0];
 }
 
 double opt_general_light01(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->lightPosition[0][1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->options->general.sphere->setValue(
-      CTX::instance()->lightPosition[0][0],
-      CTX::instance()->lightPosition[0][1],
-      CTX::instance()->lightPosition[0][2]);
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->lightChanged();
   return CTX::instance()->lightPosition[0][1];
 }
 
 double opt_general_light02(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->lightPosition[0][2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI)) {
-    FlGui::instance()->options->general.sphere->setValue(
-      CTX::instance()->lightPosition[0][0],
-      CTX::instance()->lightPosition[0][1],
-      CTX::instance()->lightPosition[0][2]);
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->lightChanged();
   return CTX::instance()->lightPosition[0][2];
 }
 
@@ -4054,18 +3856,17 @@ double opt_geometry_transform(OPT_ARGS_NUM)
        CTX::instance()->geom.useTransform > 1)
       CTX::instance()->geom.useTransform = 0;
   }
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
     if(action & GMSH_SET) {
-      openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
       if(CTX::instance()->geom.useTransform == 1) {
         drawTransform *tr = new drawTransformScaled(
           CTX::instance()->geom.transform, CTX::instance()->geom.offset);
-        gl->getDrawContext()->setTransform(tr);
+        ctx->setTransform(tr);
       }
       else {
-        drawTransform *tr = gl->getDrawContext()->getTransform();
-        gl->getDrawContext()->setTransform(nullptr);
+        drawTransform *tr = ctx->getTransform();
+        ctx->setTransform(nullptr);
         if(tr) delete tr;
       }
     }
@@ -4077,11 +3878,10 @@ double opt_geometry_transform(OPT_ARGS_NUM)
 static double _opt_geometry_transform(OPT_ARGS_NUM, int ii, int jj)
 {
   if(action & GMSH_SET) CTX::instance()->geom.transform[ii][jj] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
     if(action & GMSH_SET) {
-      openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-      drawTransform *tr = gl->getDrawContext()->getTransform();
+      drawTransform *tr = ctx->getTransform();
       if(tr)
         tr->setMatrix(CTX::instance()->geom.transform,
                       CTX::instance()->geom.offset);
@@ -4139,11 +3939,10 @@ double opt_geometry_transform22(OPT_ARGS_NUM)
 static double _opt_geometry_offset(OPT_ARGS_NUM, int ii)
 {
   if(action & GMSH_SET) CTX::instance()->geom.offset[ii] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
+#if defined(HAVE_OPENGL)
+  if(drawContext *ctx = Gui()->scene()) {
     if(action & GMSH_SET) {
-      openglWindow *gl = FlGui::instance()->getCurrentOpenglWindow();
-      drawTransform *tr = gl->getDrawContext()->getTransform();
+      drawTransform *tr = ctx->getTransform();
       if(tr)
         tr->setMatrix(CTX::instance()->geom.transform,
                       CTX::instance()->geom.offset);
@@ -4421,6 +4220,12 @@ double opt_geometry_occ_fix_small_faces(OPT_ARGS_NUM)
   return CTX::instance()->geom.occFixSmallFaces;
 }
 
+double opt_geometry_occ_fix_tolerances(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->geom.occFixTolerances = val ? 1 : 0;
+  return CTX::instance()->geom.occFixTolerances;
+}
+
 double opt_geometry_occ_sew_faces(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) { CTX::instance()->geom.occSewFaces = val ? 1 : 0; }
@@ -4578,43 +4383,28 @@ double opt_geometry_snap_points(OPT_ARGS_NUM)
 double opt_geometry_snap0(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->geom.snap[0] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->elementaryContext->value[0]->value(
-      CTX::instance()->geom.snap[0]);
-#endif
+  if(action & GMSH_GUI) Gui()->snapChanged();
   return CTX::instance()->geom.snap[0];
 }
 
 double opt_geometry_snap1(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->geom.snap[1] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->elementaryContext->value[1]->value(
-      CTX::instance()->geom.snap[1]);
-#endif
+  if(action & GMSH_GUI) Gui()->snapChanged();
   return CTX::instance()->geom.snap[1];
 }
 
 double opt_geometry_snap2(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->geom.snap[2] = val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->elementaryContext->value[2]->value(
-      CTX::instance()->geom.snap[2]);
-#endif
+  if(action & GMSH_GUI) Gui()->snapChanged();
   return CTX::instance()->geom.snap[2];
 }
 
 double opt_geometry_clip(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->geom.clip = (int)val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->geom.clip;
 }
 
@@ -4867,6 +4657,18 @@ double opt_mesh_lc_from_curvature_iso(OPT_ARGS_NUM)
     CTX::instance()->mesh.lcFromCurvatureIso = (int)val;
   }
   return CTX::instance()->mesh.lcFromCurvatureIso;
+}
+
+double opt_mesh_lc_from_curvature_deviation(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) {
+    double dev = (val > 0) ? val : 0;
+    if(!(action & GMSH_SET_DEFAULT) &&
+       dev != CTX::instance()->mesh.lcFromCurvatureDeviation)
+      Msg::SetOnelabChanged(2);
+    CTX::instance()->mesh.lcFromCurvatureDeviation = dev;
+  }
+  return CTX::instance()->mesh.lcFromCurvatureDeviation;
 }
 
 double opt_mesh_lc_from_points(OPT_ARGS_NUM)
@@ -5298,6 +5100,12 @@ double opt_mesh_msh_file_version(OPT_ARGS_NUM)
   return CTX::instance()->mesh.mshFileVersion;
 }
 
+double opt_mesh_med_file_version(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.medFileVersion = val;
+  return CTX::instance()->mesh.medFileVersion;
+}
+
 double opt_mesh_med_file_minor_version(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->mesh.medFileMinorVersion = val;
@@ -5388,6 +5196,12 @@ double opt_mesh_partition_create_physicals(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->mesh.partitionCreatePhysicals = val;
   return CTX::instance()->mesh.partitionCreatePhysicals;
+}
+
+double opt_mesh_partition_periodic(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.partitionPeriodic = val;
+  return CTX::instance()->mesh.partitionPeriodic;
 }
 
 double opt_mesh_partition_create_topology(OPT_ARGS_NUM)
@@ -5523,9 +5337,21 @@ double opt_mesh_nb_smoothing(OPT_ARGS_NUM)
 double opt_mesh_algo2d(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {
-    if(!(action & GMSH_SET_DEFAULT) && (int)val != CTX::instance()->mesh.algo2d)
+    int algo = (int)val;
+    if(algo == ALGO_2D_QUAD_QUASI_STRUCT) {
+      // the quasi-structured quad mesher was the packing of parallelograms,
+      // recombined, subdivided and optimized: what the options do, and more,
+      // without a mesh at half the size asked for
+      Msg::Error("Mesh.Algorithm = %d (Quasi-Structured Quad) has been "
+                 "removed: use Mesh.Algorithm = %d (Packing of Parallelograms) "
+                 "with Mesh.RecombineAll = 1, and Mesh.RecombinationAlgorithm "
+                 "= 3 for quadrangles only",
+                 ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS);
+      return CTX::instance()->mesh.algo2d;
+    }
+    if(!(action & GMSH_SET_DEFAULT) && algo != CTX::instance()->mesh.algo2d)
       Msg::SetOnelabChanged(2);
-    CTX::instance()->mesh.algo2d = (int)val;
+    CTX::instance()->mesh.algo2d = algo;
   }
   return CTX::instance()->mesh.algo2d;
 }
@@ -5602,18 +5428,42 @@ double opt_mesh_recombine3d_all(OPT_ARGS_NUM)
   return CTX::instance()->mesh.recombine3DAll;
 }
 
+// deprecated: 0 hexahedra, 1 also prisms (Mesh.Recombine3DPrisms)
 double opt_mesh_recombine3d_level(OPT_ARGS_NUM)
 {
-  if(action & GMSH_SET) { CTX::instance()->mesh.recombine3DLevel = (int)val; }
-  return CTX::instance()->mesh.recombine3DLevel;
+  if(action & GMSH_SET) CTX::instance()->mesh.recombine3DPrisms = (int)val >= 1;
+  return CTX::instance()->mesh.recombine3DPrisms;
 }
 
+// deprecated: 2 also pyramids (Mesh.Recombine3DPyramids), trihedra always
 double opt_mesh_recombine3d_conformity(OPT_ARGS_NUM)
 {
-  if(action & GMSH_SET) {
-    CTX::instance()->mesh.recombine3DConformity = (int)val;
-  }
-  return CTX::instance()->mesh.recombine3DConformity;
+  if(action & GMSH_SET) CTX::instance()->mesh.recombine3DPyramids = (int)val == 2;
+  return CTX::instance()->mesh.recombine3DPyramids ? 2 : 1;
+}
+
+double opt_mesh_recombine3d_prisms(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.recombine3DPrisms = (int)val;
+  return CTX::instance()->mesh.recombine3DPrisms;
+}
+
+double opt_mesh_recombine3d_pyramids(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.recombine3DPyramids = (int)val;
+  return CTX::instance()->mesh.recombine3DPyramids;
+}
+
+double opt_mesh_recombine3d_smoothing(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.recombine3DSmoothing = (int)val;
+  return CTX::instance()->mesh.recombine3DSmoothing;
+}
+
+double opt_mesh_recombine3d_minimum_quality(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.recombine3DMinimumQuality = val;
+  return CTX::instance()->mesh.recombine3DMinimumQuality;
 }
 
 double opt_mesh_flat_refine_2d(OPT_ARGS_NUM)
@@ -6188,13 +6038,16 @@ double opt_mesh_partition_metis_min_conn(OPT_ARGS_NUM)
   return CTX::instance()->mesh.metisMinConn;
 }
 
+double opt_mesh_partition_metis_contiguous(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.metisContiguous = (int)val;
+  return CTX::instance()->mesh.metisContiguous;
+}
+
 double opt_mesh_clip(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->mesh.clip = (int)val;
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI))
-    FlGui::instance()->clipping->resetBrowser();
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return CTX::instance()->mesh.clip;
 }
 
@@ -6294,10 +6147,42 @@ double opt_mesh_ignore_faces(OPT_ARGS_NUM)
   return CTX::instance()->mesh.ignoreFaces;
 }
 
+double opt_mesh_repair_self_intersecting_1d_mesh(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET)
+    CTX::instance()->mesh.repairSelfIntersecting1dMesh = (int)val;
+  return CTX::instance()->mesh.repairSelfIntersecting1dMesh;
+}
+
+double opt_mesh_pack_sizemap_method(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.packSizemapMethod = (int)val;
+  return CTX::instance()->mesh.packSizemapMethod;
+}
+
 double opt_mesh_quadqs_sizemap_method(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->mesh.quadqsSizemapMethod = (int)val;
   return CTX::instance()->mesh.quadqsSizemapMethod;
+}
+
+double opt_mesh_pack_optimize(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.packOptimize = (int)val;
+  return CTX::instance()->mesh.packOptimize;
+}
+
+double opt_mesh_pack_intrinsic_edge_length_factor(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET)
+    CTX::instance()->mesh.packIntrinsicEdgeLengthFactor = val;
+  return CTX::instance()->mesh.packIntrinsicEdgeLengthFactor;
+}
+
+double opt_mesh_pack_patterns(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.packPatterns = (int)val;
+  return CTX::instance()->mesh.packPatterns;
 }
 
 double opt_mesh_quadqs_remeshing_boldness(OPT_ARGS_NUM)
@@ -6439,11 +6324,7 @@ double opt_post_anim_cycle(OPT_ARGS_NUM)
        CTX::instance()->post.animCycle > 2)
       CTX::instance()->post.animCycle = 0;
   }
-#if defined(HAVE_FLTK)
-  if(FlGui::available())
-    for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
-      FlGui::instance()->graph[i]->checkAnimButtons();
-#endif
+  Gui()->animationChanged();
   return CTX::instance()->post.animCycle;
 }
 
@@ -6543,14 +6424,8 @@ double opt_view_nb_timestep(OPT_ARGS_NUM)
 #if defined(HAVE_POST)
   GET_VIEWd(0.);
   if(!data) return 1;
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num))
-    FlGui::instance()->options->view.value[50]->maximum(
-      data->getNumTimeSteps() - 1);
-  if(FlGui::available())
-    for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
-      FlGui::instance()->graph[i]->checkAnimButtons();
-#endif
+  if(action & GMSH_GUI) Gui()->viewTimeStepChanged(num);
+  Gui()->animationChanged();
   return data->getNumTimeSteps();
 #else
   return 0.;
@@ -7101,11 +6976,7 @@ double opt_view_visible(OPT_ARGS_NUM)
 #if defined(HAVE_POST)
   GET_VIEWo(0.);
   if(action & GMSH_SET) { opt->visible = (int)val; }
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI) && num >= 0 &&
-     FlGui::instance()->onelab->getViewButton(num))
-    FlGui::instance()->onelab->getViewButton(num)->value(opt->visible);
-#endif
+  if((action & GMSH_GUI) && num >= 0) Gui()->viewVisibilityChanged(num);
   return opt->visible;
 #else
   return 0.;
@@ -7987,11 +7858,7 @@ double opt_view_colormap_alpha_power(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.dpar[COLORTABLE_ALPHAPOW];
 #else
   return 0.;
@@ -8007,11 +7874,7 @@ double opt_view_colormap_beta(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.dpar[COLORTABLE_BETA];
 #else
   return 0.;
@@ -8027,11 +7890,7 @@ double opt_view_colormap_bias(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.dpar[COLORTABLE_BIAS];
 #else
   return 0.;
@@ -8047,11 +7906,7 @@ double opt_view_colormap_curvature(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.dpar[COLORTABLE_CURVATURE];
 #else
   return 0.;
@@ -8067,11 +7922,7 @@ double opt_view_colormap_invert(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.ipar[COLORTABLE_INVERT];
 #else
   return 0.;
@@ -8090,11 +7941,7 @@ double opt_view_colormap_number(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.ipar[COLORTABLE_NUMBER];
 #else
   return 0.;
@@ -8110,11 +7957,7 @@ double opt_view_colormap_rotation(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.ipar[COLORTABLE_ROTATION];
 #else
   return 0.;
@@ -8130,11 +7973,7 @@ double opt_view_colormap_swap(OPT_ARGS_NUM)
     ColorTable_Recompute(&opt->colorTable);
     if(view) view->setChanged(true);
   }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->options->view.colorbar->redraw();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->viewColorMapChanged(num);
   return opt->colorTable.ipar[COLORTABLE_SWAP];
 #else
   return 0.;
@@ -8213,11 +8052,7 @@ double opt_view_clip(OPT_ARGS_NUM)
 #if defined(HAVE_POST)
   GET_VIEWo(0.);
   if(action & GMSH_SET) { opt->clip = (int)val; }
-#if defined(HAVE_FLTK)
-  if(_gui_action_valid(action, num)) {
-    FlGui::instance()->clipping->resetBrowser();
-  }
-#endif
+  if(action & GMSH_GUI) Gui()->clippingChanged();
   return opt->clip;
 #else
   return 0.;
@@ -8294,11 +8129,7 @@ double opt_view_closed(OPT_ARGS_NUM)
 #if defined(HAVE_POST)
   GET_VIEWo(0.);
   if(action & GMSH_SET) { opt->closed = (int)val; }
-#if defined(HAVE_FLTK)
-  if(FlGui::available() && (action & GMSH_GUI) && num >= 0) {
-    FlGui::instance()->onelab->openCloseViewButton(num);
-  }
-#endif
+  if((action & GMSH_GUI) && num >= 0) Gui()->viewOpenedOrClosed(num);
   return opt->closed;
 #else
   return 0.;
@@ -8609,9 +8440,7 @@ unsigned int opt_general_color_background(OPT_ARGS_COL)
 {
   if(action & GMSH_SET) {
     CTX::instance()->color.bg = val;
-#if defined(HAVE_FLTK)
-    if(FlGui::available()) FlGui::instance()->options->view.colorbar->redraw();
-#endif
+    Gui()->viewColorMapChanged(-1);
   }
   return CTX::instance()->color.bg;
 }

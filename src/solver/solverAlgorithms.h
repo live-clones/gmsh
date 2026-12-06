@@ -10,6 +10,7 @@
 #ifndef SOLVERALGORITHMS_H
 #define SOLVERALGORITHMS_H
 
+#include <iostream>
 #include "dofManager.h"
 #include "terms.h"
 #include "quadratureRules.h"
@@ -84,33 +85,9 @@ void Assemble(BilinearTermBase &term, FunctionSpaceBase &shapeFcts,
     IntPt *GP;
     int npts = integrator.getIntPoints(e, &GP);
     term.get(e, npts, GP, localMatrix); // localMatrix.print();
-    // printf("local matrix size = %d %d\n", localMatrix.size1(),
-    // localMatrix.size2());
     shapeFcts.getKeys(e, R);
     testFcts.getKeys(e, C);
-    //    std::cout << "assembling normal test function ; lagrange trial
-    //    function : " << std::endl; for (int i = 0 ; i < R.size() ; i++)
-    //    {
-    //      std::cout << "tests : " << R[i].getEntity() << ":" << R[i].getType()
-    //      << std::endl ;
-    //    }
-    //    for (int i = 0 ; i < R.size() ; i++)
-    //    {
-    //      std::cout << "trial : " << C[i].getEntity() << ":" << C[i].getType()
-    //      << std::endl ;
-    //    }
     assembler.assemble(R, C, localMatrix);
-    //    std::cout << "assembling lagrange test function ; normal trial
-    //    function : " << std::endl; for (int i = 0 ; i < R.size() ; i++)
-    //    {
-    //      std::cout << "tests : " << C[i].getEntity() << ":" << C[i].getType()
-    //      << std::endl ;
-    //    }
-    //    for (int i = 0 ; i < R.size() ; i++)
-    //    {
-    //      std::cout << "trial : " << R[i].getEntity() << ":" << R[i].getType()
-    //      << std::endl ;
-    //    }
     assembler.assemble(C, R, localMatrix.transpose());
   }
 }
@@ -322,33 +299,5 @@ void NumberDofs(FunctionSpaceBase &space, Iterator itbegin, Iterator itend,
     for(int i = 0; i < nbdofs; ++i) assembler.numberDof(R[i]);
   }
 }
-
-  //// Mean HangingNodes
-  // template <class Assembler> void FillHangingNodes(FunctionSpaceBase &space,
-  // std::map<int,std::vector <int> > &HangingNodes, Assembler &assembler, int
-  // &field, int &dim)
-  //{
-  //  std::map<int, std::vector <int> >::iterator ith;
-  //  ith = HangingNodes.begin();
-  //  int compt = 1;
-  //  while (ith != HangingNodes.end()){
-  //    float fac;
-  //    fac = 1.0 / (ith->second).size();
-  //    for (int j = 0; j < dim; j++){
-  //      DofAffineConstraint<double> constraint;
-  //      int type = Dof::createTypeWithTwoInts(j, field);
-  //      Dof hgnd(ith->first, type);
-  //      for (int i = 0; i < (ith->second).size(); i++){
-  //          Dof key((ith->second)[i], type);
-  //          std::pair<Dof, double > linDof(key, fac);
-  //          constraint.linear.push_back(linDof);
-  //      }
-  //      constraint.shift = 0;
-  //      assembler.setLinearConstraint (hgnd, constraint);
-  //    }
-  //    ith++;
-  //    compt++;
-  //  }
-  //}
 
 #endif

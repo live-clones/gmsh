@@ -663,11 +663,6 @@ void eigenvalue(double mat[3][3], double v[3])
   c[1] = 0.5 * (c[2] * c[2] - trace2(mat));
   c[0] = -det3x3(mat);
 
-  // printf("%g %g %g\n", mat[0][0], mat[0][1], mat[0][2]);
-  // printf("%g %g %g\n", mat[1][0], mat[1][1], mat[1][2]);
-  // printf("%g %g %g\n", mat[2][0], mat[2][1], mat[2][2]);
-  // printf("%g x^3 + %g x^2 + %g x + %g = 0\n", c[3], c[2], c[1], c[0]);
-
   double imag[3];
   FindCubicRoots(c, v, imag);
   eigsort(v);
@@ -959,7 +954,6 @@ void signedDistancesPointsTriangle(std::vector<double> &distances,
     SPoint3 closePt;
     const SPoint3 &p = pts[i];
 
-    // signedDistancePointTrianglePrecomputed(p1, p2, p3, p, d, closePt);
     double u, v;
     SVector3 pp1 = p - p1;
     u = (inv[0][0] * pp1.x() + inv[0][1] * pp1.y() + inv[0][2] * pp1.z());
@@ -967,9 +961,7 @@ void signedDistancesPointsTriangle(std::vector<double> &distances,
     d = (inv[2][0] * pp1.x() + inv[2][1] * pp1.y() + inv[2][2] * pp1.z());
     double sign = (d > 0) ? 1. : -1.;
     if(d == 0.) sign = 1.;
-    if(u >= 0 && v >= 0 && 1. - u - v >= 0.0) {
-      closePt = SPoint3(0., 0., 0.); // TO DO
-    }
+    if(u >= 0 && v >= 0 && 1. - u - v >= 0.0) { closePt = SPoint3(0., 0., 0.); }
     else {
       const double t12 = dot(pp1, t1) / n2t1;
       const double t13 = dot(pp1, t2) / n2t2;
@@ -1004,7 +996,6 @@ void signedDistancesPointsTriangle(std::vector<double> &distances,
         d = sign * std::min(fabs(d), p.distance(p3));
       }
     }
-    // end signedDistance
 
     distances[i] = d;
     closePts[i] = closePt;
@@ -1298,22 +1289,12 @@ void signedDistancesPointsEllipseLine(
       if(typeLevelSet == 1) {
         if(p1.x() == p2.x()) {
           direction = 1;
-          // if (fabs(closePt.x() - 0.0) < 0.00000001) isInYarn[i] = 1;
           if(fabs(closePt.x() - 2.2) < 0.00000001) isInYarn[i] = 4;
-          // if (fabs(closePt.x() - 4.4) < 0.00000001) isInYarn[i] = 2;
-          // if (fabs(closePt.x() - 6.6) < 0.00000001) isInYarn[i] = 5;
-          // if (fabs(closePt.x() - 8.8) < 0.00000001) isInYarn[i] = 3;
-          // if (fabs(closePt.x() - 11.0) < 0.00000001) isInYarn[i] = 1;
         }
         else {
           if(p1.y() == p2.y()) {
             direction = 2;
-            // if (fabs(closePt.y() - 0.0) < 0.00000001) isInYarn[i] = 6;
             if(fabs(closePt.y() - 2.2) < 0.00000001) isInYarn[i] = 7;
-            // if (fabs(closePt.y() - 4.4) < 0.00000001) isInYarn[i] = 8;
-            // if (fabs(closePt.y() - 6.6) < 0.00000001) isInYarn[i] = 9;
-            // if (fabs(closePt.y() - 8.8) < 0.00000001) isInYarn[i] = 10;
-            // if (fabs(closePt.y() - 11.0) < 0.00000001) isInYarn[i] = 6;
           }
           else {
             printf("Error %lf %lf\n", closePt.x(), closePt.y());
@@ -1498,7 +1479,6 @@ int intersection_segments(const SPoint3 &p1, const SPoint3 &p2,
   double detA = fabs(det2x2(A));
   double detB = fabs(det2x2(B));
   double detC = fabs(det2x2(C));
-  //  printf("%12.5E %12.5E %12.5E\n",detA,detB,detC);
   if(detA > detB && detA > detC)
     sys2x2(A, a, x);
   else if(detB > detA && detB > detC)

@@ -90,7 +90,6 @@ std::string FixWindowsPath(const std::string &in)
 {
 #if defined(__CYGWIN__)
   char tmp[1024];
-  //cygwin_conv_to_win32_path(in.c_str(), tmp);
   cygwin_conv_path(CCP_POSIX_TO_WIN_A, in.c_str(), tmp, 1024);
   return std::string(tmp);
 #else

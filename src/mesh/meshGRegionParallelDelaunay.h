@@ -246,6 +246,9 @@ namespace pdel3d {
                          std::size_t n, void *data) = nullptr;
     void *sizeData = nullptr;
     int curveFilterWindow = 16;
+    // stop after the round that brings the vertices inserted to this number
+    // (0: no limit)
+    std::size_t maxInserted = 0;
     int verbosity = 0;
   };
 
@@ -507,8 +510,6 @@ namespace pdel3d {
   inline double lcg01(std::uint32_t &seed)
   { return lcg(seed) * (1. / 4294967296.); }
 
-  // gmsh's gamma quality (3 inradius / circumradius) of the tet (p0, p1,
-  // p2, p3) whose orientation determinant is det (negative when valid);
   // a facet by its sorted nodes, to match the facets of tets
   struct FacetKey {
     vIdx v0, v1, v2;
@@ -567,7 +568,9 @@ namespace pdel3d {
     return false;
   }
 
-  // -1 for an inverted or flat tet
+  // gmsh's gamma quality (3 inradius / circumradius) of the tet (p0, p1,
+  // p2, p3) whose orientation determinant is det (negative when valid); -1
+  // for an inverted or flat tet
   inline double gammaQuality(const double *p0, const double *p1,
                              const double *p2, const double *p3, double det)
   {
@@ -624,8 +627,8 @@ void delaunayMeshIn3DParallel(std::vector<MVertex *> &v,
                               std::vector<MTetrahedron *> &tets);
 
 // mesh the volumes of a group of connected regions with the parallel mesher;
-// returns 0 on success, 2 if the input is not supported (the caller may fall
-// back to another algorithm), 1 on error
+// returns 0 on success, 2 if the input is not supported and 1 on failure, with
+// warnings: the caller falls back to another algorithm, or reports the error
 enum class ParallelDelaunayStages {
   // the boundary recovery, the refinement and the optimization
   ALL,
@@ -650,5 +653,14 @@ enum class ParallelDelaunayStages {
 int meshGRegionParallelDelaunay(
   std::vector<GRegion *> &regions,
   ParallelDelaunayStages stages = ParallelDelaunayStages::ALL);
+// mesh the region with the points xyz (3 coordinates each) inserted inside,
+// without refinement: the points stay where they are, the mesh being only
+// optimized by changing its connectivity if optimizeTopology; vertices
+// receives the vertex of each point (null if it was not inserted). Same
+// return values
+int meshGRegionParallelDelaunayWithPoints(GRegion *gr,
+                                          const std::vector<double> &xyz,
+                                          std::vector<MVertex *> &vertices,
+                                          bool optimizeTopology = false);
 
 #endif

@@ -182,4 +182,18 @@ void copyMesh(GFace *source, GFace *target)
                  source->quadrangles[i]->getVertex(3)->getNum());
     }
   }
+
+  // the structured grid of a transfinite source, so that the target can bound a
+  // transfinite volume
+  target->transfinite_vertices.clear();
+  std::vector<std::vector<MVertex *>> grid = source->transfinite_vertices;
+  bool complete = !grid.empty();
+  for(auto &row : grid) {
+    for(auto &v : row) {
+      auto it = vs2vt.find(v);
+      if(it == vs2vt.end() || !it->second) { complete = false; }
+      else v = it->second;
+    }
+  }
+  if(complete) target->transfinite_vertices = grid;
 }

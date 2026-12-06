@@ -92,7 +92,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.CopyMeshingMethod
-Copy meshing method (unstructured or transfinite) when duplicating geometrical entities with built-in geometry kernel?@*
+Copy meshing method (unstructured, transfinite or extruded) when duplicating geometrical entities with built-in geometry kernel?@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -112,7 +112,7 @@ Default value: @code{3}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.CurveType
-Curve display type (0: Color segment, 1: 3D cylinder)@*
+Curve display type (0: Color segment "segment", 1: 3D cylinder "cylinder")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -167,7 +167,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.LabelType
-Type of entity label (0: Description, 1: Elementary tag, 2: Physical tag(s), 3: Elementary name, 4: Physical name(s), 5: Coordinates)@*
+Type of entity label (0: Description "description", 1: Elementary tag "elementary-tag", 2: Physical tag(s) "physical-tags", 3: Elementary name "elementary-name", 4: Physical name(s) "physical-names", 5: Coordinates "coordinates")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -232,7 +232,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.OCCBooleanPreserveNumbering
-Try to preserve the numbering of entities through OpenCASCADE boolean operations@*
+Preserve the numbering of entities through OpenCASCADE boolean operations (0: no, 1: for the arguments left unchanged or modified into a single entity, 2: also for the entities on their boundary, and the pieces of split entities get their physical groups and periodicity)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -271,13 +271,18 @@ Fix small faces when importing STEP, IGES and BREP models with the OpenCASCADE k
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Geometry.OCCFixTolerances
+Recompute the tolerances (to the smallest ones the geometry needs) when importing STEP, IGES and BREP models with the OpenCASCADE kernel@*
+Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Geometry.OCCExportOnlyVisible
 Only consider visible shapes when exporting STEP or BREP models with the OpenCASCADE kernel@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.OCCImportLabels
-Import labels and colors when importing STEP models with the OpenCASCADE kernel (0: no, 1: yes, 2: use slow workaround for bad shape locations)@*
+Import labels and colors when importing STEP models with the OpenCASCADE kernel@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -287,7 +292,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.OCCWriteSTEPNonManifold
-Enable non-manifold STEP exports with the OpenCASCADE kernel@*
+Enable non-manifold STEP exports with the OpenCASCADE kernel, in which the volumes and the surfaces keep the surfaces and the curves they share@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -367,7 +372,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.OpacityMode
-What Geometry.Opacity applies to (0: Surfaces, 1: Everything)@*
+What Geometry.Opacity applies to (0: Surfaces "surfaces", 1: Everything "everything")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -397,7 +402,7 @@ Default value: @code{8}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.PointType
-Point display type (0: Color dot, 1: 3D sphere)@*
+Point display type (0: Color dot "dot", 1: 3D sphere "sphere")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -442,7 +447,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.SurfaceType
-Surface display type; a surface of the built-in geometry kernel is drawn as a cross until it is meshed (0: Cross, 1: Wireframe, 2: Solid)@*
+Surface display type; a surface of the built-in geometry kernel is drawn as a cross until it is meshed (0: Cross "cross", 1: Wireframe "wireframe", 2: Solid "solid")@*
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -462,7 +467,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.Transform
-Transform model display coordinates (0: None, 1: Scaling)@*
+Transform model display coordinates (0: None "none", 1: Scaling "scaling")@*
 Default value: @code{0}@*
 Saved in: @code{-}
 
@@ -522,7 +527,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.VolumeType
-Volume display type (0: Sphere, 1: Diamond)@*
+Volume display type (0: Sphere "sphere", 1: Diamond "diamond")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

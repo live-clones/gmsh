@@ -11,8 +11,6 @@
 
 static int edges[6][2] = {{0, 1}, {0, 2}, {0, 3}, {1, 2}, {1, 3}, {2, 3}};
 static int efaces[6][2] = {{0, 2}, {0, 1}, {1, 2}, {0, 3}, {2, 3}, {1, 3}};
-// static int enofaces[6][2] = {{1,3},{2,3},{0,3},{1,2},{0,1},{0,2}};
-// static int facesXedges[4][3] = {{0,1,3},{1,2,5},{0,2,4},{3,4,5}};
 static int faces[4][3] = {{0, 1, 2}, {0, 2, 3}, {0, 1, 3}, {1, 2, 3}};
 static int vnofaces[4] = {3, 1, 2, 0};
 static int vFac[4][3] = {{0, 1, 2}, {0, 2, 3}, {0, 1, 3}, {1, 2, 3}};
@@ -108,11 +106,7 @@ static bool buildEdgeCavity(MTet4 *t, int iLocalEdge, MVertex **v1, MVertex **v2
       return false;
     }
     // FIXME when hybrid mesh, this loops for ever
-    if(cavity.size() > 1000) {
-      // printf("cavity size gets laaaarge\n");
-      return false;
-    }
-    // printf("%d %d\n",ITER++, cavity.size());
+    if(cavity.size() > 1000) { return false; }
   }
   computeNeighboringTetsOfACavity(cavity, outside);
   return true;
@@ -238,10 +232,8 @@ bool edgeSwap(std::vector<MTet4 *> &newTets, MTet4 *tet, int iLocalEdge,
   static thread_local std::vector<MVertex *> ring;
   MVertex *v1, *v2;
 
-  //  printf("a\n");
   bool closed =
     buildEdgeCavity(tet, iLocalEdge, &v1, &v2, cavity, outside, ring);
-  //  printf("b\n");
 
   if(!closed) return false;
 
@@ -281,9 +273,7 @@ bool edgeSwap(std::vector<MTet4 *> &newTets, MTet4 *tet, int iLocalEdge,
   // look for the best triangulation, i.e. the one that maximize the minimum
   // element quality
   double minQuality[100];
-  // for all triangulations
   for(int i = 0; i < sp.nbr_trianguls; i++) {
-    // for all triangles in a triangulation
     minQuality[i] = 1;
     double volume = 0;
     for(int j = 0; j < sp.nbr_triangles_2; j++) {
@@ -308,7 +298,6 @@ bool edgeSwap(std::vector<MTet4 *> &newTets, MTet4 *tet, int iLocalEdge,
 
   // if there exist no swap that enhance the quality
   if(best <= tetQualityRef + 1e-20) return false;
-  // does random swaps  if (best < .01) return false;
 
   // we have the best configuration, so we swap
   // printf("outside size = %d\n",outside.size());
@@ -368,8 +357,6 @@ bool faceSwap(std::vector<MTet4 *> &newTets, MTet4 *t1, int iLocalFace,
     Msg::Warning("Impossible to swap face");
     return false;
   }
-
-  // printf("%p %p -- %p %p %p\n",v1,v2,f1,f2,f3);
 
   double vol1 = fabs(t1->tet()->getVolume());
   double q1 = t1->getQuality();
@@ -439,7 +426,8 @@ bool faceSwap(std::vector<MTet4 *> &newTets, MTet4 *t1, int iLocalFace,
   return true;
 }
 
-bool buildVertexCavity_recur(MTet4 *t, MVertex *v, std::vector<MTet4 *> &cavity)
+static bool buildVertexCavity_recur(MTet4 *t, MVertex *v,
+                                    std::vector<MTet4 *> &cavity)
 {
   if(t->isDeleted()) {
     Msg::Warning("A deleted tet is a neighbor of a non deleted tet"
@@ -460,22 +448,26 @@ bool buildVertexCavity_recur(MTet4 *t, MVertex *v, std::vector<MTet4 *> &cavity)
   }
   for(int i = 0; i < 3; i++) {
     MTet4 *neigh = t->getNeigh(vFac[iV][i]);
-    if(neigh) {
-      bool found = false;
-      for(std::size_t j = 0; j < cavity.size(); j++) {
-        if(cavity[j] == neigh) {
-          found = true;
-          j = cavity.size();
-        }
-      }
-      if(!found) {
-        cavity.push_back(neigh);
-        if(!buildVertexCavity_recur(neigh, v, cavity))
-          return false;
-      }
+    if(neigh && !neigh->isMarked()) {
+      neigh->setMarked(true);
+      cavity.push_back(neigh);
+      if(!buildVertexCavity_recur(neigh, v, cavity)) return false;
     }
   }
   return true;
+}
+
+// the tets around node v, starting from t. The star of a node can hold
+// thousands of tets (e.g. a node facing a finely meshed surface): the tets are
+// marked instead of searched in the list
+static bool buildVertexCavity(MTet4 *t, MVertex *v,
+                              std::vector<MTet4 *> &cavity)
+{
+  cavity.push_back(t);
+  t->setMarked(true);
+  const bool ok = buildVertexCavity_recur(t, v, cavity);
+  for(auto c : cavity) c->setMarked(false);
+  return ok;
 }
 
 // sliver removal by compound mesh modif postulate : the edge cannot be swopped
@@ -500,8 +492,7 @@ bool collapseVertex(std::vector<MTet4 *> &newTets, MTet4 *t, int iVertex,
 
   std::vector<MTet4 *> cavity_v;
   std::vector<MTet4 *> outside;
-  cavity_v.push_back(t);
-  if(!buildVertexCavity_recur(t, v, cavity_v)) return false;
+  if(!buildVertexCavity(t, v, cavity_v)) return false;
 
   std::vector<MTet4 *> toDelete;
   std::vector<MTet4 *> toUpdate;
@@ -587,9 +578,7 @@ bool smoothVertex(MTet4 *t, int iVertex, const qmTetrahedron::Measures &cr)
   if(t->tet()->getVertex(iVertex)->onWhat()->dim() < 3) return false;
 
   std::vector<MTet4 *> cavity;
-  cavity.push_back(t);
-  if(!buildVertexCavity_recur(t, t->tet()->getVertex(iVertex), cavity))
-    return false;
+  if(!buildVertexCavity(t, t->tet()->getVertex(iVertex), cavity)) return false;
 
   double xcg = 0, ycg = 0, zcg = 0;
   double vTot = 0;

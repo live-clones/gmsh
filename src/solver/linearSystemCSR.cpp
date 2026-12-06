@@ -453,17 +453,22 @@ template <> int linearSystemCSRGmm<double>::systemSolve()
   gmm::csr_matrix<double> M;
   M.init_with(ref);
 
-  //gmm::ildltt_precond<gmm::csr_matrix<double, 0> > P(M, 10, 1.e-10);
-  gmm::ilu_precond<gmm::csr_matrix<double> > P(M);
-  gmm::iteration iter(_tol);
-  iter.set_noisy(_noisy);
-  if(_method == "gmres")
-    gmm::gmres(M, *_x, *_b, P, 100, iter);
-  else
-    gmm::cg(M, *_x, *_b, P, iter);
-  if(!iter.converged())
-    Msg::Warning("Iterative linear solver has not converged (res = %g)",
-                 iter.get_res());
+  // gmm reports errors (e.g. a zero pivot in the preconditioner) by throwing
+  try {
+    gmm::ilu_precond<gmm::csr_matrix<double> > P(M);
+    gmm::iteration iter(_tol);
+    iter.set_noisy(_noisy);
+    if(_method == "gmres")
+      gmm::gmres(M, *_x, *_b, P, 100, iter);
+    else
+      gmm::cg(M, *_x, *_b, P, iter);
+    if(!iter.converged())
+      Msg::Warning("Iterative linear solver has not converged (res = %g)",
+                   iter.get_res());
+  } catch(const std::exception &e) {
+    Msg::Error("Iterative linear solver failed: %s", e.what());
+    return 0;
+  }
   return 1;
 }
 

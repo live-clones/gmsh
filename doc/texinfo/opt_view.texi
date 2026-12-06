@@ -132,7 +132,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.AdaptSkinOnly
-Refine only the skin of the volumes of an adaptive view when only the skin is drawn (DrawSkinOnly), and apart the volumes the clipping planes cut when they are capped or drawn whole; what reads the refined view as a whole (plugins, probes, the API) refines it all; Skin w/o partitions takes the partitions of an entity together, without the faces between them (0: Adapt everything, 1: Adapt skin only, 2: Skin w/o partitions)@*
+Refine only the skin of the volumes of an adaptive view when only the skin is drawn (DrawSkinOnly), and apart the volumes the clipping planes cut when they are capped or drawn whole; what reads the refined view as a whole (plugins, probes, the API) refines it all; Skin w/o partitions takes the partitions of an entity together, without the faces between them (0: Adapt everything "everything", 1: Adapt skin only "skin", 2: Skin w/o partitions "skin-no-partitions")@*
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -157,12 +157,12 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.AutoPosition
-Position the scale or 2D plot automatically (0: Manual, 1: Automatic, 2: Top left, 3: Top right, 4: Bottom left, 5: Bottom right, 6: Top, 7: Bottom, 8: Left, 9: Right, 10: Full, 11: Top third, 12: In model coordinates)@*
+Position the scale or 2D plot automatically (0: Manual "manual", 1: Automatic "auto", 2: Top left "top-left", 3: Top right "top-right", 4: Bottom left "bottom-left", 5: Bottom right "bottom-right", 6: Top "top", 7: Bottom "bottom", 8: Left "left", 9: Right "right", 10: Full "full", 11: Top third "top-third", 12: In model coordinates "model")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.Axes
-Axes; Automatic is none for 3D plots and a full grid for 2D graphs (0: None, 1: Simple axes, 2: Box, 3: Full grid, 4: Open grid, 5: Ruler, 6: Automatic)@*
+Axes; Automatic is none for 3D plots and a full grid for 2D graphs (0: None "none", 1: Simple axes "simple", 2: Box "box", 3: Full grid "full-grid", 4: Open grid "open-grid", 5: Ruler "ruler", 6: Automatic "auto")@*
 Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -222,12 +222,12 @@ Default value: @code{5}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.Boundary
-Draw the (N-b)-dimensional boundary of the elements, N being their dimension and b the option value (0: None, 1: Dimension - 1, 2: Dimension - 2, 3: Dimension - 3)@*
+Draw the (N-b)-dimensional boundary of the elements, N being their dimension and b the option value (0: None "none", 1: Dimension - 1 "dim-1", 2: Dimension - 2 "dim-2", 3: Dimension - 3 "dim-3")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.CenterGlyphs
-Alignment of the glyphs: arrows, numbers, etc. (0: Left-aligned, 1: Centered, 2: Right-aligned)@*
+Alignment of the glyphs: arrows, numbers, etc. (0: Left-aligned "left", 1: Centered "centered", 2: Right-aligned "right")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -442,12 +442,12 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.ExternalView
-Index of the view used to color vector fields (-1: self)@*
+Index of the view used to color vector fields, with its components and range (-1: self)@*
 Default value: @code{-1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.ForceNumComponents
-Force the number of components to display, mapped by View.ComponentMapN (0: Original Field, 1: Force Scalar, 3: Force Vector, 9: Force Tensor)@*
+Force the number of components to display, mapped by View.ComponentMapN (0: Original Field "original", 1: Force Scalar "scalar", 3: Force Vector "vector", 9: Force Tensor "tensor")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -462,7 +462,7 @@ Default value: @code{-1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.GlyphLocation
-Location of the glyphs: arrows, numbers, etc. (1: Barycenter, 2: Node)@*
+Location of the glyphs: arrows, numbers, etc. (1: Barycenter "barycenter", 2: Node "node")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -472,7 +472,7 @@ Default value: @code{200}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.IntervalsType
-Type of interval display (1: Iso-values, 2: Continuous map, 3: Filled iso-values, 4: Numeric values)@*
+Type of interval display (1: Iso-values "iso", 2: Continuous map "continuous", 3: Filled iso-values "filled-iso", 4: Numeric values "numeric")@*
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -492,7 +492,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.LineType
-Line display type (0: Color segment, 1: 3D cylinder, 2: Tapered cylinder)@*
+Line display type (0: Color segment "segment", 1: 3D cylinder "cylinder", 2: Tapered cylinder "tapered-cylinder")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -607,7 +607,7 @@ Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.PointType
-Point display type (0: Color dot, 1: 3D sphere, 2: Scaled dot, 3: Scaled sphere)@*
+Point display type (0: Color dot "dot", 1: 3D sphere "sphere", 2: Scaled dot "scaled-dot", 3: Scaled sphere "scaled-sphere")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -637,7 +637,7 @@ Default value: @code{0}@*
 Saved in: @code{-}
 
 @item View.RangeType
-Value scale range type (1: Default, 2: Custom, 3: Per step)@*
+Value scale range type (1: Default "default", 2: Custom "custom", 3: Per step "per-step")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -657,7 +657,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.ScaleType
-Value scale type; Symmetric log is logarithmic on both sides of zero and linear in between (1: Linear, 2: Logarithmic, 3: Symmetric log)@*
+Value scale type; Symmetric log is logarithmic on both sides of zero and linear in between (1: Linear "linear", 2: Logarithmic "log", 3: Symmetric log "symlog")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -672,7 +672,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.ShowTime
-Time display mode (0: None, 1: Time series, 2: Harmonic data, 3: Automatic, 4: Step data, 5: Multi-step data, 6: Real eigenvalues, 7: Complex eigenvalues)@*
+Time display mode (0: None "none", 1: Time series "time-series", 2: Harmonic data "harmonic", 3: Automatic "auto", 4: Step data "step", 5: Multi-step data "multi-step", 6: Real eigenvalues "real-eigenvalues", 7: Complex eigenvalues "complex-eigenvalues")@*
 Default value: @code{3}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -697,7 +697,7 @@ Default value: @code{0.001}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.TensorType
-Tensor display type (1: Von-Mises, 2: Maximum eigenvalue, 3: Minimum eigenvalue, 4: Eigenvectors, 5: Ellipse, 6: Ellipsoid, 7: Frame (box), 8: Frame (vectors))@*
+Tensor display type (1: Von-Mises "von-mises", 2: Maximum eigenvalue "max-eigenvalue", 3: Minimum eigenvalue "min-eigenvalue", 4: Eigenvectors "eigenvectors", 5: Ellipse "ellipse", 6: Ellipsoid "ellipsoid", 7: Frame (box) "frame-box", 8: Frame (vectors) "frame-vectors")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -757,7 +757,7 @@ Default value: @code{1}@*
 Saved in: @code{-}
 
 @item View.Type
-Type of plot (1: 3D, 2: 2D space, 3: 2D time, 4: 2D)@*
+Type of plot (1: 3D "3d", 2: 2D space "2d-space", 3: 2D time "2d-time", 4: 2D "2d")@*
 Default value: @code{1}@*
 Saved in: @code{-}
 
@@ -767,7 +767,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.VectorType
-Vector display type (1: Line, 2: Arrow, 3: Pyramid, 4: 3D arrow, 5: Displacement, 6: Comet)@*
+Vector display type (1: Line "line", 2: Arrow "arrow", 3: Pyramid "pyramid", 4: 3D arrow "3d-arrow", 5: Displacement "displacement", 6: Comet "comet")@*
 Default value: @code{4}@*
 Saved in: @code{General.OptionsFileName}
 

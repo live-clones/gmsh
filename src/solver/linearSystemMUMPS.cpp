@@ -5,6 +5,7 @@
 
 #include <stdio.h>
 #include <math.h>
+#include "GmshConfig.h"
 #include "linearSystemMUMPS.h"
 
 #if defined(HAVE_MUMPS)
@@ -169,11 +170,6 @@ double linearSystemMUMPS<double>::normInfSolution() const
 
 void linearSystemMUMPS<double>::addToMatrix(int row, int col, const double &val)
 {
-  // MUMPS will sum entries with duplicate (row, col)
-  /*_a.push_back(val);
-  _irn.push_back(row);
-  _jcn.push_back(col);
-  _nz++;*/
   if((int)_ij.size() <= row) {
     _a.push_back(val);
     _irn.push_back(row);
@@ -199,7 +195,6 @@ void linearSystemMUMPS<double>::addToMatrix(int row, int col, const double &val)
 void linearSystemMUMPS<double>::getFromMatrix(int row, int col,
                                               double &val) const
 {
-  // Msg::Error("getFromMatrix not implemented for linearSystemMUMPS");
   if((int)_ij.size() <= row) {
     val = 0.;
     return;
@@ -214,7 +209,6 @@ void linearSystemMUMPS<double>::getFromMatrix(int row, int col,
 void linearSystemMUMPS<double>::addToRightHandSide(int row, const double &val,
                                                    int ith)
 {
-  //  printf("adding %g to %d\n",val,row);
   if((int)_b.size() <= row) {
     _b.resize(row + 1);
     _b[row] = val;
@@ -232,7 +226,6 @@ void linearSystemMUMPS<double>::getFromRightHandSide(int row, double &val) const
 
 void linearSystemMUMPS<double>::getFromSolution(int row, double &val) const
 {
-  //  printf("x[%d] = %g\n",row,_x[row]);
   if((int)_x.size() <= row)
     val = 0.;
   else

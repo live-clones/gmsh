@@ -225,14 +225,10 @@ SOrientedBoundingBox::buildOBB(std::vector<SPoint3> &vertices)
     }
   }
 
-  // double means[3];
   double sizes[3];
 
   // Note:  the size is computed in the box's coordinates!
-  for(int i = 0; i < 3; i++) {
-    sizes[i] = maxs(i) - mins(i);
-    // means[i] = (maxs(i) - mins(i)) / 2.;
-  }
+  for(int i = 0; i < 3; i++) { sizes[i] = maxs(i) - mins(i); }
 
   if(sizes[0] == 0 && sizes[1] == 0) {
     // Entity is a straight line...
@@ -355,16 +351,12 @@ SOrientedBoundingBox::buildOBB(std::vector<SPoint3> &vertices)
   fullMatrix<double> rotation(2, 2);
 
   for(auto seg = convex_hull.begin(); seg != convex_hull.end(); seg++) {
-    // segment(0) = record.points[(*seg).from].where.h -
-    // record.points[(*seg).to].where.h;  segment(1) =
-    // record.points[(*seg).from].where.v - record.points[(*seg).to].where.v;
     segment(0) = points[(*seg).from]->x() - points[(*seg).to]->x();
     segment(1) = points[(*seg).from]->y() - points[(*seg).to]->y();
     segment.scale(1.0 / segment.norm());
 
     double cosine = axis(0) * segment(0) + segment(1) * axis(1);
     double sine = axis(1) * segment(0) - segment(1) * axis(0);
-    // double sine = axis(0)*segment(1) - segment(0)*axis(1);
 
     rotation(0, 0) = cosine;
     rotation(0, 1) = sine;
@@ -378,8 +370,6 @@ SOrientedBoundingBox::buildOBB(std::vector<SPoint3> &vertices)
 
     for(int i = 0; i < record.numPoints; i++) {
       fullVector<double> pnt(2);
-      // pnt(0) = record.points[i].where.h;
-      // pnt(1) = record.points[i].where.v;
       pnt(0) = points[i]->x();
       pnt(1) = points[i]->y();
 
@@ -392,7 +382,6 @@ SOrientedBoundingBox::buildOBB(std::vector<SPoint3> &vertices)
       if(rot_pnt(1) > max_y) max_y = rot_pnt(1);
     }
 
-    /**/
     fullVector<double> center_rot(2);
     fullVector<double> center_before_rot(2);
     center_before_rot(0) = (max_x + min_x) / 2.0;
@@ -422,8 +411,6 @@ SOrientedBoundingBox::buildOBB(std::vector<SPoint3> &vertices)
       least_rectangle.center[1] = center_rot(1);
       least_rectangle.axisX[0] = axis_rot1(0);
       least_rectangle.axisX[1] = axis_rot1(1);
-      //      least_rectangle.axisX[0] = segment(0);
-      //      least_rectangle.axisX[1] = segment(1);
       least_rectangle.axisY[0] = axis_rot2(0);
       least_rectangle.axisY[1] = axis_rot2(1);
     }
@@ -530,7 +517,6 @@ SOrientedBoundingBox::buildOBB(std::vector<SPoint3> &vertices)
   }
   center = aux1 * center_pca + aux2 * least_rectangle.center[0] +
            aux3 * least_rectangle.center[1];
-  // center[1] = -center[1];
 
   /*
   Msg::Info("Box center : %f %f %f",center[0],center[1],center[2]);

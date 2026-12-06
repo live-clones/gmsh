@@ -85,8 +85,21 @@ std::vector<std::pair<std::string, std::string> > GetUsage()
                  "then exit"));
   s.push_back(mp("-reclassify angle", "Reclassify surface mesh, then exit"));
   s.push_back(mp("-reparam angle", "Reparametrize surface mesh, then exit"));
-  s.push_back(mp("-hybrid", "generate a hybrid hex-tet mesh with trihedron for "
-                 "transitions"));
+  s.push_back(mp("-autoextrude",
+                 "Mesh by extrusion the volumes that are "
+                 "sweeps of one of their surfaces, with layers from the mesh "
+                 "sizes"));
+  s.push_back(mp("-quad", "Generate a full-quad surface mesh (sets "
+                 "Mesh.Algorithm=9, Mesh.RecombineAll=1, "
+                 "Mesh.RecombinationAlgorithm=3 (2 without Blossom); the "
+                 "options given after it override these)"));
+  s.push_back(mp("-hybrid", "Generate a hex-dominant mesh with prisms, "
+                 "pyramids and trihedra (sets Mesh.Algorithm=9, "
+                 "Mesh.Algorithm3D=9, Mesh.RecombineAll=1, "
+                 "Mesh.Recombine3DAll=1, Mesh.Recombine3DPrisms=1, "
+                 "Mesh.Recombine3DPyramids=1, Mesh.Smoothing=3, "
+                 "Mesh.MeshSizeExtendFromBoundary=0; the options given after "
+                 "it override these)"));
   s.push_back(mp("-part int", "Partition after batch mesh generation "
                  "(Mesh.NbPartitions)"));
   s.push_back(mp("-part_weight [tri,quad,tet,hex,pri,pyr,trih] int",
@@ -112,8 +125,9 @@ std::vector<std::pair<std::string, std::string> > GetUsage()
   s.push_back(mp("-save_topology", "Save model topology (Mesh.SaveTopology)"));
   s.push_back(mp("-save_views", "Save all views with the mesh (Mesh.SaveViews)"));
   s.push_back(mp("-algo string", "Select mesh algorithm: auto, meshadapt, del2d, "
-                 "front2d, delquad, quadqs, initial2d, del3d, pdel3d, front3d, "
-                 "mmg3d, hxt, initial3d (Mesh.Algorithm and Mesh.Algorithm3D)"));
+                 "front2d, bamg, delquad, pack, initial2d, del3d, pdel3d, "
+                 "front3d, hxt, mmg3d, initial3d, rtree3d (Mesh.Algorithm and "
+                 "Mesh.Algorithm3D)"));
   s.push_back(mp("-smooth int", "Set number of mesh smoothing steps "
                  "(Mesh.Smoothing)"));
   s.push_back(mp("-order int", "Set mesh order (Mesh.ElementOrder)"));
@@ -301,7 +315,7 @@ std::vector<std::string> GetBuildInfo()
 #if defined(HAVE_MED)
   {
     char tmp[256];
-    sprintf(tmp, "%d.%d.%d", MED_NUM_MAJEUR, MED_NUM_MINEUR, MED_NUM_RELEASE);
+    sprintf(tmp, "%d.%d.%d", MED_MAJOR_NUM, MED_MINOR_NUM, MED_RELEASE_NUM);
     s.push_back(std::string("MED version   : ") + tmp);
   }
 #endif
@@ -348,7 +362,7 @@ static bool GetGeometryOption(const std::vector<std::string> &argv,
       if(exitOnError) Msg::Exit(1);
     }
   }
-  else if(argv[i] == "-autoex") { // FIXME: temporary for auto-extrude testing
+  else if(argv[i] == "-autoextrude") {
     CTX::instance()->geom.autoExtrude = 1;
     i++;
   }
@@ -880,43 +894,17 @@ static bool GetMeshOption(const std::vector<std::string> &argv,
   else if(argv[i] == "-algo") {
     i++;
     if(i < argv.size()) {
-      if(argv[i] == "MeshAdapt" || argv[i] == "meshadapt" ||
-         argv[i] == "iso")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_MESHADAPT);
-      else if(argv[i] == "auto")
-        CTX::instance()->mesh.algo2d = ALGO_2D_AUTO;
-      else if(argv[i] == "Delaunay2D" || argv[i] == "del2d" ||
-              argv[i] == "tri")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_DELAUNAY);
-      else if(argv[i] == "FrontalDelaunay2D" || argv[i] == "front2d" ||
-              argv[i] == "frontal")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_FRONTAL);
-      else if(argv[i] == "bamg")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_BAMG);
-      else if(argv[i] == "DelaunayFrontalForQuads" || argv[i] == "delquad")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_FRONTAL_QUAD);
-      else if(argv[i] == "PackingOfParallelograms" || argv[i] == "pack")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_PACK_PRLGRMS);
-      else if(argv[i] == "QuadQuasiStructured" || argv[i] == "quadqs")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_QUAD_QUASI_STRUCT);
-      else if(argv[i] == "initial2d")
-        opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_INITIAL_ONLY);
-      else if(argv[i] == "del3d" || argv[i] == "gmsh3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_DELAUNAY);
-      else if(argv[i] == "front3d" || argv[i] == "netgen")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_FRONTAL);
-      else if(argv[i] == "mmg3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_MMG3D);
-      else if(argv[i] == "rtree3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_RTREE);
-      else if(argv[i] == "hxt")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_HXT);
-      else if(argv[i] == "pdel3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_PDEL3D);
-      else if(argv[i] == "initial3d")
-        opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_INITIAL_ONLY);
+      // the names of the values of Mesh.Algorithm and Mesh.Algorithm3D
+      double v;
+      if(GetOptionChoiceValue("Mesh.Algorithm", argv[i], v))
+        opt_mesh_algo2d(0, GMSH_SET, v);
+      else if(GetOptionChoiceValue("Mesh.Algorithm3D", argv[i], v))
+        opt_mesh_algo3d(0, GMSH_SET, v);
       else {
-        Msg::Error("Unknown mesh algorithm");
+        Msg::Error("Unknown mesh algorithm '%s' (2D: %s; 3D: %s)",
+                   argv[i].c_str(),
+                   GetOptionChoiceNames("Mesh.Algorithm").c_str(),
+                   GetOptionChoiceNames("Mesh.Algorithm3D").c_str());
         if(exitOnError) Msg::Exit(1);
       }
       i++;
@@ -927,14 +915,29 @@ static bool GetMeshOption(const std::vector<std::string> &argv,
     }
   }
   else if(argv[i] == "-quad") {
+    // packing of parallelograms, recombined into quadrangles only
+    opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_PACK_PRLGRMS);
     opt_mesh_recombine_all(0, GMSH_SET, 1);
+#if defined(HAVE_BLOSSOM)
+    opt_mesh_algo_recombine(0, GMSH_SET, 3);
+#else
     opt_mesh_algo_recombine(0, GMSH_SET, 2);
+#endif
     i++;
   }
   else if(argv[i] == "-hybrid") {
     opt_mesh_recombine3d_all(0,GMSH_SET, 1);
     opt_mesh_algo3d(0, GMSH_SET, ALGO_3D_RTREE);
     opt_mesh_algo2d(0, GMSH_SET, ALGO_2D_PACK_PRLGRMS);
+    // PACK recombined into quads, and the sizes of the filler not extended
+    // from the boundary (the hex-dominant filler meshes its regions itself)
+    opt_mesh_recombine_all(0, GMSH_SET, 1);
+    opt_mesh_lc_extend_from_boundary(0, GMSH_SET, 0);
+    // hexahedra and prisms, conforming through pyramids and trihedra, and
+    // the surface meshes smoothed as for the reference hex-dominant meshes
+    opt_mesh_recombine3d_prisms(0, GMSH_SET, 1);
+    opt_mesh_recombine3d_pyramids(0, GMSH_SET, 1);
+    opt_mesh_nb_smoothing(0, GMSH_SET, 3);
     i++;
   }
   else if(argv[i] == "-format" || argv[i] == "-f") {

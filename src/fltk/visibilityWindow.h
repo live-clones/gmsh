@@ -39,7 +39,11 @@ public:
   void updatePerWindow();
 };
 
-void visibility_cb(Fl_Widget *w, void *data);
-void visibility_save(const std::string &fileName);
+// the visibility window shown, with the entities of the model as they are;
+// updated where it is (not raised); or shown with its list only made again
+// (after a change of what it lists or of its sorting)
+void showVisibility();
+void updateVisibility();
+void updateVisibilityList();
 
 #endif

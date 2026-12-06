@@ -1,7 +1,23 @@
-// The keyboard shortcuts of Gmsh's graphical interface in a web page: the same
-// table (src/common/Shortcuts.cpp, through gmshWebShortcuts()), a key running
-// the item of its action, as a click on it does (see runItem() in the page),
-// or ignored when the page has none. A browser keeps some keys for itself
+// Gmsh web app - Copyright (C) 2026 C. Geuzaine and J.-F. Remacle
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU Affero General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option) any
+// later version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more
+// details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// The keyboard shortcuts of Gmsh's FLTK graphical user interface in a web
+// page: the same keys (declared on the items of src/common/Actions.cpp, read
+// through gmshWebShortcuts()), a key running the item of its action, as a
+// click on it does (see runItem() in the page), or ignored when the page has
+// none. A browser keeps some keys for itself
 // (Cmd+W, Cmd+N, Cmd+T, Cmd+Q, and Cmd+H and Cmd+M on macOS): their actions
 // are only reached from the page.
 
@@ -47,11 +63,13 @@ export function installShortcuts(Module, run) {
   const table = JSON.parse(Module.ccall('gmshWebShortcuts', 'string', ['string'],
                                         [mac ? 'Cmd+' : 'Ctrl+']));
   window.addEventListener('keydown', (e) => {
-    // not while typing in a field
+    // not while typing in a field, in a dialog (whose Escape closes it), nor
+    // the arrows of a slider
     const t = e.target;
     if(t.isContentEditable || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' ||
        (t.tagName === 'INPUT' && !['checkbox', 'radio', 'range', 'button']
-         .includes(t.type)))
+         .includes(t.type)) ||
+       t.closest('dialog') || (t.type === 'range' && e.key.startsWith('Arrow')))
       return;
     const key = keyOf(e);
     const mods = modifiers(e);
@@ -59,7 +77,10 @@ export function installShortcuts(Module, run) {
     const digit = /^[0-9]$/.test(key);
     const matches = (s, m) => s.key === key &&
       ((s.mods & AnyModifiers) || (s.mods & ~AnyModifiers) === m);
-    let found = table.filter((s) => matches(s, mods));
+    // (a key with its exact modifiers before one taking any: Shift+Escape
+    // before Escape)
+    let found = table.filter((s) => matches(s, mods))
+      .sort((a, b) => (a.mods & AnyModifiers) - (b.mods & AnyModifiers));
     if(!found.length && digit && (mods & ModShift))
       found = table.filter((s) => matches(s, mods & ~ModShift));
     for(const s of found) {

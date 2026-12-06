@@ -2,13 +2,13 @@
 
 @ftable @code
 @item Mesh.Algorithm
-2D mesh algorithm (1: MeshAdapt, 2: Automatic, 3: Initial Mesh Only, 5: Delaunay, 6: Frontal-Delaunay, 7: BAMG, 8: Frontal-Delaunay for Quads (experimental), 9: Packing of parallelograms (experimental), 11: Quasi-Structured Quad (experimental))@*
+2D mesh algorithm (1: MeshAdapt "meshadapt", 2: Automatic "auto", 3: Initial Mesh Only "initial2d", 5: Delaunay "del2d", 6: Frontal-Delaunay "front2d", 7: BAMG "bamg", 8: Frontal-Delaunay for Quads "delquad", 9: Packing of parallelograms "pack")@*
 Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Algorithm3D
-3D mesh algorithm (1: Delaunay, 3: Initial Mesh Only (no node insertion), 4: Frontal, 7: MMG3D (experimental), 9: R-tree, 10: HXT (experimental), 11: Parallel Delaunay)@*
-Default value: @code{1}@*
+3D mesh algorithm (1: Delaunay "del3d", 3: Initial Mesh Only "initial3d", 4: Frontal "front3d", 7: MMG3D (experimental) "mmg3d", 9: R-tree "rtree3d", 10: HXT "hxt", 11: Parallel Delaunay "pdel3d")@*
+Default value: @code{11}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.AlgorithmSwitchOnFailure
@@ -47,12 +47,12 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.BdfFieldFormat
-Field format for Nastran BDF files (0: Free field, 1: Small field, 2: Long field)@*
+Field format for Nastran BDF files (0: Free field "free", 1: Small field "small", 2: Long field "long")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Binary
-Write mesh files in binary format (if possible) (0: ASCII, 1: Binary)@*
+Write mesh files in binary format (if possible) (0: ASCII "ascii", 1: Binary "binary")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -102,7 +102,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.ColorCarousel
-Mesh coloring (0: By element type, 1: By elementary entity, 2: By physical group, 3: By mesh partition)@*
+Mesh coloring (0: By element type "element-type", 1: By elementary entity "elementary", 2: By physical group "physical", 3: By mesh partition "partition")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -142,7 +142,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.DrawSkinOnly
-Draw only the boundary faces of 3D meshes, entity by entity, or with the partitions of an entity together, without the faces between them (0: Show interior faces, 1: Hide interior faces, 2: Hide partition faces)@*
+Draw only the boundary faces of 3D meshes, entity by entity, or with the partitions of an entity together, without the faces between them (0: Show interior faces "show-interior", 1: Hide interior faces "hide-interior", 2: Hide partition faces "hide-partitions")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -197,7 +197,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Format
-Mesh output format (1: msh, 2: unv, 3: vtu, 10: auto, 16: vtk, 19: vrml, 21: mail, 26: pos stat, 27: stl, 28: p3d, 30: mesh, 31: bdf, 32: cgns, 33: med, 34: diff, 38: ir3, 39: inp, 40: ply2, 41: celum, 42: su2, 47: tochnog, 49: neu, 50: matlab, 51: key, 55: rad, 57: obj)@*
+Mesh output format (1: msh, 2: unv, 3: vtu, 10: auto, 16: vtk, 19: vrml, 21: mail, 26: pos stat, 27: stl, 28: p3d, 30: mesh, 31: bdf, 32: cgns, 33: med, 34: diff, 38: ir3, 39: inp, 40: ply2, 41: celum, 42: su2, 47: tochnog, 49: neu, 50: matlab, 51: key, 55: rad, 57: obj, 59: ply)@*
 Default value: @code{10}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -227,7 +227,7 @@ Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.HighOrderOptimize
-Optimize high-order meshes? (0: none, 1: optimization, 2: elastic+optimization, 3: elastic, 4: fast curving)@*
+Optimize high-order meshes (0: None "none", 1: Optimization "optimization", 2: Elastic and optimization "elastic-optimization", 3: Elastic "elastic", 4: Fast curving "fast-curving")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -327,7 +327,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.LabelType
-Type of element label (0: Node/element tag, 1: Elementary entity tag, 2: Physical group tag(s), 3: Mesh partition, 4: Coordinates)@*
+Type of element label (0: Node/element tag "tag", 1: Elementary entity tag "elementary", 2: Physical group tag(s) "physical", 3: Mesh partition "partition", 4: Coordinates "coordinates")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -342,7 +342,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.LightLines
-Enable lighting for mesh edges (0: No, 1: Surface, 2: Volume and surface)@*
+Enable lighting for mesh edges (0: No "no", 1: Surface "surface", 2: Volume and surface "volume")@*
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -367,7 +367,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.MaxIterDelaunay3D
-Maximum number of point insertion iterations in 3D Delaunay mesher (0: unlimited)@*
+Maximum number of point insertion iterations in 3D Delaunay meshers (0: unlimited); Parallel Delaunay stops after the round of insertions that reaches it@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -391,6 +391,11 @@ Maximum number of times meshing is retried on curves and surfaces with a pending
 Default value: @code{10}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.RepairSelfIntersecting1DMesh
+Subdivide the curve meshes and retry when the surface meshers cannot recover them, or when a surface fails to mesh (0: keep the curve meshes and mark the surface as failed)@*
+Default value: @code{1}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.MeshOnlyVisible
 Mesh only visible entities@*
 Default value: @code{0}@*
@@ -402,7 +407,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.MeshSizeExtendFromBoundary
-Extend computation of mesh element sizes from the boundaries into the interior (0: never; 1: for surfaces and volumes; 2: for surfaces and volumes, but use smallest surface element edge length instead of longest length in 3D Delaunay; -2: only for surfaces; -3: only for volumes)@*
+Extend computation of mesh element sizes from the boundaries into the interior (0: never; 1: for surfaces and volumes; 2: for surfaces and volumes, but use smallest surface element edge length instead of longest (Delaunay) or mean (Parallel Delaunay) length in 3D; -2: only for surfaces; -3: only for volumes)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -426,6 +431,11 @@ Automatically compute mesh element sizes from curvature, using the value as the 
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.MeshSizeFromCurvatureDeviation
+Automatically compute mesh element sizes from curvature, using the value as the target maximum distance between the mesh edges and the curves and surfaces they discretize (0: disabled). If Mesh.MeshSizeFromCurvature is also set, the smaller of the two sizes is used. As other mesh sizes, the resulting sizes are targets, scaled by Mesh.MeshSizeFactor and bounded by Mesh.MeshSizeMin and Mesh.MeshSizeMax@*
+Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.MeshSizeFromCurvatureIsotropic
 Force isotropic curvature estimation when the mesh size is computed from curvature@*
 Default value: @code{0}@*
@@ -444,6 +454,11 @@ Saved in: @code{General.OptionsFileName}
 @item Mesh.MetisAlgorithm
 METIS partitioning algorithm 'ptype' (1: Recursive, 2: K-way, 3: Multithreaded k-way with mt-metis, if available)@*
 Default value: @code{2}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.MetisContiguous
+Make METIS create contiguous partitions with the K-way algorithm, if the mesh is connected ('contig')@*
+Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.MetisEdgeMatching
@@ -496,9 +511,9 @@ Version of the MSH file format to use@*
 Default value: @code{4.2}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.MedFileMinorVersion
-Minor version of the MED file format to use (-1: use minor version of the MED library)@*
-Default value: @code{-1}@*
+@item Mesh.MedFileVersion
+Version of the MED file format to use, e.g. 4.1 or 3.3 (0: version of the MED library)@*
+Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.MedImportGroupsOfNodes
@@ -597,7 +612,7 @@ Default value: @code{4}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.NodeType
-Node display type (0: Color dot, 1: 3D sphere)@*
+Node display type (0: Color dot "dot", 1: 3D sphere "sphere")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -622,7 +637,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.OpacityMode
-What Mesh.Opacity applies to (0: Surfaces, 1: Everything)@*
+What Mesh.Opacity applies to (0: Surfaces "surfaces", 1: Everything "everything")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -671,6 +686,11 @@ Weight of line element for METIS load balancing (-1: automatic)@*
 Default value: @code{-1}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.PartitionPeriodic
+Partition periodic meshes as if glued along the periodic entities: the partition entities on all the copies of a periodic entity are cut the same way, have the partitions of all the copies, and are periodic@*
+Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.PartitionPrismWeight
 Weight of prismatic element (wedge) for METIS load balancing (-1: automatic)@*
 Default value: @code{-1}@*
@@ -712,7 +732,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.PartitionCreateGhostCells
-Create ghost cells, i.e. create for each partition a ghost entity containing elements connected to neighboring partitions by at least one node.@*
+Create ghost cells, i.e. find for each partition the elements of the other partitions, of all dimensions, that share a node with its elements@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -722,7 +742,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.PartitionSplitLocalBrep
-Only export the subset of the topology (BRep) that is relevant when splitting mesh files per partition@*
+Only save, in the file of each partition (Mesh.PartitionSplitMeshFiles), the entities of the partition and their parents@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -756,24 +776,24 @@ Display mesh pyramids?@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.QuadqsSizemapMethod
-Size map method in QuadQuasiStructured. 0: default, 1: cross-field,2: cross-field + CAD small features adaptation,3: from background mesh (e.g. sizes in current triangulation),4: cross-field + CAD small features adaptation (clamped by background mesh)@*
+@item Mesh.PackOptimize
+Optimize the quadrangles obtained by recombining the mesh of the packing of parallelograms?@*
+Default value: @code{1}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.PackSizemapMethod
+Size map for the PACK guiding field. 0: default, 1: cross-field, 2: cross-field + CAD small features adaptation, 3: from background mesh (e.g. sizes in current triangulation), 4: cross-field + CAD small features adaptation (clamped by background mesh)@*
 Default value: @code{3}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.QuadqsTopologyOptimizationMethods
-Topology optimization methods in QuadQuasiStructured. 0: default (all),100: pattern-based CAD faces,010: disk quadrangulation remeshing,001: cavity remeshing,xxx: combination of multiple methods (e.g. 111 for all)@*
+@item Mesh.PackIntrinsicEdgeLengthFactor
+Maximum intrinsic triangulation edge length divided by the local target size before local splitting and Delaunay legalization. Opt-in refinement: inserted midpoints do not obey the packing exclusion or cross field (non-positive: preserve packed points, no intrinsic long-edge splitting)@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.QuadqsRemeshingBoldness
-Controls how much cavity remeshing is allowed to distort the quad mesh. From 0 (no quality decrease during remeshing) to 1 (quality can tend to 0 during remeshing).@*
-Default value: @code{0.66}@*
-Saved in: @code{General.OptionsFileName}
-
-@item Mesh.QuadqsScalingOnTriangulation
-Ratio on the edge length between the triangulation and the quadrangulation. Use a small ratio (e.g. 0.5) to get a background triangulation finer than the quad mesh. Useful to get a more accurate cross-field.@*
-Default value: @code{0.75}@*
+@item Mesh.PackPatterns
+Remesh the simple surfaces recombined after the packing of parallelograms with quad patterns? (More regular, but the patterns do not follow the size map inside the surfaces)@*
+Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Quadrangles
@@ -792,7 +812,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.QualityType
-Type of quality measure: SICN, signed inverse condition number; SIGE, signed inverse gradient error; Gamma, vol/sum_face/max_edge; Disto, minJ/maxJ (0: SICN, 1: SIGE, 2: Gamma, 3: Disto)@*
+Type of quality measure: SICN, signed inverse condition number; SIGE, signed inverse gradient error; Gamma, vol/sum_face/max_edge; Disto, minJ/maxJ (0: SICN "sicn", 1: SIGE "sige", 2: Gamma "gamma", 3: Disto "disto")@*
 Default value: @code{2}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -832,7 +852,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.RecombinationAlgorithm
-Mesh recombination algorithm (0: Simple, 1: Blossom, 2: Simple Full-Quad, 3: Blossom Full-Quad, 4: Christos's bipartite labelling)@*
+Mesh recombination algorithm (0: Simple "simple", 1: Blossom "blossom", 2: Simple Full-Quad "simple-full-quad", 3: Blossom Full-Quad "blossom-full-quad", 4: Christos's bipartite labelling "bipartite")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -861,14 +881,24 @@ Apply recombination3D algorithm to all volumes, ignoring per-volume spec (experi
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.Recombine3DLevel
-3d recombination level (0: hex, 1: hex+prisms, 2: hex+prism+pyramids) (experimental)@*
+@item Mesh.Recombine3DMinimumQuality
+Minimum quality of the candidate hexahedra of the 3d recombination: fewer candidates take less time and memory, but the worse hexahedra the selection could still use are left as tetrahedra (experimental)@*
+Default value: @code{0.2}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.Recombine3DPrisms
+Also combine tetrahedra into prisms in the 3d recombination, besides hexahedra (experimental)@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
-@item Mesh.Recombine3DConformity
-3d recombination conformity type (0: nonconforming, 1: trihedra, 2: pyramids+trihedra, 3:pyramids+hexSplit+trihedra, 4:hexSplit+trihedra)(experimental)@*
+@item Mesh.Recombine3DPyramids
+Replace by a pyramid each pair of tetrahedra forming one on an unmatched quadrangular face of the 3d recombination (the two tetrahedra stand on the two triangles of the face and share their fourth vertex); the other unmatched faces get trihedra (experimental)@*
 Default value: @code{0}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.Recombine3DSmoothing
+Number of vertex relocation steps after the 3d recombination (2 more passes are made) (experimental)@*
+Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.RefineSteps
@@ -897,7 +927,7 @@ Default value: @code{0}@*
 Saved in: @code{-}
 
 @item Mesh.SaveElementTagType
-Type of the element tag saved in mesh formats that don't support saving physical or partition ids (1: Elementary entity, 2: Physical entity, 3: Partition)@*
+Type of the element tag saved in mesh formats that don't support saving physical or partition ids (1: Elementary entity "elementary", 2: Physical entity "physical", 3: Partition "partition")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -927,7 +957,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.SaveViews
-Save post-processing views with the mesh in MSH, MED and VTU files: the views based on the model with its mesh, and in MSH and VTU the list-based views (in `name_views.msh' or `name_views.vtu' if the model has a mesh) (0: None, 1: Visible, 2: All)@*
+Save post-processing views with the mesh in MSH, MED and VTU files: the views based on the model with its mesh, and in MSH and VTU the list-based views (in `name_views.msh' or `name_views.vtu' if the model has a mesh) (0: None "none", 1: Visible "visible", 2: All "all")@*
 Default value: @code{0}@*
 Saved in: @code{-}
 
@@ -987,7 +1017,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.StlOneSolidPerSurface
-Solids of the STL files: a single one, one per surface or one per physical surface (0: Single, 1: Per surface, 2: Per physical surface)@*
+Solids of the STL files: a single one, one per surface or one per physical surface (0: Single "single", 1: Per surface "surface", 2: Per physical surface "physical")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -997,7 +1027,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.SubdivisionAlgorithm
-Mesh subdivision algorithm (0: None, 1: All Quads, 2: All Hexas, 3: Barycentric)@*
+Mesh subdivision algorithm (0: None "none", 1: All Quads "quads", 2: All Hexas "hexas", 3: Barycentric "barycentric")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

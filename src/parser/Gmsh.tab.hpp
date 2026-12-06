@@ -290,7 +290,8 @@
      tLESSOREQUAL = 506,
      UNARYPREC = 507,
      tMINUSMINUS = 508,
-     tPLUSPLUS = 509
+     tPLUSPLUS = 509,
+     NOUSING = 510
    };
 #endif
 /* Tokens.  */
@@ -546,13 +547,14 @@
 #define UNARYPREC 507
 #define tMINUSMINUS 508
 #define tPLUSPLUS 509
+#define NOUSING 510
 
 
 
 
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 typedef union YYSTYPE
-#line 180 "Gmsh.y"
+#line 219 "Gmsh.y"
 {
   char *c;
   int i;
@@ -564,7 +566,7 @@ typedef union YYSTYPE
   struct TwoChar c2;
 }
 /* Line 1529 of yacc.c.  */
-#line 568 "Gmsh.tab.hpp"
+#line 570 "Gmsh.tab.hpp"
 	YYSTYPE;
 # define yystype YYSTYPE /* obsolescent; will be withdrawn */
 # define YYSTYPE_IS_DECLARED 1

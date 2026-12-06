@@ -32,7 +32,6 @@ struct bidimMeshData {
   std::map<MVertex *, MVertex *> *equivalence;
   std::map<MVertex *, SPoint2> *parametricCoordinates;
   std::set<MEdge, MEdgeLessThan> internalEdges; // embedded edges
-  //  std::set<MVertex*> internalVertices; // embedded vertices
   inline void addVertex(MVertex *mv, double u, double v, double size,
                         double sizeBGM)
   {

@@ -88,7 +88,6 @@ static inline double compat_orientation_extrinsic(const double *o0,
   b1[0] = B[permuts[index][1]][0];
   b1[1] = B[permuts[index][1]][1];
   b1[2] = B[permuts[index][1]][2];
-  //  b1 = B[permuts[index][1]];
   return maxx;
 }
 
@@ -127,7 +126,6 @@ public:
   bool inBoundary;
   bool inInternalBoundary;
   bool rotation;
-  //  int cutGraphPart;
   size_t counter;
   SVector3 o_i; // orientation vector
   SVector3 _nrml, _tgt, _tgt2; // local system of coordinates
@@ -200,7 +198,6 @@ public:
                       _t[1]->getVertex(2)->z() - _t[1]->getVertex(0)->z());
         yy = crossprod(v20b, v10b);
         yy.normalize();
-        //        if(dot(xx, yy) < .5) inInternalBoundary = 1;
       }
       _nrml = xx + yy;
       _nrml.normalize();
@@ -458,13 +455,11 @@ static void computeLifting(cross2d *first, int branch,
           bool b1 = bnd.find(n->_e.getVertex(1)) != bnd.end();
 
           s0 = s1 = false;
-          // b0 = b1 = false;
           if(((s0 && c1) || (s0 && b1)) || ((s1 && c0) || (s1 && b0))) {
             printf("BLOCKED \n");
           }
 
           if((!s0 && !s1)) _s.push(n);
-          // printf("%12.5E %12.5E %12.5E\n",n->a,n->_atemp,c->_atemp);
           n->_atemp = a2;
           visited.insert(n);
           SVector3 d = n->_tgt * cos(n->_atemp) + n->_tgt2 * sin(n->_atemp);
@@ -590,11 +585,9 @@ static void duplicateNodesInCutGraph(
         }
         fprintf(_f, "SP(%g,%g,%g){%d};\n", it->first->x(), it->first->y(),
                 it->first->z(), (int)els.size());
-        // printf("found vertex with %d on one side\n",els.size());
       }
       ++ITER;
     }
-    //    if (ITER > 1)printf("ITER = %d\n",ITER);
     ++it;
   }
   fprintf(_f, "};\n");
@@ -658,18 +651,11 @@ int ZERO_ = -8;
 static void createLagrangeMultipliers(dofManager<double> &myAssembler,
                                       groupOfCross2d &g)
 {
-  // return;
-  //  if (g.crosses[0]->inInternalBoundary)return;
-
   if(g.singularities.size() == 1) {
-    //    printf("group id %d singularity %zu (%zu)\n", g.groupId,
-    //           g.singularities[0]->getNum(), g.singularities.size());
     myAssembler.numberVertex(g.singularities[0], 0, 33);
     myAssembler.numberVertex(g.singularities[0], 0, 34);
   }
   else {
-    //    printf("group id %d %zu singularities \n", g.groupId,
-    //           g.singularities.size());
   }
 
   if(g.groupId == ZERO_) {
@@ -690,7 +676,6 @@ static void LagrangeMultipliers3(dofManager<double> &myAssembler,
   return;
   if(g.crosses[0]->inInternalBoundary) {
     if(!assemble) {
-      //      printf("group %d is internal\n",g.groupId);
       for(size_t K = 1; K < g.left.size(); K++) {
         myAssembler.numberVertex(g.left[K], 0, 12 + 100 * g.groupId);
         myAssembler.numberVertex(g.left[K], 0, 13 + 100 * g.groupId);
@@ -739,14 +724,12 @@ static void LagrangeMultipliers3(dofManager<double> &myAssembler,
       }
 
       if(fabs(dot(g.crosses[0]->_tgt, dir1)) > .5) {
-        //	printf("HAHAHA %d\n",g.groupId);
         myAssembler.assemble(E2, U2, 1.0);
         myAssembler.assemble(U2, E2, 1.0);
         myAssembler.assemble(E2, U2R, -1.0);
         myAssembler.assemble(U2R, E2, -1.0);
       }
       else {
-        //	printf("HAHAHO %d\n",g.groupId);
         myAssembler.assemble(E2, V2, 1.0);
         myAssembler.assemble(V2, E2, 1.0);
         myAssembler.assemble(E2, V2R, -1.0);
@@ -763,15 +746,6 @@ static void assembleLagrangeMultipliers(dofManager<double> &myAssembler,
   Dof V1R(g.left[0]->getNum(), Dof::createTypeWithTwoInts(0, 2));
   Dof U2R(g.right[0]->getNum(), Dof::createTypeWithTwoInts(0, 1));
   Dof V2R(g.right[0]->getNum(), Dof::createTypeWithTwoInts(0, 2));
-
-  //  if (g.groupId == 1){
-  //    g.mat[0][0]=-1;
-  //    g.mat[1][1]=-1;
-  //  }
-
-  //    printf("GROUP %d\n",g.groupId);
-  //    printf("LEFT --- RIGHT\n");
-  //    printf("%3lu %3lu\n",g.left[0]->getNum(),g.right[0]->getNum());
 
   if(g.singularities.size() == 1) {
     Dof E1(g.singularities[0]->getNum(), Dof::createTypeWithTwoInts(0, 33));
@@ -823,7 +797,6 @@ static void assembleLagrangeMultipliers(dofManager<double> &myAssembler,
   }
 
   for(size_t K = 1; K < g.left.size(); K++) {
-    //     printf("%3lu %3lu\n",g.left[K]->getNum(),g.right[K]->getNum());
     // EQUATION IDS (Lagrange multipliers)
     Dof E1(g.left[K]->getNum(),
            Dof::createTypeWithTwoInts(0, 3 + 100 * g.groupId));
@@ -887,8 +860,6 @@ LagrangeMultipliers2(dofManager<double> &myAssembler, int NUMDOF,
     SVector3 aaa = lift[it->second._t[0]];
 
     double S = fabs(dot(it->second._tgt, aaa));
-
-    //    printf("DIR %d S = %12.5E\n",NUMDOF, S);
 
     if(S < .2 /*sqrt(2)/2.0*/) {
       for(size_t j = 0; j < N; j++) {
@@ -990,16 +961,12 @@ static void computePotential(
 #if defined(HAVE_PETSC)
   linearSystemPETSc<double> *_lsys = new linearSystemPETSc<double>;
 #elif defined(HAVE_GMM)
-  // linearSystemFull<double> *_lsys = new linearSystemFull<double>;
   linearSystemGmm<double> *_lsys = new linearSystemGmm<double>;
-  ///  _lsys->setPrec(2.e-7);
 #else
   linearSystemFull<double> *_lsys = new linearSystemFull<double>;
 #endif
 
   dofManager<double> myAssembler(_lsys);
-
-  //  int NUMDOF = dir+1;
 
   createDofs(myAssembler, 1, vs);
   createDofs(myAssembler, 2, vs);
@@ -1139,7 +1106,6 @@ static void computePotential(
 static double distance(MTriangle *t,
                        std::set<MVertex *, MVertexPtrLessThan> &boundaries)
 {
-  //  return drand48();
   SPoint3 p = t->barycenter();
   double dmin = 1.e22;
   for(auto it = boundaries.begin(); it != boundaries.end(); ++it) {
@@ -1237,8 +1203,6 @@ static bool isSingular(MVertex *v, std::vector<cross2d *> &adj, double &MAX)
 
     SVector3 repr = adj[i]->o_i - n * dot(adj[i]->o_i, n);
     repr.normalize();
-    // t * dot (,adj[i]->_tgt) +
-    //      b * dot (adj[i]->o_i,adj[i]->_tgt2) ;
     double angle = atan2(dot(repr, t0), dot(repr, b0));
     adj[i]->normalize(angle);
     angles.push_back(angle);
@@ -1262,8 +1226,6 @@ static bool isSingular(MVertex *v, std::vector<cross2d *> &adj, double &MAX)
   if(v->getNum() == TEST) printf("\n");
   if(v->getNum() == TEST)
     printf("vertex %zu %zu edges %12.5E\n", v->getNum(), adj.size(), MAX);
-  //  if (MAX > .5)printf("vertex %zu %zu edges %12.5E -- new method %12.5E\n",
-  //  v->getNum(), adj.size(), MAX,dot(ref,ref0));
   return MAX > .5;
 }
 
@@ -1398,13 +1360,6 @@ static void cutGraph(std::map<MEdge, cross2d, MEdgeLessThan> &C,
 
   fprintf(fff2, "};\n");
   fclose(fff2);
-
-  //  {
-  //    for(auto it = boundaries.begin(); it != boundaries.end(); ++it) {
-  //      auto it2 = singularities.find(*it); if(it2 != singularities.end())
-  //      singularities.erase(it2);
-  //    }
-  //  }
 
   while(1) {
     bool somethingDone = false;
@@ -1583,9 +1538,6 @@ groupBoundaries(GModel *gm, std::map<MEdge, cross2d, MEdgeLessThan> &C,
         MVertex *v = *it;
         if(cutgraph.find(v) != cutgraph.end() ||
            singularities.find(v) != singularities.end()) {
-          //	  printf("START POINT %zu %d %d\n",v->getNum(),cutgraph.find(v)
-          //!= cutgraph.end() , 		  singularities.find(v) !=
-          //! singularities.end());
           std::vector<cross2d *> group;
           do {
             MVertex *vnew = nullptr;
@@ -1598,11 +1550,6 @@ groupBoundaries(GModel *gm, std::map<MEdge, cross2d, MEdgeLessThan> &C,
                 vnew = (it2->second->_e.getVertex(0) == v) ?
                          it2->second->_e.getVertex(1) :
                          it2->second->_e.getVertex(0);
-                //		printf("EDGE %zu %zu (%d)\n",
-                //		       it2->second->_e.getVertex(0)->getNum(),it2->second->_e.getVertex(1)->getNum(),
-                //		       singularities.find(v) == singularities.end());
-                //	    printf("v %zu EDGE %zu
-                //%zu\n",v->getNum(),it2->second->_e.getVertex(0)->getNum(),it2->second->_e.getVertex(1)->getNum());
                 fprintf(f, "SL(%g,%g,%g,%g,%g,%g){%zu,%zu};\n",
                         it2->second->_e.getVertex(0)->x(),
                         it2->second->_e.getVertex(0)->y(),
@@ -1616,9 +1563,6 @@ groupBoundaries(GModel *gm, std::map<MEdge, cross2d, MEdgeLessThan> &C,
             }
             if(vnew == nullptr) break;
             v = vnew;
-            //	    printf("NEXT POINT %zu %d
-            //%zu\n",v->getNum(),singularities.find(v) == singularities.end(),
-            //		   singularities.size());
           } while(cutgraph.find(v) == cutgraph.end() &&
                   singularities.find(v) == singularities.end());
           if(group.size() && _all.find(group[0]) == _all.end()) {
@@ -1704,9 +1648,6 @@ fastImplementationExtrinsic(std::map<MEdge, cross2d, MEdgeLessThan> &C,
         double dp = r[0] * ro[0] + r[1] * ro[1] + r[2] * ro[2];
         RES += std::min(1. - fabs(dp), fabs(dp));
       }
-      //      data[6*i+0]=r[0];
-      //      data[6*i+1]=r[1];
-      //      data[6*i+2]=r[2];
     }
     if(ITER % 1000 == 0)
       Msg::Info("NL smooth : iter %6d RES = %12.5E", ITER, RES);
@@ -1739,7 +1680,6 @@ static dofManager<double> *computeH(GModel *gm, std::vector<GFace *> &f,
 
   dofManager<double> *myAssembler = new dofManager<double>(_lsys);
 
-  //  myAssembler.fixVertex(*vs.begin(), 0, 1, 0);
   for(auto it = vs.begin(); it != vs.end(); ++it)
     myAssembler->numberVertex(*it, 0, 1);
 
@@ -1776,8 +1716,6 @@ static dofManager<double> *computeH(GModel *gm, std::vector<GFace *> &f,
       auto it1 = C.find(e1);
       auto it2 = C.find(e2);
 
-      //      printf("%g %ag %g\n",a0,a1,a2);
-
       double a0 = it0->second._a;
       double A1 =
         it1->second._a + atan2(dot(it0->second._tgt2, it1->second._tgt),
@@ -1806,12 +1744,6 @@ static dofManager<double> *computeH(GModel *gm, std::vector<GFace *> &f,
       compat_orientation_extrinsic(o_i, xx, o_1, xx, x0, x1);
       compat_orientation_extrinsic(o_i, xx, o_2, xx, x2, x3);
 
-      //      compat_orientation_extrinsic
-      //      (it0->second.o_i,it0->second._nrml,it1->second.o_i,it1->second._nrml,x0,x1);
-      //      compat_orientation_extrinsic
-      //      (it0->second.o_i,it0->second._nrml,it2->second.o_i,it2->second._nrml,x2,x3);
-      //      a0 = atan2(dot(it0->second._tgt2,it0->second.o_i),
-      //		 dot(it0->second._tgt,it0->second.o_i));
       a0 = atan2(dot(t_i, o_i), dot(it0->second._tgt, o_i));
 
       x0 -= xx * dot(xx, x0);
@@ -1825,21 +1757,12 @@ static dofManager<double> *computeH(GModel *gm, std::vector<GFace *> &f,
 
       it0->second.normalize(a0);
       it0->second._a = a0;
-      //      A1 = atan2(dot(it0->second._tgt2,x1),
-      //		 dot(it0->second._tgt,x1));
-      //      A2 = atan2(dot(it0->second._tgt2,x3),
-      //		 dot(it0->second._tgt,x3));
       A1 = atan2(dot(t_i, x1), dot(it0->second._tgt, x1));
       A2 = atan2(dot(t_i, x3), dot(it0->second._tgt, x3));
       it0->second.normalize(A1);
       a1 = it0->second.lifting(A1);
       it0->second.normalize(A2);
       a2 = it0->second.lifting(A2);
-      //      it0->second.normalize(a1);
-      //      it0->second.normalize(a2);
-      //      it0->second._a = a0 = 0;
-      //      a1 = it0->second.lifting(A1);
-      //      a2 = it0->second.lifting(A2);
 
       double a[3] = {a0 + a2 - a1, a0 + a1 - a2, a1 + a2 - a0};
       double g[3] = {0, 0, 0};
@@ -1873,19 +1796,16 @@ static dofManager<double> *computeH(GModel *gm, std::vector<GFace *> &f,
       a[2] = 0;
       t->interpolateGrad(a, 0, 0, 0, g1);
       double RHS1 = g1[0] * GT.x() + g1[1] * GT.y() + g1[2] * GT.z();
-      // double RHS1 = g1[0]*g[0]+g1[1]*g[1]+g1[2]*g[2];
       a[0] = 0;
       a[1] = 1;
       a[2] = 0;
       t->interpolateGrad(a, 0, 0, 0, g1);
       double RHS2 = g1[0] * GT.x() + g1[1] * GT.y() + g1[2] * GT.z();
-      // double RHS2 = g1[0]*g[0]+g1[1]*g[1]+g1[2]*g[2];
       a[0] = 0;
       a[1] = 0;
       a[2] = 1;
       t->interpolateGrad(a, 0, 0, 0, g1);
       double RHS3 = g1[0] * GT.x() + g1[1] * GT.y() + g1[2] * GT.z();
-      // double RHS3 = g1[0]*g[0]+g1[1]*g[1]+g1[2]*g[2];
       int num1 = myAssembler->getDofNumber(l.getLocalDofR(&se, 0));
       int num2 = myAssembler->getDofNumber(l.getLocalDofR(&se, 1));
       int num3 = myAssembler->getDofNumber(l.getLocalDofR(&se, 2));
@@ -1991,8 +1911,6 @@ static void computeOneIsoRecur(
 
   NB++;
 
-  //  visited[e] = NB;
-
   if(d1.find(e) != d1.end()) {
     std::pair<std::map<MVertex *, double> *, double> aa =
       std::make_pair(&pot, VAL);
@@ -2080,11 +1998,7 @@ static int computeOneIso(MVertex *vsing, v2t_cont &adj, double VAL, MVertex *v0,
     p[0] = (1. - xi) * e.getVertex(0)->x() + xi * e.getVertex(1)->x();
     p[1] = (1. - xi) * e.getVertex(0)->y() + xi * e.getVertex(1)->y();
     p[2] = (1. - xi) * e.getVertex(0)->z() + xi * e.getVertex(1)->z();
-    //    printf("cutgaphends %zu
-    //    %zu\n",o.getVertex(0)->getNum(),o.getVertex(1)->getNum()); printf("%zu
-    //    ends to the cutgraph\n",cutGraphEnds.size());
     cutGraphEnds.erase(cutGraphEnds.begin());
-    // visited.clear();
 
     int ROT = 0;
     int maxCount = 0;
@@ -2132,8 +2046,6 @@ static int computeOneIso(MVertex *vsing, v2t_cont &adj, double VAL, MVertex *v0,
     if(maxCount == 0) printf("IMPOSSIBLE\n");
 
     int pot = POT == potU ? 0 : 1;
-    //    printf(" --> cutting cut graph %5d %5d\n",cutGraphId,
-    //    pot,passages.size());
     int count = 0;
     for(std::size_t k = 0; k < passages.size(); k++) {
       if(pot == passages[k]._uv && cutGraphId == passages[k]._id) count++;
@@ -2156,7 +2068,6 @@ static int computeOneIso(MVertex *vsing, v2t_cont &adj, double VAL, MVertex *v0,
     else {
     }
     XX += ROT;
-    // printf("XX = %d ROT = %d %zu\n",XX,ROT,cutGraphEnds.size());
     if(distance(e.getVertex(0), o.getVertex(0)) < 1.e-12)
       VAL = (1. - xi) * (*POT)[o.getVertex(0)] + xi * (*POT)[o.getVertex(1)];
     else
@@ -2293,16 +2204,10 @@ static bool computeIsos(
              ge->dim(), singularities.size(), potU[*it], potV[*it]);
       bool success = computeIso(*it, adj, potU[*it], potU, potV, f, d1, G, 0,
                                 cuts, passages);
-      if(!success) {
-        printf("CYCLIC STUFF\n");
-        //	return false;
-      }
+      if(!success) { printf("CYCLIC STUFF\n"); }
       success = computeIso(*it, adj, potV[*it], potV, potU, f, d1, G, 1, cuts,
                            passages);
-      if(!success) {
-        printf("CYCLIC STUFF\n");
-        //	return false;
-      }
+      if(!success) { printf("CYCLIC STUFF\n"); }
     }
   }
   fprintf(f, "};\n");
@@ -2317,9 +2222,6 @@ void getAllConnectedTriangles(
   std::set<MTriangle *> &allTrianglesConsidered)
 {
   std::set<cross2d *> touched;
-
-  //  printf("group %zu isolated singularities\n",
-  //  isolated_singularities.size());
 
   for(size_t i = 0; i < group.size(); i++) {
     if(isolated_singularities.find(group[i]->_e.getVertex(0)) ==
@@ -2414,7 +2316,6 @@ static void createJumpyPairs(
 {
   std::set<MVertex *, MVertexPtrLessThan> touched;
 
-  //  printf("GROUP %d \n",g.groupId);
   for(size_t i = 0; i < g.crosses.size(); ++i) {
     cross2d *c = g.crosses[i];
     for(size_t j = 0; j < 2; j++) {
@@ -2482,14 +2383,8 @@ static void createJumpyPairs(
       else if(singularities.find(vv) != singularities.end()) {
         g.singularities.push_back(vv);
       }
-      //	else if (singularities.find(vv) == singularities.end()){
-      //	  printf("ERROR --> no counterpart vertex in the cut graph\n");
-      //	}
     }
   }
-  //    printf("GRoup %d mat [%g,%g] [%g,%g] %zu nodes on each side \n"
-  //  	 ,g.groupId,g.mat[0][0],g.mat[0][1],g.mat[1][0],g.mat[1][1],
-  //    	 g.left.size());
 }
 
 static void
@@ -2556,7 +2451,6 @@ analyzeGroup(std::vector<cross2d *> &group, groupOfCross2d &g,
   }
 }
 
-///--- class containing the data
 class quadLayoutData {
 public:
   GModel *gm;
@@ -2752,7 +2646,6 @@ public:
     for(size_t i = 0; i < f.size(); i++) {
       std::vector<GEdge *> e = f[i]->edges();
       if(e.size()) firsts.insert(e[0]);
-      //      printf("--> %zu\n",e[0]->tag());
       for(size_t j = 0; j < f[i]->triangles.size(); j++) {
         MTriangle *t = f[i]->triangles[j];
         SElement se(t);
@@ -2801,14 +2694,11 @@ public:
                       vrv->z() - vim->z());
           SVector3 zz = crossprod(aa, ww);
           zz.normalize();
-          sign = -dot(zz, xx); // > 0 ? -1 : 1;
-                               // sign = dot(zz, xx) > 0 ? -1 : 1;
+          sign = -dot(zz, xx);
         }
         else
           printf("ARGH\n");
-        //	if (vsorted.size() == 1)sign = -1;
         CURVATURE[i] += ANGLE * sign;
-        // printf("%12.5E\n",sign);
       }
 
       for(size_t i = 0; i < vsorted[j].size(); ++i) {
@@ -2820,7 +2710,6 @@ public:
     for(auto it = gaussianCurvatures.begin(); it != gaussianCurvatures.end();
         ++it) {
       Dof E(it->first->getNum(), Dof::createTypeWithTwoInts(0, 1));
-      //_lsys->addToRightHandSide(dof->getDofNumber(E),-it->second);
     }
 
     for(auto it = sing.begin(); it != sing.end(); ++it) {
@@ -2829,7 +2718,6 @@ public:
                                 2.0 * M_PI * (double)it->second / nbTurns);
     }
 
-    // FIX DE LA MORT
     // AVERAGE
     Dof EAVG((*vs.begin())->getNum(), Dof::createTypeWithTwoInts(1, 1));
 
@@ -2852,8 +2740,6 @@ public:
     //    printScalar(myAssembler, 'H');
     return 1;
   }
-
-  //---------------------------------------------------------------------------
 
   void computeThetaUsingHCrouzeixRaviart(
     std::map<int, std::vector<double> > &dataTHETA)
@@ -2966,17 +2852,12 @@ public:
         v1 = it0->second;
       MEdge e(v0, v1);
       auto itc = C.find(e);
-      // well... at first ...
       itc->second.o_i = SVector3(cos(t), sin(t), 0.0);
-      // end well
       double aa = atan2(dot(itc->second._tgt2, itc->second.o_i),
                         dot(itc->second._tgt, itc->second.o_i));
       itc->second.normalize(aa);
       if(!itc->second.inBoundary) { itc->second._a = aa; }
       else {
-        //	printf("%12.5E %zu %zu\n",aa,
-        //	       itc->second._e.getVertex(0)->getNum(),
-        //	       itc->second._e.getVertex(1)->getNum());
         itc->second._a = 0;
         count_++;
         sum += aa;
@@ -3030,7 +2911,6 @@ public:
       //      fclose(of);
     }
   }
-  //---------------------------------------------------------------------------
 
   quadLayoutData(GModel *_gm, std::vector<GFace *> &_f, const std::string &name,
                  bool includeFeatureEdges = true)
@@ -3060,7 +2940,6 @@ public:
             gaussianCurvatures[vk] = 2 * M_PI - CURV;
           else
             itg->second -= CURV;
-          //---------------------------------------------------------------------
 
           cross2d c(e, t, e1, e2);
           auto it = C.find(e);
@@ -3113,7 +2992,6 @@ public:
     groups_cg.clear();
     cutG.clear();
     new2old.clear();
-    //    boundaries.clear();
     auto it = C.begin();
     for(; it != C.end(); ++it) {
       it->second.inCutGraph = false;
@@ -3247,10 +3125,7 @@ public:
     double b = dot(e1v1, e2v1);
     if(a.norm() < 1.e-10 && b < 0) return v1;
 
-    if(!v2) {
-      //      Msg::Error("Error In CutMesh");
-      return nullptr;
-    }
+    if(!v2) { return nullptr; }
 
     SVector3 e2v2(v2->x() - e2->x(), v2->y() - e2->y(), v2->z() - e2->z());
     SVector3 e1v2(v2->x() - e1->x(), v2->y() - e1->y(), v2->z() - e1->z());
@@ -3314,7 +3189,6 @@ public:
       if(!vs[0] && !vs[1] && !vs[2])
         newt.push_back(ts[i]);
       else if(vs[0] && !vs[1] && !vs[2]) {
-        //	printf("\n");
         newt.push_back(
           new MTriangle(ts[i]->getVertex(0), vs[0], ts[i]->getVertex(2)));
         newt.push_back(
@@ -3324,7 +3198,6 @@ public:
         ecuts[ed] = index;
       }
       else if(!vs[0] && vs[1] && !vs[2]) {
-        //	printf("coucouc\n");
         newt.push_back(
           new MTriangle(ts[i]->getVertex(0), ts[i]->getVertex(1), vs[1]));
         newt.push_back(
@@ -3334,7 +3207,6 @@ public:
         ecuts[ed] = index;
       }
       else if(!vs[0] && !vs[1] && vs[2]) {
-        //	printf("coucouc\n");
         newt.push_back(
           new MTriangle(ts[i]->getVertex(0), ts[i]->getVertex(1), vs[2]));
         newt.push_back(
@@ -3383,7 +3255,6 @@ public:
         newt.push_back(ts[i]);
       }
     }
-    //    printf("replcing %zu by %zu\n",ts.size(),newt.size());
     ts = newt;
   }
 
@@ -3422,7 +3293,6 @@ public:
         std::vector<MTriangle *> ttt;
         ttt.push_back(f[i]->triangles[j]);
         for(; iti != indices.end(); ++iti) {
-          //	  if (*iti != 313310)continue;
           GEdge *ge = gm->getEdgeByTag(*iti);
           if(tcuts.count(*iti) == 1) {
             auto itt = tcuts.lower_bound(*iti);
@@ -3700,6 +3570,14 @@ static void findPhysicalGroupsForSingularities(GModel *gm,
 static int computeCrossFieldAndH(GModel *gm, std::vector<GFace *> &f,
                                  std::vector<int> &tags, bool layout = true)
 {
+  // the cross field is computed on the triangles of the surface meshes
+  std::size_t numTriangles = 0;
+  for(auto gf : f) numTriangles += gf->triangles.size();
+  if(!numTriangles) {
+    Msg::Error("Cross field computation requires a triangle mesh of the "
+               "surfaces");
+    return -1;
+  }
   quadLayoutData qLayout(gm, f, gm->getName());
   std::map<MVertex *, int> temp;
   std::map<int, std::vector<double> > dataH;
@@ -3796,7 +3674,6 @@ static int computeCrossFieldAndH(GModel *gm, std::vector<GFace *> &f,
     qLayout.myAssembler->getDofValue(*it, 0, 1, h);
     std::vector<double> jj;
     jj.push_back(h);
-    //    printf("adding data for %zu\n",(*it)->getNum());
     dataH[(*it)->getNum()] = jj;
   }
 
@@ -3818,7 +3695,6 @@ static int computeCrossFieldAndH(GModel *gm, std::vector<GFace *> &f,
     U->writePOS(posout, false, true, true);
     V->writePOS(posout, false, true, true);
   }
-  //  return 0;
   Msg::Info("Cutting the mesh");
 
   qLayout.cutMesh(cuts);
@@ -3831,7 +3707,6 @@ static int computeCrossFieldAndH(GModel *gm, std::vector<GFace *> &f,
   computeNonManifoldEdges(GModel::current(), de->lines, true);
   classifyFaces(GModel::current(), M_PI / 4 * .999);
   GModel::current()->remove(de);
-  //  delete de;
   GModel::current()->pruneMeshVertexAssociations();
 
   std::string mshout = gm->getName() + "_Cut.msh";
@@ -3906,7 +3781,6 @@ int computeCrossField(GModel *gm, std::vector<int> &tags)
 
 #if defined(HAVE_SOLVER) && defined(HAVE_POST)
   return computeCrossFieldAndH(gm, f, tags, true);
-  // return computeQuadLayout(gm, f);
 #else
   Msg::Error("Cross field computation requires solver and post-pro module");
   return -1;

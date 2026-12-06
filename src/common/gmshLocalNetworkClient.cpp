@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include "GmshConfig.h"
+#include <sstream>
 #include <cstdint>
 #include "GmshGlobal.h"
 #include "Context.h"
@@ -18,20 +19,20 @@
 
 #include "gmshLocalNetworkClient.h"
 #include "onelabUtils.h"
+#include "GuiListener.h"
 
 #if defined(HAVE_FLTK)
+#include <FL/Fl.H>
 #include "FlGui.h"
-#include "onelabGroup.h"
+#include "onelabActions.h"
+#endif
+
+#if defined(HAVE_OPENGL)
 #include "drawContext.h"
 #endif
 
 #if defined(HAVE_POST)
 #include "PView.h"
-#endif
-
-#if defined(HAVE_ONELAB_METAMODEL)
-#include "OnelabClients.h"
-#include "metamodel.h"
 #endif
 
 class onelabGmshServer : public GmshServer {
@@ -84,7 +85,7 @@ public:
                 ps[0].setVisible(false);
                 ps[0].setValue("");
                 onelab::server::instance()->set(ps[0]);
-                if(FlGui::available()) onelab_cb(nullptr, (void *)"refresh");
+                if(FlGui::available()) onelabRefresh();
               }
               lastRefresh = start;
             }
@@ -428,15 +429,17 @@ bool gmshLocalNetworkClient::receiveMessage(gmshLocalNetworkClient *master)
     Msg::Error("%s - %s", _name.c_str(), message.c_str());
     break;
   case GmshSocket::GMSH_MERGE_FILE: {
-#if defined(HAVE_FLTK)
+#if defined(HAVE_POST)
     std::size_t n = PView::list.size();
 #endif
     if(onelabUtils::mergeSolverFile(message)) {
-#if defined(HAVE_FLTK)
+#if defined(HAVE_OPENGL)
       drawContext::global()->draw();
-      if(FlGui::available() && n != PView::list.size()) {
-        FlGui::instance()->rebuildTree();
-        FlGui::instance()->openModule("Post-processing");
+#endif
+#if defined(HAVE_POST)
+      if(n != PView::list.size()) {
+        Gui()->parametersChanged();
+        Gui()->openModule("Post-processing");
       }
 #endif
     }
@@ -456,15 +459,12 @@ bool gmshLocalNetworkClient::receiveMessage(gmshLocalNetworkClient *master)
               TimeOfDay() - timer);
     break;
   case GmshSocket::GMSH_VERTEX_ARRAY: {
-#if defined(HAVE_FLTK)
-    int n = PView::list.size();
-#endif
 #if defined(HAVE_POST)
+    std::size_t n = PView::list.size();
     PView::fillVertexArray(this, length, &message[0], swap);
+    Gui()->viewsChanged(n != PView::list.size());
 #endif
-#if defined(HAVE_FLTK)
-    if(FlGui::available())
-      FlGui::instance()->updateViews(n != (int)PView::list.size());
+#if defined(HAVE_OPENGL)
     drawContext::global()->draw();
 #endif
   } break;
@@ -495,16 +495,8 @@ bool gmshLocalNetworkClient::receiveMessage(gmshLocalNetworkClient *master)
     }
   } break;
   case GmshSocket::GMSH_OLPARSE: {
+    // .ol files were preprocessed by the ONELAB metamodels, now removed
     std::string reply = "unavailable";
-#if defined(HAVE_ONELAB_METAMODEL)
-    std::string::size_type first = 0;
-    std::string clientName = onelab::parameter::getNextToken(message, first);
-    std::string fullName = onelab::parameter::getNextToken(message, first);
-    preProcess(clientName, fullName); // contrib/onelab/OnelabParser.cpp
-    Msg::Info("Done preprocessing file '%s'", fullName.c_str());
-    reply =
-      onelab::server::instance()->getChanged(clientName) ? "true" : "false";
-#endif
     getGmshServer()->SendMessage(GmshSocket::GMSH_OLPARSE,
                                  (int)reply.size(), &reply[0]);
   } break;

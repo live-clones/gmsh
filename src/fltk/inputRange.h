@@ -262,7 +262,7 @@ public:
     _graph_menu->type(Fl_Menu_Button::POPUP123);
     addGraphMenu(_graph_menu, _graph_menu_cb, _graph_menu_reset_cb, this);
 
-    end(); // close the group
+    end();
     resizable(_input);
   }
   bool doCallbackOnValues() { return _do_callback_on_values; }

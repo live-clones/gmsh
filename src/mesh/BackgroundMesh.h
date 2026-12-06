@@ -113,9 +113,7 @@ public:
   }
 };
 
-/************************************************************/
 /* Alternative datastructures for storing background meshes */
-/************************************************************/
 
 struct BackgroundMeshGEdge {
   GEdge *ge = NULL;

@@ -1,37 +1,22 @@
-cmake_minimum_required(VERSION 3.8.2)
+cmake_minimum_required(VERSION 3.16 FATAL_ERROR)
 
-project(qtgmsh)
+project(qtgmsh CXX)
 
-set(CMAKE_INCLUDE_CURRENT_DIR ON)
+set(CMAKE_CXX_STANDARD 17)
 
-set(CMAKE_AUTOMOC ON)
-set(CMAKE_AUTOUIC ON)
-set(CMAKE_AUTORCC ON)
-
-# Make this a GUI application on Windows
-if(WIN32)
-  set(CMAKE_WIN32_EXECUTABLE ON)
-endif()
+find_package(Qt6 REQUIRED COMPONENTS Widgets OpenGLWidgets)
 
 find_library(GMSH_LIB gmsh)
 if(NOT GMSH_LIB)
-  message(FATAL_ERROR "Could not find the Gmsh library")
+  message(FATAL_ERROR "Could not find libgmsh")
 endif()
 
-find_path(GMSH_INC gmsh/GmshGlobal.h)
+find_path(GMSH_INC gmsh.h)
 if(NOT GMSH_INC)
-  message(FATAL_ERROR "Could not find the private Gmsh API")
+  message(FATAL_ERROR "Could not find gmsh.h")
 endif()
 
 include_directories(${GMSH_INC})
 
-# Find OpenGL
-find_package(OpenGL REQUIRED)
-
-# Find Qt
-# On macOS with homebrew, need to set Qt5_DIR=/usr/local/opt/qt5/lib/cmake/Qt5
-find_package(Qt5 REQUIRED COMPONENTS Widgets OpenGL)
-
-# Add qtgmsh executable
-add_executable(qtgmsh Main.cpp QGui.cpp GLWidget.cpp graphicWindow.cpp)
-target_link_libraries(qtgmsh Qt5::Widgets Qt5::OpenGL ${GMSH_LIB} ${OPENGL_LIBRARIES})
+add_executable(qtgmsh Main.cpp)
+target_link_libraries(qtgmsh ${GMSH_LIB} Qt6::Widgets Qt6::OpenGLWidgets)

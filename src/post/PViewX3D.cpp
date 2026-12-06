@@ -237,7 +237,6 @@ bool PView::writeX3D(const std::string &fileName)
       fprintf(fp, "        </Group> \n");
       fprintf(fp, "      </ProtoBody> \n");
       fprintf(fp, "    </ProtoDeclare>  \n");
-      //      fprintf(fp,"    <Background skyColor='.7 .7 1'/>  \n");
       fprintf(fp,
               "    <Viewpoint description='Book View' orientation='0 0. 1. 0.' "
               "position='%g %g %g'/> \n",
@@ -361,8 +360,8 @@ bool PView::writeX3D(const std::string &fileName)
           _ind += 2;
         }
       }
-    } // end if dirty
-  } // end for loop on PView::list
+    }
+  }
   fprintf(fp, "'>\n");
   fprintf(fp, "        <Coordinate DEF='TurnPoints' point=' ");
   for(std::size_t ipv = 0; ipv < PView::list.size(); ipv++) {
@@ -381,8 +380,8 @@ bool PView::writeX3D(const std::string &fileName)
                   p1[2]);
         }
       }
-    } // end if dirty
-  } // end for loop on PView::list
+    }
+  }
   fprintf(fp, "'/> \n");
   fprintf(fp, "      </IndexedLineSet> \n");
   fprintf(fp, "      <Appearance> \n");
@@ -424,10 +423,10 @@ bool PView::writeX3D(const std::string &fileName)
           fprintf(fp, "        </Appearance>\n");
           fprintf(fp, "      </Shape>\n");
           fprintf(fp, "    </Transform>\n");
-        } // end if l
-      } // end for iv
-    } // end if dirty
-  } // end for loop on PView::list
+        }
+      }
+    }
+  }
 
   // triangles - colored triangles
   // count all visible triangles of previous visited PView
@@ -646,8 +645,6 @@ static void writeX3DScaleValues(FILE *fp, PView *p, double xmin, double ymin,
   }
   double box = (horizontal ? width : height) / opt->nbIso;
   double vbox = (horizontal ? width : height) / nbv;
-
-  //  glColor4ubv((GLubyte *) & CTX::instance()->color.text);
 
   if(opt->intervalsType == PViewOptions::Discrete ||
      opt->intervalsType == PViewOptions::Numeric ||

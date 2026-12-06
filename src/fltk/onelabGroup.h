@@ -110,20 +110,4 @@ public:
   bool hasContext(){ return _hasContext; }
 };
 
-bool getParameterColor(const std::string &str, Fl_Color &c);
-Fl_Widget *addParameterWidget(onelab::number &p, int xx, int yy, int ww, int hh,
-                              double labelRatio, const std::string &ppath,
-                              bool highlight, Fl_Color c, Fl_Color bgc,
-                              std::list<std::string> &strings);
-Fl_Widget *addParameterWidget(onelab::string &p, int xx, int yy, int ww, int hh,
-                              double labelRatio, const std::string &ppath,
-                              bool highlight, Fl_Color c, Fl_Color bgc,
-                              std::list<std::string> &strings);
-void solver_cb(Fl_Widget *w, void *data);
-void onelab_cb(Fl_Widget *w, void *data);
-
-// whether a solver runs (then said in the messages): what changes the
-// solvers or the model must wait
-bool solverBusy();
-
 #endif

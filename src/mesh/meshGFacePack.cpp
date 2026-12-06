@@ -23,7 +23,6 @@ static void analyze2dMetric(std::vector<double> &val, double &C, double &S,
   double b = val[4];
   double l1 = 0.5 * (a + b + sqrt((a - b) * (a - b) + 4 * c * c));
   double l2 = 0.5 * (a + b - sqrt((a - b) * (a - b) + 4 * c * c));
-  //  printf("%12.5E %12.5E %12.5E %12.5E %12.5E\n",l1,l2,a,b,c);
   h1 = 1. / sqrt(l1);
   h2 = 1. / sqrt(l2);
   double theta = 0.5 * atan2(2 * c, a - b);
@@ -259,8 +258,6 @@ static double p1triangle_quality_metric(int VIEW_TAG, PolyMesh::Vertex *v0,
   double M[3] = {val[0], val[4], val[1]};
   val.clear();
 
-  //  printf("%g %g %g\n", M[0],M[1],M[2]);
-
   double area = fabs(robustPredicates::orient2d(xa, xb, xc));
 
   double det = sqrt(M[0] * M[1] - M[2] * M[2]);
@@ -274,8 +271,6 @@ static double p1triangle_quality_metric(int VIEW_TAG, PolyMesh::Vertex *v0,
   double tmp3 = 2 * (d1[0] * d1[1] + d2[0] * d2[1] + d3[0] * d3[1]);
 
   double l2 = (tmp1 * M[0] + tmp2 * M[1] + tmp3 * M[2]);
-
-  //  printf("%g\n",det);
 
   return det * area / 3.0 / l2;
 }
@@ -296,8 +291,6 @@ int lengthPathInMetricField(double lagrangianPoints[3][2],
                              3.137066458778874e-01, 3.626837833783620e-01,
                              3.626837833783620e-01, 3.137066458778874e-01,
                              2.223810344533745e-01, 1.012285362903768e-01};
-
-  //  double gaussPoints[2][2] = {{-1/sqrt(3.0),1},{1/sqrt(3.0),1}};
 
   for(size_t i = 0; i < n; ++i) {
     double t = GL_pt8[i];
@@ -342,11 +335,6 @@ double objectiveFunction_L(double x0, double y0, double xt, double yt,
   return lengthInMetricField;
 }
 
-/*
-  An straight edge
-
-*/
-
 double objectiveFunction(double x0, double y0, double x1, double y1, double x2,
                          double y2, int VIEW_TAG)
 {
@@ -355,15 +343,13 @@ double objectiveFunction(double x0, double y0, double x1, double y1, double x2,
 
 double goldenSection(double x0, double y0, double &xt, double &yt, double x1,
                      double y1, double astart, double bstart, double &gamma1,
-                     double direction[2], // rename direction instead of jF?
-                     int VIEW_TAG)
+                     double direction[2], int VIEW_TAG)
 {
   double tol = 1.e-7;
   double fstart, f, f1, f2;
 
   fstart = objectiveFunction(x0, y0, xt, yt, x1, y1, VIEW_TAG);
   double Lstart = objectiveFunction_L(x0, y0, xt, yt, x1, y1, VIEW_TAG);
-  //  return Lstart;
   if(Lstart > 2) return Lstart;
 
   double lambda = 1.0 / (0.5 * (sqrt(5) + 1.0));
@@ -413,9 +399,6 @@ double goldenSection(double x0, double y0, double &xt, double &yt, double x1,
   }
   gamma1 = xi;
 
-  //  double Lend = objectiveFunction_L( x0, y0, xt-xi*direction[0],
-  //  yt-xi*direction[1], x1, y1, VIEW_TAG); if (Lstart < 1.2) printf("xi =
-  //  %12.5E fstart %12.5E f %12.5E\n",xi, Lstart, Lend);
   return f;
 }
 
@@ -427,32 +410,11 @@ int shortestParabola(double *xstart, double *xend, int VIEW_TAG, double *xmid,
   double y0 = xstart[1];
   double y1 = xend[1];
 
-  // double XM = (x0 + x1)/2;
-  // double YM = (y0 + y1)/2;
-
-  // double Lstart = objectiveFunction_L( x0, y0, XM, YM, x1, y1, VIEW_TAG );
-  // double KK;
-  // if (Lstart > 3) KK = Lstart ;
-  // else KK = bestParabola( x0, y0, x1, y1, XM, YM, VIEW_TAG);
-
-  //  xmid[0] = XM;
-  //  xmid[1] = YM;
-
-  //  *lengthGeodesicsTwoPoints = KK;
-  //  return 0;
-
   xmid[0] = (x0 + x1) / 2;
   xmid[1] = (y0 + y1) / 2;
 
   double direction[2] = {y1 - y0, x0 - x1};
   double gamma1 = 0.0;
-  //  double astart = -.01;
-  //  double bstart = .01;
-
-  //  precompute  (x0, y0, x1, y1, VIEW_TAG);
-
-  //  goldenSection(x0, y0, xmid[0], xmid[1], x1, y1, astart, bstart, gamma1,
-  //  direction, VIEW_TAG);
 
   xmid[0] = xmid[0] - gamma1 * direction[0];
   xmid[1] = xmid[1] - gamma1 * direction[1];
@@ -461,9 +423,6 @@ int shortestParabola(double *xstart, double *xend, int VIEW_TAG, double *xmid,
     objectiveFunction_L(x0, y0, xmid[0], xmid[1], x1, y1, VIEW_TAG);
 
   return 0;
-
-  //  printf("%12.5E %12.5E %12.5E %12.5E %12.5E\n",gamma1,
-  //  direction[0],direction[1],xmid[0],xmid[1]); return 0;
 }
 
 static double smallestLengthParabola(int VIEW_TAG, SPoint2 &p1, SPoint2 &p2,
@@ -471,7 +430,6 @@ static double smallestLengthParabola(int VIEW_TAG, SPoint2 &p1, SPoint2 &p2,
 {
   double lengthGeodesicsTwoPoints;
   shortestParabola(p1, p2, VIEW_TAG, p3, &lengthGeodesicsTwoPoints);
-  //  printf("LENGTH %12.5E\n",lengthGeodesicsTwoPoints);
   return lengthGeodesicsTwoPoints;
 }
 
@@ -584,7 +542,6 @@ double
 triangleQualityP2(int VIEW_TAG, PolyMesh::HalfEdge *hea,
                   std::map<PolyMesh::HalfEdge *, SPoint2> *midPoints = nullptr)
 {
-  //  hea = hea->f->he->next->next;
   PolyMesh::HalfEdge *heb = hea->next;
   PolyMesh::HalfEdge *hec = heb->next;
   SPoint2 ab(0.5 * (hea->v->position.x() + heb->v->position.x()),
@@ -672,8 +629,6 @@ static double bestParabola(PolyMesh::HalfEdge *he, int VIEW_TAG,
   double Q1 = triangleQualityP2(VIEW_TAG, he, &midPoints);
   double Q2 = triangleQualityP2(VIEW_TAG, he->opposite, &midPoints);
   double QMIN = std::min(Q1, Q2);
-  //  printf("-----------------  iterating START %4d %4d %12.5E %12.5E
-  //  --------------------- \n",he->v->data, he->next->v->data, Q1, Q2); return;
   for(int i = 0; i < N; i++) {
     double t = (double)i / (N - 1);
     double xi = XI_MIN + (XI_MAX - XI_MIN) * t;
@@ -688,9 +643,6 @@ static double bestParabola(PolyMesh::HalfEdge *he, int VIEW_TAG,
   }
   midPoints[he] = midPoints[he->opposite] = CUR;
   return QMIN;
-  //  printf("%12.5E %12.5E %12.5E %12.5E\n",ximin,QMIN,triangleQualityP2
-  //  (VIEW_TAG, he, &midPoints), triangleQualityP2 (VIEW_TAG, he->opposite,
-  //  &midPoints));
 }
 
 static double bestParabola(PolyMesh::HalfEdge *he,
@@ -728,8 +680,6 @@ static double bestParabola(PolyMesh::HalfEdge *he,
   if(V2 <= 0) Q2 = 1.e22;
 
   double QSUM = Q1 + Q2;
-  //  printf("-----------------  iterating START %4d %4d %12.5E %12.5E
-  //  --------------------- \n",he->v->data, he->next->v->data, Q1, Q2); return;
   for(int i = 0; i < N; i++) {
     double t = (double)i / (N - 1);
     double xi = XI_MIN + (XI_MAX - XI_MIN) * t;
@@ -757,9 +707,6 @@ static double bestParabola(PolyMesh::HalfEdge *he,
   }
   midPoints[he] = midPoints[he->opposite] = CUR;
   return QSUM;
-  //  printf("%12.5E %12.5E %12.5E %12.5E\n",ximin,QMIN,triangleQualityP2
-  //  (VIEW_TAG, he, &midPoints), triangleQualityP2 (VIEW_TAG, he->opposite,
-  //  &midPoints));
 }
 
 double bestParabola(double x0, double y0, double x1, double y1, double &xmid,
@@ -780,8 +727,6 @@ double bestParabola(double x0, double y0, double x1, double y1, double &xmid,
   const int N = 11;
 
   double QMAX = -1.e22;
-  //  printf("-----------------  iterating START %4d %4d %12.5E %12.5E
-  //  --------------------- \n",he->v->data, he->next->v->data, Q1, Q2); return;
   for(int i = 0; i < N; i++) {
     double t = (double)i / (N - 1);
     double xi = XI_MIN + (XI_MAX - XI_MIN) * t;
@@ -796,9 +741,6 @@ double bestParabola(double x0, double y0, double x1, double y1, double &xmid,
   xmid = CUR.x();
   ymid = CUR.y();
   return objectiveFunction_L(x0, y0, xmid, ymid, x1, y1, VIEW_TAG);
-  //  printf("%12.5E %12.5E %12.5E %12.5E\n",ximin,QMIN,triangleQualityP2
-  //  (VIEW_TAG, he, &midPoints), triangleQualityP2 (VIEW_TAG, he->opposite,
-  //  &midPoints));
 }
 
 int computePointsUsingScaledCrossFieldPlanarP2(
@@ -815,7 +757,6 @@ int computePointsUsingScaledCrossFieldPlanarP2(
   int result = GFace2PolyMesh(faceTag, &pm);
   if(result) return result;
 
-  //  std::queue<SPoint2> _q;
   std::stack<SPoint2> _q;
   std::vector<SPoint2> _points;
   for(auto v : pm->vertices) {
@@ -831,15 +772,11 @@ int computePointsUsingScaledCrossFieldPlanarP2(
   std::vector<double> additional;
 
   while(!_q.empty()) {
-    //    SPoint2 p = _q.front();
     SPoint2 p = _q.top();
     _q.pop();
-    //    std::vector<SPoint2> n;
-    //    computeNeighbors (VIEW_TAG,  p , n);
     for(int DIR = 0; DIR < 4; DIR++) {
       SPoint2 pp;
       if(computeNeighbor(VIEW_TAG, p, DIR, sqrt(_LIMIT), pp)) {
-        //      printf("%12.5E %12.5E\n",pp.x(), pp.y());
         SPoint2 close;
         double dist = closestPoint(VIEW_TAG, _points, pp, close);
         if(dist > _LIMIT) {
@@ -857,7 +794,6 @@ int computePointsUsingScaledCrossFieldPlanarP2(
           //dist);
         }
       }
-      //    if (_points.size() > 1900)break;
       if(_points.size() % 100 == 0)
         printf("q size %zu p size %zu\n", _q.size(), _points.size());
     }
@@ -878,7 +814,6 @@ int computePointsUsingScaledCrossFieldPlanarP2(
         count++;
       }
     }
-    //    printf("count %3d\n",count);
     if(count == 0) break;
   }
   newMesh->print4debug(200);
@@ -984,7 +919,6 @@ int computePointsUsingScaledCrossFieldPlanarP2(
       SPoint2 p = midPoints[he];
       newMesh->high_order_nodes.push_back(SVector3(p.x(), p.y(), 0.0));
       if(he->f->data >= 0) {
-        //      printf("%g %g %g\n",p[0], p[1],LS[he]);
         double Lhe = LENGTH(he, midPoints, VIEW_TAG);
         double Lhe2 = LENGTH(he, midPoints, VIEW_TAG, true);
         fprintf(f, "SL2(%g,%g,0,%g,%g,0,%g,%g,0){%g,%g,%g};\n",

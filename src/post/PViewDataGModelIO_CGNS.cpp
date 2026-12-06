@@ -110,7 +110,6 @@ namespace {
     cgnsErr = cg_nfamilies(fileIndex, baseIndex, &nbFam);
     if(cgnsErr != CG_OK) return cgnsError(__FILE__, __LINE__);
 
-    // loop over families
     for(int iFam = 1; iFam <= nbFam; iFam++) {
       // read number of element interpolation transformations
       int nbInterp;
@@ -240,7 +239,6 @@ namespace {
     const int nbElt = solEntSet.size();
     step->resizeData(nbElt);
 
-    // loop over elements
     std::size_t iStartEltData = 0;
     const std::vector<MElement *> &elt = eltPerZone[zoneIndex];
     for(int iElt = 0; iElt < nbElt; iElt++) {
@@ -581,7 +579,6 @@ bool PViewDataGModel::readCGNS(
   cgnsErr = cg_nzones(fileIndex, baseIndex, &nbZone);
   if(cgnsErr != CG_OK) return cgnsError(__FILE__, __LINE__);
 
-  // loop over zones
   for(int iZone = 1; iZone <= nbZone; iZone++) {
     // read family name and retrieve solution node transformations (CPEX0045)
     const ZoneSolutionTransfo *zoneSolTransfo = nullptr;

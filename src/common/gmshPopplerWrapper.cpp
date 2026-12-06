@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include "GmshConfig.h"
 #include "gmshPopplerWrapper.h"
 
 #if defined(HAVE_POPPLER)
@@ -43,7 +44,6 @@ int gmshPopplerWrapper::loadFromFile(const std::string &fileName,
   if(!_currentDoc) return 0;
 
   Msg::Info("Loaded PDF file `%s'", fileName.c_str());
-  //  createBitmap(1,72.,72.,-1,-1,-1,-1);
   return 1;
 }
 
@@ -71,7 +71,6 @@ GLuint gmshPopplerWrapper::getTextureForPage(double xres, double yres)
   poppler::image im = pr.render_page(page, xres, yres, -1, -1, -1);
   im.save("hop.jpeg", "jpeg");
   Fl_RGB_Image *img = new Fl_JPEG_Image("hop.jpeg");
-  //  Fl_RGB_Image *img2 = (Fl_RGB_Image*)img->copy(2048, 2048);
   glPixelStorei(GL_UNPACK_ROW_LENGTH, img->w());
   GLuint texture;
   glGenTextures(1, &texture);
@@ -87,7 +86,6 @@ GLuint gmshPopplerWrapper::getTextureForPage(double xres, double yres)
   _h = img->h();
 
   delete img;
-  //  delete img2;
   _pages2textures[iPage] = texture;
   return texture;
 }

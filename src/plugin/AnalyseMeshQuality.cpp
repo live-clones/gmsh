@@ -127,7 +127,6 @@ PView *GMSH_AnalyseMeshQualityPlugin::execute(PView *v)
     return v;
   }
 
-  // Compute what have to
   bool printStatJ = false;
   bool printStatS = false;
   bool printStatI = false;
@@ -460,10 +459,7 @@ void GMSH_AnalyseMeshQualityPlugin::_computePointwiseQuantities(
   static fullVector<double> tmpVector;
   int num = el->getNum();
 
-  if(!_viewOrder) {
-    //    _viewOrder = std::min(10, 2 * el->getPolynomialOrder());
-    _viewOrder = 9;
-  }
+  if(!_viewOrder) { _viewOrder = 9; }
 
   if(_pwJac) {
     jacobianBasedQuality::sampleJacobianDeterminant(el, _viewOrder, tmpVector,
@@ -478,12 +474,7 @@ void GMSH_AnalyseMeshQualityPlugin::_computePointwiseQuantities(
     for(int j = 0; j < tmpVector.size(); ++j) vec.push_back(tmpVector(j));
   }
 
-  if(_pwICN) {
-    //    jacobianBasedQuality::sampleICNMeasure(el, _viewOrder, tmpVector);
-    //    std::vector<double> &vec = _dataPViewICN[num];
-    //    for (int j = 0; j < tmpVector.size(); ++j)
-    //      vec.push_back(tmpVector(j));
-  }
+  if(_pwICN) {}
 }
 
 void GMSH_AnalyseMeshQualityPlugin::_setInterpolationMatrices(PView *view)

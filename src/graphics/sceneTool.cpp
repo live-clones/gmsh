@@ -3,11 +3,20 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <algorithm>
 #include "sceneTool.h"
 #include "sceneView.h"
 #include "selectionDriver.h"
 #include "drawContext.h"
 #include "GModel.h"
+#include "GVertex.h"
+#include "GEdge.h"
+#include "GFace.h"
+#include "GRegion.h"
+#include "MElement.h"
+#include "PView.h"
+#include "PViewData.h"
+#include "GuiListener.h"
 #include "GmshMessage.h"
 #include "Context.h"
 #include "Options.h"
@@ -26,17 +35,26 @@ static void beginTool(sceneTool *t, sceneView *s)
   Msg::StatusGl("%s", t->status(s).c_str());
 }
 
+// is s still a scene? (ending a tool, or one of its steps, may process events
+// that delete it, e.g. by unsplitting the window)
+static bool alive(sceneView *s)
+{
+  const std::vector<sceneView *> &all = sceneView::all();
+  return std::find(all.begin(), all.end(), s) != all.end();
+}
+
 void sceneTool::start(sceneTool *tool, sceneView *s, const void *owner)
 {
   stop();
   if(!tool) return;
-  if(!s) {
+  if(!s || !alive(s)) {
     delete tool;
     return;
   }
   _current = tool;
   _scene = s;
   _owner = owner;
+  tool->begin();
   // a pick needs the mouse selection (the "S" button)
   if(!CTX::instance()->mouseSelection)
     opt_general_mouse_selection(0, GMSH_SET | GMSH_GUI, 1);
@@ -69,8 +87,7 @@ bool sceneTool::step()
   // the next event after it)
   if(!_current || !_scene || _depth) return false;
   scenePicks p;
-  char ib = _scene->selectionStep(p.vertices, p.edges, p.faces, p.regions,
-                                  p.elements, p.points, p.views);
+  char ib = _scene->selectionStep(p);
   if(!ib) return false;
   sceneTool *t = _current;
   sceneView *s = _scene;
@@ -79,7 +96,7 @@ bool sceneTool::step()
   _depth--;
   // (unless the step ended it, or started another tool)
   if(_current == t) {
-    if(more)
+    if(more && alive(s))
       beginTool(t, s);
     else
       stop();
@@ -117,9 +134,16 @@ static void clearClicks()
   }
 }
 
+// (Ctrl+click adds a query)
+class queryTool : public functionTool {
+public:
+  using functionTool::functionTool;
+  bool ctrlClickAdds() const override { return true; }
+};
+
 sceneTool *newQueryTool()
 {
-  return new functionTool(
+  return new queryTool(
     "Query", ENT_ALL, true,
     [](sceneView *) {
       return std::string("Click to query the model, Ctrl+click to add a "
@@ -127,18 +151,33 @@ sceneTool *newQueryTool()
     },
     [](char ib, sceneView *s, const scenePicks &p) {
       if(ib == 'q') return false;
-      scenePicks q = p;
-      if(ib == 'l')
-        s->queryClick(q.vertices, q.edges, q.faces, q.regions, q.elements,
-                      q.views);
+      if(ib == 'l') s->queryClick(p);
       return true;
     },
     clearClicks);
 }
 
+// while the measurement waits for its second point, the line follows the
+// cursor over the model, so that its length is seen as it is chosen
+class measureTool : public functionTool {
+public:
+  using functionTool::functionTool;
+  void hovered(sceneView *s) override
+  {
+    drawContext *ctx = s->getDrawContext();
+    if(!ctx || ctx->numMarks() != 1) return;
+    double a[3], p[3];
+    if(ctx->mark(0, a) && ctx->pickPoint(p))
+      ctx->setSegment(a, p);
+    else
+      ctx->clearSegment();
+    s->askRedraw();
+  }
+};
+
 sceneTool *newMeasureTool()
 {
-  return new functionTool(
+  return new measureTool(
     "Measure", ENT_ALL, false,
     [](sceneView *s) {
       return std::string(s->measuring() ? "Click the second point" :
@@ -153,38 +192,74 @@ sceneTool *newMeasureTool()
     clearClicks);
 }
 
-operationTool::operationTool(
-  const std::string &operation, valueFunction value,
-  std::function<bool(const selectionDriver &)> changed,
-  std::function<void()> finished)
-  : _driver(new selectionDriver(operation, value)), _changed(changed),
-    _finished(finished)
+bool pickedModelPoint(const drawContext *ctx, const scenePicks &p,
+                      double xyz[3])
 {
+  if(p.vertices.size()) {
+    xyz[0] = p.vertices[0]->x();
+    xyz[1] = p.vertices[0]->y();
+    xyz[2] = p.vertices[0]->z();
+    return true;
+  }
+  if(!ctx->pickPoint(xyz)) return false;
+  SPoint3 pc(xyz[0], xyz[1], xyz[2]);
+  // (anything else, e.g. a view or a volume, keeps the point of the pick)
+  GPoint gp;
+  gp.setNoSuccess();
+  if(p.edges.size()) {
+    double t;
+    gp = p.edges[0]->closestPoint(pc, t);
+  }
+  else if(p.faces.size()) {
+    double uv[2] = {0., 0.};
+    gp = p.faces[0]->closestPoint(pc, uv);
+  }
+  if(gp.succeeded()) {
+    xyz[0] = gp.x();
+    xyz[1] = gp.y();
+    xyz[2] = gp.z();
+  }
+  return true;
 }
 
-operationTool::~operationTool() { delete _driver; }
-
-bool operationTool::active() const { return _driver->active(); }
-
-std::string operationTool::name() const { return _driver->operation(); }
-
-int operationTool::type() const { return _driver->type(); }
-
-bool operationTool::pickElements() const { return _driver->pickElements(); }
-
-std::string operationTool::status(sceneView *s) const
-{ return _driver->status(); }
-
-bool operationTool::step(char ib, sceneView *s, const scenePicks &p)
+sceneTool *newRotationCenterTool()
 {
-  if(_driver->step(ib, p.vertices, p.edges, p.faces, p.regions, p.elements) &&
-     _changed && !_changed(*_driver))
-    return false;
-  return _driver->active();
-}
-
-void operationTool::finish()
-{
-  _driver->quit();
-  if(_finished) _finished();
+  // (no mesh elements picked for it, which rebuilt the arrays of the mesh
+  // twice, a freeze of seconds on a large mesh, to give the barycentre of an
+  // element: the point clicked comes from the depth of the pick)
+  return new functionTool(
+    "Rotation center", ENT_ALL, false,
+    [](sceneView *) {
+      return std::string("Select point on geometry, mesh or "
+                         "post-processing view\n[Press Escape to abort]");
+    },
+    [](char ib, sceneView *s, const scenePicks &p) {
+      // ('e' ends it as 'q' does, nothing set)
+      if(ib != 'l') return ib != 'q' && ib != 'e';
+      SPoint3 pc(0., 0., 0.);
+      double xyz[3];
+      if(pickedModelPoint(s->getDrawContext(), p, xyz))
+        pc.setPosition(xyz[0], xyz[1], xyz[2]);
+      else if(p.elements.size())
+        pc = p.elements[0]->barycenter();
+      else if(p.edges.size())
+        pc = p.edges[0]->bounds().center();
+      else if(p.faces.size())
+        pc = p.faces[0]->bounds().center();
+      else if(p.regions.size())
+        pc = p.regions[0]->bounds().center();
+      else if(p.views.size() && p.views[0]->getData())
+        pc = p.views[0]->getData()->getBoundingBox().center();
+      opt_general_rotation_center_cg(0, GMSH_SET | GMSH_GUI, 0);
+      opt_general_rotation_center0(0, GMSH_SET | GMSH_GUI, pc.x());
+      opt_general_rotation_center1(0, GMSH_SET | GMSH_GUI, pc.y());
+      opt_general_rotation_center2(0, GMSH_SET | GMSH_GUI, pc.z());
+      s->getDrawContext()->recenterForRotationCenterChange(pc);
+      Gui()->sceneTransformChanged();
+      return false;
+    },
+    []() {
+      GModel::current()->setSelection(0);
+      for(sceneView *v : sceneView::all()) v->askRedraw();
+    });
 }

@@ -177,13 +177,6 @@ void handleCornersWhenMeshing1DEntity(
   newElementsEntity.push_back(oneDEntityIndex);
 }
 
-/*
-ELEMENT TYPE:
-1 - point
-2 - line
-3 - triangle
-*/
-
 PView *GMSH_DuplicateNodesPlugin::execute(PView *view)
 {
   const size_t DNPP_ELTYPETOINSERT = (size_t)option(0);

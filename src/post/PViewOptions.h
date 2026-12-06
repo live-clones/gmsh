@@ -14,7 +14,6 @@
 class mathEvaluator;
 class PViewData;
 
-// The display options of a post-processing view.
 // The evaluator of the general raise, built from its expressions when the view
 // is drawn: owned by the options, and not copied with them
 class raiseEvaluator {
@@ -35,6 +34,7 @@ public:
   explicit operator bool() const { return _e != nullptr; }
 };
 
+// The display options of a post-processing view.
 class PViewOptions {
 public:
   enum PlotType { Plot3D = 1, Plot2DSpace = 2, Plot2DTime = 3, Plot2D = 4 };

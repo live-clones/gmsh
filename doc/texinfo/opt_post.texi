@@ -17,7 +17,7 @@ Default value: @code{0.1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item PostProcessing.AnimationCycle
-Cycle through time steps (0), views (1) or values of Print.Parameter (2) for animations (0: Time steps, 1: Views, 2: Print parameter values)@*
+Cycle through time steps (0), views (1) or values of Print.Parameter (2) for animations (0: Time steps "steps", 1: Views "views", 2: Print parameter values "parameters")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -87,7 +87,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item PostProcessing.Link
-Post-processing view links (0: Apply next changes to selected views, 1: Force same options for selected views)@*
+Post-processing view links (0: Apply next changes to selected views "next-changes", 1: Force same options for selected views "same-options")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

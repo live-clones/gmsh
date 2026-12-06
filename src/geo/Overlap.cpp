@@ -270,7 +270,6 @@ findBoundaryOfOverlapEntities(const OverlapCollection<dim> &overlaps)
 // Embarrassingly parallel, loop over partitions
 #pragma omp parallel for schedule(dynamic)
   for(size_t i = 0; i < overlaps.size(); ++i) {
-    //std::unordered_map<Entity *, BndInfoMap> counts;
     BndInfoMap dict;
 
 

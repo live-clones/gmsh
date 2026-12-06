@@ -9,6 +9,7 @@
 #include <list>
 #include <vector>
 #include <map>
+#include <utility>
 #include "MFace.h"
 
 class GModel;
@@ -54,6 +55,11 @@ public:
 
 void MeshDelaunayVolume(std::vector<GRegion *> &delaunay);
 
+// Warn if the surface mesh bounding the volume is open, i.e. has edges in a
+// single element, with the curves they are on: no tetrahedron can be told to
+// be inside such a volume. Returns the number of such edges.
+std::size_t warnIfBoundaryIsOpen(GRegion *gr);
+
 // The boundary recovery works on a single region: this gives regions[0] the
 // surfaces and embedded entities of the whole group of connected regions
 // (compound surfaces replacing their members when they are not reclassified),
@@ -73,6 +79,13 @@ public:
 };
 bool CreateAnEmptyVolumeMesh(GRegion *gr);
 int MeshTransfiniteVolume(GRegion *gr);
+
+// automatic transfinite constraints on the 4-sided surfaces of the entities in
+// dimTags (all the entities if it is empty) and on the 6-sided volumes all of
+// whose surfaces get them
+void MeshSetTransfiniteAutomatic(
+  GModel *m, const std::vector<std::pair<int, int>> &dimTags,
+  double cornerAngle = 2.35, bool recombine = true);
 int SubdivideExtrudedMesh(GModel *m);
 void carveHole(GRegion *gr, int num, double distance,
                std::vector<int> &surfaces);
@@ -84,8 +97,12 @@ GFace *findInFaceSearchStructure(MVertex *p1, MVertex *p2, MVertex *p3,
 GFace *findInFaceSearchStructure(const MFace &f, const fs_cont &search);
 GEdge *findInEdgeSearchStructure(MVertex *p1, MVertex *p2,
                                  const es_cont &search);
-bool buildFaceSearchStructure(GModel *model, fs_cont &search,
-                              bool onlyTriangles = false);
+// (duplicates, if given, receives the pairs of surfaces with a mesh element on
+// the same nodes, e.g. the copies of a surface between two volumes that were
+// not fragmented; the last surface is the one kept in search)
+bool buildFaceSearchStructure(
+  GModel *model, fs_cont &search, bool onlyTriangles = false,
+  std::map<GFace *, GFace *> *duplicates = nullptr);
 bool buildEdgeSearchStructure(GModel *model, es_cont &search);
 
 // Orientation of the boundary mesh of a region: inward[gf] is 1 when the
@@ -108,7 +125,9 @@ public:
   void add(const MFace &f, MVertex *v, GFace *gf);
   std::map<MFace, GFace *, MFaceLessThan> &getTri() { return _tri; }
   std::map<MFace, MVertex *, MFaceLessThan> &getQuad() { return _quad; }
-  int buildPyramids(GModel *gm);
+  // builds the pyramids on the split quadrangles of the given volumes, meshed
+  // by Delaunay
+  int buildPyramids(const std::vector<GRegion *> &regions);
   bool doWeCreatePyramids() const { return _pyramids; }
 };
 

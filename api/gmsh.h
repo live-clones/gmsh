@@ -136,10 +136,12 @@ namespace gmsh { // Top-level functions
 
     // gmsh::option::setString
     //
-    // Set a string option to `value'. `name' is of the form "Category.Option" or
-    // "Category[num].Option". Available categories and options are listed in the
-    // "Gmsh options" chapter of the Gmsh reference manual
-    // (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options).
+    // Set a string option to `value'; a numerical option that takes one of a few
+    // values can also be set by the name of the value, e.g. "delquad" for
+    // "Mesh.Algorithm". `name' is of the form "Category.Option" or
+    // "Category[num].Option". Available categories and options, with the names of
+    // the values, are listed in the "Gmsh options" chapter of the Gmsh reference
+    // manual (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options).
     GMSH_API void setString(const std::string & name,
                             const std::string & value);
 
@@ -346,9 +348,12 @@ namespace gmsh { // Top-level functions
     // tag) pairs. Return in `outDimTags' the boundary of the individual entities
     // (if `combined' is false) or the boundary of the combined geometrical shape
     // formed by all input entities (if `combined' is true). Return tags multiplied
-    // by the sign of the boundary entity if `oriented' is true. Apply the boundary
-    // operator recursively down to dimension 0 (i.e. to points) if `recursive' is
-    // true.
+    // by the sign of the boundary entity if `oriented' is true: for a surface,
+    // positive if the curve is oriented counterclockwise around the normal of the
+    // surface; for a volume, the sign of the surface in the volume (with the
+    // OpenCASCADE kernel, positive if the normal of the surface points out of the
+    // volume). Apply the boundary operator recursively down to dimension 0 (i.e.
+    // to points) if `recursive' is true.
     GMSH_API void getBoundary(const gmsh::vectorpair & dimTags,
                               gmsh::vectorpair & outDimTags,
                               const bool combined = true,
@@ -445,13 +450,19 @@ namespace gmsh { // Top-level functions
 
     // gmsh::model::getEntityProperties
     //
-    // Get the properties of the entity of dimension `dim' and tag `tag'. The
-    // `reals' vector contains the 4 coefficients of the cartesian equation for a
-    // plane surface; the center coordinates, axis direction, major radius and
-    // minor radius for a torus; the center coordinates, axis direction and radius
-    // for a cylinder; the center coordinates, axis direction, radius and semi-
-    // angle for surfaces of revolution; the center coordinates and the radius for
-    // a sphere.
+    // Get the geometrical properties of the entity of dimension `dim' and tag
+    // `tag'. Only surfaces have properties at the moment, returned in `reals'
+    // (`integers' is empty): the 4 coefficients (a, b, c, d) of the equation a x +
+    // b y + c z + d = 0 of a plane; the 3 coordinates of the center, the 3
+    // components of the axis direction, the major and the minor radius (8 values)
+    // of a torus; the 3 coordinates of a point on the axis, the 3 components of
+    // the axis direction and the radius (7 values) of a cylinder; the 3
+    // coordinates of the reference point on the axis, the 3 components of the axis
+    // direction, the radius at the reference point and the semi-angle (8 values)
+    // of a cone; the 3 coordinates of the center and the radius (4 values) of a
+    // sphere. `reals' is empty for other surfaces (e.g. B-spline surfaces, as
+    // created by some transformations of OpenCASCADE entities) and for the
+    // surfaces of the built-in kernel other than planes.
     GMSH_API void getEntityProperties(const int dim,
                                       const int tag,
                                       std::vector<int> & integers,
@@ -830,12 +841,15 @@ namespace gmsh { // Top-level functions
       // direct high-order mesh optimizer, "HighOrderElastic" for high-order
       // elastic smoother, "HighOrderFastCurving" for fast curving algorithm,
       // "Laplace2D" for Laplace smoothing, "Relocate2D" and "Relocate3D" for node
-      // relocation, "QuadQuasiStructured" for quad mesh optimization,
-      // "UntangleMeshGeometry" for untangling, "HXT" for tetrahedral
-      // optimisation). If `force' is set apply the optimization also to discrete
-      // entities. If `dimTags' (given as a vector of (dim, tag) pairs) is given,
-      // only apply the optimizer to the given entities. For HXT optimizer, the
-      // `quality' argument should be specified
+      // relocation, "OptimizeQuads" for the optimization of quadrangular surface
+      // meshes, "UntangleMeshGeometry" for untangling, "HXT" for tetrahedral
+      // optimisation). The methods other than the high-order ones optimize the
+      // first order mesh: the high-order elements are then recreated, and
+      // optimized according to the `Mesh.HighOrderOptimize' option. If `force' is
+      // set apply the optimization also to discrete entities. If `dimTags' (given
+      // as a vector of (dim, tag) pairs) is given, only apply the optimizer to the
+      // given entities. For HXT optimizer, the `quality' argument should be
+      // specified
       GMSH_API void optimize(const std::string & method = "",
                              const bool force = false,
                              const int niter = 1,
@@ -963,9 +977,11 @@ namespace gmsh { // Top-level functions
       // gmsh::model::mesh::setNode
       //
       // Set the coordinates and the parametric coordinates (if any) of the node
-      // with tag `tag'. This function relies on an internal cache (a vector in
-      // case of dense node numbering, a map otherwise); for large meshes accessing
-      // nodes in bulk is often preferable.
+      // with tag `tag'. The simplices computed for the polygons and polyhedra
+      // using the node are not computed again: reset them if need be with
+      // `setPolytopeSimplices', giving 0 simplices. This function relies on an
+      // internal cache (a vector in case of dense node numbering, a map
+      // otherwise); for large meshes accessing nodes in bulk is often preferable.
       GMSH_API void setNode(const std::size_t nodeTag,
                             const std::vector<double> & coord,
                             const std::vector<double> & parametricCoord);
@@ -1064,7 +1080,13 @@ namespace gmsh { // Top-level functions
       // entry is a vector of length equal to the number of elements of the given
       // type times the number N of nodes for this type of element, that contains
       // the node tags of all the elements of the given type, concatenated: [e1n1,
-      // e1n2, ..., e1nN, e2n1, ...].
+      // e1n2, ..., e1nN, e2n1, ...]. For polygons and polyhedra (types 34 and 35)
+      // the number of nodes differs from one element to the next: the nodes of an
+      // element are its boundary nodes (the nodes returned by `getPolygons', in
+      // the same order; each node of the faces returned by `getPolyhedra', once),
+      // followed by the nodes that only its sub-simplices use, if they were given
+      // (see `getPolytopeSimplices'). The number of nodes of each element thus
+      // follows from `getPolygons' or `getPolyhedra', and `getPolytopeSimplices'.
       GMSH_API void getElements(std::vector<int> & elementTypes,
                                 std::vector<std::vector<std::size_t> > & elementTags,
                                 std::vector<std::vector<std::size_t> > & nodeTags,
@@ -1163,7 +1185,9 @@ namespace gmsh { // Top-level functions
       // (`localNodeCoord' vector, of length `dim' times `numNodes') and number of
       // primary (first order) nodes (`numPrimaryNodes'). Polygons and polyhedra
       // have no reference element and a variable number of nodes: `numNodes' and
-      // `numPrimaryNodes' are -1 and `localNodeCoord' is empty.
+      // `numPrimaryNodes' are -1 and `localNodeCoord' is empty. Trihedra (type
+      // 140), which link a quadrangle to two triangles in hex-dominant meshes,
+      // have 4 nodes and no reference element: `localNodeCoord' is empty.
       GMSH_API void getElementProperties(const int elementType,
                                          std::string & elementName,
                                          int & dim,
@@ -1180,9 +1204,16 @@ namespace gmsh { // Top-level functions
       // elements of the corresponding type. `nodeTags' is a vector of length equal
       // to the number of elements of the given type times the number N of nodes
       // for this type of element, that contains the node tags of all the elements
-      // of the given type, concatenated: [e1n1, e1n2, ..., e1nN, e2n1, ...]. If
-      // `numTasks' > 1, only compute and return the part of the data indexed by
-      // `task' (for C++ only; output vectors must be preallocated).
+      // of the given type, concatenated: [e1n1, e1n2, ..., e1nN, e2n1, ...]. For
+      // polygons and polyhedra (types 34 and 35) the number of nodes differs from
+      // one element to the next: the nodes of an element are its boundary nodes
+      // (the nodes returned by `getPolygons', in the same order; each node of the
+      // faces returned by `getPolyhedra', once), followed by the nodes that only
+      // its sub-simplices use, if they were given (see `getPolytopeSimplices').
+      // The number of nodes of each element thus follows from `getPolygons' or
+      // `getPolyhedra', and `getPolytopeSimplices'. If `numTasks' > 1, only
+      // compute and return the part of the data indexed by `task' (for C++ only;
+      // output vectors must be preallocated).
       GMSH_API void getElementsByType(const int elementType,
                                       std::vector<std::size_t> & elementTags,
                                       std::vector<std::size_t> & nodeTags,
@@ -1289,9 +1320,12 @@ namespace gmsh { // Top-level functions
       // Add polyhedra classified on the volume `tag'. `elementTags' contains the
       // tags (unique, strictly positive identifiers) of the polyhedra; if empty,
       // new tags are assigned automatically. `numFaces' contains the number of
-      // faces of each polyhedron, `faceSizes' the number of nodes of each face,
-      // and `nodeTags' the tags of the nodes of all the faces, concatenated. A
-      // sub-tetrahedralization can be given with `setPolytopeSimplices'.
+      // faces of each polyhedron: [nf1, nf2, ...]; `faceSizes' the number of nodes
+      // of each face, polyhedron by polyhedron: [e1f1N, ..., e1f(nf1)N, e2f1N,
+      // ...], of length sum(numFaces); and `nodeTags' the tags of the nodes of all
+      // the faces, in the same order: [e1f1n1, ..., e1f1nN, e1f2n1, ..., e2f1n1,
+      // ...], of length sum(faceSizes). A sub-tetrahedralization can be given with
+      // `setPolytopeSimplices'.
       GMSH_API void addPolyhedra(const int tag,
                                  const std::vector<std::size_t> & elementTags,
                                  const std::vector<int> & numFaces,
@@ -1301,10 +1335,12 @@ namespace gmsh { // Top-level functions
       // gmsh::model::mesh::getPolyhedra
       //
       // Get the polyhedra classified on the volume `tag': their tags
-      // `elementTags', the number of faces `numFaces' of each polyhedron, the
-      // number of nodes `faceSizes' of each face, and the tags of the nodes of all
-      // the faces concatenated in `nodeTags'. If `tag' < 0, get the polyhedra of
-      // all the volumes.
+      // `elementTags': [e1, e2, ...], the number of faces `numFaces' of each
+      // polyhedron: [nf1, nf2, ...], the number of nodes `faceSizes' of each face,
+      // polyhedron by polyhedron: [e1f1N, ..., e1f(nf1)N, e2f1N, ...], and the
+      // tags of the nodes of all the faces in the same order in `nodeTags':
+      // [e1f1n1, ..., e1f1nN, e1f2n1, ..., e2f1n1, ...]. This is the layout taken
+      // by `addPolyhedra'. If `tag' < 0, get the polyhedra of all the volumes.
       GMSH_API void getPolyhedra(std::vector<std::size_t> & elementTags,
                                  std::vector<int> & numFaces,
                                  std::vector<int> & faceSizes,
@@ -1578,6 +1614,20 @@ namespace gmsh { // Top-level functions
       // (dim, tag) pairs.
       GMSH_API void createFaces(const gmsh::vectorpair & dimTags = gmsh::vectorpair());
 
+      // gmsh::model::mesh::clearEdges
+      //
+      // Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()' or
+      // `addEdges()', without changing the mesh. The edges created afterwards are
+      // numbered from 1 again.
+      GMSH_API void clearEdges();
+
+      // gmsh::model::mesh::clearFaces
+      //
+      // Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()' or
+      // `addFaces()', without changing the mesh. The faces created afterwards are
+      // numbered from 1 again.
+      GMSH_API void clearFaces();
+
       // gmsh::model::mesh::getAllEdges
       //
       // Get the global unique identifiers `edgeTags' and the nodes `edgeNodes' of
@@ -1709,10 +1759,18 @@ namespace gmsh { // Top-level functions
       // classified on the entity of tag `tag'. `nodeTags' contains the node tags
       // of the edges for all the elements: [e1a1n1, e1a1n2, e1a2n1, ...]. Data is
       // returned by element, with elements in the same order as in `getElements'
-      // and `getElementsByType'. If `primary' is set, only the primary (begin/end)
-      // nodes of the edges are returned. If `tag' < 0, get the edge nodes for all
-      // entities. If `numTasks' > 1, only compute and return the part of the data
-      // indexed by `task' (for C++ only; output vector must be preallocated).
+      // and `getElementsByType'. Except for polygons and polyhedra, the number of
+      // edges is the same for all the elements of a given type (e.g. 3 for
+      // triangles, 6 for tetrahedra, 12 for hexahedra), and is equal to the number
+      // of edges returned divided by the number of elements. A polygon has as many
+      // edges as nodes: use `getPolygons' to get the number of nodes of each
+      // polygon. A polyhedron has half as many edges as the sum of the sizes of
+      // its faces, each edge being shared by two faces: use `getPolyhedra' to get
+      // the sizes of the faces of each polyhedron. If `primary' is set, only the
+      // primary (begin/end) nodes of the edges are returned. If `tag' < 0, get the
+      // edge nodes for all entities. If `numTasks' > 1, only compute and return
+      // the part of the data indexed by `task' (for C++ only; output vector must
+      // be preallocated).
       GMSH_API void getElementEdgeNodes(const int elementType,
                                         std::vector<std::size_t> & nodeTags,
                                         const int tag = -1,
@@ -1727,7 +1785,13 @@ namespace gmsh { // Top-level functions
       // of the faces for all elements: [e1f1n1, ..., e1f1nN, e1f2n1, ...], and
       // `faceSizes' the number of nodes of each face: [e1f1N, e1f2N, ...]. Faces
       // are returned for each element in their canonical order, with elements in
-      // the same order as in `getElements' and `getElementsByType'. If `primary'
+      // the same order as in `getElements' and `getElementsByType'. Except for
+      // polyhedra, the number of faces is the same for all the elements of a given
+      // type (e.g. 4 for tetrahedra, 5 for prisms, 6 for hexahedra, 1 for
+      // polygons), and is equal to the length of `faceSizes' divided by the number
+      // of elements; faces of different sizes (e.g. triangles and quadrangles for
+      // prisms and pyramids) are thus returned in a single call. Use
+      // `getPolyhedra' to get the number of faces of each polyhedron. If `primary'
       // is set, only the primary (corner) nodes of the faces are returned. If
       // `tag' < 0, get the face nodes for all entities. If `numTasks' > 1, only
       // compute and return the part of the data indexed by `task' (for C++ only;
@@ -1763,10 +1827,12 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::mesh::getGhostElements
       //
-      // Get the ghost elements `elementTags' and their associated `partitions'
-      // stored in the ghost entity of dimension `dim' and tag `tag'.
-      GMSH_API void getGhostElements(const int dim,
-                                     const int tag,
+      // Get the tags `elementTags' of the ghost elements of the partition
+      // `partition', i.e. of the elements of other partitions that share a node
+      // with its elements (see the `Mesh.PartitionCreateGhostCells' option), and
+      // the partitions `partitions' they belong to (0 for an element of an entity
+      // shared by several partitions).
+      GMSH_API void getGhostElements(const int partition,
                                      std::vector<std::size_t> & elementTags,
                                      std::vector<int> & partitions);
 
@@ -1815,13 +1881,40 @@ namespace gmsh { // Top-level functions
       // Remove the mesh size callback from the current model.
       GMSH_API void removeSizeCallback();
 
+      // gmsh::model::mesh::setMetricCallback
+      //
+      // Set a mesh metric callback for the current model. The callback function
+      // should take seven arguments as input (`dim', `tag', `x', `y', `z', `lc'
+      // and `metric'). The first two integer arguments correspond to the dimension
+      // `dim' and tag `tag' of the entity being meshed. The next four double
+      // precision arguments correspond to the coordinates `x', `y' and `z' around
+      // which to prescribe the metric and to the (smallest) mesh size `lc' that
+      // would be prescribed if the callback had not been called. The last argument
+      // `metric' contains the 6 components of the symmetric metric tensor that
+      // would be prescribed if the callback had not been called, given as [m11,
+      // m21, m22, m31, m32, m33]. The callback function should modify `metric' in
+      // place; in Python, Julia and JavaScript it can also return the desired
+      // metric, as 6 components, a 3x3 matrix or a single mesh size. The metric
+      // callback is called after the mesh size callback; meshing algorithms that
+      // do not support anisotropic mesh sizes use the smallest size prescribed by
+      // the metric.
+      GMSH_API void setMetricCallback(std::function<void(int, int, double, double, double, double, double *)> callback);
+
+      // gmsh::model::mesh::removeMetricCallback
+      //
+      // Remove the mesh metric callback from the current model.
+      GMSH_API void removeMetricCallback();
+
       // gmsh::model::mesh::setTransfiniteCurve
       //
       // Set a transfinite meshing constraint on the curve `tag', with `numNodes'
       // nodes distributed according to `meshType' and `coef'. Currently supported
       // types are "Progression" (geometrical progression with power `coef'),
-      // "Bump" (refinement toward both extremities of the curve) and "Beta" (beta
-      // law).
+      // "Bump" (refinement toward both extremities of the curve), "Beta" (beta
+      // law), and "ProgressionSize", "BumpSize" and "BetaSize" (the same laws,
+      // with `coef' the size of the first element, or of the elements at both
+      // extremities for "BumpSize"). A negative `coef' reverses the direction of
+      // the curve.
       GMSH_API void setTransfiniteCurve(const int tag,
                                         const int numNodes,
                                         const std::string & meshType = "Progression",
@@ -1862,6 +1955,36 @@ namespace gmsh { // Top-level functions
       GMSH_API void setTransfiniteAutomatic(const gmsh::vectorpair & dimTags = gmsh::vectorpair(),
                                             const double cornerAngle = 2.35,
                                             const bool recombine = true);
+
+      // gmsh::model::mesh::setExtrudedAutomatic
+      //
+      // Set extrusion meshing constraints on the volumes in `dimTags', given as a
+      // vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty) that
+      // are sweeps of one of their surfaces to another one: volumes whose other
+      // surfaces all have 4 sides, joining a part of the boundary of the first
+      // surface (the source) to a part of the boundary of the second (the target),
+      // whatever the motion between them (translation, rotation, twist, scaling or
+      // any deformation). The points imprinted on one of the surfaces only are
+      // accepted on the source, and on the target where they face points of the
+      // source; the other surfaces can also be cut along the sweep by sections
+      // (e.g. the side of a pipe along several curves). These volumes are then
+      // meshed in layers, the target surface with a copy of the mesh of the
+      // source. The surfaces in `dimTags' are used as sources when they can be;
+      // otherwise the source of a volume is chosen to agree with its neighbours,
+      // then to have the shortest sweep. Neighbours can be swept in different
+      // directions if their common surfaces get the same mesh both ways (with
+      // `recombine' and without `heights': a surface swept by both, or the target
+      // of one that is swept by the other), their numbers of layers then being the
+      // same. If `numElements' is not empty, it gives the number of elements in
+      // each layer, and `heights' the cumulative heights of the layers (as in
+      // `extrude'); otherwise the number of elements follows the mesh sizes along
+      // the sweep. If `recombine' is set, the layers are made of prisms or
+      // hexahedra. Return the tags `tags' of the volumes meshed by extrusion.
+      GMSH_API void setExtrudedAutomatic(std::vector<int> & tags,
+                                         const gmsh::vectorpair & dimTags = gmsh::vectorpair(),
+                                         const std::vector<int> & numElements = std::vector<int>(),
+                                         const std::vector<double> & heights = std::vector<double>(),
+                                         const bool recombine = true);
 
       // gmsh::model::mesh::setRecombine
       //
@@ -1923,8 +2046,8 @@ namespace gmsh { // Top-level functions
       //
       // Set meshing constraints on the bounding surfaces of the volume of tag
       // `tag' so that all surfaces are oriented with outward pointing normals; and
-      // if a mesh already exists, reorient it. Currently only available with the
-      // OpenCASCADE kernel, as it relies on the STL triangulation.
+      // if a mesh already exists, reorient it. The orientation is computed from
+      // the surface mesh, for any CAD kernel.
       GMSH_API void setOutwardOrientation(const int tag);
 
       // gmsh::model::mesh::removeConstraints
@@ -2055,8 +2178,16 @@ namespace gmsh { // Top-level functions
       // basis functions for sorting purposes. For the hierarchical function
       // spaces, the elements must be oriented with `periodic' set in
       // `getBasisFunctionsOrientation': the basis function of each key is then the
-      // basis function of its master key. On surfaces, the keys of "HdivLegendre"
-      // function spaces are those of the face functions of the 3D elements.
+      // basis function of its master key. The master keys are at the end of the
+      // chains of periodic entities, so that they are never periodic themselves:
+      // e.g. for a cell periodic in x and y, the master keys of the edges along
+      // the corner x = 1, y = 1 are those of the edges along x = 0, y = 0, and not
+      // those along x = 0, y = 1, which are periodic in y. Such a master key may
+      // lie off the master entity `tagMaster': the location of its key (`coord')
+      // is then that of the master key (`coordMaster') moved by a composition of
+      // the periodic transformations (e.g. the sum of the translations in x and
+      // y). On surfaces, the keys of "HdivLegendre" function spaces are those of
+      // the face functions of the 3D elements.
       GMSH_API void getPeriodicKeys(const int elementType,
                                     const std::string & functionSpaceType,
                                     const int tag,
@@ -2404,9 +2535,12 @@ namespace gmsh { // Top-level functions
       // formed by the curves `curveTags'. `curveTags' should contain (signed) tags
       // of model entities of dimension 1 forming a closed loop: a negative tag
       // signifies that the underlying curve is considered with reversed
-      // orientation. If `tag' is positive, set the tag explicitly; otherwise a new
-      // tag is selected automatically. If `reorient' is set, automatically
-      // reorient the curves if necessary. Return the tag of the curve loop.
+      // orientation. The curves can be given in any order, but their orientations
+      // must be consistent, unless `reorient' is set: in that case the curves are
+      // automatically reoriented if necessary. The curve loop is oriented
+      // according to its first curve. If `tag' is positive, set the tag
+      // explicitly; otherwise a new tag is selected automatically. Return the tag
+      // of the curve loop.
       GMSH_API int addCurveLoop(const std::vector<int> & curveTags,
                                 const int tag = -1,
                                 const bool reorient = false);
@@ -2712,6 +2846,14 @@ namespace gmsh { // Top-level functions
       // CAD kernel functions.
       GMSH_API void synchronize();
 
+      // gmsh::model::geo::isSynchronized
+      //
+      // Check if the built-in CAD representation is synchronized with the current
+      // Gmsh model, i.e. if it has not been modified since the last call to
+      // `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      GMSH_API int isSynchronized();
+
       namespace mesh { // Built-in CAD kernel meshing constraints
 
         // gmsh::model::geo::mesh::setSize
@@ -2727,8 +2869,11 @@ namespace gmsh { // Top-level functions
         // Set a transfinite meshing constraint on the curve `tag' in the built-in
         // CAD kernel representation, with `numNodes' nodes distributed according
         // to `meshType' and `coef'. Currently supported types are "Progression"
-        // (geometrical progression with power `coef') and "Bump" (refinement
-        // toward both extremities of the curve).
+        // (geometrical progression with power `coef'), "Bump" (refinement toward
+        // both extremities of the curve), "Beta" (beta law), and
+        // "ProgressionSize", "BumpSize" and "BetaSize" (the same laws, with `coef'
+        // the size of the first element, or of the elements at both extremities
+        // for "BumpSize"). A negative `coef' reverses the direction of the curve.
         GMSH_API void setTransfiniteCurve(const int tag,
                                           const int nPoints,
                                           const std::string & meshType = "Progression",
@@ -2945,10 +3090,12 @@ namespace gmsh { // Top-level functions
       // gmsh::model::occ::addWire
       //
       // Add a wire (open or closed) in the OpenCASCADE CAD representation, formed
-      // by the curves `curveTags'. Note that an OpenCASCADE wire can be made of
-      // curves that share geometrically identical (but topologically different)
-      // points. If `tag' is positive, set the tag explicitly; otherwise a new tag
-      // is selected automatically. Return the tag of the wire.
+      // by the curves `curveTags', given in any order and orientation: the wire is
+      // oriented according to the orientation of its first curve, reversed if its
+      // tag is negative. Note that an OpenCASCADE wire can be made of curves that
+      // share geometrically identical (but topologically different) points. If
+      // `tag' is positive, set the tag explicitly; otherwise a new tag is selected
+      // automatically. Return the tag of the wire.
       GMSH_API int addWire(const std::vector<int> & curveTags,
                            const int tag = -1,
                            const bool checkClosed = false);
@@ -2957,10 +3104,10 @@ namespace gmsh { // Top-level functions
       //
       // Add a curve loop (a closed wire) in the OpenCASCADE CAD representation,
       // formed by the curves `curveTags'. `curveTags' should contain tags of
-      // curves forming a closed loop. Negative tags can be specified for
-      // compatibility with the built-in kernel, but are simply ignored: the wire
-      // is oriented according to the orientation of its first curve. Note that an
-      // OpenCASCADE curve loop can be made of curves that share geometrically
+      // curves forming a closed loop, in any order and orientation: the curve loop
+      // is oriented according to the orientation of its first curve, reversed if
+      // its tag is negative (the signs of the other tags are ignored). Note that
+      // an OpenCASCADE curve loop can be made of curves that share geometrically
       // identical (but topologically different) points. If `tag' is positive, set
       // the tag explicitly; otherwise a new tag is selected automatically. Return
       // the tag of the curve loop.
@@ -3335,6 +3482,27 @@ namespace gmsh { // Top-level functions
                             const std::vector<double> & heights = std::vector<double>(),
                             const bool recombine = false);
 
+      // gmsh::model::occ::offset
+      //
+      // Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in
+      // the OpenCASCADE CAD representation along their normal, by `thickness',
+      // creating one volume for each surface (the volumes of surfaces sharing a
+      // curve share the surface of the curve). Surfaces sharing curves are offset
+      // on the same side, along the normal of the first one. Return the offset
+      // entities in `outDimTags', as for `extrude': for each surface, the offset
+      // surface, the volume and the lateral surfaces (if
+      // `Geometry.ExtrudeReturnLateralEntities' is set). If the `numElements'
+      // vector is not empty, also extrude the mesh: the entries in `numElements'
+      // give the number of elements in each layer. If the `height' vector is not
+      // empty, it provides the (cumulative) height of the different layers,
+      // normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+      GMSH_API void offset(const gmsh::vectorpair & dimTags,
+                           const double thickness,
+                           gmsh::vectorpair & outDimTags,
+                           const std::vector<int> & numElements = std::vector<int>(),
+                           const std::vector<double> & heights = std::vector<double>(),
+                           const bool recombine = false);
+
       // gmsh::model::occ::addPipe
       //
       // Add a pipe in the OpenCASCADE CAD representation, by extruding the
@@ -3343,11 +3511,24 @@ namespace gmsh { // Top-level functions
       // values: "DiscreteTrihedron", "CorrectedFrenet", "Fixed", "Frenet",
       // "ConstantNormal", "Darboux", "GuideAC", "GuidePlan", "GuideACWithContact",
       // "GuidePlanWithContact"). If `trihedron' is not provided,
-      // "DiscreteTrihedron" is assumed. Return the pipe in `outDimTags'.
+      // "DiscreteTrihedron" is assumed. Return the pipe in `outDimTags', as for
+      // `extrude': for each entity, the entity at the end of the wire, the swept
+      // entity and the lateral entities (if
+      // `Geometry.ExtrudeReturnLateralEntities' is set). For a curve or a point
+      // along a wire of several curves, only the swept entities are returned. If
+      // the `numElements' vector is not empty, also extrude the mesh: the entries
+      // in `numElements' give the number of elements in each layer, the layers
+      // being measured along the length of the wire. If the `height' vector is not
+      // empty, it provides the (cumulative) height of the different layers,
+      // normalized to 1. If `recombine' is set, recombine the mesh in the layers.
+      // The mesh can only be extruded if the profile is at the start of the wire.
       GMSH_API void addPipe(const gmsh::vectorpair & dimTags,
                             const int wireTag,
                             gmsh::vectorpair & outDimTags,
-                            const std::string & trihedron = "");
+                            const std::string & trihedron = "",
+                            const std::vector<int> & numElements = std::vector<int>(),
+                            const std::vector<double> & heights = std::vector<double>(),
+                            const bool recombine = false);
 
       // gmsh::model::occ::fillet
       //
@@ -3518,13 +3699,12 @@ namespace gmsh { // Top-level functions
       // vectors of (dim, tag) pairs) in the OpenCASCADE CAD representation, making
       // all interfaces conformal. When applied to entities of different
       // dimensions, the lower dimensional entities will be automatically embedded
-      // in the higher dimensional entities if they are not on their boundary. In
-      // order to preserve entity tags, entities should be provided in ascending
-      // dimension order. Return the resulting entities in `outDimTags', and the
-      // correspondance between input and resulting entities in `outDimTagsMap'. If
-      // `tag' is positive, try to set the tag explicitly (only valid if the
-      // boolean operation results in a single entity). Remove the object if
-      // `removeObject' is set. Remove the tool if `removeTool' is set.
+      // in the higher dimensional entities if they are not on their boundary.
+      // Return the resulting entities in `outDimTags', and the correspondance
+      // between input and resulting entities in `outDimTagsMap'. If `tag' is
+      // positive, try to set the tag explicitly (only valid if the boolean
+      // operation results in a single entity). Remove the object if `removeObject'
+      // is set. Remove the tool if `removeTool' is set.
       GMSH_API void fragment(const gmsh::vectorpair & objectDimTags,
                              const gmsh::vectorpair & toolDimTags,
                              gmsh::vectorpair & outDimTags,
@@ -3630,8 +3810,14 @@ namespace gmsh { // Top-level functions
       //
       // Apply various healing procedures to the entities `dimTags' (given as a
       // vector of (dim, tag) pairs), or to all the entities in the model if
-      // `dimTags' is empty, in the OpenCASCADE CAD representation. Return the
-      // healed entities in `outDimTags'.
+      // `dimTags' is empty, in the OpenCASCADE CAD representation: recompute the
+      // tolerances to the smallest ones the geometry needs (if `fixTolerances' is
+      // set), fix the degenerated curves and surfaces, the small curves and the
+      // small surfaces, sew the surfaces sharing geometrically identical curves
+      // (with tolerance `tolerance'), and make volumes from the closed shells of
+      // surfaces bounding no volume. The entities are healed together, the changes
+      // applied to the rest of the model, and the entities keep their tag unless
+      // they are removed or merged. Return the healed entities in `outDimTags'.
       GMSH_API void healShapes(gmsh::vectorpair & outDimTags,
                                const gmsh::vectorpair & dimTags = gmsh::vectorpair(),
                                const double tolerance = 1e-8,
@@ -3639,7 +3825,8 @@ namespace gmsh { // Top-level functions
                                const bool fixSmallEdges = true,
                                const bool fixSmallFaces = true,
                                const bool sewFaces = true,
-                               const bool makeSolids = true);
+                               const bool makeSolids = true,
+                               const bool fixTolerances = true);
 
       // gmsh::model::occ::convertToNURBS
       //
@@ -3778,6 +3965,14 @@ namespace gmsh { // Top-level functions
       // representation are not available to any function outside of the
       // OpenCASCADE CAD kernel functions.
       GMSH_API void synchronize();
+
+      // gmsh::model::occ::isSynchronized
+      //
+      // Check if the OpenCASCADE CAD representation is synchronized with the
+      // current Gmsh model, i.e. if it has not been modified since the last call
+      // to `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      GMSH_API int isSynchronized();
 
       namespace mesh { // OpenCASCADE CAD kernel meshing constraints
 
@@ -4097,7 +4292,8 @@ namespace gmsh { // Top-level functions
       // the discrete CAD representation, provided that they are not on the
       // boundary of higher-dimensional entities. If `recursive' is true, remove
       // all the entities on their boundaries not used by other entities, down to
-      // dimension 0.
+      // dimension 0. The curves and the points that no surface uses any more are
+      // removed with the last surface that uses them.
       GMSH_API void remove(const gmsh::vectorpair & dimTags,
                            const bool recursive = false);
 
@@ -4147,9 +4343,10 @@ namespace gmsh { // Top-level functions
       // get the parameters of the corresponding primitives (with a seam, or split
       // in two halves, where needed); the others are split into their pieces on
       // such surfaces up to the precision of the coordinates of their nodes (for a
-      // part whose faces meet tangentially), the rest parametrized as they are,
-      // cut open into a disk along seams (curves on both sides of which is the
-      // same surface) if they are not one. Return the volumes and the surfaces
+      // part whose faces meet tangentially), and the rest are not parametrized,
+      // their triangulations being their geometry (meshed by the Frontal-Delaunay
+      // algorithm on the triangulation, `Mesh.Algorithm' = 12), and those closed
+      // on themselves are split in two. Return the volumes and the surfaces
       // bounding no volume in `outDimTags'.
       GMSH_API void importShapes(const std::string & fileName,
                                  const double angle,
@@ -4196,10 +4393,13 @@ namespace gmsh { // Top-level functions
       // than `angle' (in radians), with their curves (the sharp edges inside a
       // surface its embedded curves, but for the chains shorter than
       // `Geometry.DiscreteCreaseLength'), split where they turn by more than
-      // `curveAngle', and the volumes they bound, each face parametrized as it is
-      // (cut open into a disk along seams if it is not one). These classified
-      // surfaces are to be recognized with `recognize'. Return the volumes and the
-      // surfaces bounding no volume in `outDimTags'.
+      // `curveAngle' (the faces not split if `angle' is at least Pi: the surfaces
+      // given), and the volumes they bound (the raw volumes they bound alone, as
+      // the fluid of `FilterShapes' "Fluid domain", made volumes bounded by them,
+      // on the same side); the faces are not parametrized, their triangulations
+      // being their geometry, and those closed on themselves are split in two.
+      // These classified surfaces are to be recognized with `recognize'. Return
+      // the volumes and the surfaces bounding no volume in `outDimTags'.
       GMSH_API void classify(const std::vector<int> & surfaceTags,
                              const double angle,
                              gmsh::vectorpair & outDimTags,
@@ -4246,6 +4446,14 @@ namespace gmsh { // Top-level functions
       // entities in the discrete CAD representation are not available to any
       // function outside of the discrete CAD modeler functions.
       GMSH_API void synchronize();
+
+      // gmsh::model::discrete::isSynchronized
+      //
+      // Check if the discrete CAD representation is synchronized with the current
+      // Gmsh model, i.e. if it has not been modified since the last call to
+      // `synchronize'. Return 1 if it is synchronized, and 0 if a call to
+      // `synchronize' is needed for the model to reflect the latest changes.
+      GMSH_API int isSynchronized();
 
     } // namespace discrete
 
@@ -4569,7 +4777,8 @@ namespace gmsh { // Top-level functions
     // pairs of u, v coordinates, with (optional) constrained edges given in the
     // `edges' vector as pairs of indexes (with numbering starting at 1), and
     // return the triangles as concatenated triplets of point indexes (with
-    // numbering starting at 1) in `triangles'.
+    // numbering starting at 1), oriented counterclockwise in the (u, v) plane, in
+    // `triangles'.
     GMSH_API void triangulate(const std::vector<double> & coordinates,
                               std::vector<std::size_t> & triangles,
                               const std::vector<std::size_t> & edges = std::vector<std::size_t>());
@@ -4580,8 +4789,12 @@ namespace gmsh { // Top-level functions
     // triplets of x, y, z coordinates, with (optional) constrained triangles given
     // in the `triangles' vector as triplets of indexes (with numbering starting at
     // 1), and return the tetrahedra as concatenated quadruplets of point indexes
-    // (with numbering starting at 1) in `tetrahedra'. Steiner points might be
-    // added in the `steiner' vector.
+    // (with numbering starting at 1) in `tetrahedra'. The tetrahedra fill the
+    // convex hull of the points; a point with the coordinates of another is in no
+    // tetrahedron. The points are tetrahedralized with the Delaunay, parallel
+    // Delaunay or HXT algorithm depending on the `Mesh.Algorithm3D' option.
+    // Steiner points might be added in the `steiner' vector to recover the
+    // constrained triangles: they are numbered after the given points.
     GMSH_API void tetrahedralize(const std::vector<double> & coordinates,
                                  std::vector<std::size_t> & tetrahedra,
                                  std::vector<double> & steiner,
@@ -4612,6 +4825,16 @@ namespace gmsh { // Top-level functions
     GMSH_API void setNumber(const std::string & name,
                             const std::string & option,
                             const double value);
+
+    // gmsh::plugin::setNumbers
+    //
+    // Set the option `option', a list of numbers, to `values' for plugin `name'.
+    // Plugins available in the official Gmsh release are listed in the "Gmsh
+    // plugins" chapter of the Gmsh reference manual
+    // (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-plugins).
+    GMSH_API void setNumbers(const std::string & name,
+                             const std::string & option,
+                             const std::vector<double> & values);
 
     // gmsh::plugin::setString
     //
@@ -4650,6 +4873,23 @@ namespace gmsh { // Top-level functions
     //
     // Draw all the OpenGL scenes.
     GMSH_API void draw();
+
+    // gmsh::graphics::drawInCurrentContext
+    //
+    // Draw the scene in the OpenGL context that is current in the calling thread,
+    // in its currently bound framebuffer, without the graphical user interface of
+    // Gmsh: this allows to embed the Gmsh graphics in a window created by another
+    // toolkit. `width' and `height' give the size of the picture in pixels, and
+    // `scale' the number of pixels per unit of length of the interface (e.g. 2 on
+    // high-resolution displays). The view is taken from the options (e.g.
+    // "General.TrackballQuaternion0" or "General.ScaleX"). The context should be
+    // an OpenGL 3.3 (or OpenGL ES 3.0) or later context for the default shader-
+    // based rendering pipeline, or a compatibility context if "General.Shaders" is
+    // set to 0. The OpenGL state of the context is modified. A single such context
+    // can be drawn into at a time.
+    GMSH_API void drawInCurrentContext(const int width,
+                                       const int height,
+                                       const double scale = 1.);
 
   } // namespace graphics
 
@@ -4704,8 +4944,9 @@ namespace gmsh { // Top-level functions
     // Run the event loop of the graphical user interface, i.e. repeatedly call
     // `wait()'. First automatically create the user interface if it has not yet
     // been initialized. If an `optionFileName' is given, load it before entering
-    // the loop, and save all options and visibility information into it after
-    // exiting the loop. Can only be called in the main thread.
+    // the loop, and save all options, and the visibility and colors of the
+    // entities, into it after exiting the loop. Can only be called in the main
+    // thread.
     GMSH_API void run(const std::string & optionFileName = "");
 
     // gmsh::fltk::isAvailable

@@ -23,6 +23,9 @@ void GVertex::deleteMesh()
     model()->destroyMeshCaches();
   for(auto v : mesh_vertices) delete v;
   mesh_vertices.clear();
+  // (they hold the nodes just deleted, and are only filled when empty)
+  correspondingVertices.clear();
+  correspondingHighOrderVertices.clear();
   removeElements(true);
   deleteVertexArrays();
 }
@@ -225,6 +228,12 @@ void GVertex::removeElements(bool del)
     for(auto e : points) delete e;
   }
   points.clear();
+}
+
+std::size_t GVertex::removeElements(const std::function<bool(MElement *)> &pick,
+                                    bool del)
+{
+  return _removeElements(points, pick, del);
 }
 
 bool GVertex::reorder(const int elementType,

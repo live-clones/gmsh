@@ -255,6 +255,8 @@ namespace {
     std::string str;
     std::vector<int> ints;
     std::vector<std::string> exprs;
+    // the values of the expression or the expressions (see evaluateNumbers())
+    std::vector<double> values;
     std::vector<std::pair<int, int>> dimTags;
     // the default value, left out at the end of a call where the language
     // allows it
@@ -362,29 +364,80 @@ namespace {
     return "geo";
   }
 
-  // the value of an expression of the .geo language, in the model as read
-  double evaluate(const std::string &expr)
+  // The values of expressions of the .geo language, in the model as read: the
+  // numbers as they are, the others in a single parse, which does not
+  // synchronize the model (an expression does not change it); each one alone
+  // if that parse fails
+  std::vector<double> evaluate(const std::vector<std::string> &exprs)
   {
-    std::string e = expr;
-    e.erase(0, e.find_first_not_of(" \t"));
-    e.erase(e.find_last_not_of(" \t") + 1);
-    if(e.empty()) return 0.;
-    char *end;
-    double v = strtod(e.c_str(), &end);
-    if(*end == '\0') return v;
+    std::vector<double> v(exprs.size(), 0.);
+    std::vector<std::size_t> todo;
+    std::string list;
+    for(std::size_t i = 0; i < exprs.size(); i++) {
+      std::string e = exprs[i];
+      e.erase(0, e.find_first_not_of(" \t"));
+      e.erase(e.find_last_not_of(" \t") + 1);
+      if(e.empty()) continue;
+      char *end;
+      v[i] = strtod(e.c_str(), &end);
+      if(*end == '\0') continue;
+      todo.push_back(i);
+      list += (list.empty() ? "" : ", ") + e;
+    }
+    if(todo.empty()) return v;
 #if defined(HAVE_PARSER)
-    const std::string name = "__scriptValue__";
-    ParseString(name + " = " + e + ";");
+    const std::string name = "__scriptValues__";
+    const std::string tmp =
+      CTX::instance()->homeDir + CTX::instance()->tmpFileName;
+    if(FILE *fp = Fopen(tmp.c_str(), "w")) {
+      fprintf(fp, "%s = {%s};\n", name.c_str(), list.c_str());
+      fclose(fp);
+      ParseFile(tmp, true);
+      UnlinkFile(tmp);
+    }
     auto it = gmsh_yysymbols.find(name);
     if(it != gmsh_yysymbols.end()) {
-      v = it->second.value.empty() ? 0. : it->second.value[0];
+      std::vector<double> values = it->second.value;
       gmsh_yysymbols.erase(it);
+      if(values.size() == todo.size()) {
+        for(std::size_t k = 0; k < todo.size(); k++) v[todo[k]] = values[k];
+        return v;
+      }
+    }
+    if(todo.size() > 1) {
+      for(auto i : todo) v[i] = evaluate(std::vector<std::string>{exprs[i]})[0];
       return v;
     }
 #endif
-    Msg::Warning("Could not evaluate '%s' for the scripts, written as 0",
-                 expr.c_str());
-    return 0.;
+    for(auto i : todo)
+      Msg::Warning("Could not evaluate '%s' for the scripts, written as 0",
+                   exprs[i].c_str());
+    return v;
+  }
+  double evaluate(const std::string &expr)
+  { return evaluate(std::vector<std::string>{expr})[0]; }
+
+  // the values of the expressions of the arguments of calls, all evaluated
+  // at once, before the calls are written in each language
+  void evaluateNumbers(std::vector<apiCall> &calls)
+  {
+    std::vector<std::string> exprs;
+    for(auto &c : calls)
+      for(auto &a : c.args) {
+        if(a.kind == apiArg::Num) exprs.push_back(a.str);
+        if(a.kind == apiArg::Nums)
+          exprs.insert(exprs.end(), a.exprs.begin(), a.exprs.end());
+      }
+    std::vector<double> v = evaluate(exprs);
+    std::size_t k = 0;
+    for(auto &c : calls)
+      for(auto &a : c.args) {
+        if(a.kind == apiArg::Num) a.values = {v[k++]};
+        if(a.kind == apiArg::Nums) {
+          a.values.assign(v.begin() + k, v.begin() + k + a.exprs.size());
+          k += a.exprs.size();
+        }
+      }
   }
 
   // the numbers of a list of the .geo language ("{1, 2}", "1, 2" or "1")
@@ -398,8 +451,6 @@ namespace {
       if(w.find_first_not_of(" \t") != std::string::npos) v.push_back(w);
     return v;
   }
-
-  // --- the languages
 
   struct language {
     std::string name, ext, comment, indent;
@@ -437,7 +488,8 @@ namespace {
         if(c == '"') q += c;
       }
       else {
-        if(c == '"' || c == '\\') q += '\\';
+        // (Julia interpolates "$" in strings)
+        if(c == '"' || c == '\\' || (c == '$' && lang == "jl")) q += '\\';
         q += c;
       }
     }
@@ -533,7 +585,7 @@ namespace {
       const std::string &n = a->str;
       switch(a->kind) {
       case apiArg::Int: w.push_back(std::to_string(a->i)); break;
-      case apiArg::Num: w.push_back(number(evaluate(n), lang)); break;
+      case apiArg::Num: w.push_back(number(a->values[0], lang)); break;
       case apiArg::Str: w.push_back(quoted(n, lang)); break;
       case apiArg::Bool:
         if(lang == "py")
@@ -552,7 +604,7 @@ namespace {
       } break;
       case apiArg::Nums: {
         std::vector<std::string> v;
-        for(auto &e : a->exprs) v.push_back(number(evaluate(e), lang));
+        for(double x : a->values) v.push_back(number(x, lang));
         w.push_back(vector(v, true, lang));
       } break;
       case apiArg::DimTags: w.push_back(dimTags(a->dimTags, lang)); break;
@@ -742,16 +794,17 @@ namespace {
   }
 
   // the kernel whose changes are not synchronized with the model yet: before
-  // the calls on the model, those of the kernel are synchronized ("?" at
-  // first, as the programs may have been written before)
+  // the calls on the model, those of the kernel are synchronized ("?" when
+  // not known: at first, as the programs may have been written before, for
+  // another script, and after a command was taken out of the programs)
   std::string _unsynced = "?";
-  std::string _lastKernel;
+  std::string _lastKernel, _lastScript;
 
   // a call that changes a kernel (its meshing constraints too, which its
   // synchronization gives to the model)
   bool kernelCall(const std::string &name, std::string &kern)
   {
-    for(const char *k : {"geo", "occ"}) {
+    for(const char *k : {"geo", "occ", "discrete"}) {
       std::string p = std::string("model/") + k + "/";
       if(!name.compare(0, p.size(), p)) {
         kern = k;
@@ -849,17 +902,32 @@ namespace {
 
 } // namespace
 
+// the maximum tags of the two kernels, by dimension (from -2)
+static std::vector<int> maxTags()
+{
+  std::vector<int> tags;
+  GModel *m = GModel::current();
+  for(int dim = -2; dim <= 3; dim++)
+    tags.push_back(
+      std::max(m->getGEOInternals()->getMaxTag(dim),
+               m->getOCCInternals() ? m->getOCCInternals()->getMaxTag(dim) : 0));
+  return tags;
+}
+
 // the factory set by the script: as the parser, the maximum tags of its
-// kernel raised to those of the other one (the kernel switched from is
-// synchronized before, see synchronized())
-static std::vector<apiCall> factoryCalls()
+// kernel raised to those of the other one, as they were before the command
+// (which may have added entities), the kernel switched from being
+// synchronized before (see synchronized())
+static std::vector<apiCall> factoryCalls(const std::vector<int> &tagsBefore)
 {
   std::string k = kernel();
   std::vector<apiCall> c;
+  // (the discrete CAD modeler numbers its entities apart)
+#if defined(HAVE_PARSER)
+  if(gmsh_yyfactory == "Discrete") return c;
+#endif
   for(int dim = -2; dim <= 3; dim++) {
-    int t = (k == "occ" && GModel::current()->getOCCInternals()) ?
-              GModel::current()->getOCCInternals()->getMaxTag(dim) :
-              GModel::current()->getGEOInternals()->getMaxTag(dim);
+    int t = tagsBefore[dim + 2];
     if(t > 0)
       c.push_back(call("model/" + k + "/setMaxTag", {aInt(dim), aInt(t)}));
   }
@@ -872,6 +940,7 @@ static std::vector<apiCall> factoryCalls()
 static void scriptAdd(const std::string &geo, const std::string &fileName,
                       std::function<std::vector<apiCall>()> calls = nullptr)
 {
+  const std::vector<int> tagsBefore = maxTags();
   scriptAddCommand(geo, fileName);
   if(!scriptLastCommandAdded() || !calls) return;
   std::vector<std::string> langs;
@@ -887,12 +956,18 @@ static void scriptAdd(const std::string &geo, const std::string &fileName,
   }
   if(langs.empty()) return;
   std::vector<apiCall> c;
-  if(geo.find("SetFactory(") != std::string::npos) c = factoryCalls();
+  if(geo.find("SetFactory(") != std::string::npos) c = factoryCalls(tagsBefore);
   for(auto &a : calls()) c.push_back(a);
-  c = synchronized(c);
   // (the script given, or the one made for a model that had none)
   std::string geoFile =
     fileName.size() ? fileName : GModel::current()->getFileName();
+  if(geoFile != _lastScript) {
+    _unsynced = "?";
+    _lastKernel.clear();
+    _lastScript = geoFile;
+  }
+  c = synchronized(c);
+  evaluateNumbers(c);
   for(auto &lang : langs)
     addToProgram(geoFile, lang, commandText(geo, c, lang));
 }
@@ -935,6 +1010,22 @@ void scriptRemoveLastCommand(const std::string &fileName)
   if(!scriptRemoveLastGeoCommand(fileName)) return;
   for(auto &lang : CTX::instance()->scriptLang)
     if(const language *l = languageOf(lang)) removeFromProgram(fileName, l);
+  _unsynced = "?";
+}
+
+void scriptRemovePrograms(const std::string &geoFile)
+{
+  for(auto &lang : scriptLanguages()) {
+    const language *l = languageOf(lang.name);
+    std::string fileName = scriptProgram(geoFile, lang.name);
+    std::ifstream in(fileName.c_str());
+    if(!l || !in) continue;
+    std::stringstream b;
+    b << in.rdbuf();
+    in.close();
+    if(b.str().find(endMark(l)) != std::string::npos) UnlinkFile(fileName);
+  }
+  _unsynced = "?";
 }
 
 static std::string list2String(List_T *list)
@@ -1009,10 +1100,10 @@ static std::string occFactory()
 }
 
 // the discrete CAD factory, kept for its primitives whose options are those
-// of the whole solids (full angles, no rounded corners) and for its boolean
-// operations; the other commands switch to OpenCASCADE, as with the built-in
-// factory (the programs, without a discrete CAD kernel in the API, make the
-// shapes of OpenCASCADE)
+// of the whole solids (full angles, no rounded corners), its union,
+// intersection and difference, its fillets and Delete; the other shapes
+// switch to OpenCASCADE, and the other commands go to the built-in kernel,
+// as in the parser
 static bool discreteFactory()
 {
 #if defined(HAVE_PARSER) && defined(HAVE_DISCRETECAD)
@@ -1021,6 +1112,10 @@ static bool discreteFactory()
   return false;
 #endif
 }
+
+// the kernel of the calls of the commands that the discrete CAD factory takes
+static std::string discreteOr(const std::string &k)
+{ return discreteFactory() ? "discrete" : k; }
 
 static bool defaultOption(const std::string &value, const std::string &def)
 {
@@ -1122,7 +1217,7 @@ void scriptSetTransfiniteSurface(std::vector<int> &l,
   scriptAdd(sstream.str(), fileName, [=] {
     return std::vector<apiCall>{
       call(meshCall(2, l[0], "setTransfiniteSurface"),
-           {aInt(l[0]), aStr(dir, dir == "Left"), aInts(corners, true)})};
+           {aInt(l[0]), aStr(dir, dir == "Left"), aInts(corners, corners.empty())})};
   });
 }
 
@@ -1136,7 +1231,7 @@ void scriptSetTransfiniteVolume(std::vector<int> &l,
   sstream << ";";
   scriptAdd(sstream.str(), fileName, [=] {
     return std::vector<apiCall>{call(meshCall(3, l[0], "setTransfiniteVolume"),
-                                     {aInt(l[0]), aInts(corners, true)})};
+                                     {aInt(l[0]), aInts(corners, corners.empty())})};
   });
 }
 
@@ -1491,14 +1586,16 @@ void scriptAddDisk(const std::string &fileName, const std::string &x,
 {
   int tag = nextTag(2);
   std::ostringstream sstream;
-  checkDiscrete(sstream, true, "Disk");
+  const bool discrete = checkDiscrete(sstream, true, "Disk");
   sstream << "Disk(" << tag << ") = {" << x << ", " << y << ", " << z << ", "
           << rx << ", " << ry << "};";
   scriptAdd(sstream.str(), fileName, [=] {
+    std::vector<apiArg> a = {aNum(x),  aNum(y),         aNum(z),
+                             aNum(rx), aNum(ry),        aInt(tag),
+                             aNums({}, true), aNums({}, true)};
+    if(discrete) a.push_back(aNum("-1.", true));
     return std::vector<apiCall>{
-      call("model/occ/addDisk",
-           {aNum(x), aNum(y), aNum(z), aNum(rx), aNum(ry), aInt(tag),
-            aNums({}, true), aNums({}, true)},
+      call(discrete ? "model/discrete/addDisk" : "model/occ/addDisk", a,
            true)};
   });
 }
@@ -1517,6 +1614,11 @@ void scriptAddRectangle(const std::string &fileName, const std::string &x,
   if(roundedRadius.size() && !discrete) sstream << ", " << roundedRadius;
   sstream << "};";
   scriptAdd(sstream.str(), fileName, [=] {
+    if(discrete)
+      return std::vector<apiCall>{
+        call("model/discrete/addRectangle",
+             {aNum(x), aNum(y), aNum(z), aNum(dx), aNum(dy), aInt(tag)},
+             true)};
     return std::vector<apiCall>{
       call("model/occ/addRectangle",
            {aNum(x), aNum(y), aNum(z), aNum(dx), aNum(dy), aInt(tag),
@@ -1549,6 +1651,12 @@ void scriptAddSphere(const std::string &fileName, const std::string &x,
   }
   sstream << "};";
   scriptAdd(sstream.str(), fileName, [=] {
+    if(discrete)
+      return std::vector<apiCall>{
+        call("model/discrete/addSphere",
+             {aNum(x), aNum(y), aNum(z), aNum(r), aInt(tag),
+              aNum("-1.", true)},
+             true)};
     return std::vector<apiCall>{call(
       "model/occ/addSphere",
       {aNum(x), aNum(y), aNum(z), aNum(r), aInt(tag), angle(alpha1, "-Pi/2"),
@@ -1572,6 +1680,12 @@ void scriptAddCylinder(const std::string &fileName, const std::string &x,
   if(alpha.size() && !discrete) sstream << ", " << alpha;
   sstream << "};";
   scriptAdd(sstream.str(), fileName, [=] {
+    if(discrete)
+      return std::vector<apiCall>{
+        call("model/discrete/addCylinder",
+             {aNum(x), aNum(y), aNum(z), aNum(dx), aNum(dy), aNum(dz), aNum(r),
+              aInt(tag), aNum("-1.", true)},
+             true)};
     return std::vector<apiCall>{
       call("model/occ/addCylinder",
            {aNum(x), aNum(y), aNum(z), aNum(dx), aNum(dy), aNum(dz), aNum(r),
@@ -1587,12 +1701,12 @@ void scriptAddBox(const std::string &fileName, const std::string &x,
 {
   int tag = nextTag(3);
   std::ostringstream sstream;
-  checkDiscrete(sstream, true, "Box");
+  const bool discrete = checkDiscrete(sstream, true, "Box");
   sstream << "Box(" << tag << ") = {" << x << ", " << y << ", " << z << ", "
           << dx << ", " << dy << ", " << dz << "};";
   scriptAdd(sstream.str(), fileName, [=] {
     return std::vector<apiCall>{
-      call("model/occ/addBox",
+      call(discrete ? "model/discrete/addBox" : "model/occ/addBox",
            {aNum(x), aNum(y), aNum(z), aNum(dx), aNum(dy), aNum(dz), aInt(tag)},
            true)};
   });
@@ -1612,6 +1726,12 @@ void scriptAddTorus(const std::string &fileName, const std::string &x,
   if(alpha.size() && !discrete) sstream << ", " << alpha;
   sstream << "};";
   scriptAdd(sstream.str(), fileName, [=] {
+    if(discrete)
+      return std::vector<apiCall>{
+        call("model/discrete/addTorus",
+             {aNum(x), aNum(y), aNum(z), aNum(r1), aNum(r2), aInt(tag),
+              aNums({}, true), aNum("-1.", true)},
+             true)};
     return std::vector<apiCall>{
       call("model/occ/addTorus",
            {aNum(x), aNum(y), aNum(z), aNum(r1), aNum(r2), aInt(tag),
@@ -1635,6 +1755,12 @@ void scriptAddCone(const std::string &fileName, const std::string &x,
   if(alpha.size() && !discrete) sstream << ", " << alpha;
   sstream << "};";
   scriptAdd(sstream.str(), fileName, [=] {
+    if(discrete)
+      return std::vector<apiCall>{
+        call("model/discrete/addCone",
+             {aNum(x), aNum(y), aNum(z), aNum(dx), aNum(dy), aNum(dz), aNum(r1),
+              aNum(r2), aInt(tag), aNum("-1.", true)},
+             true)};
     return std::vector<apiCall>{
       call("model/occ/addCone",
            {aNum(x), aNum(y), aNum(z), aNum(dx), aNum(dy), aNum(dz), aNum(r1),
@@ -2022,8 +2148,10 @@ void scriptBoolean(const std::string &fileName, const std::string &op,
                    const std::vector<std::pair<int, int> > &tool,
                    int deleteObject, int deleteTool)
 {
-  std::string s =
-    (discreteFactory() ? "" : occFactory()) + op + "{ " + dimTags2String(object);
+  // (no fragments in the discrete CAD modeler: OpenCASCADE)
+  const bool discrete = discreteFactory() && op != "BooleanFragments";
+  std::string s = (discrete ? "" : occFactory()) + op + "{ " +
+                  dimTags2String(object);
   if(deleteObject) s += "Delete; ";
   s += "}{ " + dimTags2String(tool);
   if(deleteTool) s += "Delete; ";
@@ -2034,7 +2162,7 @@ void scriptBoolean(const std::string &fileName, const std::string &op,
                                                   "fragment";
   scriptAdd(s, fileName, [=] {
     return std::vector<apiCall>{call(
-      "model/occ/" + f,
+      (discrete ? "model/discrete/" : "model/occ/") + f,
       {aDimTags(object), aDimTags(tool), aOut(apiArg::OutDimTags, "result"),
        aOut(apiArg::OutDimTagsMap, "resultMap"), aInt(-1, true),
        aBool(deleteObject != 0, deleteObject != 0),
@@ -2045,12 +2173,13 @@ void scriptBoolean(const std::string &fileName, const std::string &op,
 void scriptFillet(const std::string &fileName, const std::vector<int> &regions,
                   const std::vector<int> &edges, const std::string &radius)
 {
-  scriptAdd((discreteFactory() ? "" : occFactory()) + "Fillet " +
+  const bool discrete = discreteFactory();
+  scriptAdd((discrete ? "" : occFactory()) + "Fillet " +
               vector2String(regions) +
               vector2String(edges) + "{" + radius + "}",
             fileName, [=] {
               return std::vector<apiCall>{call(
-                "model/occ/fillet",
+                discrete ? "model/discrete/fillet" : "model/occ/fillet",
                 {aInts(regions), aInts(edges), aNums({radius}),
                  aOut(apiArg::OutDimTags, "filleted"), aBool(true, true)})};
             });
@@ -2072,7 +2201,7 @@ void scriptDeleteEntities(const std::string &fileName,
                   dimTags2String(l) + "\n}";
   scriptAdd(s, fileName, [=] {
     return std::vector<apiCall>{
-      call("model/" + kernel() + "/remove",
+      call("model/" + discreteOr(kernel()) + "/remove",
            {aDimTags(l), aBool(recursive, !recursive)})};
   });
 }
@@ -2101,4 +2230,53 @@ void scriptSetVisibility(int mode, const std::vector<std::pair<int, int> > &l,
                 call("model/setVisibility",
                      {aDimTags(l), aInt(mode ? 1 : 0), aBool(false, true)})};
             });
+}
+
+void scriptSetColor(unsigned int color,
+                    const std::vector<std::pair<int, int>> &l,
+                    const std::string &fileName)
+{
+  CTX *ctx = CTX::instance();
+  int r = ctx->unpackRed(color), g = ctx->unpackGreen(color),
+      b = ctx->unpackBlue(color), a = ctx->unpackAlpha(color);
+  std::string rgba =
+    std::to_string(r) + ", " + std::to_string(g) + ", " + std::to_string(b);
+  if(a != 255) rgba += ", " + std::to_string(a);
+  scriptAdd(
+    "Color {" + rgba + "} {\n  " + dimTags2String(l) + "\n}", fileName, [=] {
+      return std::vector<apiCall>{
+        call("model/setColor",
+             {aDimTags(l), aInt(r), aInt(g), aInt(b), aInt(a, a == 255),
+              aBool(false, true)})};
+    });
+}
+
+void scriptSaveVisibilityAndColors(const std::string &fileName)
+{
+  // the visibility of all the entities, as the state of most of them followed
+  // by the exceptions
+  std::vector<int> state[4][2];
+  std::map<unsigned int, std::vector<std::pair<int, int>>> colors;
+  for(int dim = 0; dim < 4; dim++) {
+    std::vector<GEntity *> entities;
+    GModel::current()->getEntities(entities, dim);
+    for(GEntity *ge : entities) {
+      state[dim][ge->getVisibility() ? 1 : 0].push_back(ge->tag());
+      if(ge->useColor()) colors[ge->getColor()].push_back({dim, ge->tag()});
+    }
+  }
+  int on = 0, off = 0;
+  for(int i = 0; i < 4; i++) {
+    on += state[i][1].size();
+    off += state[i][0].size();
+  }
+  int mode = (on > off) ? 0 : 1;
+  scriptSetVisibilityAll(mode ? 0 : 1, fileName);
+  std::vector<std::pair<int, int>> entities;
+  for(int i = 0; i < 4; i++)
+    for(int tag : state[i][mode]) entities.push_back({i, tag});
+  if(entities.size()) scriptSetVisibility(mode, entities, fileName);
+  // the colours given to entities (in the GUI, a script or the API), which
+  // are not saved in mesh files
+  for(auto &c : colors) scriptSetColor(c.first, c.second, fileName);
 }

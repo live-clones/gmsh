@@ -465,7 +465,12 @@ void modifyInitialMeshForBoundaryLayers(
   }
   hop.push_back(&ne);
 
+  // delete the initial mesh, but not the columns that were just built, which
+  // a surface forgets with its mesh
+  BoundaryLayerColumns columns;
+  std::swap(columns, *_columns);
   deMeshGFace kil_;
   kil_(gf);
+  std::swap(columns, *_columns);
   meshGenerator(gf, 0, false, MeshExtent::BoundaryLayerRemesh, false, &hop);
 }

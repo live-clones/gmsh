@@ -3,17 +3,12 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include "GmshConfig.h"
 #if defined(HAVE_PETSC)
 
 #include <petsc.h>
 #include <petscksp.h>
 #include "linearSystemPETSc.h"
-
-#if((PETSC_VERSION_RELEASE == 0) ||                                            \
-    ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 7)))
-#define PetscOptionsGetInt(A, B, C, D) PetscOptionsGetInt(NULL, A, B, C, D)
-#define PetscOptionsInsertString(A) PetscOptionsInsertString(NULL, A)
-#endif
 
 static void _check(int ierr) { CHKERRABORT(PETSC_COMM_WORLD, ierr); }
 
@@ -29,15 +24,11 @@ template <class scalar> void linearSystemPETSc<scalar>::_kspCreate()
   // or .petscrc
   if(this->_parameters.count("petsc_solver_options"))
     _check(PetscOptionsInsertString(
-      this->_parameters["petsc_solver_options"].c_str()));
+      nullptr, this->_parameters["petsc_solver_options"].c_str()));
   _check(KSPCreate(_comm, &_ksp));
   PC pc;
   _check(KSPGetPC(_ksp, &pc));
   // set some default options
-  //_check(PCSetType(pc, PCLU));//LU for direct solver and PCILU for indirect
-  //solver
-  /*    _check(PCFactorSetMatOrderingType(pc, MATORDERING_RCM));
-        _check(PCFactorSetLevels(pc, 1));*/
   _check(
     KSPSetTolerances(_ksp, 1.e-8, PETSC_DEFAULT, PETSC_DEFAULT, PETSC_DEFAULT));
   // override the default options with the ones from the option
@@ -129,7 +120,7 @@ template <class scalar> void linearSystemPETSc<scalar>::preAllocateEntries()
   if(_sparsity.getNbRows() == 0) {
     PetscInt prealloc = 300; // 8*27 = 216 for 8 2nd order hexas
     PetscBool set;
-    PetscOptionsGetInt(nullptr, "-petsc_prealloc", &prealloc, &set);
+    PetscOptionsGetInt(nullptr, nullptr, "-petsc_prealloc", &prealloc, &set);
     prealloc = std::min(prealloc, _localSize);
     nByRowDiag.resize(0);
     nByRowDiag.resize(_localSize, prealloc);
@@ -167,13 +158,11 @@ template <class scalar> void linearSystemPETSc<scalar>::preAllocateEntries()
   if(blockSize > 1) _check(MatSetOption(_a, MAT_ROW_ORIENTED, PETSC_FALSE));
   _entriesPreAllocated = true;
 
-#if ((PETSC_VERSION_MAJOR == 3) && (PETSC_VERSION_MINOR >= 3))
-  // Preallocation routines automatically set now
+  // Preallocation routines automatically set
   // MAT_NEW_NONZERO_ALLOCATION_ERR, which causes a problem when the mask of the
   // matrix changes.  We must disable the error generation and allow new
   // allocation (if needed)
   _check(MatSetOption(_a, MAT_NEW_NONZERO_ALLOCATION_ERR, PETSC_FALSE));
-#endif
 }
 
 template <class scalar> void linearSystemPETSc<scalar>::allocate(int nbRows)
@@ -196,7 +185,8 @@ template <class scalar> void linearSystemPETSc<scalar>::allocate(int nbRows)
   // override the default options with the ones from the option
   // database (if any)
   if(this->_parameters.count("petscOptions"))
-    _check(PetscOptionsInsertString(this->_parameters["petscOptions"].c_str()));
+    _check(PetscOptionsInsertString(
+      nullptr, this->_parameters["petscOptions"].c_str()));
   if(this->_parameters.count("petscPrefix"))
     _check(
       MatAppendOptionsPrefix(_a, this->_parameters["petscPrefix"].c_str()));
@@ -254,7 +244,7 @@ template <class scalar> void linearSystemPETSc<scalar>::print()
   /*
   PetscViewer fd;
   _check(PetscViewerASCIIOpen(PETSC_COMM_WORLD, "mat.m", &fd));
-  _check(PetscViewerSetFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
+  _check(PetscViewerPushFormat(fd, PETSC_VIEWER_ASCII_MATLAB));
   _check(PetscObjectSetName((PetscObject)_a, "A"));
   _check(MatView(_a, fd));
   */
@@ -392,13 +382,13 @@ template <class scalar> int linearSystemPETSc<scalar>::systemSolve()
 {
   if(!_kspAllocated) _kspCreate();
   _assembleMatrixIfNeeded();
-  if(!_matrixChangedSinceLastSolve ||
-     linearSystem<scalar>::_parameters["matrix_reuse"] == "same_matrix")
-    _check(KSPSetOperators(_ksp, _a, _a, SAME_PRECONDITIONER));
-  else if(linearSystem<scalar>::_parameters["matrix_reuse"] == "same_sparsity")
-    _check(KSPSetOperators(_ksp, _a, _a, SAME_NONZERO_PATTERN));
-  else
-    _check(KSPSetOperators(_ksp, _a, _a, DIFFERENT_NONZERO_PATTERN));
+  // the preconditioner (e.g. the factorization) is kept if the matrix has not
+  // changed since the last solve, or if it is declared to be the same
+  const bool sameMatrix =
+    !_matrixChangedSinceLastSolve ||
+    linearSystem<scalar>::_parameters["matrix_reuse"] == "same_matrix";
+  _check(KSPSetOperators(_ksp, _a, _a));
+  _check(KSPSetReusePreconditioner(_ksp, sameMatrix ? PETSC_TRUE : PETSC_FALSE));
   _matrixChangedSinceLastSolve = false;
   /*MatInfo info;
     MatGetInfo(_a, MAT_LOCAL, &info);
@@ -450,59 +440,4 @@ void linearSystemPETSc<scalar>::printMatlab(const char *filename) const
   return;
 }
 
-/*template <class scalar>
-std::vector<scalar> linearSystemPETSc<scalar>::getData()
-{
-  _assembleMatrixIfNeeded();
-  PetscScalar *v;
-  _check(MatGetArray(_a,&v));
-  MatInfo info;
-  _check(MatGetInfo(_a,MAT_LOCAL,&info));
-  std::vector<scalar> data; // Maybe I should reserve or resize (SAM)
-
-#if defined(PETSC_USE_COMPLEX)
-  for (int i = 0; i < info.nz_allocated; i++)
-    data.push_back(v[i].real());
-#else
-  for (int i = 0; i < info.nz_allocated; i++)
-    data.push_back(v[i]);
-#endif
-  _check(MatRestoreArray(_a,&v));
-  return data;
-}*/
-/*
-template <class scalar>
-std::vector<int> linearSystemPETSc<scalar>::getRowPointers()
-{
-  _assembleMatrixIfNeeded();
-  const PetscInt *rows;
-  const PetscInt *columns;
-  PetscInt n;
-  PetscBool done;
-  _check(MatGetRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-//case done == PETSC_FALSE should be handled std::vector<int> rowPointers; //
-Maybe I should reserve or resize (SAM) for (int i = 0; i <= n; i++)
-    rowPointers.push_back(rows[i]);
-  _check(MatRestoreRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-  return rowPointers;
-}
-
-template <class scalar>
-std::vector<int> linearSystemPETSc<scalar>::getColumnsIndices()
-{
-  _assembleMatrixIfNeeded();
-  const PetscInt *rows;
-  const PetscInt *columns;
-  PetscInt n;
-  PetscBool done;
-  _check(MatGetRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-//case done == PETSC_FALSE should be handled MatInfo info;
-  _check(MatGetInfo(_a,MAT_LOCAL,&info));
-  std::vector<int> columnIndices; // Maybe I should reserve or resize (SAM)
-  for (int i = 0; i <  info.nz_allocated; i++)
-    columnIndices.push_back(columns[i]);
-  _check(MatRestoreRowIJ(_a,0,PETSC_FALSE,PETSC_FALSE,&n,&rows,&columns,&done));
-  return columnIndices;
-}
-*/
 #endif

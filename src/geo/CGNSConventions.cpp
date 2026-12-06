@@ -10,6 +10,7 @@
 #include <vector>
 #include <set>
 #include <algorithm>
+#include "GmshConfig.h"
 #include "SVector3.h"
 #include "GmshDefines.h"
 #include "fullMatrix.h"
@@ -24,8 +25,7 @@
 
 namespace {
 
-  // ------------- Conversion of node ordering between CGNS and Gmsh
-  // -------------
+  // conversion of node ordering between CGNS and Gmsh
 
   void addEdgePointsCGNS(const SVector3 p0, const SVector3 p1, int order,
                          std::vector<SVector3> &points)
@@ -461,8 +461,7 @@ namespace {
     return nodes;
   }
 
-  // ------------- Conversion of element types between CGNS and Gmsh
-  // -------------
+  // conversion of element types between CGNS and Gmsh
 
   std::vector<CGNS_ENUMT(ElementType_t)> msh2CgnsEltTypeInit()
   {
@@ -506,7 +505,6 @@ namespace {
     cgnsType[MSH_PYR_29] = CGNS_ENUMV(PYRA_29);
     cgnsType[MSH_PYR_30] = CGNS_ENUMV(PYRA_30);
     cgnsType[MSH_PRI_24] = CGNS_ENUMV(PENTA_24);
-    //  cgnsType[MSH_PRI_38] = CGNS_ENUMV(PENTA_38);
     cgnsType[MSH_PRI_40] = CGNS_ENUMV(PENTA_40);
     cgnsType[MSH_HEX_32] = CGNS_ENUMV(HEXA_32);
     cgnsType[MSH_HEX_56] = CGNS_ENUMV(HEXA_56);
@@ -522,13 +520,10 @@ namespace {
     cgnsType[MSH_TET_34] = CGNS_ENUMV(TETRA_34);
     cgnsType[MSH_TET_35] = CGNS_ENUMV(TETRA_35);
     cgnsType[MSH_PYR_29] = CGNS_ENUMV(PYRA_29);
-    //  cgnsType[MSH_PYR_50] = CGNS_ENUMV(PYRA_50);
     cgnsType[MSH_PYR_55] = CGNS_ENUMV(PYRA_55);
     cgnsType[MSH_PRI_33] = CGNS_ENUMV(PENTA_33);
-    //  cgnsType[MSH_PRI_66] = CGNS_ENUMV(PENTA_66);
     cgnsType[MSH_PRI_75] = CGNS_ENUMV(PENTA_75);
     cgnsType[MSH_HEX_44] = CGNS_ENUMV(HEXA_44);
-    //  cgnsType[MSH_HEX_98] = CGNS_ENUMV(HEXA_98);
     cgnsType[MSH_HEX_125] = CGNS_ENUMV(HEXA_125);
 
     return cgnsType;
@@ -575,7 +570,6 @@ namespace {
     mshType[CGNS_ENUMV(PYRA_29)] = MSH_PYR_29;
     mshType[CGNS_ENUMV(PYRA_30)] = MSH_PYR_30;
     mshType[CGNS_ENUMV(PENTA_24)] = MSH_PRI_24;
-    //  mshType[CGNS_ENUMV(PENTA_38)] = MSH_PRI_38;
     mshType[CGNS_ENUMV(PENTA_40)] = MSH_PRI_40;
     mshType[CGNS_ENUMV(HEXA_32)] = MSH_HEX_32;
     mshType[CGNS_ENUMV(HEXA_56)] = MSH_HEX_56;
@@ -591,13 +585,10 @@ namespace {
     mshType[CGNS_ENUMV(TETRA_34)] = MSH_TET_34;
     mshType[CGNS_ENUMV(TETRA_35)] = MSH_TET_35;
     mshType[CGNS_ENUMV(PYRA_29)] = MSH_PYR_29;
-    //  mshType[CGNS_ENUMV(PYRA_50)] = MSH_PYR_50;
     mshType[CGNS_ENUMV(PYRA_55)] = MSH_PYR_55;
     mshType[CGNS_ENUMV(PENTA_33)] = MSH_PRI_33;
-    //  mshType[CGNS_ENUMV(PENTA_66)] = MSH_PRI_66;
     mshType[CGNS_ENUMV(PENTA_75)] = MSH_PRI_75;
     mshType[CGNS_ENUMV(HEXA_44)] = MSH_HEX_44;
-    //  mshType[CGNS_ENUMV(HEXA_98)] = MSH_HEX_98;
     mshType[CGNS_ENUMV(HEXA_125)] = MSH_HEX_125;
 
     return mshType;
@@ -639,23 +630,6 @@ std::vector<int> &cgns2MshNodeIndex(int mshTag)
 
   return mshInd[mshTag];
 }
-
-// // msh to CGNS node ordering
-// std::vector<int> &msh2CgnsNodeIndex(int mshTag)
-// {
-//   static std::vector<std::vector<int> > cgnsInd(MSH_MAX_NUM+1);
-//   static std::vector<int> dumInd;
-
-//   if(mshTag > MSH_MAX_NUM) return dumInd;
-
-//   if(cgnsInd[mshTag].size() == 0) {
-//     std::vector<int> &mshInd = cgns2MshNodeIndex(mshTag);
-//     std::vector<int> &ind = cgnsInd[mshTag];
-//     for(int iV = 0; iV < mshInd.size(); iV++) ind[mshInd[iV]] = iV;
-//   }
-
-//   return cgnsInd[mshTag];
-// }
 
 void msh2CgnsReferenceElement(int mshType, const fullMatrix<double> &mshPts,
                               std::vector<double> &u, std::vector<double> &v,

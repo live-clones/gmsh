@@ -15,6 +15,23 @@
 #include "meshGFaceQuadHalf.h"
 #include "meshGFaceOptimize.h"
 
+// A node of the subdivision, at the given point (the middle of an edge or of
+// an element). On a plane it is where it should be, with the given parameters;
+// on a curved surface it is projected: the average of the parameters of the
+// nodes around it is not a parameter of that point, and is far from it when
+// the nodes are on both sides of the seam of a periodic surface.
+MVertex *quadMeshRemoveHalfOfOneDMesh::_newVertex(double x, double y, double z,
+                                                 const SPoint2 &uv)
+{
+  if(_gf->geomType() != GEntity::Plane) {
+    double guess[2] = {uv.x(), uv.y()};
+    GPoint gp = _gf->closestPoint(SPoint3(x, y, z), guess);
+    if(gp.succeeded())
+      return new MFaceVertex(gp.x(), gp.y(), gp.z(), _gf, gp.u(), gp.v());
+  }
+  return new MFaceVertex(x, y, z, _gf, uv.x(), uv.y());
+}
+
 void quadMeshRemoveHalfOfOneDMesh::_subdivide()
 {
   std::vector<MQuadrangle *> qnew;
@@ -30,11 +47,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
       auto it2 = eds.find(E);
       m[j] = p1;
       if(it == _middle.end() && it2 == eds.end()) {
-        GPoint gp = _gf->point((p1 + p2) * 0.5);
         double XX = 0.5 * (E.getVertex(0)->x() + E.getVertex(1)->x());
         double YY = 0.5 * (E.getVertex(0)->y() + E.getVertex(1)->y());
         double ZZ = 0.5 * (E.getVertex(0)->z() + E.getVertex(1)->z());
-        v[j] = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+        v[j] = _newVertex(XX, YY, ZZ, (p1 + p2) * 0.5);
         _gf->mesh_vertices.push_back(v[j]);
         eds[E] = v[j];
       }
@@ -58,11 +74,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
         }
       }
     }
-    GPoint gp = _gf->point((m[0] + m[1] + m[2]) * (1. / 3.));
     double XX = (v[0]->x() + v[1]->x() + v[2]->x()) * (1. / 3.);
     double YY = (v[0]->y() + v[1]->y() + v[2]->y()) * (1. / 3.);
     double ZZ = (v[0]->z() + v[1]->z() + v[2]->z()) * (1. / 3.);
-    MFaceVertex *vmid = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+    MVertex *vmid = _newVertex(XX, YY, ZZ, (m[0] + m[1] + m[2]) * (1. / 3.));
     _gf->mesh_vertices.push_back(vmid);
     qnew.push_back(
       new MQuadrangle(_gf->triangles[i]->getVertex(0), v[0], vmid, v[2]));
@@ -84,11 +99,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
       auto it2 = eds.find(E);
       m[j] = p1;
       if(it == _middle.end() && it2 == eds.end()) {
-        GPoint gp = _gf->point((p1 + p2) * 0.5);
         double XX = 0.5 * (E.getVertex(0)->x() + E.getVertex(1)->x());
         double YY = 0.5 * (E.getVertex(0)->y() + E.getVertex(1)->y());
         double ZZ = 0.5 * (E.getVertex(0)->z() + E.getVertex(1)->z());
-        v[j] = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+        v[j] = _newVertex(XX, YY, ZZ, (p1 + p2) * 0.5);
         _gf->mesh_vertices.push_back(v[j]);
         eds[E] = v[j];
       }
@@ -112,13 +126,10 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
         }
       }
     }
-    GPoint gp = _gf->point((m[0] + m[1] + m[2] + m[3]) * 0.25);
-    // FIXME: not exactly correct, but that's the place where we want the
-    // point to reside
     double XX = 0.25 * (v[0]->x() + v[1]->x() + v[2]->x() + v[3]->x());
     double YY = 0.25 * (v[0]->y() + v[1]->y() + v[2]->y() + v[3]->y());
     double ZZ = 0.25 * (v[0]->z() + v[1]->z() + v[2]->z() + v[3]->z());
-    MVertex *vmid = new MFaceVertex(XX, YY, ZZ, _gf, gp.u(), gp.v());
+    MVertex *vmid = _newVertex(XX, YY, ZZ, (m[0] + m[1] + m[2] + m[3]) * 0.25);
     _gf->mesh_vertices.push_back(vmid);
     qnew.push_back(
       new MQuadrangle(_gf->quadrangles[i]->getVertex(0), v[0], vmid, v[3]));
@@ -135,24 +146,24 @@ void quadMeshRemoveHalfOfOneDMesh::_subdivide()
 
 void quadMeshRemoveHalfOfOneDMesh::_restore()
 {
-  std::vector<GEdge *> edges = _gf->edges();
-  std::vector<GEdge *> const &emb = _gf->embeddedEdges();
-  edges.insert(edges.begin(), emb.begin(), emb.end());
-  auto ite = edges.begin();
-  while(ite != edges.end()) {
-    for(std::size_t i = 0; i < (*ite)->lines.size(); i++) {
-      delete(*ite)->lines[i];
-    }
-    (*ite)->lines = _backup[*ite];
-    (*ite)->mesh_vertices = _backupv[*ite];
-    ++ite;
+  for(auto &b : _backup) {
+    GEdge *ge = b.first;
+    for(MLine *l : ge->lines) delete l;
+    ge->lines = b.second;
+    ge->mesh_vertices = _backupv[ge];
   }
+  for(auto &p : _positions) {
+    p.first->x() = p.second.x();
+    p.first->y() = p.second.y();
+    p.first->z() = p.second.z();
+  }
+  _positions.clear();
 }
 
 // remove one point every two and remember middle points
 quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
                                                            bool periodic)
-  : _gf(gf)
+  : _gf(gf), _plain(false)
 {
   // only do it if a full recombination has to (and can) be done
   if(!CTX::instance()->mesh.recombineAll && !gf->meshAttributes.recombine)
@@ -162,19 +173,27 @@ quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
     return;
 
   if(gf->compound.size()) return;
-  if(periodic) {
-    Msg::Error("Full-quad recombination not ready yet for periodic surfaces");
+  // (each curve once: a seam is twice in the boundary of a periodic surface)
+  std::vector<GEdge *> edges;
+  for(GEdge *ge : gf->embeddedEdges())
+    if(std::find(edges.begin(), edges.end(), ge) == edges.end())
+      edges.push_back(ge);
+  for(GEdge *ge : gf->edges())
+    if(std::find(edges.begin(), edges.end(), ge) == edges.end())
+      edges.push_back(ge);
+  // every curve must have an even number of elements (the unconstrained ones
+  // were meshed so): otherwise the surface is recombined as it is, without
+  // subdivision
+  for(GEdge *ge : edges) {
+    if(ge->isMeshDegenerated() || ge->lines.size() % 2 == 0) continue;
+    Msg::Warning("Surface %d cannot be recombined into quadrangles only: "
+                 "curve %d has an odd number of elements (%lu)",
+                 gf->tag(), ge->tag(), ge->lines.size());
+    _plain = true;
     return;
   }
-  std::vector<GEdge *> edges = gf->edges();
-  std::vector<GEdge *> const &emb = gf->embeddedEdges();
-  edges.insert(edges.begin(), emb.begin(), emb.end());
   auto ite = edges.begin();
   while(ite != edges.end()) {
-    if((*ite)->meshAttributes.method == MESH_TRANSFINITE) {
-      Msg::Warning("Full-quad recombination only compatible with "
-                   "transfinite meshes if those are performed first");
-    }
     if(!(*ite)->isMeshDegenerated()) {
       std::vector<MLine *> temp;
       _backupv[*ite] = (*ite)->mesh_vertices;
@@ -188,6 +207,7 @@ quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
         MVertex *v1 = (*ite)->lines[i]->getVertex(0);
         MVertex *v2 = (*ite)->lines[i]->getVertex(1);
         MVertex *v3 = (*ite)->lines[i + 1]->getVertex(1);
+        _positions.push_back(std::make_pair(v2, v2->point()));
         v2->x() = 0.5 * (v1->x() + v3->x());
         v2->y() = 0.5 * (v1->y() + v3->y());
         v2->z() = 0.5 * (v1->z() + v3->z());
@@ -204,21 +224,51 @@ quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
     }
     ++ite;
   }
-  CTX::instance()->mesh.lcFactor *= 2.0;
+  // the surface is meshed at twice the size (on the surface, not through
+  // the global factor, which the other surfaces read)
+  _gf->meshAttributes.meshSizeFactor *= 2.;
 }
 
-void quadMeshRemoveHalfOfOneDMesh::finish()
+void quadMeshRemoveHalfOfOneDMesh::recombine()
 {
-  if(_backup.empty()) return;
-  // recombine the elements on the half mesh
-  CTX::instance()->mesh.lcFactor /= 2.0;
   bool blossom = (CTX::instance()->mesh.algoRecombine == 3);
   int topo = CTX::instance()->mesh.recombineOptimizeTopology;
   int repos = CTX::instance()->mesh.recombineNodeRepositioning;
+  if(_plain) {
+    recombineIntoQuads(_gf, blossom, topo, repos,
+                       CTX::instance()->mesh.recombineMinimumQuality);
+    computeElementShapes(_gf, _gf->meshStatistics.worst_element_shape,
+                         _gf->meshStatistics.average_element_shape,
+                         _gf->meshStatistics.best_element_shape,
+                         _gf->meshStatistics.nbTriangle,
+                         _gf->meshStatistics.nbGoodQuality);
+    return;
+  }
+  if(!active()) return;
+  _gf->meshAttributes.meshSizeFactor /= 2.;
+  // (Blossom pairs all the triangles: the triangles left by the simple
+  // algorithm are subdivided as well)
+  if(blossom && _gf->triangles.size() % 2) {
+    Msg::Info("Odd number of triangles (%lu) on the half mesh of surface %d: "
+              "using the simple recombination",
+              _gf->triangles.size(), _gf->tag());
+    blossom = false;
+  }
   recombineIntoQuads(_gf, blossom, topo, repos, 0.1);
+}
+
+void quadMeshRemoveHalfOfOneDMesh::subdivide()
+{
+  if(!active()) return;
+  bool blossom = (CTX::instance()->mesh.algoRecombine == 3);
+  int topo = CTX::instance()->mesh.recombineOptimizeTopology;
+  int repos = CTX::instance()->mesh.recombineNodeRepositioning;
   _subdivide();
   _restore();
-  recombineIntoQuads(_gf, blossom, topo, repos, 1.e-3);
+  _backup.clear();
+  // (no quadrangle is split back into triangles here: the bad ones go to the
+  // quad optimizer first, see meshGFace)
+  recombineIntoQuads(_gf, blossom, topo, repos, 0.);
   computeElementShapes(_gf, _gf->meshStatistics.worst_element_shape,
                        _gf->meshStatistics.average_element_shape,
                        _gf->meshStatistics.best_element_shape,

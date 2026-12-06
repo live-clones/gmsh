@@ -21,7 +21,6 @@
 
 static void writeX3dHeader(FILE *fp, std::vector<std::string> &metadata)
 {
-  // X3D Header
   fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
   fprintf(fp, "<!DOCTYPE X3D PUBLIC \"ISO//Web3D//DTD X3D 3.3//EN\" "
               "\"http://www.web3d.org/specifications/x3d-3.3.dtd\">\n");
@@ -336,7 +335,6 @@ int GModel::_writeX3dFile(FILE *fp, bool saveAll, double scalingFactor,
       // all surfaces in a single x3d object
       std::vector<GFace *> faces;
       std::vector<unsigned int> colors;
-      // for(auto it = first_face; it != last_face; ++it) {
       for(auto it = modelFaces.begin(); it != modelFaces.end(); ++it) {
         if(saveAll || (*it)->physicals.size()) { faces.push_back(*it); }
       }
@@ -345,7 +343,6 @@ int GModel::_writeX3dFile(FILE *fp, bool saveAll, double scalingFactor,
     }
     else if(x3dsurfaces == 2) {
       // one x3d object for each geometrical surface
-      // for(auto it = first_face; it != last_face; ++it) {
       for(auto it = modelFaces.begin(); it != modelFaces.end(); ++it) {
         if(saveAll || (*it)->physicals.size()) {
           std::vector<GFace *> faces(1, *it);
@@ -526,7 +523,6 @@ int GModel::writeX3D(const std::string &name, bool saveAll,
     return 0;
   }
   writeX3dHeader(fp, metadata);
-  // main write function
   _writeX3dFile(fp, saveAll, scalingFactor, x3dsurfaces, x3dedges, x3dvertices,
                 x3dcolorize, faces);
   writeX3dTrailer(fp);

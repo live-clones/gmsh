@@ -44,8 +44,6 @@ gamepadWindow::gamepadWindow() : win(nullptr)
 {
   if(!CTX::instance()->gamepad) return;
 
-  //  FL_NORMAL_SIZE -= deltaFontSize;
-
   int width = 34 * FL_NORMAL_SIZE + WB;
   int height = 15 * BH + 4 * WB;
   int L = FL_NORMAL_SIZE;

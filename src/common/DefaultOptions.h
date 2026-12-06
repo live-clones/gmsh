@@ -32,12 +32,12 @@
 // STRINGS
 
 StringXString GeneralOptions_String[] = {
-  { F|O, "AxesFormatX" , opt_general_axes_format0 , "%.3g" ,
-    "Number format for X-axis (in standard C form)" },
-  { F|O, "AxesFormatY" , opt_general_axes_format1 , "%.3g" ,
-    "Number format for Y-axis (in standard C form)" },
-  { F|O, "AxesFormatZ" , opt_general_axes_format2 , "%.3g" ,
-    "Number format for Z-axis (in standard C form)" },
+  { F|O, "AxesFormatX" , opt_general_axes_format0 , "" ,
+    "Number format for X-axis (in standard C form); use adaptive automatic default if empty" },
+  { F|O, "AxesFormatY" , opt_general_axes_format1 , "" ,
+    "Number format for Y-axis (in standard C form); use adaptive automatic default if empty" },
+  { F|O, "AxesFormatZ" , opt_general_axes_format2 , "" ,
+    "Number format for Z-axis (in standard C form); use adaptive automatic default if empty" },
   { F|O, "AxesLabelX" , opt_general_axes_label0 , "" ,
     "X-axis label" },
   { F|O, "AxesLabelY" , opt_general_axes_label1 , "" ,
@@ -615,6 +615,16 @@ StringXNumber GeneralOptions_Number[] = {
     "working on a remote host without GLX)" },
   { F|O, "DrawBoundingBoxes" , opt_general_draw_bounding_box, 0. ,
     "Draw bounding boxes" },
+  { F|S, "EditorOffsetX" , opt_general_editor_offset0 , 150. ,
+    "Horizontal offset (in pixels) of the upper left corner of the editor "
+    "window, relative to the upper left corner of the graphic window" },
+  { F|S, "EditorOffsetY" , opt_general_editor_offset1 , 50. ,
+    "Vertical offset (in pixels) of the upper left corner of the editor "
+    "window, relative to the upper left corner of the graphic window" },
+  { F|S, "EditorHeight" , opt_general_editor_size1 , 0. ,
+    "Height (in pixels) of the editor window (0: 36 times the font size)" },
+  { F|S, "EditorWidth" , opt_general_editor_size0 , 0. ,
+    "Width (in pixels) of the editor window (0: 48 times the font size)" },
 
   { F|O, "ExpertMode" , opt_general_expert_mode, 0. ,
     "Enable expert mode (to disable all the messages meant for inexperienced "
@@ -855,6 +865,8 @@ StringXNumber GeneralOptions_Number[] = {
     "window, relative to the upper left corner of the graphic window" },
   { F|S|D, "OptionsPositionY" , opt_general_window_position_deprecated , 150. ,
     "[Deprecated]" },
+  { F|S, "OptionsSingleSection" , opt_general_option_single_section , 1. ,
+    "Open a single section of the option window at a time" },
   { F|O, "OrderIndependentTransparency" ,
     opt_general_order_independent_transparency , 1. ,
     "Use order-independent (weighted blended) transparency instead of "
@@ -1062,8 +1074,8 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O,   "Clip" , opt_geometry_clip , 0.,
     "Enable clipping planes? (Plane[i]=2^i, i=0,...,5)" },
   { F|O, "CopyMeshingMethod" , opt_geometry_copy_meshing_method, 0. ,
-    "Copy meshing method (unstructured or transfinite) when duplicating geometrical "
-    "entities with built-in geometry kernel?" },
+    "Copy meshing method (unstructured, transfinite or extruded) when duplicating "
+    "geometrical entities with built-in geometry kernel?" },
   { F|O, "Curves" , opt_geometry_curves , 1. ,
     "Display geometry curves?" },
   { F|O, "CurveLabels" , opt_geometry_curve_labels , 0. ,
@@ -1149,7 +1161,10 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O, "OCCBooleanNonDestructive" , opt_geometry_occ_boolean_non_destructive , 0. ,
     "Do not modify the argument shapes during boolean operations?" },
   { F|O, "OCCBooleanPreserveNumbering" , opt_geometry_occ_boolean_preserve_numbering , 1. ,
-    "Try to preserve the numbering of entities through OpenCASCADE boolean operations" },
+    "Preserve the numbering of entities through OpenCASCADE boolean operations "
+    "(0: no, 1: for the arguments left unchanged or modified into a single entity, "
+    "2: also for the entities on their boundary, and the pieces of split entities "
+    "get their physical groups and periodicity)" },
   { F|O, "OCCBooleanSimplify" , opt_geometry_occ_boolean_simplify , 1. ,
     "Try to simplify the shape resulting from boolean operations (0: none, "
     "1: only for unions, 2: for all boolean operations" },
@@ -1169,16 +1184,20 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O, "OCCFixSmallFaces" , opt_geometry_occ_fix_small_faces , 0. ,
     "Fix small faces when importing STEP, IGES and BREP models with the "
     "OpenCASCADE kernel" },
+  { F|O, "OCCFixTolerances" , opt_geometry_occ_fix_tolerances , 0. ,
+    "Recompute the tolerances (to the smallest ones the geometry needs) when "
+    "importing STEP, IGES and BREP models with the OpenCASCADE kernel" },
   { F|O, "OCCExportOnlyVisible" , opt_geometry_occ_export_only_visible , 0. ,
     "Only consider visible shapes when exporting STEP or BREP models with the "
     "OpenCASCADE kernel" },
   { F|O, "OCCImportLabels" , opt_geometry_occ_import_labels , 1. ,
     "Import labels and colors when importing STEP models with the OpenCASCADE "
-    "kernel (0: no, 1: yes, 2: use slow workaround for bad shape locations)" },
+    "kernel" },
   { F|O, "OCCWriteParametricCurves" , opt_geometry_occ_write_parametric_curves , 1. ,
     "Write parametric curves in STEP exports with the OpenCASCADE kernel" },
   { F|O, "OCCWriteSTEPNonManifold" , opt_geometry_occ_write_step_non_manifold , 1. ,
-    "Enable non-manifold STEP exports with the OpenCASCADE kernel" },
+    "Enable non-manifold STEP exports with the OpenCASCADE kernel, in which the "
+    "volumes and the surfaces keep the surfaces and the curves they share" },
   { F|O, "OCCMakeSolids" , opt_geometry_occ_make_solids , 0. ,
     "Fix shells and make solids when importing STEP, IGES and BREP models with the "
     "OpenCASCADE kernel" },
@@ -1305,7 +1324,7 @@ StringXNumber GeometryOptions_Number[] = {
 StringXNumber MeshOptions_Number[] = {
   { F|O, "Algorithm" , opt_mesh_algo2d , ALGO_2D_FRONTAL ,
     "2D mesh algorithm" },
-  { F|O, "Algorithm3D" , opt_mesh_algo3d , ALGO_3D_DELAUNAY ,
+  { F|O, "Algorithm3D" , opt_mesh_algo3d , ALGO_3D_PDEL3D ,
     "3D mesh algorithm" },
   { F|O, "AlgorithmSwitchOnFailure" , opt_mesh_algo_switch_on_failure , 1 ,
     "Switch meshing algorithm on failure? (Currently only for 2D Delaunay-based "
@@ -1429,7 +1448,7 @@ StringXNumber MeshOptions_Number[] = {
     "Mesh output format (1: msh, 2: unv, 3: vtu, 10: auto, 16: vtk, 19: vrml, "
     "21: mail, 26: pos stat, 27: stl, 28: p3d, 30: mesh, 31: bdf, 32: cgns, "
     "33: med, 34: diff, 38: ir3, 39: inp, 40: ply2, 41: celum, 42: su2, "
-    "47: tochnog, 49: neu, 50: matlab, 51: key, 55: rad, 57: obj)"},
+    "47: tochnog, 49: neu, 50: matlab, 51: key, 55: rad, 57: obj, 59: ply)"},
   { F|O, "Hexahedra" , opt_mesh_hexahedra , 1. ,
     "Display mesh hexahedra?" },
 
@@ -1444,8 +1463,7 @@ StringXNumber MeshOptions_Number[] = {
     "optimization, or number of element layers to consider in the boundary "
     "layer mesh for high-order fast curving"},
   { F|O, "HighOrderOptimize" , opt_mesh_ho_optimize , 0.,
-    "Optimize high-order meshes? (0: none, 1: optimization, 2: elastic+optimization, "
-    "3: elastic, 4: fast curving)" },
+    "Optimize high-order meshes" },
   { F|O, "HighOrderPassMax", opt_mesh_ho_pass_max, 25,
     "Maximum number of high-order optimization passes (moving barrier)"},
   { F|O, "HighOrderPeriodic" , opt_mesh_ho_periodic , 0.,
@@ -1516,8 +1534,9 @@ StringXNumber MeshOptions_Number[] = {
     "Display width of mesh lines (in pixels)" },
 
   { F|O, "MaxIterDelaunay3D" , opt_mesh_max_iter_delaunay_3d, 0,
-    "Maximum number of point insertion iterations in 3D Delaunay mesher "
-    "(0: unlimited)" },
+    "Maximum number of point insertion iterations in 3D Delaunay meshers "
+    "(0: unlimited); Parallel Delaunay stops after the round of insertions "
+    "that reaches it" },
   { F|O, "MaxNumThreads1D" , opt_mesh_max_num_threads_1d , 0. ,
     "Maximum number of threads for 1D meshing (0: use General.NumThreads)" },
   { F|O, "MaxNumThreads2D" , opt_mesh_max_num_threads_2d , 0. ,
@@ -1528,6 +1547,11 @@ StringXNumber MeshOptions_Number[] = {
     "Maximum number of times meshing is retried on curves and surfaces with a "
     "pending mesh; also controls maximum number of recursive subdivisions when "
     "self-intersecting 1D meshes are detected"},
+  { F|O, "RepairSelfIntersecting1DMesh" ,
+    opt_mesh_repair_self_intersecting_1d_mesh, 1 ,
+    "Subdivide the curve meshes and retry when the surface meshers cannot "
+    "recover them, or when a surface fails to mesh (0: keep the curve meshes "
+    "and mark the surface as failed)" },
   { F|O, "MeshOnlyVisible" , opt_mesh_mesh_only_visible, 0. ,
     "Mesh only visible entities" },
   { F|O, "MeshOnlyEmpty" , opt_mesh_mesh_only_empty, 0. ,
@@ -1535,8 +1559,8 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "MeshSizeExtendFromBoundary" , opt_mesh_lc_extend_from_boundary, 1. ,
     "Extend computation of mesh element sizes from the boundaries into the interior "
     "(0: never; 1: for surfaces and volumes; 2: for surfaces and volumes, but use "
-    "smallest surface element edge length instead of longest length in 3D Delaunay; "
-    "-2: only for surfaces; -3: only for volumes)"},
+    "smallest surface element edge length instead of longest (Delaunay) or mean "
+    "(Parallel Delaunay) length in 3D; -2: only for surfaces; -3: only for volumes)"},
   { F|O, "MeshSizeFactor" , opt_mesh_lc_factor , 1.0 ,
     "Factor applied to all mesh element sizes" },
   { F|O, "MeshSizeMin" , opt_mesh_lc_min, 0.0 ,
@@ -1546,6 +1570,13 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "MeshSizeFromCurvature" , opt_mesh_lc_from_curvature , 0. ,
     "Automatically compute mesh element sizes from curvature, using the value "
     "as the target number of elements per 2 * Pi radians" },
+  { F|O, "MeshSizeFromCurvatureDeviation" , opt_mesh_lc_from_curvature_deviation , 0. ,
+    "Automatically compute mesh element sizes from curvature, using the value "
+    "as the target maximum distance between the mesh edges and the curves and "
+    "surfaces they discretize (0: disabled). If Mesh.MeshSizeFromCurvature is "
+    "also set, the smaller of the two sizes is used. As other mesh sizes, the "
+    "resulting sizes are targets, scaled by Mesh.MeshSizeFactor and bounded by "
+    "Mesh.MeshSizeMin and Mesh.MeshSizeMax" },
   { F|O, "MeshSizeFromCurvatureIsotropic" , opt_mesh_lc_from_curvature_iso , 0. ,
     "Force isotropic curvature estimation when the mesh size is computed from "
     "curvature" },
@@ -1557,6 +1588,9 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "MetisAlgorithm" , opt_mesh_partition_metis_algorithm, 2. ,
     "METIS partitioning algorithm 'ptype' (1: Recursive, 2: K-way, 3: Multithreaded "
     "k-way with mt-metis, if available)" },
+  { F|O, "MetisContiguous" , opt_mesh_partition_metis_contiguous, 0. ,
+    "Make METIS create contiguous partitions with the K-way algorithm, if the "
+    "mesh is connected ('contig')" },
   { F|O, "MetisEdgeMatching" , opt_mesh_partition_metis_edge_matching, 2. ,
     "METIS edge matching type 'ctype' (1: Random, 2: Sorted Heavy-Edge)" },
   { F|O, "MetisMaxLoadImbalance" , opt_mesh_partition_metis_max_load_imbalance, -1. ,
@@ -1593,8 +1627,11 @@ StringXNumber MeshOptions_Number[] = {
     "[Deprecated]" },
   { F|O, "MshFileVersion" , opt_mesh_msh_file_version , 4.2 ,
     "Version of the MSH file format to use" },
-  { F|O, "MedFileMinorVersion" , opt_mesh_med_file_minor_version , -1. ,
-    "Minor version of the MED file format to use (-1: use minor version of the MED library)" },
+  { F|O|D, "MedFileMinorVersion" , opt_mesh_med_file_minor_version , -1. ,
+    "[Deprecated]" },
+  { F|O, "MedFileVersion" , opt_mesh_med_file_version , 0. ,
+    "Version of the MED file format to use, e.g. 4.1 or 3.3 (0: version of the "
+    "MED library)" },
   { F|O, "MedImportGroupsOfNodes" , opt_mesh_med_import_groups_of_nodes , 0. ,
     "Import groups of nodes (0: no; 1: create geometrical point for each node)?" },
   { F|O, "MedSingleModel" , opt_mesh_med_single_model , 0. ,
@@ -1676,6 +1713,10 @@ StringXNumber MeshOptions_Number[] = {
     "Weight of hexahedral element for METIS load balancing (-1: automatic)" },
   { F|O, "PartitionLineWeight" , opt_mesh_partition_line_weight , -1 ,
     "Weight of line element for METIS load balancing (-1: automatic)" },
+  { F|O, "PartitionPeriodic" , opt_mesh_partition_periodic , 0 ,
+    "Partition periodic meshes as if glued along the periodic entities: the "
+    "partition entities on all the copies of a periodic entity are cut the "
+    "same way, have the partitions of all the copies, and are periodic" },
   { F|O, "PartitionPrismWeight" , opt_mesh_partition_pri_weight , -1 ,
     "Weight of prismatic element (wedge) for METIS load balancing (-1: automatic)" },
   { F|O, "PartitionPyramidWeight" , opt_mesh_partition_pyr_weight , -1 ,
@@ -1693,13 +1734,13 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "PartitionCreatePhysicals" , opt_mesh_partition_create_physicals , 1 ,
     "Create physical groups for partitions, based on existing physical groups" },
   { F|O, "PartitionCreateGhostCells" , opt_mesh_partition_create_ghost_cells , 0 ,
-    "Create ghost cells, i.e. create for each partition a ghost entity containing "
-    "elements connected to neighboring partitions by at least one node." },
+    "Create ghost cells, i.e. find for each partition the elements of the "
+    "other partitions, of all dimensions, that share a node with its elements" },
   { F|O, "PartitionSplitMeshFiles" , opt_mesh_partition_split_mesh_files , 0 ,
     "Write one file for each mesh partition" },
   { F|O, "PartitionSplitLocalBrep" , opt_mesh_partition_split_local_brep , 0. ,
-    "Only export the subset of the topology (BRep) that is relevant when "
-    "splitting mesh files per partition" },
+    "Only save, in the file of each partition (Mesh.PartitionSplitMeshFiles), "
+    "the entities of the partition and their parents" },
   { F|O, "PartitionTopologyFile" , opt_mesh_partition_save_topology_file , 0 ,
     "Write a .pro file with the partition topology" },
   { F|O, "PartitionOldStyleMsh2" , opt_mesh_partition_old_style_msh2 , 1 ,
@@ -1725,25 +1766,34 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "Pyramids" , opt_mesh_pyramids , 1. ,
     "Display mesh pyramids?" },
 
-  { F|O, "QuadqsSizemapMethod" , opt_mesh_quadqs_sizemap_method, 3 ,
-    "Size map method in QuadQuasiStructured. 0: default, 1: cross-field,"
-      "2: cross-field + CAD small features adaptation,"
-      "3: from background mesh (e.g. sizes in current triangulation),"
+  // the options of the former quasi-structured quad mesher do nothing: they
+  // are still accepted, but neither documented nor saved
+  { F|O|D, "QuadqsSizemapMethod" , opt_mesh_quadqs_sizemap_method, 3 ,
+    "[Deprecated]" },
+  { F|O, "PackOptimize" , opt_mesh_pack_optimize, 1 ,
+    "Optimize the quadrangles obtained by recombining the mesh of the packing "
+      "of parallelograms?" },
+  { F|O, "PackSizemapMethod", opt_mesh_pack_sizemap_method, 3,
+    "Size map for the PACK guiding field. 0: default, 1: cross-field, "
+      "2: cross-field + CAD small features adaptation, "
+      "3: from background mesh (e.g. sizes in current triangulation), "
       "4: cross-field + CAD small features adaptation (clamped by background mesh)" },
-  { F|O, "QuadqsTopologyOptimizationMethods" , opt_mesh_quadqs_topo_optim_methods, 0. ,
-    "Topology optimization methods in QuadQuasiStructured. 0: default (all),"
-      "100: pattern-based CAD faces,"
-      "010: disk quadrangulation remeshing,"
-      "001: cavity remeshing,"
-      "xxx: combination of multiple methods (e.g. 111 for all)" },
-  { F|O, "QuadqsRemeshingBoldness" , opt_mesh_quadqs_remeshing_boldness, 0.66 ,
-    "Controls how much cavity remeshing is allowed to distort"
-      " the quad mesh. From 0 (no quality decrease during remeshing) to 1"
-      " (quality can tend to 0 during remeshing)." },
-  { F|O, "QuadqsScalingOnTriangulation" , opt_mesh_quadqs_scaling_on_triangulation, 0.75,
-    "Ratio on the edge length between the triangulation and the quadrangulation."
-      " Use a small ratio (e.g. 0.5) to get a background triangulation finer"
-      " than the quad mesh. Useful to get a more accurate cross-field." },
+  { F|O, "PackIntrinsicEdgeLengthFactor" ,
+    opt_mesh_pack_intrinsic_edge_length_factor, 0. ,
+    "Maximum intrinsic triangulation edge length divided by the local target "
+      "size before local splitting and Delaunay legalization. Opt-in refinement: "
+      "inserted midpoints do not obey the packing exclusion or cross field "
+      "(non-positive: preserve packed points, no intrinsic long-edge splitting)" },
+  { F|O, "PackPatterns" , opt_mesh_pack_patterns, 0 ,
+    "Remesh the simple surfaces recombined after the packing of parallelograms "
+      "with quad patterns? (More regular, but the patterns do not follow the "
+      "size map inside the surfaces)" },
+  { F|O|D, "QuadqsTopologyOptimizationMethods" , opt_mesh_quadqs_topo_optim_methods, 0. ,
+    "[Deprecated]" },
+  { F|O|D, "QuadqsRemeshingBoldness" , opt_mesh_quadqs_remeshing_boldness, 0.66 ,
+    "[Deprecated]" },
+  { F|O|D, "QuadqsScalingOnTriangulation" , opt_mesh_quadqs_scaling_on_triangulation, 0.75,
+    "[Deprecated]" },
   { F|O, "Quadrangles" , opt_mesh_quadrangles , 1. ,
     "Display mesh quadrangles?" },
   { F|O, "QualityInf" , opt_mesh_quality_inf , 0.0 ,
@@ -1791,13 +1841,25 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "Recombine3DAll" , opt_mesh_recombine3d_all , 0 ,
     "Apply recombination3D algorithm to all volumes, ignoring per-volume spec "
     "(experimental)" },
-  { F|O, "Recombine3DLevel" , opt_mesh_recombine3d_level , 0 ,
-    "3d recombination level (0: hex, 1: hex+prisms, 2: hex+prism+pyramids) "
-    "(experimental)" },
-  { F|O, "Recombine3DConformity" , opt_mesh_recombine3d_conformity , 0 ,
-    "3d recombination conformity type (0: nonconforming, 1: trihedra, "
-    "2: pyramids+trihedra, 3:pyramids+hexSplit+trihedra, 4:hexSplit+trihedra)"
-    "(experimental)" },
+  { F|O|D, "Recombine3DLevel" , opt_mesh_recombine3d_level , 0 ,
+    "[Deprecated]" },
+  { F|O|D, "Recombine3DConformity" , opt_mesh_recombine3d_conformity , 1 ,
+    "[Deprecated]" },
+  { F|O, "Recombine3DMinimumQuality" , opt_mesh_recombine3d_minimum_quality , 0.2 ,
+    "Minimum quality of the candidate hexahedra of the 3d recombination: "
+    "fewer candidates take less time and memory, but the worse hexahedra the "
+    "selection could still use are left as tetrahedra (experimental)" },
+  { F|O, "Recombine3DPrisms" , opt_mesh_recombine3d_prisms , 0 ,
+    "Also combine tetrahedra into prisms in the 3d recombination, besides "
+    "hexahedra (experimental)" },
+  { F|O, "Recombine3DPyramids" , opt_mesh_recombine3d_pyramids , 0 ,
+    "Replace by a pyramid each pair of tetrahedra forming one on an unmatched "
+    "quadrangular face of the 3d recombination (the two tetrahedra stand on "
+    "the two triangles of the face and share their fourth vertex); the other "
+    "unmatched faces get trihedra (experimental)" },
+  { F|O, "Recombine3DSmoothing" , opt_mesh_recombine3d_smoothing , 1 ,
+    "Number of vertex relocation steps after the 3d recombination (2 more "
+    "passes are made) (experimental)" },
   { F|O, "RefineSteps" , opt_mesh_refine_steps , 10 ,
     "Number of refinement steps in the MeshAdapt-based 2D algorithms" },
   { F|O, "Renumber" , opt_mesh_renumber , 1 ,
@@ -2185,7 +2247,8 @@ StringXNumber ViewOptions_Number[] = {
   { F|O, "Explode" , opt_view_explode , 1. ,
     "Element shrinking factor (between 0 and 1)" },
   { F|O, "ExternalView" , opt_view_external_view , -1. ,
-    "Index of the view used to color vector fields (-1: self)" },
+    "Index of the view used to color vector fields, with its components and "
+    "range (-1: self)" },
 
   { F|O, "ForceNumComponents" , opt_view_force_num_components , 0. ,
     "Force the number of components to display, mapped by View.ComponentMapN" },
@@ -2736,138 +2799,193 @@ StringXColor PrintOptions_Color[] = {
 
 // The options that take one of a few values: their values with their labels,
 // in the order the interfaces list them (the menus of the options window, the
-// choices of the web page). The help lists them by value (see GetOptionHelp()
-// in Options.cpp).
+// choices of the web page), and their names, which scripts, the API and the
+// command line can use instead of the values (the first name is the one the
+// help lists, the others are accepted too). The help lists them by value (see
+// GetOptionHelp() in Options.cpp). The names are kept, like the values: never
+// change or reuse one.
 
-std::map<std::string, std::vector<std::pair<double, const char *> > >
-OptionChoices = {
+std::map<std::string, std::vector<OptionChoice> > OptionChoices = {
   {"General.Axes",
-   {{0, "None"}, {1, "Simple axes"}, {2, "Box"}, {3, "Full grid"},
-    {4, "Open grid"}, {5, "Ruler"}}},
+   {{0, "None", "none"}, {1, "Simple axes", "simple"}, {2, "Box", "box"},
+    {3, "Full grid", "full-grid"}, {4, "Open grid", "open-grid"},
+    {5, "Ruler", "ruler"}}},
   {"General.BackgroundGradient",
-   {{0, "None"}, {1, "Vertical"}, {2, "Horizontal"}, {3, "Radial"}}},
+   {{0, "None", "none"}, {1, "Vertical", "vertical"},
+    {2, "Horizontal", "horizontal"}, {3, "Radial", "radial"}}},
   {"General.ColorScheme",
-   {{0, "Light"}, {1, "Classic"}, {2, "Dark"}, {3, "System"}}},
-  {"General.FltkColorScheme", {{0, "Light"}, {1, "Dark"}, {2, "System"}}},
-  {"General.Orthographic", {{1, "Orthographic"}, {0, "Perspective"}}},
+   {{0, "Light", "light"}, {1, "Classic", "classic"}, {2, "Dark", "dark"},
+    {3, "System", "system"}}},
+  {"General.FltkColorScheme",
+   {{0, "Light", "light"}, {1, "Dark", "dark"}, {2, "System", "system"}}},
+  {"General.Orthographic",
+   {{1, "Orthographic", "orthographic"}, {0, "Perspective", "perspective"}}},
   {"General.Shading",
-   {{0, "Classic"}, {1, "Studio (X floor)"}, {2, "Studio (Y floor)"},
-    {3, "Studio (Z floor)"}}},
+   {{0, "Classic", "classic"}, {1, "Studio (X floor)", "studio-x"},
+    {2, "Studio (Y floor)", "studio-y"}, {3, "Studio (Z floor)", "studio-z"}}},
   {"General.VectorType",
-   {{1, "Line"}, {2, "Arrow"}, {3, "Pyramid"}, {4, "3D arrow"}}},
-  {"Geometry.CurveType", {{0, "Color segment"}, {1, "3D cylinder"}}},
+   {{1, "Line", "line"}, {2, "Arrow", "arrow"}, {3, "Pyramid", "pyramid"},
+    {4, "3D arrow", "3d-arrow"}}},
+  {"Geometry.CurveType",
+   {{0, "Color segment", "segment"}, {1, "3D cylinder", "cylinder"}}},
   {"Geometry.LabelType",
-   {{0, "Description"}, {1, "Elementary tag"}, {2, "Physical tag(s)"},
-    {3, "Elementary name"}, {4, "Physical name(s)"}, {5, "Coordinates"}}},
-  {"Geometry.OpacityMode", {{0, "Surfaces"}, {1, "Everything"}}},
-  {"Geometry.PointType", {{0, "Color dot"}, {1, "3D sphere"}}},
-  {"Geometry.SurfaceType", {{0, "Cross"}, {1, "Wireframe"}, {2, "Solid"}}},
-  {"Geometry.Transform", {{0, "None"}, {1, "Scaling"}}},
-  {"Geometry.VolumeType", {{0, "Sphere"}, {1, "Diamond"}}},
+   {{0, "Description", "description"}, {1, "Elementary tag", "elementary-tag"},
+    {2, "Physical tag(s)", "physical-tags"},
+    {3, "Elementary name", "elementary-name"},
+    {4, "Physical name(s)", "physical-names"},
+    {5, "Coordinates", "coordinates"}}},
+  {"Geometry.OpacityMode",
+   {{0, "Surfaces", "surfaces"}, {1, "Everything", "everything"}}},
+  {"Geometry.PointType",
+   {{0, "Color dot", "dot"}, {1, "3D sphere", "sphere"}}},
+  {"Geometry.SurfaceType",
+   {{0, "Cross", "cross"}, {1, "Wireframe", "wireframe"},
+    {2, "Solid", "solid"}}},
+  {"Geometry.Transform", {{0, "None", "none"}, {1, "Scaling", "scaling"}}},
+  {"Geometry.VolumeType",
+   {{0, "Sphere", "sphere"}, {1, "Diamond", "diamond"}}},
   {"Mesh.Algorithm",
-   {{ALGO_2D_AUTO, "Automatic"}, {ALGO_2D_MESHADAPT, "MeshAdapt"},
-    {ALGO_2D_DELAUNAY, "Delaunay"}, {ALGO_2D_FRONTAL, "Frontal-Delaunay"},
-    {ALGO_2D_BAMG, "BAMG"},
-    {ALGO_2D_FRONTAL_QUAD, "Frontal-Delaunay for Quads (experimental)"},
-    {ALGO_2D_PACK_PRLGRMS, "Packing of parallelograms (experimental)"},
-    {ALGO_2D_QUAD_QUASI_STRUCT, "Quasi-Structured Quad (experimental)"},
+   {{ALGO_2D_AUTO, "Automatic", "auto"},
+    {ALGO_2D_MESHADAPT, "MeshAdapt", "meshadapt iso"},
+    {ALGO_2D_DELAUNAY, "Delaunay", "del2d tri delaunay2d"},
+    {ALGO_2D_FRONTAL, "Frontal-Delaunay", "front2d frontal frontaldelaunay2d"},
+    {ALGO_2D_BAMG, "BAMG", "bamg"},
+    {ALGO_2D_FRONTAL_QUAD, "Frontal-Delaunay for Quads",
+     "delquad delaunayfrontalforquads"},
+    {ALGO_2D_PACK_PRLGRMS, "Packing of parallelograms",
+     "pack packingofparallelograms"},
     {ALGO_2D_FRONTAL_SCAFFOLD,
-     "Frontal-Delaunay on the triangulation (discrete surfaces, experimental)"},
-    {ALGO_2D_INITIAL_ONLY, "Initial Mesh Only"}}},
+     "Frontal-Delaunay on the triangulation (discrete surfaces, experimental)",
+     "scaffold frontaltriangulation"},
+    {ALGO_2D_INITIAL_ONLY, "Initial Mesh Only", "initial2d"}}},
   {"Mesh.Algorithm3D",
-   {{ALGO_3D_DELAUNAY, "Delaunay"}, {ALGO_3D_PDEL3D, "Parallel Delaunay"},
-    {ALGO_3D_FRONTAL, "Frontal"}, {ALGO_3D_HXT, "HXT (experimental)"},
-    {ALGO_3D_MMG3D, "MMG3D (experimental)"},
-    {ALGO_3D_INITIAL_ONLY, "Initial Mesh Only (no node insertion)"},
-    {ALGO_3D_RTREE, "R-tree"}}},
+   {{ALGO_3D_DELAUNAY, "Delaunay", "del3d gmsh3d"},
+    {ALGO_3D_PDEL3D, "Parallel Delaunay", "pdel3d"},
+    {ALGO_3D_FRONTAL, "Frontal", "front3d netgen"},
+    {ALGO_3D_HXT, "HXT", "hxt"},
+    {ALGO_3D_MMG3D, "MMG3D (experimental)", "mmg3d"},
+    {ALGO_3D_INITIAL_ONLY, "Initial Mesh Only", "initial3d"},
+    {ALGO_3D_RTREE, "R-tree", "rtree3d"}}},
   {"Mesh.BdfFieldFormat",
-   {{0, "Free field"}, {1, "Small field"}, {2, "Long field"}}},
-  {"Mesh.Binary", {{0, "ASCII"}, {1, "Binary"}}},
+   {{0, "Free field", "free"}, {1, "Small field", "small"},
+    {2, "Long field", "long"}}},
+  {"Mesh.Binary", {{0, "ASCII", "ascii"}, {1, "Binary", "binary"}}},
   {"Mesh.ColorCarousel",
-   {{0, "By element type"}, {1, "By elementary entity"},
-    {2, "By physical group"}, {3, "By mesh partition"}}},
+   {{0, "By element type", "element-type"},
+    {1, "By elementary entity", "elementary"},
+    {2, "By physical group", "physical"}, {3, "By mesh partition", "partition"}}},
   {"Mesh.DrawSkinOnly",
-   {{0, "Show interior faces"}, {1, "Hide interior faces"},
-    {2, "Hide partition faces"}}},
+   {{0, "Show interior faces", "show-interior"},
+    {1, "Hide interior faces", "hide-interior"},
+    {2, "Hide partition faces", "hide-partitions"}}},
+  {"Mesh.HighOrderOptimize",
+   {{0, "None", "none"}, {1, "Optimization", "optimization"},
+    {2, "Elastic and optimization", "elastic-optimization"},
+    {3, "Elastic", "elastic"}, {4, "Fast curving", "fast-curving"}}},
   {"Mesh.LabelType",
-   {{0, "Node/element tag"}, {1, "Elementary entity tag"},
-    {2, "Physical group tag(s)"}, {3, "Mesh partition"}, {4, "Coordinates"}}},
-  {"Mesh.LightLines", {{0, "No"}, {1, "Surface"}, {2, "Volume and surface"}}},
-  {"Mesh.NodeType", {{0, "Color dot"}, {1, "3D sphere"}}},
-  {"Mesh.OpacityMode", {{0, "Surfaces"}, {1, "Everything"}}},
-  {"Mesh.QualityType", {{0, "SICN"}, {1, "SIGE"}, {2, "Gamma"}, {3, "Disto"}}},
+   {{0, "Node/element tag", "tag"}, {1, "Elementary entity tag", "elementary"},
+    {2, "Physical group tag(s)", "physical"}, {3, "Mesh partition", "partition"},
+    {4, "Coordinates", "coordinates"}}},
+  {"Mesh.LightLines",
+   {{0, "No", "no"}, {1, "Surface", "surface"},
+    {2, "Volume and surface", "volume"}}},
+  {"Mesh.NodeType", {{0, "Color dot", "dot"}, {1, "3D sphere", "sphere"}}},
+  {"Mesh.OpacityMode",
+   {{0, "Surfaces", "surfaces"}, {1, "Everything", "everything"}}},
+  {"Mesh.QualityType",
+   {{0, "SICN", "sicn"}, {1, "SIGE", "sige"}, {2, "Gamma", "gamma"},
+    {3, "Disto", "disto"}}},
   {"Mesh.RecombinationAlgorithm",
-   {{0, "Simple"}, {1, "Blossom"}, {2, "Simple Full-Quad"},
-    {3, "Blossom Full-Quad"}, {4, "Christos's bipartite labelling"}}},
+   {{0, "Simple", "simple"}, {1, "Blossom", "blossom"},
+    {2, "Simple Full-Quad", "simple-full-quad"},
+    {3, "Blossom Full-Quad", "blossom-full-quad"},
+    {4, "Christos's bipartite labelling", "bipartite"}}},
   {"Mesh.SaveElementTagType",
-   {{1, "Elementary entity"}, {2, "Physical entity"}, {3, "Partition"}}},
-  {"Mesh.SaveViews", {{0, "None"}, {1, "Visible"}, {2, "All"}}},
+   {{1, "Elementary entity", "elementary"}, {2, "Physical entity", "physical"},
+    {3, "Partition", "partition"}}},
+  {"Mesh.SaveViews",
+   {{0, "None", "none"}, {1, "Visible", "visible"}, {2, "All", "all"}}},
   {"Mesh.StlOneSolidPerSurface",
-   {{0, "Single"}, {1, "Per surface"}, {2, "Per physical surface"}}},
+   {{0, "Single", "single"}, {1, "Per surface", "surface"},
+    {2, "Per physical surface", "physical"}}},
   {"Mesh.SubdivisionAlgorithm",
-   {{0, "None"}, {1, "All Quads"}, {2, "All Hexas"}, {3, "Barycentric"}}},
+   {{0, "None", "none"}, {1, "All Quads", "quads"}, {2, "All Hexas", "hexas"},
+    {3, "Barycentric", "barycentric"}}},
   {"PostProcessing.AnimationCycle",
-   {{0, "Time steps"}, {1, "Views"}, {2, "Print parameter values"}}},
+   {{0, "Time steps", "steps"}, {1, "Views", "views"},
+    {2, "Print parameter values", "parameters"}}},
   {"PostProcessing.Link",
-   {{0, "Apply next changes to selected views"},
-    {1, "Force same options for selected views"}}},
+   {{0, "Apply next changes to selected views", "next-changes"},
+    {1, "Force same options for selected views", "same-options"}}},
   {"View.AdaptSkinOnly",
-   {{0, "Adapt everything"}, {1, "Adapt skin only"},
-    {2, "Skin w/o partitions"}}},
+   {{0, "Adapt everything", "everything"}, {1, "Adapt skin only", "skin"},
+    {2, "Skin w/o partitions", "skin-no-partitions"}}},
   {"View.AutoPosition",
-   {{0, "Manual"}, {1, "Automatic"}, {2, "Top left"}, {3, "Top right"},
-    {4, "Bottom left"}, {5, "Bottom right"}, {6, "Top"}, {7, "Bottom"},
-    {8, "Left"}, {9, "Right"}, {10, "Full"}, {11, "Top third"},
-    {12, "In model coordinates"}}},
+   {{0, "Manual", "manual"}, {1, "Automatic", "auto"},
+    {2, "Top left", "top-left"}, {3, "Top right", "top-right"},
+    {4, "Bottom left", "bottom-left"}, {5, "Bottom right", "bottom-right"},
+    {6, "Top", "top"}, {7, "Bottom", "bottom"}, {8, "Left", "left"},
+    {9, "Right", "right"}, {10, "Full", "full"},
+    {11, "Top third", "top-third"}, {12, "In model coordinates", "model"}}},
   {"View.Axes",
-   {{0, "None"}, {1, "Simple axes"}, {2, "Box"}, {3, "Full grid"},
-    {4, "Open grid"}, {5, "Ruler"}, {6, "Automatic"}}},
+   {{0, "None", "none"}, {1, "Simple axes", "simple"}, {2, "Box", "box"},
+    {3, "Full grid", "full-grid"}, {4, "Open grid", "open-grid"},
+    {5, "Ruler", "ruler"}, {6, "Automatic", "auto"}}},
   {"View.Boundary",
-   {{0, "None"}, {1, "Dimension - 1"}, {2, "Dimension - 2"},
-    {3, "Dimension - 3"}}},
+   {{0, "None", "none"}, {1, "Dimension - 1", "dim-1"},
+    {2, "Dimension - 2", "dim-2"}, {3, "Dimension - 3", "dim-3"}}},
   {"View.CenterGlyphs",
-   {{0, "Left-aligned"}, {1, "Centered"}, {2, "Right-aligned"}}},
+   {{0, "Left-aligned", "left"}, {1, "Centered", "centered"},
+    {2, "Right-aligned", "right"}}},
   {"View.ForceNumComponents",
-   {{0, "Original Field"}, {1, "Force Scalar"}, {3, "Force Vector"},
-    {9, "Force Tensor"}}},
-  {"View.GlyphLocation", {{1, "Barycenter"}, {2, "Node"}}},
+   {{0, "Original Field", "original"}, {1, "Force Scalar", "scalar"},
+    {3, "Force Vector", "vector"}, {9, "Force Tensor", "tensor"}}},
+  {"View.GlyphLocation",
+   {{1, "Barycenter", "barycenter"}, {2, "Node", "node"}}},
   {"View.IntervalsType",
-   {{1, "Iso-values"}, {2, "Continuous map"}, {3, "Filled iso-values"},
-    {4, "Numeric values"}}},
+   {{1, "Iso-values", "iso"}, {2, "Continuous map", "continuous"},
+    {3, "Filled iso-values", "filled-iso"}, {4, "Numeric values", "numeric"}}},
   {"View.LineType",
-   {{0, "Color segment"}, {1, "3D cylinder"}, {2, "Tapered cylinder"}}},
+   {{0, "Color segment", "segment"}, {1, "3D cylinder", "cylinder"},
+    {2, "Tapered cylinder", "tapered-cylinder"}}},
   {"View.PointType",
-   {{0, "Color dot"}, {1, "3D sphere"}, {2, "Scaled dot"},
-    {3, "Scaled sphere"}}},
-  {"View.RangeType", {{1, "Default"}, {2, "Custom"}, {3, "Per step"}}},
-  {"View.ScaleType", {{1, "Linear"}, {2, "Logarithmic"}, {3, "Symmetric log"}}},
+   {{0, "Color dot", "dot"}, {1, "3D sphere", "sphere"},
+    {2, "Scaled dot", "scaled-dot"}, {3, "Scaled sphere", "scaled-sphere"}}},
+  {"View.RangeType",
+   {{1, "Default", "default"}, {2, "Custom", "custom"},
+    {3, "Per step", "per-step"}}},
+  {"View.ScaleType",
+   {{1, "Linear", "linear"}, {2, "Logarithmic", "log"},
+    {3, "Symmetric log", "symlog"}}},
   {"View.ShowTime",
-   {{0, "None"}, {1, "Time series"}, {2, "Harmonic data"}, {3, "Automatic"},
-    {4, "Step data"}, {5, "Multi-step data"}, {6, "Real eigenvalues"},
-    {7, "Complex eigenvalues"}}},
+   {{0, "None", "none"}, {1, "Time series", "time-series"},
+    {2, "Harmonic data", "harmonic"}, {3, "Automatic", "auto"},
+    {4, "Step data", "step"}, {5, "Multi-step data", "multi-step"},
+    {6, "Real eigenvalues", "real-eigenvalues"},
+    {7, "Complex eigenvalues", "complex-eigenvalues"}}},
   {"View.TensorType",
-   {{1, "Von-Mises"}, {2, "Maximum eigenvalue"}, {3, "Minimum eigenvalue"},
-    {4, "Eigenvectors"}, {5, "Ellipse"}, {6, "Ellipsoid"},
-    {7, "Frame (box)"}, {8, "Frame (vectors)"}}},
-  {"View.Type", {{1, "3D"}, {2, "2D space"}, {3, "2D time"}, {4, "2D"}}},
+   {{1, "Von-Mises", "von-mises"}, {2, "Maximum eigenvalue", "max-eigenvalue"},
+    {3, "Minimum eigenvalue", "min-eigenvalue"},
+    {4, "Eigenvectors", "eigenvectors"}, {5, "Ellipse", "ellipse"},
+    {6, "Ellipsoid", "ellipsoid"}, {7, "Frame (box)", "frame-box"},
+    {8, "Frame (vectors)", "frame-vectors"}}},
+  {"View.Type",
+   {{1, "3D", "3d"}, {2, "2D space", "2d-space"}, {3, "2D time", "2d-time"},
+    {4, "2D", "2d"}}},
   {"View.VectorType",
-   {{1, "Line"}, {2, "Arrow"}, {3, "Pyramid"}, {4, "3D arrow"},
-    {5, "Displacement"}, {6, "Comet"}}},
+   {{1, "Line", "line"}, {2, "Arrow", "arrow"}, {3, "Pyramid", "pyramid"},
+    {4, "3D arrow", "3d-arrow"}, {5, "Displacement", "displacement"},
+    {6, "Comet", "comet"}}},
   {"Print.EpsQuality",
-   {{0, "Raster image"}, {1, "Vector simple sort"},
-    {2, "Vector accurate sort"}, {3, "Vector unsorted"}}},
+   {{0, "Raster image", "raster"}, {1, "Vector simple sort", "simple-sort"},
+    {2, "Vector accurate sort", "accurate-sort"},
+    {3, "Vector unsorted", "unsorted"}}},
 };
-
-// The values of OptionChoices the interfaces do not list (the help lists
-// them): those for experts, and those this build lacks the module for
 
 std::vector<std::pair<std::string, double> > UnlistedOptionChoices = {
   {"Mesh.Algorithm3D", ALGO_3D_RTREE},
 #if !defined(HAVE_BAMG)
   {"Mesh.Algorithm", ALGO_2D_BAMG},
-#endif
-#if !defined(HAVE_QUADMESHINGTOOLS)
-  {"Mesh.Algorithm", ALGO_2D_QUAD_QUASI_STRUCT},
 #endif
 #if !defined(HAVE_HXT)
   {"Mesh.Algorithm3D", ALGO_3D_HXT},
@@ -2908,6 +3026,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"General.ShininessExponent", {0, 128, 1}},
   {"General.SmallAxesPositionX", {-2000, 2000, 1}},
   {"General.SmallAxesPositionY", {-2000, 2000, 1}},
+  {"General.StudioFloorOffset", {-10, 10, 0.01}},
   {"General.StudioLightSpread", {0, 90, 0.1}},
   {"General.StudioSamples", {1, 256, 1}},
   {"General.Verbosity", {0, 10, 1}},
@@ -2924,6 +3043,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"Mesh.Explode", {0, 1, 0.01}},
   {"Mesh.LabelSampling", {1, 100, 1}},
   {"Mesh.LineWidth", {0.1, 50, 0.1}},
+  {"Mesh.MeshSizeFactor", {0.001, 1000, 0.01}},
   {"Mesh.MeshSizeFromCurvature", {0, 50, 1}},
   {"Mesh.Normals", {0, 500, 1}},
   {"Mesh.NumSubEdges", {1, 10, 1}},
@@ -2941,6 +3061,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"View.AxesTicksX", {0.0, 100, 1}},
   {"View.AxesTicksY", {0.0, 100, 1}},
   {"View.AxesTicksZ", {0.0, 100, 1}},
+  {"View.DisplacementFactor", {0.0, 1.0, 0.01}},
   {"View.Explode", {0.0, 1.0, 0.01}},
   {"View.Height", {0, 2000, 0.5}},
   {"View.LineWidth", {0.1, 50, 0.1}},
@@ -2954,6 +3075,7 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"View.PositionY", {-2000, 2000, 0.5}},
   {"View.Sampling", {1, 100, 1}},
   {"View.Tangents", {0, 500, 1}},
+  {"View.TargetError", {-1e-4, 1e-1, 1e-4}},
   {"View.Width", {0, 2000, 0.5}},
   {"Print.Height", {-1, 5000, 1}},
   {"Print.JpegQuality", {1, 100, 1}},

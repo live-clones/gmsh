@@ -7,6 +7,7 @@
 
 #include <queue>
 #include <unordered_map>
+#include "GmshConfig.h"
 #include "meshTriangulation.h"
 #include "SVector3.h"
 #include "GModel.h"
@@ -111,34 +112,6 @@ static void printLabelling(const char *fn, PolyMesh *pm,
   fclose(f);
 }
 
-// inline int merge_faces_2(PolyMesh::HalfEdge *he){
-//   PolyMesh::HalfEdge *heo = he->opposite;
-
-//   if(heo == nullptr) return -1;
-
-//   PolyMesh::Face *to_delete = heo->f;
-
-//   do{
-//     heo->f = he->f;
-//     heo = heo->next;
-//   }while(heo != he->opposite);
-
-//   he->next->prev = heo->prev;
-//   heo->prev->next = he->next;
-//   he->prev->next = heo->next;
-//   heo->next->prev = he->prev;
-
-//   he->f->he = he->next;
-//   he->v->he = heo->next;
-//   heo->v->he = he->next;
-
-//   // remove afterwards...
-//   he->v = nullptr;
-//   heo->v = nullptr;
-//   to_delete->he = nullptr;
-//   return 0;
-// }
-
 void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
 {
   PolyMesh *pm = nullptr;
@@ -156,10 +129,7 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
 
   for(auto v : pm->vertices) {
     // boundary vertex , degree returns 1 (one of the halfedges has no opposite)
-    //    printf("vertex %d\n",v->data);
-    //    printf("vertex %d has degree %d\n",v->data,pm->degree(v));
     if(_labels[v] == -1 && pm->degree(v) == -1) {
-      //      printf("vertex %d is on the boundary\n",v->data);
       PolyMesh::HalfEdge *he = v->he;
       bool currentLabel = true;
       _labels[v] = currentLabel;
@@ -168,7 +138,6 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
       while(1) {
         if(he->opposite == NULL) {
           he = he->next;
-          //	  printf("--> vertex %d is on the boundary\n",he->v->data);
           nodeCount++;
           if(_labels[he->v] != -1) break;
           currentLabel = !currentLabel;
@@ -190,7 +159,6 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
   printf("%d  Initial labelling done\n", faceTag);
 
   while(!_queue.empty()) {
-    //    printf("SIZE %zu\n",_queue.size());
     auto v = _queue.front();
     _queue.pop();
     bool currentLabel = _labels[v];
@@ -202,9 +170,7 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
       while(he->opposite) he = he->opposite->next;
       double dot_max = 0.0;
       PolyMesh::HalfEdge *best = nullptr;
-      //      printf("treating %zu\n",v->data);
       while(he) {
-        //	printf("  %zu\n",he->prev->v->data);
         SVector3 t = he->d();
         if(_labels[he->next->v] == -1) {
           double dd = std::max(fabs(dot(t1, t)), fabs(dot(t2, t)));
@@ -216,9 +182,6 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
         he = he->prev->opposite;
       }
       if(best && dot_max > 0.9) {
-        //	printf("connecting %zu to (%zu %zu) (%g
-        //%g)\n",v->data,best->v->data,best->next->v->data,
-        //	       best->d().x(),best->d().y());
         _dirs[best->next->v] = best->d();
         _labels[best->next->v] = !currentLabel;
         _queue.push(best->next->v);
@@ -229,13 +192,11 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
       SVector3 t1 = _dirs[v];
       SVector3 t2 = crossprod(n, t1);
       PolyMesh::HalfEdge *he = v->he;
-      std::vector<std::pair<double, PolyMesh::HalfEdge *> > bests;
-      //      printf ("Vertex %d (%g %g): ",v->data,t1.x(),t1.y());
+      std::vector<std::pair<double, PolyMesh::HalfEdge *>> bests;
       do {
         SVector3 t = he->d();
         double dd = -std::max(fabs(dot(t1, t)), fabs(dot(t2, t)));
         bests.push_back(std::make_pair(dd, he));
-        //	printf ("(%d,%g,%g,%g) ",he->next->v->data,dd,t.x(),t.y());
         he = he->opposite->next;
       } while(he != v->he);
 
@@ -246,13 +207,11 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
         if(count++ > 3) break;
         PolyMesh::HalfEdge *best = it.second;
         if(_labels[best->next->v] == -1) {
-          //	  printf("(%zu %g)", best->next->v->data, it.first);
           _dirs[best->next->v] = best->d();
-          _labels[best->next->v] = /*rand()%2; // TEST*/ !currentLabel;
+          _labels[best->next->v] = !currentLabel;
           _queue.push(best->next->v);
         }
       }
-      //      printf("\n");
     }
   }
 
@@ -283,7 +242,6 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
           if(i0 == i1 && i0 == oppositeIndex) nbInvalidAfter++;
         }
         if(nbInvalidBefore > nbInvalidAfter) {
-          //	  printf("%d %d\n",nbInvalidBefore,nbInvalidAfter);
           _labels[v] = oppositeIndex;
           changed = true;
         }
@@ -345,12 +303,6 @@ void meshGFaceQuadrangulateBipartiteLabelling(int faceTag)
   printf("%d  2 gmsh done\n", faceTag);
 
   delete pm;
-
-  /*  GFace *gf = GModel::current()->getFaceByTag(faceTag);
-  SurfaceProjector sp;
-  fillSurfaceProjector(gf, &sp);
-  optimizeGeometryQuadMesh(gf, &sp);
-  */
 }
 
 #else

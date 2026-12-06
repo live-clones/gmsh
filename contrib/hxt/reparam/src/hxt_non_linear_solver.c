@@ -79,15 +79,9 @@ HXTStatus hxtNonLinearSolverPETSc(HXTLinearSystem *sys, double *solution, HXTNon
   static int prefixid = 0;
   char prefix[256];
   sprintf(prefix, "hxtsnes%i", prefixid++);
-  #if PETSC_VERSION_MINOR < 7
-  HXT_PETSC_CHECK(PetscOptionsPrefixPush(prefix));
-  HXT_PETSC_CHECK(PetscOptionsInsertString(petscOptions));
-  HXT_PETSC_CHECK(PetscOptionsPrefixPop());
-  #else
   HXT_PETSC_CHECK(PetscOptionsPrefixPush(NULL, prefix));
   HXT_PETSC_CHECK(PetscOptionsInsertString(NULL, petscOptions));
   HXT_PETSC_CHECK(PetscOptionsPrefixPop(NULL));
-  #endif
   HXT_PETSC_CHECK(SNESSetOptionsPrefix(snes, prefix));
   HXT_PETSC_CHECK(SNESSetFromOptions(snes));
   Vec f, b, x;
@@ -170,15 +164,9 @@ HXTStatus hxtOptimizationTao(HXTLinearSystem *sys, double *solution, HXTOptimiza
   static int prefixid = 0;
   char prefix[256];
   sprintf(prefix, "hxttao%i", prefixid++);
-  #if PETSC_VERSION_MINOR < 7
-  HXT_PETSC_CHECK(PetscOptionsPrefixPush(prefix));
-  HXT_PETSC_CHECK(PetscOptionsInsertString(petscOptions));
-  HXT_PETSC_CHECK(PetscOptionsPrefixPop());
-  #else
   HXT_PETSC_CHECK(PetscOptionsPrefixPush(NULL, prefix));
   HXT_PETSC_CHECK(PetscOptionsInsertString(NULL, petscOptions));
   HXT_PETSC_CHECK(PetscOptionsPrefixPop(NULL));
-  #endif
   HXT_PETSC_CHECK(TaoSetOptionsPrefix(tao, prefix));
   HXT_PETSC_CHECK(TaoSetFromOptions(tao));
   Vec x;

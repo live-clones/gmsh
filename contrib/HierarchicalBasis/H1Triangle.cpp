@@ -42,7 +42,7 @@ void H1Triangle::functions(const Dual *x, std::vector<Dual> &vertex,
   for(int i = 0; i < 3; i++) vertex[i] = L[i];
   int n = 0;
   for(int e = 0; e < 3; e++)
-    n += h1Edge(L[e], L[(e + 1) % 3], _order, &edge[n]);
+    n += h1Edge(L[e], L[(e + 1) % 3], _order, edge.data() + n);
   h1Triangle(L[0], L[1], L[2], Dual(1.), _order, face.data());
 }
 

@@ -53,7 +53,6 @@ public:
   FuncSpaceData(int type, int order, bool serendip);
   FuncSpaceData(int type, bool pyr, int nij, int nk, bool serendip);
 
-  // Print
   void print() const
   {
     Msg::Info("FuncSpaceData: type%d, order%d, nij%d, nk%d, pyr%d, serendip%d",
@@ -61,7 +60,6 @@ public:
               _serendipity);
   }
 
-  // Get methods
   int getType() const { return _parentType; }
   int getDimension() const
   {
@@ -85,10 +83,8 @@ public:
 
   void getOrderForBezier(int[3], int exponentZ = -1) const;
 
-  // Change space
   FuncSpaceData getForNonSerendipitySpace() const;
 
-  //
   inline bool operator<(const FuncSpaceData &other) const
   {
     if(_parentType == other._parentType) {

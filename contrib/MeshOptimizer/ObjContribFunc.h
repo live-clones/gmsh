@@ -33,7 +33,9 @@ protected:
   void initialize(double vMin, double vMax) {}
   void updateParameters(double vMin, double vMax) {}
   bool targetReached(double vMin, double vMax) { return true; }
-  bool stagnated(double vMin, double vMax) { return false; }
+  // no target to move towards: leave the stagnation test to the other
+  // contributions (returning false here meant it never stopped, see #920)
+  bool stagnated(double vMin, double vMax) { return true; }
   double compute(double v) { return v; }
   double computeDiff(double v) { return 1.; }
 };
@@ -100,7 +102,8 @@ protected:
   void initialize(double vMin, double vMax);
   void updateParameters(double vMin, double vMax) {}
   bool targetReached(double vMin, double vMax) { return (vMin >= _barrier); }
-  bool stagnated(double vMin, double vMax) { return false; }
+  // a fixed barrier does not move: leave the stagnation test to the others
+  bool stagnated(double vMin, double vMax) { return true; }
   inline double compute(double v);
   inline double computeDiff(double v);
 };
@@ -109,6 +112,11 @@ class ObjContribFuncBarrierFixMinMovMax : public ObjContribFuncBarrierMovMax {
 protected:
   std::string getNamePrefix() { return "BarrierFixMinMovMax"; }
   void initialize(double vMin, double vMax);
+  // the maximum target is only reached if the fixed minimum barrier holds
+  bool targetReached(double vMin, double vMax)
+  {
+    return (vMax <= _target) && (vMin > _fixedMinBarrier);
+  }
   inline double compute(double v);
   inline double computeDiff(double v);
 

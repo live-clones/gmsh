@@ -1,6 +1,21 @@
+// Gmsh web app - Copyright (C) 2026 C. Geuzaine and J.-F. Remacle
+//
+// This program is free software: you can redistribute it and/or modify it under
+// the terms of the GNU Affero General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option) any
+// later version.
+//
+// This program is distributed in the hope that it will be useful, but WITHOUT
+// ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+// FOR A PARTICULAR PURPOSE.  See the GNU Affero General Public License for more
+// details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 // The files of a model in the in-memory filesystem of the module (FS), as the
 // page (onelab.html), the solver's worker (solver.js) and the tests
-// (run_models.mjs) handle them.
+// (test/run_models.mjs) handle them.
 
 // the files under a directory, with their time of change, but those of a
 // macOS archive (__MACOSX)
@@ -42,7 +57,10 @@ export function removeDirectory(FS, dir) {
 // directory first (a model may have others in subdirectories)
 export function findModel(FS, dir) {
   const depth = (f) => f.split('/').length;
-  const files = [...listFiles(FS, dir).keys()].sort((a, b) => depth(a) - depth(b));
+  // (not a hidden file, such as a .gitignore)
+  const files = [...listFiles(FS, dir).keys()]
+    .filter((f) => !f.slice(f.lastIndexOf('/') + 1).startsWith('.'))
+    .sort((a, b) => depth(a) - depth(b));
   const pro = files.filter((f) => f.endsWith('.pro'));
   const geo = files.filter((f) => f.endsWith('.geo'));
   return pro.find((f) => geo.includes(f.replace(/\.pro$/, '.geo'))) ||

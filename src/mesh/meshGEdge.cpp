@@ -19,7 +19,6 @@
 #include "OS.h"
 
 // for a beta law -- transform h_wall to beta
-//
 
 static double f_beta(double beta, double t, int n)
 {
@@ -40,7 +39,6 @@ double bissection_get_beta(double beta0, double hw, double length, int n)
     while(1) {
       double beta3 = (beta1 + beta2) * 0.5;
       double f3 = f_beta(beta3, t, n);
-      //      printf("%12.5E %12.5E %12.5E\n",f1,f2,f3);
       if(fabs(f3 - 1) < 1.e-8) return beta3;
       if(f3 > 1)
         beta1 = beta3;
@@ -82,7 +80,6 @@ double bissection_get_a(double r0, double hw, double length, int n)
     while(1) {
       double alpha3 = (alpha1 + alpha2) * 0.5;
       double f3 = f_bump(alpha3, t, n);
-      //      printf("%12.5E %12.5E %12.5E\n",f1,f2,f3);
       if(fabs(f3 - 1) < 1.e-8) return alpha3;
       if(f3 > 1)
         alpha1 = alpha3;
@@ -110,12 +107,10 @@ double newton_get_r /*bissection_get_r*/ (double r0, double hw, double length,
   double r2 = 4;
   double f1 = f_prog(r1, hw, length, n);
   double f2 = f_prog(r2, hw, length, n);
-  //  printf("%g %g\n",f1,f2);
   if(f1 < 1 && f2 > 1) {
     while(1) {
       double r3 = (r1 + r2) * 0.5;
       double f3 = f_prog(r3, hw, length, n);
-      //      printf("%22.15E %12.5E %12.5E\n",r1,r2,r3);
       if(fabs(f3 - 1) < 1.e-12) return r3;
       if(f3 < 1)
         r1 = r3;
@@ -136,14 +131,10 @@ double newton_get_2r(double r0, double hw, double length, int n)
     double slope =
       ((n - 1) * pow(r, n + 1) - n * pow(r, n) + r) / ((r - 1) * (r - 1) * r);
     double f = (pow(r, n) - 1) / (r - 1) - length / hw;
-    //    printf("%g %g\n",f,r);
     double dr = -f / slope;
     r = r + dr;
     if(fabs(f) < 1.e-12) { return r; }
-    if(it++ > 100) {
-      //      printf("convergence impossible %g\n",f);
-      break;
-    }
+    if(it++ > 100) { break; }
   }
   return r;
 }
@@ -226,7 +217,7 @@ struct F_LcB {
 };
 
 struct F_Lc {
-  double operator()(GEdge *ge, double t)
+  double operator()(GEdge *ge, double t, double *xp = nullptr)
   {
     GPoint p = ge->point(t);
     Range<double> bounds = ge->parBounds(0);
@@ -239,14 +230,14 @@ struct F_Lc {
       lc_here = BGM_MeshSize(ge->getEndVertex(), t, 0, p.x(), p.y(), p.z());
 
     lc_here = std::min(lc_here, BGM_MeshSize(ge, t, 0, p.x(), p.y(), p.z()));
-    //    printf("%d LC HERE %g %g\n",ge->tag(),t,lc_here);
     SVector3 der = ge->firstDer(t);
+    if(xp) *xp = der.norm();
     return norm(der) / lc_here;
   }
 };
 
 struct F_Lc_aniso {
-  double operator()(GEdge *ge, double t)
+  double operator()(GEdge *ge, double t, double *xp = nullptr)
   {
     GPoint p = ge->point(t);
     SMetric3 lc_here;
@@ -275,16 +266,10 @@ struct F_Lc_aniso {
     }
 
     SVector3 der = ge->firstDer(t);
+    if(xp) *xp = der.norm();
     return std::sqrt(dot(der, lc_here, der));
   }
 };
-
-// static double dfbeta2 (double t, double beta){
-//  double ratio = (1+beta)/(beta-1);
-//  double zlog  = log(ratio);
-//  return 1.-acosh(beta*zlog/t - 1.0)/zlog;
-//  return beta*zlog / (1+cosh(zlog*(1-t)));
-//}
 
 static double dfbeta(double t, double beta)
 {
@@ -308,26 +293,27 @@ struct F_Transfinite {
     int type = ge->meshAttributes.typeTransfinite;
     int nbpt = ge->meshAttributes.nbPointsTransfinite;
 
-    //    printf("type = %d coef %g\n",type, coef);
-
-    // transform type = 5 onto type = 1
+    // the size laws (5, 6, 7) give the size of the first element, at the end
+    // of the curve if the coefficient is negative, which a negative tag in a
+    // .geo file also does
+    if(type <= -5) {
+      type = -type;
+      coef = -coef;
+    }
     if(type == 5) {
-      // for a progression -- transform h_wall to ratio
+      // progression: size of the first element to ratio
       bool sgn = coef > 0;
       coef = newton_get_r(1.1, fabs(coef), length, nbpt);
       if(!sgn) coef = 1. / coef;
       type = 1;
-      ge->meshAttributes.typeTransfinite = 1;
-      ge->meshAttributes.coeffTransfinite = coef;
     }
     if(type == 6) {
-      // for a bump -- transform h_wall to a
+      // bump: size of the elements at both ends to bump coefficient
       coef = bissection_get_a(0.1, fabs(coef), length, nbpt);
       type = 2;
     }
-    // transform type = 7 onto type = 3
     if(type == 7) {
-      // for a progression -- transform h_wall to ratio
+      // beta law: size of the first element to beta coefficient
       bool sgn = coef > 0;
       coef = bissection_get_beta(2, fabs(coef), length, nbpt);
       type = 3 * (sgn ? 1 : -1);
@@ -408,6 +394,22 @@ struct F_One {
   }
 };
 
+// F_Lc and F_Lc_aniso also return |x'(t)| in xp, so the caller does not need
+// to call firstDer again for each point
+template <typename function>
+static void evalPoint(function &f, GEdge *ge, IntPoint &P)
+{
+  P.lc = f(ge, P.t);
+}
+static void evalPoint(F_Lc &f, GEdge *ge, IntPoint &P)
+{
+  P.lc = f(ge, P.t, &P.xp);
+}
+static void evalPoint(F_Lc_aniso &f, GEdge *ge, IntPoint &P)
+{
+  P.lc = f(ge, P.t, &P.xp);
+}
+
 static double trapezoidal(IntPoint *const P1, IntPoint *const P2)
 {
   return 0.5 * (P1->lc + P2->lc) * (P2->t - P1->t);
@@ -423,7 +425,7 @@ static void RecursiveIntegration(GEdge *ge, IntPoint *from, IntPoint *to,
   (*depth)++;
 
   P.t = 0.5 * (from->t + to->t);
-  P.lc = f(ge, P.t);
+  evalPoint(f, ge, P);
 
   double const val1 = trapezoidal(from, to);
   double const val2 = trapezoidal(from, &P);
@@ -456,12 +458,12 @@ static double Integration(GEdge *ge, double t1, double t2, function f,
   int depth = 0;
 
   from.t = t1;
-  from.lc = f(ge, from.t);
+  evalPoint(f, ge, from);
   from.p = 0.0;
   Points.push_back(from);
 
   to.t = t2;
-  to.lc = f(ge, to.t);
+  evalPoint(f, ge, to);
 
   RecursiveIntegration(ge, &from, &to, f, Points, Prec, &depth);
 
@@ -521,7 +523,6 @@ static void copyMesh(GEdge *from, GEdge *to, int direction)
       // Mesh.HighOrderPeriodic=2, which will do that
       newu = to->parFromPoint(p);
       gp = to->point(newu);
-      // gp = to->closestPoint(p, newu);
     }
     MEdgeVertex *vv = new MEdgeVertex(gp.x(), gp.y(), gp.z(), to, newu);
     to->mesh_vertices.push_back(vv);
@@ -638,7 +639,6 @@ static void filterPoints(GEdge *ge, int nMinimumPoints)
       t = 0.5 * (t + t0);
     }
     double lc = F_LcB()(ge, t);
-    // double lc = v->getLc();
     if(d < lc * .3) { lengths.push_back(std::make_pair(lc / d, v)); }
     else
       v0 = v;
@@ -685,7 +685,8 @@ static void createPoints(GVertex *gv, GEdge *ge, BoundaryLayerField *blf,
     }
     for(int i = 0; i < blf->nb_divisions; i++) {
       double L = hWall * t[i] / t[0];
-      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L, 0.0);
+      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L,
+                gv->z() + dir.z() * L);
       v.push_back(new MEdgeVertex(p.x(), p.y(), p.z(), ge, ge->parFromPoint(p),
                                   0, blf->hFar));
     }
@@ -694,7 +695,8 @@ static void createPoints(GVertex *gv, GEdge *ge, BoundaryLayerField *blf,
     while(1) {
       if(L > blf->thickness || L > LEdge * .4) { break; }
 
-      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L, 0.0);
+      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L,
+                gv->z() + dir.z() * L);
       v.push_back(new MEdgeVertex(p.x(), p.y(), p.z(), ge, ge->parFromPoint(p),
                                   0, blf->hFar));
       int ith = v.size();
@@ -797,7 +799,6 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
                            CTX::instance()->lc);
   ge->setLength(length);
   Points.clear();
-  //  printf("length %12.5E\n",length);
 
   // Integrate detJ/lc du
   filterMinimumN = 1;
@@ -837,12 +838,8 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
                       CTX::instance()->mesh.lcIntegrationPrecision);
     }
 
+    // the integration already filled xp for every point
     // we should maybe provide an option to disable the smoothing
-    for(std::size_t i = 0; i < Points.size(); i++) {
-      IntPoint &pt = Points[i];
-      SVector3 der = ge->firstDer(pt.t);
-      pt.xp = der.norm();
-    }
     if(CTX::instance()->mesh.algo2d != ALGO_2D_BAMG)
       a = smoothPrimitive(ge, std::sqrt(CTX::instance()->mesh.smoothRatio),
                           Points);
@@ -859,7 +856,6 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
      CTX::instance()->mesh.algoRecombine != 0) {
     std::vector<GFace *> const &faces = ge->faces();
     if(CTX::instance()->mesh.recombineAll) {
-      //            if(N == 2) N = 1;
       if(CTX::instance()->mesh.algoRecombine == 2 ||
          CTX::instance()->mesh.algoRecombine == 4){
 	if(N % 2 == 0) N++;
@@ -871,8 +867,7 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
         if((*it)->meshAttributes.recombine) {
           if(CTX::instance()->mesh.algoRecombine == 2 ||
              CTX::instance()->mesh.algoRecombine == 4)
-	    N = increaseN(N);
-            //	    printf("coucou %d\n",N);
+            N = increaseN(N);
             if(N % 2 == 0) N++;
           break;
         }
@@ -1028,9 +1023,12 @@ void meshGEdge::operator()(GEdge *ge)
     mesh_vertices = vv;
   }
 
-  if(CTX::instance()->mesh.algo2d != ALGO_2D_BAMG &&
-     CTX::instance()->mesh.algo2d != ALGO_2D_QUAD_QUASI_STRUCT &&
-     CTX::instance()->mesh.algo2d != ALGO_2D_PACK_PRLGRMS)
+  // (the curves of the surfaces meshed with the packing of parallelograms
+  // are sized by its guiding field)
+  bool pack = false;
+  for(GFace *gf : ge->faces())
+    if(gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS) pack = true;
+  if(CTX::instance()->mesh.algo2d != ALGO_2D_BAMG && !pack)
     if(_addBegin.empty() && _addEnd.empty())
       filterPoints(ge, filterMinimumN - 2);
 
@@ -1088,14 +1086,49 @@ static void assign(GEdge *ge, double t, MVertex *v)
   GPoint gp = ge->point(t);
   double p;
   v->getParameter(0, p);
-  //  printf("FOUND --> vertex %d  = %g -> %g\n",v->getNum(),p,t);
   v->x() = gp.x();
   v->y() = gp.y();
   v->z() = gp.z();
   v->setParameter(0, gp.u());
 }
 
-int meshGEdgeInsertBoundaryLayer(GEdge *ge, double width)
+// Find the parameter of the point of the curve at the given distance from its
+// end point t0, going towards t1, by marching then bisection (t1 if the curve
+// is too short)
+static double parameterAtDistance(GEdge *ge, double t0, double t1, double width)
+{
+  GPoint g0 = ge->point(t0);
+  SPoint3 p0(g0.x(), g0.y(), g0.z());
+  auto dist = [&](double t) {
+    GPoint g = ge->point(t);
+    return SPoint3(g.x(), g.y(), g.z()).distance(p0);
+  };
+  const int numSteps = 100;
+  const double dt = (t1 - t0) / numSteps;
+  double ta = t0, tb = t0;
+  int i = 0;
+  for(; i < numSteps; i++) {
+    tb = t0 + (i + 1) * dt;
+    if(dist(tb) > width) break;
+    ta = tb;
+  }
+  if(i == numSteps) return t1;
+  for(int iter = 0; iter < 100; iter++) {
+    double tm = 0.5 * (ta + tb);
+    double d = dist(tm);
+    if(std::abs(d - width) < 1.e-8 * width) return tm;
+    if(d > width)
+      tb = tm;
+    else
+      ta = tm;
+  }
+  return 0.5 * (ta + tb);
+}
+
+// Move the node spawned by a boundary layer at the beginning and/or at the end
+// of the curve (recognized by its zero-length line) at the given distance from
+// the end point, and redistribute the other nodes in between
+int meshGEdgeInsertBoundaryLayer(GEdge *ge, double widthBegin, double widthEnd)
 {
   Range<double> bounds = ge->parBounds(0);
   double t_begin = bounds.low();
@@ -1103,105 +1136,27 @@ int meshGEdgeInsertBoundaryLayer(GEdge *ge, double width)
 
   double t_left = t_begin;
   double t_right = t_end;
-  double dt = (t_end - t_begin) / 100;
 
-  if(ge->lines.size() < 2) return 0;
+  if(ge->lines.size() < 2 || ge->mesh_vertices.empty()) return 0;
 
   MLine *l0 = ge->lines.front();
   MLine *ln = ge->lines.back();
 
-  double eps = width * 1.e-8;
   int diff = 0;
 
   size_t start = 0;
   size_t end = ge->mesh_vertices.size() - 1;
 
-  // if(ge->tag() == 2) {
-  //   printf("GEdge %d -- end line lengths %12.5E %12.5E\n", ge->tag(),
-  //          l0->getLength(), ln->getLength());
-  //   for(std::size_t i = 0; i < ge->lines.size(); i++) {
-  //     MLine *l = ge->lines[i];
-  //     printf("  line %zu: %ld %ld\n", i, l->getVertex(0)->getNum(),
-  //            l->getVertex(1)->getNum());
-  //   }
-  // }
-
-  if(l0->getLength() < 1.e-12) {
-    for(auto v : ge->mesh_vertices) {
-      double p;
-      v->getParameter(0, p);
-      // printf(" %12.5E ", p);
-    }
-    // printf("\n");
-
+  if(l0->getLength() < 1.e-12 && widthBegin > 0.) {
     diff++;
-    GPoint g_left = ge->point(t_left);
-    SPoint3 p0(g_left.x(), g_left.y(), g_left.z()),p1;
-
-    while(1) {
-      t_left += dt;
-      g_left = ge->point(t_left);
-      SPoint3 p1(g_left.x(), g_left.y(), g_left.z());
-      if(p1.distance(p0) > width) break;
-    }
-
-    double t0 = t_left - dt;
-    double t1 = t_left;
-
-    // if(ge->tag() == 2) {
-    //   printf("dt %12.5E --> first guess %12.5E %12.5E %12.5E %12.5E %12.5E\n",
-    //          dt, t_left, t0, t1, p1.distance(p0), width);
-    // }
-
-    while(1) {
-      double t_mid = (t0 + t1) * .5;
-      g_left = ge->point(t_mid);
-      SPoint3 p1(g_left.x(), g_left.y(), g_left.z());
-      double d = p1.distance(p0);
-      // printf("%12.5E %12.5E %12.5E %12.5E %12.5E\n",
-      //        t0, t1, t_mid, d, width);
-      if(fabs(d - width) < eps) {
-        t_left = t_mid;
-        break;
-      }
-      if(d > width)
-        t1 = t_mid;
-      else
-        t0 = t_mid;
-    }
+    t_left = parameterAtDistance(ge, t_begin, t_end, widthBegin);
     assign(ge, t_left, ge->mesh_vertices[start]);
     start++;
   }
 
-  if(ln->getLength() < 1.e-12) {
-    // printf("GEdge %d -- end line lengths %12.5E %12.5E\n",
-    //        ge->tag(), l0->getLength(), ln->getLength());
+  if(ln->getLength() < 1.e-12 && widthEnd > 0. && end >= start) {
     diff++;
-    GPoint g_right = ge->point(t_right);
-    SPoint3 p0(g_right.x(), g_right.y(), g_right.z());
-    while(1) {
-      t_right -= dt;
-      g_right = ge->point(t_right);
-      SPoint3 p1(g_right.x(), g_right.y(), g_right.z());
-      if(p1.distance(p0) > width) break;
-    }
-
-    double t0 = t_right;
-    double t1 = t_right + dt;
-    while(1) {
-      double t_mid = (t0 + t1) * .5;
-      g_right = ge->point(t_mid);
-      SPoint3 p1(g_right.x(), g_right.y(), g_right.z());
-      double d = p1.distance(p0);
-      if(fabs(d - width) < eps) {
-        t_right = t_mid;
-        break;
-      }
-      if(d > width)
-        t0 = t_mid;
-      else
-        t1 = t_mid;
-    }
+    t_right = parameterAtDistance(ge, t_end, t_begin, widthEnd);
     assign(ge, t_right, ge->mesh_vertices[end]);
     end--;
   }
@@ -1216,16 +1171,13 @@ int meshGEdgeInsertBoundaryLayer(GEdge *ge, double width)
   meshGEdgeProcessing(ge, t_left, t_right, N, Points, a, filterMinimumN);
   N = ge->mesh_vertices.size() - diff + 2;
 
-  // printf("--> (%12.5E %12.5E) a = %12.5E\n", t_left, t_right, a);
-
   {
     int count = 1, NUMP = 1;
     const double b = a / static_cast<double>(N - 1);
-    while(NUMP < N - 1) {
+    while(NUMP < N - 1 && count < (int)Points.size() &&
+          start < ge->mesh_vertices.size()) {
       auto P1 = Points[count - 1];
       auto P2 = Points[count];
-      // printf("count %d %g -- (%12.5E %12.5E) (%12.5E %12.5E)\n",
-      //        count, b, P1.p, P1.t, P2.p, P2.t);
       const double d = (double)NUMP * b;
       if((std::abs(P2.p) >= std::abs(d)) && (std::abs(P1.p) < std::abs(d))) {
         double const dt = P2.t - P1.t;

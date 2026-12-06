@@ -1961,6 +1961,28 @@ GMSH_API void gmshModelMeshCreateFaces(const int * dimTags, const size_t dimTags
   }
 }
 
+GMSH_API void gmshModelMeshClearEdges(int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::model::mesh::clearEdges();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
+GMSH_API void gmshModelMeshClearFaces(int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::model::mesh::clearFaces();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
 GMSH_API void gmshModelMeshGetAllEdges(size_t ** edgeTags, size_t * edgeTags_n, size_t ** edgeNodes, size_t * edgeNodes_n, int * ierr)
 {
   if(ierr) *ierr = 0;
@@ -2149,13 +2171,13 @@ GMSH_API void gmshModelMeshGetElementFaceNodesByType(const int elementType, cons
   }
 }
 
-GMSH_API void gmshModelMeshGetGhostElements(const int dim, const int tag, size_t ** elementTags, size_t * elementTags_n, int ** partitions, size_t * partitions_n, int * ierr)
+GMSH_API void gmshModelMeshGetGhostElements(const int partition, size_t ** elementTags, size_t * elementTags_n, int ** partitions, size_t * partitions_n, int * ierr)
 {
   if(ierr) *ierr = 0;
   try {
     std::vector<std::size_t> api_elementTags_;
     std::vector<int> api_partitions_;
-    gmsh::model::mesh::getGhostElements(dim, tag, api_elementTags_, api_partitions_);
+    gmsh::model::mesh::getGhostElements(partition, api_elementTags_, api_partitions_);
     vector2ptr(api_elementTags_, elementTags, elementTags_n);
     vector2ptr(api_partitions_, partitions, partitions_n);
   }
@@ -2233,6 +2255,28 @@ GMSH_API void gmshModelMeshRemoveSizeCallback(int * ierr)
   }
 }
 
+GMSH_API void gmshModelMeshSetMetricCallback(void (*callback)(int dim, int tag, double x, double y, double z, double lc, double * metric, void * data), void * callback_data, int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::model::mesh::setMetricCallback(std::bind(callback, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4, std::placeholders::_5, std::placeholders::_6, std::placeholders::_7, callback_data));
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
+GMSH_API void gmshModelMeshRemoveMetricCallback(int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::model::mesh::removeMetricCallback();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
 GMSH_API void gmshModelMeshSetTransfiniteCurve(const int tag, const int numNodes, const char * meshType, const double coef, int * ierr)
 {
   if(ierr) *ierr = 0;
@@ -2278,6 +2322,26 @@ GMSH_API void gmshModelMeshSetTransfiniteAutomatic(const int * dimTags, const si
       api_dimTags_[i].second = dimTags[i * 2 + 1];
     }
     gmsh::model::mesh::setTransfiniteAutomatic(api_dimTags_, cornerAngle, recombine);
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
+GMSH_API void gmshModelMeshSetExtrudedAutomatic(int ** tags, size_t * tags_n, const int * dimTags, const size_t dimTags_n, const int * numElements, const size_t numElements_n, const double * heights, const size_t heights_n, const int recombine, int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    std::vector<int> api_tags_;
+    gmsh::vectorpair api_dimTags_(dimTags_n/2);
+    for(size_t i = 0; i < dimTags_n/2; ++i){
+      api_dimTags_[i].first = dimTags[i * 2 + 0];
+      api_dimTags_[i].second = dimTags[i * 2 + 1];
+    }
+    std::vector<int> api_numElements_(numElements, numElements + numElements_n);
+    std::vector<double> api_heights_(heights, heights + heights_n);
+    gmsh::model::mesh::setExtrudedAutomatic(api_tags_, api_dimTags_, api_numElements_, api_heights_, recombine);
+    vector2ptr(api_tags_, tags, tags_n);
   }
   catch(...){
     if(ierr) *ierr = 1;
@@ -3407,6 +3471,19 @@ GMSH_API void gmshModelGeoSynchronize(int * ierr)
   }
 }
 
+GMSH_API int gmshModelGeoIsSynchronized(int * ierr)
+{
+  int result_api_ = 0;
+  if(ierr) *ierr = 0;
+  try {
+    result_api_ = gmsh::model::geo::isSynchronized();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+  return result_api_;
+}
+
 GMSH_API void gmshModelGeoMeshSetSize(const int * dimTags, const size_t dimTags_n, const double size, int * ierr)
 {
   if(ierr) *ierr = 0;
@@ -3976,7 +4053,7 @@ GMSH_API void gmshModelOccRevolve(const int * dimTags, const size_t dimTags_n, c
   }
 }
 
-GMSH_API void gmshModelOccAddPipe(const int * dimTags, const size_t dimTags_n, const int wireTag, int ** outDimTags, size_t * outDimTags_n, const char * trihedron, int * ierr)
+GMSH_API void gmshModelOccOffset(const int * dimTags, const size_t dimTags_n, const double thickness, int ** outDimTags, size_t * outDimTags_n, const int * numElements, const size_t numElements_n, const double * heights, const size_t heights_n, const int recombine, int * ierr)
 {
   if(ierr) *ierr = 0;
   try {
@@ -3986,7 +4063,29 @@ GMSH_API void gmshModelOccAddPipe(const int * dimTags, const size_t dimTags_n, c
       api_dimTags_[i].second = dimTags[i * 2 + 1];
     }
     gmsh::vectorpair api_outDimTags_;
-    gmsh::model::occ::addPipe(api_dimTags_, wireTag, api_outDimTags_, trihedron);
+    std::vector<int> api_numElements_(numElements, numElements + numElements_n);
+    std::vector<double> api_heights_(heights, heights + heights_n);
+    gmsh::model::occ::offset(api_dimTags_, thickness, api_outDimTags_, api_numElements_, api_heights_, recombine);
+    vectorpair2intptr(api_outDimTags_, outDimTags, outDimTags_n);
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
+GMSH_API void gmshModelOccAddPipe(const int * dimTags, const size_t dimTags_n, const int wireTag, int ** outDimTags, size_t * outDimTags_n, const char * trihedron, const int * numElements, const size_t numElements_n, const double * heights, const size_t heights_n, const int recombine, int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::vectorpair api_dimTags_(dimTags_n/2);
+    for(size_t i = 0; i < dimTags_n/2; ++i){
+      api_dimTags_[i].first = dimTags[i * 2 + 0];
+      api_dimTags_[i].second = dimTags[i * 2 + 1];
+    }
+    gmsh::vectorpair api_outDimTags_;
+    std::vector<int> api_numElements_(numElements, numElements + numElements_n);
+    std::vector<double> api_heights_(heights, heights + heights_n);
+    gmsh::model::occ::addPipe(api_dimTags_, wireTag, api_outDimTags_, trihedron, api_numElements_, api_heights_, recombine);
     vectorpair2intptr(api_outDimTags_, outDimTags, outDimTags_n);
   }
   catch(...){
@@ -4356,7 +4455,7 @@ GMSH_API void gmshModelOccRemoveAllDuplicates(int * ierr)
   }
 }
 
-GMSH_API void gmshModelOccHealShapes(int ** outDimTags, size_t * outDimTags_n, const int * dimTags, const size_t dimTags_n, const double tolerance, const int fixDegenerated, const int fixSmallEdges, const int fixSmallFaces, const int sewFaces, const int makeSolids, int * ierr)
+GMSH_API void gmshModelOccHealShapes(int ** outDimTags, size_t * outDimTags_n, const int * dimTags, const size_t dimTags_n, const double tolerance, const int fixDegenerated, const int fixSmallEdges, const int fixSmallFaces, const int sewFaces, const int makeSolids, const int fixTolerances, int * ierr)
 {
   if(ierr) *ierr = 0;
   try {
@@ -4366,7 +4465,7 @@ GMSH_API void gmshModelOccHealShapes(int ** outDimTags, size_t * outDimTags_n, c
       api_dimTags_[i].first = dimTags[i * 2 + 0];
       api_dimTags_[i].second = dimTags[i * 2 + 1];
     }
-    gmsh::model::occ::healShapes(api_outDimTags_, api_dimTags_, tolerance, fixDegenerated, fixSmallEdges, fixSmallFaces, sewFaces, makeSolids);
+    gmsh::model::occ::healShapes(api_outDimTags_, api_dimTags_, tolerance, fixDegenerated, fixSmallEdges, fixSmallFaces, sewFaces, makeSolids, fixTolerances);
     vectorpair2intptr(api_outDimTags_, outDimTags, outDimTags_n);
   }
   catch(...){
@@ -4551,6 +4650,19 @@ GMSH_API void gmshModelOccSynchronize(int * ierr)
   catch(...){
     if(ierr) *ierr = 1;
   }
+}
+
+GMSH_API int gmshModelOccIsSynchronized(int * ierr)
+{
+  int result_api_ = 0;
+  if(ierr) *ierr = 0;
+  try {
+    result_api_ = gmsh::model::occ::isSynchronized();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+  return result_api_;
 }
 
 GMSH_API void gmshModelOccMeshSetSize(const int * dimTags, const size_t dimTags_n, const double size, int * ierr)
@@ -4990,6 +5102,19 @@ GMSH_API void gmshModelDiscreteSynchronize(int * ierr)
   }
 }
 
+GMSH_API int gmshModelDiscreteIsSynchronized(int * ierr)
+{
+  int result_api_ = 0;
+  if(ierr) *ierr = 0;
+  try {
+    result_api_ = gmsh::model::discrete::isSynchronized();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+  return result_api_;
+}
+
 GMSH_API int gmshViewAdd(const char * name, const int tag, int * ierr)
 {
   int result_api_ = 0;
@@ -5362,6 +5487,18 @@ GMSH_API void gmshPluginSetNumber(const char * name, const char * option, const 
   }
 }
 
+GMSH_API void gmshPluginSetNumbers(const char * name, const char * option, const double * values, const size_t values_n, int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    std::vector<double> api_values_(values, values + values_n);
+    gmsh::plugin::setNumbers(name, option, api_values_);
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
 GMSH_API void gmshPluginSetString(const char * name, const char * option, const char * value, int * ierr)
 {
   if(ierr) *ierr = 0;
@@ -5402,6 +5539,17 @@ GMSH_API void gmshGraphicsDraw(int * ierr)
   if(ierr) *ierr = 0;
   try {
     gmsh::graphics::draw();
+  }
+  catch(...){
+    if(ierr) *ierr = 1;
+  }
+}
+
+GMSH_API void gmshGraphicsDrawInCurrentContext(const int width, const int height, const double scale, int * ierr)
+{
+  if(ierr) *ierr = 0;
+  try {
+    gmsh::graphics::drawInCurrentContext(width, height, scale);
   }
   catch(...){
     if(ierr) *ierr = 1;

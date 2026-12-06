@@ -41,6 +41,7 @@
 #include "Field.h"
 #include "BackgroundMesh.h"
 #include "HighOrder.h"
+#include "meshGRegion.h"
 #endif
 
 #if defined(HAVE_POST)
@@ -56,9 +57,7 @@
 #include "drawContext.h"
 #endif
 
-#if defined(HAVE_FLTK)
-#include "FlGui.h"
-#endif
+#include "GuiListener.h"
 
 #if defined(HAVE_POPPLER)
 #include "gmshPopplerWrapper.h"
@@ -175,6 +174,46 @@ struct doubleXstring{
   char *s;
 };
 
+#if defined(HAVE_DISCRETECAD)
+// the discrete CAD modeler, if it is the factory
+static DiscreteCAD_Internals *discreteFactory()
+{
+  return gmsh_yyfactory == "Discrete" ?
+    GModel::current()->getDiscreteCADInternals() : nullptr;
+}
+#endif
+
+// synchronize the CAD kernels that changed with the model: OpenCASCADE and
+// the discrete CAD modeler, then (unless geo is false) the built-in kernel
+static void syncCAD(bool geo = true)
+{
+  GModel *m = GModel::current();
+  if(m->getOCCInternals() && m->getOCCInternals()->getChanged())
+    m->getOCCInternals()->synchronize(m);
+  m->synchronizeDiscreteCADInternals();
+  if(geo && m->getGEOInternals()->getChanged())
+    m->getGEOInternals()->synchronize(m);
+}
+
+// the center of the sphere of a built-in surface filling: {-2, center} for
+// "In Sphere", or a single point (as "In Sphere" was parsed before)
+static int surfaceSphereCenter(List_T *constraints)
+{
+  double d;
+  int n = List_Nbr(constraints);
+  if(n == 2) {
+    List_Read(constraints, 0, &d);
+    if(d != -2) return -1;
+    List_Read(constraints, 1, &d);
+    return (int)d;
+  }
+  if(n == 1) {
+    List_Read(constraints, 0, &d);
+    return (int)d;
+  }
+  return -1;
+}
+
 %}
 
 %union {
@@ -237,7 +276,7 @@ struct doubleXstring{
 
 %type <d> FExpr FExpr_Single DefineStruct NameStruct_Arg GetForced_Default
 %type <d> LoopOptions
-%type <v> VExpr VExpr_Single CircleOptions TransfiniteType
+%type <v> VExpr VExpr_Single CircleOptions TransfiniteType ExtrudeUsing
 %type <i> NumericAffectation NumericIncrement BooleanOperator BooleanOption
 %type <i> PhysicalId_per_dim_entity GeoEntity GeoEntity123 GeoEntity12 GeoEntity012
 %type <i> TransfiniteArrangement RecombineAngle
@@ -278,6 +317,9 @@ struct doubleXstring{
 %left    '(' ')' '[' ']' '{' '}' '.' '#'
 %left    '~'
 %left    tSCOPE
+// (an extrusion followed by "Using" takes it as its pipe or offset)
+%nonassoc NOUSING
+%nonassoc tUsing
 
 %start All
 
@@ -304,10 +346,7 @@ GeoFormatItem :
       // synchronize with GModel before switching kernel
       if(GModel::current()->getGEOInternals()->getChanged())
         GModel::current()->getGEOInternals()->synchronize(GModel::current());
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       gmsh_yyfactory = $3;
       if(gmsh_yyfactory == "OpenCASCADE"){
         if(!GModel::current()->getOCCInternals())
@@ -343,12 +382,13 @@ GeoFormatItem :
   | Delete tEND { return 1; }
   | Colorify    { return 1; }
   | SetPartition{ return 1; }
-  // (with or without a semicolon too)
-  | Visibility  { }
+  // (with or without a semicolon too; without one, the next token has been
+  // read to tell: returning would lose it)
+  | Visibility  { if(yychar == YYEMPTY) return 1; }
   | Visibility tEND { return 1; }
-  | Extrude     { List_Delete($1); }
+  | Extrude     { List_Delete($1); if(yychar == YYEMPTY) return 1; }
   | Extrude tEND { List_Delete($1); return 1; }
-  | Boolean     { List_Delete($1); }
+  | Boolean     { List_Delete($1); if(yychar == YYEMPTY) return 1; }
   | Boolean tEND { List_Delete($1); return 1; }
   | BooleanShape{ return 1; }
   | Constraints { return 1; }
@@ -855,7 +895,6 @@ Affectation :
       List_Delete($8);
     }
 
-  //+++ TO FIX
   // lists of numbers with bracket notation
   | String__Index '[' FExpr ']' NumericAffectation FExpr tEND
     {
@@ -1176,17 +1215,27 @@ Affectation :
 
   // Plugins
 
-  | tPlugin '(' tSTRING ')' '.' tSTRING_Reserved tAFFECT FExpr tEND
+  | tPlugin '(' tSTRING ')' '.' tSTRING_Reserved tAFFECT ListOfDouble tEND
     {
 #if defined(HAVE_PLUGINS)
+      // a number, or a list of numbers for the options that take one
       try {
-	PluginManager::instance()->setPluginOption($3, $6, $8);
+        if(List_Nbr($8) == 1) {
+          double d;
+          List_Read($8, 0, &d);
+          PluginManager::instance()->setPluginOption($3, $6, d);
+        }
+        else {
+          std::vector<double> v(List_Nbr($8));
+          for(int i = 0; i < List_Nbr($8); i++) List_Read($8, i, &v[i]);
+          PluginManager::instance()->setPluginOption($3, $6, v);
+        }
       }
-      catch (...) {
-	yymsg(0, "Unknown option '%s' or plugin '%s'", $6, $3);
+      catch (const std::exception &e) {
+	yymsg(0, "%s", e.what());
       }
 #endif
-      Free($3); Free($6);
+      Free($3); Free($6); List_Delete($8);
     }
   | tPlugin '(' tSTRING ')' '.' tSTRING_Reserved tAFFECT StringExpr tEND
     {
@@ -1194,8 +1243,8 @@ Affectation :
       try {
 	PluginManager::instance()->setPluginOption($3, $6, $8);
       }
-      catch (...) {
-	yymsg(0, "Unknown option '%s' or plugin '%s'", $6, $3);
+      catch (const std::exception &e) {
+	yymsg(0, "%s", e.what());
       }
 #endif
       Free($3); Free($6); Free($8);
@@ -1519,8 +1568,10 @@ SurfaceConstraints :
     }
   | tIn tSphere '{' FExpr '}'
     {
-      $$ = List_Create(1, 1, sizeof(double));
-      double p = $4;
+      // {-2, center}
+      $$ = List_Create(2, 1, sizeof(double));
+      double t = -2, p = $4;
+      List_Add($$, &t);
       List_Add($$, &p);
     }
   | tUsing tPoint '{' RecursiveListOfDouble '}'
@@ -1813,7 +1864,11 @@ Shape :
       int num = (int)$4;
       std::vector<int> tags; ListOfDouble2Vector($7, tags);
       bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+      // ("Loop" is not a keyword, so that it can be the name of a variable)
+      if(strcmp($2, "Loop")){
+        yymsg(0, "Unknown command 'Curve %s' ('Curve Loop' expected)", $2);
+      }
+      else if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         r = GModel::current()->getOCCInternals()->addCurveLoop(num, tags);
       }
       else{
@@ -1853,7 +1908,11 @@ Shape :
         else{
           std::vector<int> constraints; ListOfDouble2Vector($7, constraints);
           std::vector<int> points, surfaces, continuity;
-          if(constraints.size() >= 3 && constraints[0] < 0){
+          if(constraints.size() == 2 && constraints[0] == -2){
+            yymsg(1, "In Sphere is only available with the built-in kernel: "
+                  "ignored");
+          }
+          else if(constraints.size() >= 3 && constraints[0] < 0){
             // {-1, type, ent, type, ent, ...}
             for(std::size_t i = 2; i < constraints.size(); i+=2){
               int type = constraints[i - 1];
@@ -1877,11 +1936,7 @@ Shape :
         }
       }
       else{
-        int sphereCenter = -1;
-        if(List_Nbr($7) == 1){
-          double d; List_Read($7, 0, &d);
-          sphereCenter = (int)d;
-        }
+        int sphereCenter = surfaceSphereCenter($7);
         r = GModel::current()->getGEOInternals()->addSurfaceFilling
           (num, wires, sphereCenter);
       }
@@ -1896,11 +1951,7 @@ Shape :
       yymsg(2, "'Ruled Surface' command is deprecated: use 'Surface' instead");
       int num = (int)$4;
       std::vector<int> wires; ListOfDouble2Vector($7, wires);
-      int sphereCenter = -1;
-      if(List_Nbr($8) == 1){
-        double d; List_Read($8, 0, &d);
-        sphereCenter = (int)d;
-      }
+      int sphereCenter = surfaceSphereCenter($8);
       bool r = GModel::current()->getGEOInternals()->addSurfaceFilling
         (num, wires, sphereCenter);
       if(!r) yymsg(0, "Could not add surface");
@@ -1986,10 +2037,9 @@ Shape :
             (num, param[0], param[1], param[2], param[3], a1, a2, a3);
         }
 #if defined(HAVE_DISCRETECAD)
-        else if(gmsh_yyfactory == "Discrete" &&
-                GModel::current()->getDiscreteCADInternals()){
+        else if(DiscreteCAD_Internals *d = discreteFactory()){
           if(param.size() == 4)
-            r = GModel::current()->getDiscreteCADInternals()->addSphere
+            r = d->addSphere
               (num, param[0], param[1], param[2], param[3], -1.);
           else
             yymsg(0, "Sphere requires 4 parameters with the Discrete geometry kernel");
@@ -2041,10 +2091,9 @@ Shape :
         }
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         if(param.size() == 6)
-          r = GModel::current()->getDiscreteCADInternals()->addBox
+          r = d->addBox
             (num, param[0], param[1], param[2], param[3], param[4], param[5]);
         else
           yymsg(0, "Box requires 6 parameters with the Discrete geometry kernel");
@@ -2074,10 +2123,9 @@ Shape :
         }
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         if(param.size() == 5)
-          r = GModel::current()->getDiscreteCADInternals()->addTorus
+          r = d->addTorus
             (num, param[0], param[1], param[2], param[3], param[4],
              std::vector<double>(), -1.);
         else
@@ -2108,10 +2156,9 @@ Shape :
         }
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         if(param.size() == 5)
-          r = GModel::current()->getDiscreteCADInternals()->addRectangle
+          r = d->addRectangle
             (num, param[0], param[1], param[2], param[3], param[4]);
         else
           yymsg(0, "Rectangle requires 5 parameters with the Discrete geometry kernel");
@@ -2141,10 +2188,9 @@ Shape :
         }
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         if(param.size() == 4 || param.size() == 5)
-          r = GModel::current()->getDiscreteCADInternals()->addDisk
+          r = d->addDisk
             (num, param[0], param[1], param[2], param[3],
              param.size() == 5 ? param[4] : param[3], std::vector<double>(),
              std::vector<double>(), -1.);
@@ -2177,10 +2223,9 @@ Shape :
         }
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         if(param.size() == 7)
-          r = GModel::current()->getDiscreteCADInternals()->addCylinder
+          r = d->addCylinder
             (num, param[0], param[1], param[2], param[3], param[4], param[5],
              param[6], -1.);
         else
@@ -2212,10 +2257,9 @@ Shape :
         }
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         if(param.size() == 8)
-          r = GModel::current()->getDiscreteCADInternals()->addCone
+          r = d->addCone
             (num, param[0], param[1], param[2], param[3], param[4], param[5],
              param[6], param[7], -1.);
         else
@@ -2285,7 +2329,10 @@ Shape :
       int num = (int)$4;
       std::vector<int> tags; ListOfDouble2Vector($7, tags);
       bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+      if(strcmp($2, "Loop")){
+        yymsg(0, "Unknown command 'Surface %s' ('Surface Loop' expected)", $2);
+      }
+      else if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         r = GModel::current()->getOCCInternals()->addSurfaceLoop(num, tags, $8);
       }
       else{
@@ -2658,12 +2705,7 @@ Transform :
         // boundary operations are performed directly on GModel, which enables
         // to compute the boundary of hybrid CAD models; this also automatically
         // binds all boundary entities for OCC models
-        if(GModel::current()->getOCCInternals() &&
-           GModel::current()->getOCCInternals()->getChanged())
-          GModel::current()->getOCCInternals()->synchronize(GModel::current());
-        GModel::current()->synchronizeDiscreteCADInternals();
-        if(GModel::current()->getGEOInternals()->getChanged())
-          GModel::current()->getGEOInternals()->synchronize(GModel::current());
+        syncCAD();
         bool combined = (action == "CombinedBoundary" ||
                          action == "OrientedCombinedBoundary");
         bool oriented = (action == "OrientedBoundary" ||
@@ -2785,7 +2827,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -2825,7 +2867,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -2866,7 +2908,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -2895,11 +2937,10 @@ Delete :
           GModel::current()->getOCCInternals()->synchronize(GModel::current());
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
-        GModel::current()->getDiscreteCADInternals()->remove(dimTags);
-        changed = GModel::current()->getDiscreteCADInternals()->getChanged();
-        if(changed) GModel::current()->synchronizeDiscreteCADInternals();
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
+        d->remove(dimTags);
+        changed = d->getChanged();
+        GModel::current()->synchronizeDiscreteCADInternals();
       }
 #endif
       else{
@@ -2928,11 +2969,10 @@ Delete :
           GModel::current()->getOCCInternals()->synchronize(GModel::current());
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
-        GModel::current()->getDiscreteCADInternals()->remove(dimTags, true);
-        changed = GModel::current()->getDiscreteCADInternals()->getChanged();
-        if(changed) GModel::current()->synchronizeDiscreteCADInternals();
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
+        d->remove(dimTags, true);
+        changed = d->getChanged();
+        GModel::current()->synchronizeDiscreteCADInternals();
       }
 #endif
       else{
@@ -3145,34 +3185,19 @@ Command :
 	// make sure we have the latest data from CAD internals in GModel (fixes
 	// bug where we would have no geometry in the picture if the print
 	// command is in the same file as the geometry)
-        if(GModel::current()->getOCCInternals() &&
-           GModel::current()->getOCCInternals()->getChanged())
-          GModel::current()->getOCCInternals()->synchronize(GModel::current());
-        GModel::current()->synchronizeDiscreteCADInternals();
-        if(GModel::current()->getGEOInternals()->getChanged())
-          GModel::current()->getGEOInternals()->synchronize(GModel::current());
+        syncCAD();
         std::string tmp = FixRelativePath(gmsh_yyname, $2);
 	CreateOutputFile(tmp, CTX::instance()->print.fileFormat);
       }
       else if(!strcmp($1, "Save")){
-        if(GModel::current()->getOCCInternals() &&
-           GModel::current()->getOCCInternals()->getChanged())
-          GModel::current()->getOCCInternals()->synchronize(GModel::current());
-        GModel::current()->synchronizeDiscreteCADInternals();
-        if(GModel::current()->getGEOInternals()->getChanged())
-          GModel::current()->getGEOInternals()->synchronize(GModel::current());
+        syncCAD();
         std::string tmp = FixRelativePath(gmsh_yyname, $2);
 	CreateOutputFile(tmp, CTX::instance()->mesh.fileFormat);
       }
       else if(!strcmp($1, "Merge") || !strcmp($1, "MergeWithBoundingBox")){
 	// sync CAD internals here, so that if we e.g. import a STEP file, we
         // have the correct entity tags and the numberings don't clash
-        if(GModel::current()->getOCCInternals() &&
-           GModel::current()->getOCCInternals()->getChanged())
-          GModel::current()->getOCCInternals()->synchronize(GModel::current());
-        GModel::current()->synchronizeDiscreteCADInternals();
-        if(GModel::current()->getGEOInternals()->getChanged())
-          GModel::current()->getGEOInternals()->synchronize(GModel::current());
+        syncCAD();
         std::string tmp = FixRelativePath(gmsh_yyname, $2);
         MergeFile(tmp, true);
       }
@@ -3268,20 +3293,14 @@ Command :
       }
       else if(!strcmp($1, "Mesh")) {
         // part of the operation reading the script, which may hold the lock
-        if(GModel::current()->getOCCInternals() &&
-           GModel::current()->getOCCInternals()->getChanged())
-          GModel::current()->getOCCInternals()->synchronize(GModel::current());
-        GModel::current()->synchronizeDiscreteCADInternals();
-        if(GModel::current()->getGEOInternals()->getChanged())
-          GModel::current()->getGEOInternals()->synchronize(GModel::current());
+        syncCAD();
 	GModel::current()->mesh((int)$2, true);
       }
       else if(!strcmp($1, "SetOrder")) {
-#if defined(HAVE_MESH)
-        SetOrderN(GModel::current(), $2, CTX::instance()->mesh.secondOrderLinear,
-                  CTX::instance()->mesh.secondOrderIncomplete,
-                  CTX::instance()->mesh.meshOnlyVisible);
-#endif
+        // (as the API: also fixes periodic meshes and renumbers)
+        GModel::current()->setOrderN($2, CTX::instance()->mesh.secondOrderLinear,
+                                     CTX::instance()->mesh.secondOrderIncomplete,
+                                     CTX::instance()->mesh.meshOnlyVisible);
       }
       else if(!strcmp($1, "PartitionMesh")) {
         GModel::current()->partitionMesh($2);
@@ -3290,19 +3309,13 @@ Command :
         GModel::current()->createOverlaps($2);
       }
       else if(!strcmp($1, "SetCurrentWindow")) {
-#if defined(HAVE_FLTK)
-        if(FlGui::available()) FlGui::instance()->setCurrentOpenglWindow((int)$2);
-#endif
+        Gui()->setCurrentWindow((int)$2);
       }
       else if(!strcmp($1, "SplitCurrentWindowHorizontal")) {
-#if defined(HAVE_FLTK)
-        if(FlGui::available()) FlGui::instance()->splitCurrentOpenglWindow('h', $2);
-#endif
+        Gui()->splitCurrentWindow('h', $2);
       }
       else if(!strcmp($1, "SplitCurrentWindowVertical")) {
-#if defined(HAVE_FLTK)
-        if(FlGui::available()) FlGui::instance()->splitCurrentOpenglWindow('v', $2);
-#endif
+        Gui()->splitCurrentWindow('v', $2);
       }
       else {
 	yymsg(0, "Unknown command '%s'", $1);
@@ -3311,9 +3324,7 @@ Command :
     }
   | tUnsplitWindow tEND
     {
-#if defined(HAVE_FLTK)
-      if(FlGui::available()) FlGui::instance()->splitCurrentOpenglWindow('u');
-#endif
+      Gui()->splitCurrentWindow('u', 0.5);
     }
   | tPlugin '(' tSTRING ')' '.' tSTRING tEND
      {
@@ -3388,12 +3399,7 @@ Command :
    | tBoundingBox tEND
     {
       CTX::instance()->forcedBBox = 0;
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       SetBoundingBox();
     }
    | tBoundingBox '{' FExpr ',' FExpr ',' FExpr ',' FExpr ',' FExpr ',' FExpr '}' tEND
@@ -3471,12 +3477,7 @@ Command :
     }
    | tRefineMesh tEND
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       GModel::current()->refineMesh(CTX::instance()->mesh.secondOrderLinear,
                                     CTX::instance()->mesh.algoSubdivide == 1,
                                     CTX::instance()->mesh.algoSubdivide == 2,
@@ -3484,12 +3485,7 @@ Command :
     }
    | tRecombineMesh tEND
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       GModel::current()->recombineMesh();
     }
   | tTransformMesh '{' RecursiveListOfDouble '}' tEND
@@ -3906,17 +3902,66 @@ Extrude :
       extr.mesh.QuadToTri = NO_QUADTRI;
       extr.mesh.ScaleLast = false;
     }
-                       ExtrudeParameters '}'
+                       ExtrudeParameters '}' ExtrudeUsing
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($3, inDimTags);
       bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+      std::vector<int> regions, sources;
+      for(auto &dt : inDimTags) {
+        if(dt.first == 3) regions.push_back(dt.second);
+        else if(dt.first == 2) sources.push_back(dt.second);
+      }
+      if($7[0] == 0 && !regions.empty()){
+        // volumes: mesh by extrusion those that are sweeps of one of their
+        // surfaces, from the given surfaces if they can be
+        syncCAD();
+        std::vector<int> n, tags;
+        std::vector<double> h;
+        if(extr.mesh.ExtrudeMesh) {
+          n = extr.mesh.NbElmLayer;
+          h = extr.mesh.hLayer;
+        }
+        tags = GModel::current()->addAutomaticExtrusionConstraints
+          (regions, sources, n, h, extr.mesh.Recombine);
+        for(auto t : tags) outDimTags.push_back(std::make_pair(3, t));
+      }
+      else if($7[0] == 1 || $7[0] == 2){ // pipe or offset, with extruded meshes
+        if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+          if($7[0] == 1)
+            r = GModel::current()->getOCCInternals()->addPipe
+              (inDimTags, (int)$7[1], outDimTags, "", &extr);
+          else
+            r = GModel::current()->getOCCInternals()->offset
+              (inDimTags, $7[1], outDimTags, &extr);
+        }
+        else{
+          yymsg(0, "%s only available with OpenCASCADE geometry kernel",
+                $7[0] == 1 ? "Pipe" : "Offset");
+        }
+      }
+      else if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         yymsg(0, "Boundary layer extrusion not available with OpenCASCADE geometry kernel");
       }
       else{
         r = GModel::current()->getGEOInternals()->boundaryLayer
           (inDimTags, outDimTags, &extr);
+      }
+      if(!r) yymsg(0, "Could not extrude shapes");
+      $$ = $3;
+      List_Reset($$);
+      VectorOfPairs2ListOfShapes(outDimTags, $$);
+    }
+  | tExtrude '{' ListOfShapes '}' tUsing tNormal '{' FExpr '}'
+    {
+      std::vector<std::pair<int, int> > inDimTags, outDimTags;
+      ListOfShapes2VectorOfPairs($3, inDimTags);
+      bool r = true;
+      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+        r = GModel::current()->getOCCInternals()->offset(inDimTags, $8, outDimTags);
+      }
+      else{
+        yymsg(0, "Offset only available with OpenCASCADE geometry kernel");
       }
       if(!r) yymsg(0, "Could not extrude shapes");
       $$ = $3;
@@ -3989,14 +4034,13 @@ Extrude :
         VectorOfPairs2ListOfShapes(outDimTags, $$);
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         std::vector<int> regions, edges;
         ListOfDouble2Vector($3, regions); ListOfDouble2Vector($6, edges);
         std::vector<double> radii;
         ListOfDouble2Vector($9, radii);
         std::vector<std::pair<int, int> > outDimTags;
-        r = GModel::current()->getDiscreteCADInternals()->fillet
+        r = d->fillet
           (regions, edges, radii, outDimTags, true);
         VectorOfPairs2ListOfShapes(outDimTags, $$);
       }
@@ -4034,6 +4078,22 @@ Extrude :
       List_Delete($6);
       List_Delete($9);
       List_Delete($12);
+    }
+;
+
+ExtrudeUsing :
+    // nothing: boundary layer
+    %prec NOUSING
+    {
+      $$[0] = 0.; $$[1] = 0.;
+    }
+  | tUsing tWire '{' FExpr '}'
+    {
+      $$[0] = 1.; $$[1] = $4;
+    }
+  | tUsing tNormal '{' FExpr '}'
+    {
+      $$[0] = 2.; $$[1] = $4;
     }
 ;
 
@@ -4162,8 +4222,7 @@ Boolean :
         VectorOfPairs2ListOfShapes(out, $$);
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         std::vector<std::pair<int, int > > object, tool, out;
         std::vector<std::vector<std::pair<int, int > > > outMap;
         ListOfShapes2VectorOfPairs($3, object);
@@ -4175,7 +4234,7 @@ Boolean :
           yymsg(0, "BooleanSection not available with the Discrete geometry "
                 "kernel");
         else
-          r = GModel::current()->getDiscreteCADInternals()->booleanOperation
+          r = d->booleanOperation
             ($1, object, tool, out, outMap, -1, $4, $8);
         VectorOfPairs2ListOfShapes(out, $$);
       }
@@ -4263,8 +4322,7 @@ BooleanShape :
           ((int)$3, (OCC_Internals::BooleanOperator)$1, object, tool, out, outMap, $8, $12);
       }
 #if defined(HAVE_DISCRETECAD)
-      else if(gmsh_yyfactory == "Discrete" &&
-              GModel::current()->getDiscreteCADInternals()){
+      else if(DiscreteCAD_Internals *d = discreteFactory()){
         std::vector<std::pair<int, int> > object, tool, out;
         std::vector<std::vector<std::pair<int, int > > > outMap;
         ListOfShapes2VectorOfPairs($7, object);
@@ -4276,7 +4334,7 @@ BooleanShape :
           yymsg(0, "BooleanSection not available with the Discrete geometry "
                 "kernel");
         else
-          r = GModel::current()->getDiscreteCADInternals()->booleanOperation
+          r = d->booleanOperation
             ($1, object, tool, out, outMap, (int)$3, $8, $12);
       }
 #endif
@@ -4293,24 +4351,9 @@ TransfiniteType :
     }
   | tUsing tSTRING FExpr
     {
-      if(!strcmp($2, "Progression") || !strcmp($2, "Power"))
-        $$[0] = 1.;
-      else if(!strcmp($2, "Bump"))
-        $$[0] = 2.;
-      else if(!strcmp($2, "Beta"))
-        $$[0] = 3.;
-      else if(!strcmp($2, "Progression_HWall"))
-        $$[0] = 5.;
-      else if(!strcmp($2, "Bump_HWall"))
-        $$[0] = 6.;
-      else if(!strcmp($2, "Beta_HWall"))
-        $$[0] = 7.;
-      else if(!strcmp($2, "Beta_Symmetrical"))
-        $$[0] = 8.;
-      else if(!strcmp($2, "Beta_Symmetrical_HWall"))
-        $$[0] = 9.;
-      else{
-        yymsg(0, "Unknown transfinite mesh type");
+      $$[0] = transfiniteCurveType($2);
+      if(!$$[0]){
+        yymsg(0, "Unknown transfinite mesh type '%s'", $2);
         $$[0] = 1.;
       }
       $$[1] = $3;
@@ -4414,10 +4457,7 @@ Constraints :
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       int type = (int)$6[0];
       double coef = $6[1];
       int npoints = ((int)$5 < 2) ? 2 : (int)$5;
@@ -4437,17 +4477,21 @@ Constraints :
           double d;
           List_Read($3, i, &d);
           int j = (int)fabs(d);
+          bool found = false;
           for(int sig = -1; sig <= 1; sig += 2){
-            GModel::current()->getGEOInternals()->setTransfiniteLine
-              (sig * j, npoints, type * gmsh_sign(d), coef);
+            if(GModel::current()->getGEOInternals()->setTransfiniteLine
+               (sig * j, npoints, type * gmsh_sign(d), coef))
+              found = true;
             GEdge *ge = GModel::current()->getEdgeByTag(sig * j);
             if(ge){
+              found = true;
               ge->meshAttributes.method = MESH_TRANSFINITE;
               ge->meshAttributes.nbPointsTransfinite = npoints;
               ge->meshAttributes.typeTransfinite = type * gmsh_sign(d);
               ge->meshAttributes.coeffTransfinite = coef;
             }
           }
+          if(!found) yymsg(1, "Unknown curve %d", j);
         }
         List_Delete($3);
       }
@@ -4456,10 +4500,7 @@ Constraints :
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       std::vector<int> corners; ListOfDouble2Vector($4, corners);
       if(!$3){
         GModel::current()->getGEOInternals()->setTransfiniteSurface(0, $5, corners);
@@ -4474,8 +4515,10 @@ Constraints :
           double d;
           List_Read($3, i, &d);
           int tag = (int)d;
-          GModel::current()->getGEOInternals()->setTransfiniteSurface(tag, $5, corners);
+          bool found = GModel::current()->getGEOInternals()->setTransfiniteSurface
+            (tag, $5, corners);
           GFace *gf = GModel::current()->getFaceByTag(tag);
+          if(!gf && !found) yymsg(1, "Unknown surface %d", tag);
           if(gf){
             gf->meshAttributes.method = MESH_TRANSFINITE;
             gf->meshAttributes.transfiniteArrangement = $5;
@@ -4502,10 +4545,7 @@ Constraints :
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       std::vector<int> corners; ListOfDouble2Vector($4, corners);
       if(!$3){
         GModel::current()->getGEOInternals()->setTransfiniteVolume(0, corners);
@@ -4519,8 +4559,10 @@ Constraints :
           double d;
           List_Read($3, i, &d);
           int tag = (int)d;
-          GModel::current()->getGEOInternals()->setTransfiniteVolume(tag, corners);
+          bool found = GModel::current()->getGEOInternals()->setTransfiniteVolume
+            (tag, corners);
           GRegion *gr = GModel::current()->getRegionByTag(tag);
+          if(!gr && !found) yymsg(1, "Unknown volume %d", tag);
           if(gr){
             gr->meshAttributes.method = MESH_TRANSFINITE;
             gr->meshAttributes.corners.clear();
@@ -4539,14 +4581,31 @@ Constraints :
       }
       List_Delete($4);
     }
+  | tTransfinite '{' ListOfShapes '}' TransfiniteCorners tEND
+    {
+      // automatic constraints on the 4-sided surfaces of the entities (of the
+      // whole model if none) and on the 6-sided volumes, with the corner angle
+      // and the recombination given after the braces
+      std::vector<std::pair<int, int> > dimTags;
+      ListOfShapes2VectorOfPairs($3, dimTags);
+      double angle = 2.35, recombine = 1.;
+      if(List_Nbr($5) > 0) List_Read($5, 0, &angle);
+      if(List_Nbr($5) > 1) List_Read($5, 1, &recombine);
+      syncCAD();
+#if defined(HAVE_MESH)
+      MeshSetTransfiniteAutomatic(GModel::current(), dimTags, angle,
+                                  recombine != 0.);
+#else
+      yymsg(0, "Automatic transfinite constraints require the mesh module");
+#endif
+      List_Delete($3);
+      List_Delete($5);
+    }
   | tTransfQuadTri ListOfDoubleOrAll tEND
     {
       // transfinite constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       if(!$2){
         GModel::current()->getGEOInternals()->setTransfiniteVolumeQuadTri(0);
         for(GModel::riter it = GModel::current()->firstRegion();
@@ -4587,10 +4646,7 @@ Constraints :
     {
       // mesh algorithm constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       for(int i = 0; i < List_Nbr($4); i++){
         double d;
         List_Read($4, i, &d);
@@ -4605,10 +4661,7 @@ Constraints :
     {
       // mesh size from boundary onstraints are stored in GEO internals in
       // addition to GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       for(int i = 0; i < List_Nbr($4); i++){
         double d;
         List_Read($4, i, &d);
@@ -4623,10 +4676,7 @@ Constraints :
     {
       // recombine constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       if(!$3){
         GModel::current()->getGEOInternals()->setRecombine(2, 0, $4);
         for(GModel::fiter it = GModel::current()->firstFace();
@@ -4654,10 +4704,7 @@ Constraints :
     {
       // recombine constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       if(!$3){
         GModel::current()->getGEOInternals()->setRecombine(3, 0, 0.);
         for(GModel::riter it = GModel::current()->firstRegion();
@@ -4681,10 +4728,7 @@ Constraints :
     {
       // smoothing constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       if(!$3){
         GModel::current()->getGEOInternals()->setSmoothing(0, (int)$5);
         for(GModel::fiter it = GModel::current()->firstFace();
@@ -4906,10 +4950,7 @@ Constraints :
     {
       // reverse mesh constraints are stored in GEO internals in addition to
       // GModel, as they can be copied around during GEO operations
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
+      syncCAD(false);
       if(!$3){
         GModel::current()->getGEOInternals()->setReverseMesh($2, 0);
         switch ($2) {
@@ -4953,12 +4994,7 @@ Constraints :
     }
   | tRelocateMesh GeoEntity012 ListOfDoubleOrAll tEND
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       if(!$3){
         switch ($2) {
         case 0:
@@ -5008,12 +5044,7 @@ Constraints :
     }
   | tReorientMesh tVolume ListOfDouble tEND
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       for(int i = 0; i < List_Nbr($3); i++){
         double d;
         List_Read($3, i, &d);
@@ -5116,7 +5147,8 @@ Coherence :
            CTX::instance()->geom.occFixSmallEdges,
            CTX::instance()->geom.occFixSmallFaces,
            CTX::instance()->geom.occSewFaces,
-           CTX::instance()->geom.occMakeSolids);
+           CTX::instance()->geom.occMakeSolids,
+           CTX::instance()->geom.occFixTolerances);
       }
 #if defined(HAVE_DISCRETECAD)
       else if(gmsh_yyfactory == "Discrete" &&
@@ -5171,7 +5203,8 @@ Coherence :
            CTX::instance()->geom.occFixSmallEdges,
            CTX::instance()->geom.occFixSmallFaces,
            CTX::instance()->geom.occSewFaces,
-           CTX::instance()->geom.occMakeSolids);
+           CTX::instance()->geom.occMakeSolids,
+           CTX::instance()->geom.occFixTolerances);
       }
 #if defined(HAVE_DISCRETECAD)
       else if(gmsh_yyfactory == "Discrete" &&
@@ -5318,7 +5351,7 @@ FExpr :
   | tMin    LP FExpr ',' FExpr RP  { $$ = std::min($3, $5); }
 ;
 
-// FIXME: add +=, -=, *= et /=
+// FIXME: add +=, -=, *= and /=
 
 FExpr_Single :
 
@@ -5365,12 +5398,10 @@ FExpr_Single :
       $$ = treat_Struct_FullName_Float($1.char1, $1.char2);
     }
   | String__Index '[' FExpr ']'
-    //  | Struct_FullName '[' FExpr ']'
     {
       $$ = treat_Struct_FullName_Float(nullptr, $1, 2, (int)$3);
     }
   | String__Index '(' FExpr ')'
-    //  | Struct_FullName '(' FExpr ')'
     {
       $$ = treat_Struct_FullName_Float(nullptr, $1, 2, (int)$3);
     }
@@ -5820,7 +5851,7 @@ FExpr_Multi :
   | FExpr tDOTS FExpr tDOTS FExpr
     {
       $$ = List_Create(2, 1, sizeof(double));
-      if(!$5){  //|| ($1 < $3 && $5 < 0) || ($1 > $3 && $5 > 0)
+      if(!$5){
         yymsg(0, "Wrong increment in '%g:%g:%g'", $1, $3, $5);
       }
       else
@@ -5956,12 +5987,7 @@ FExpr_Multi :
     }
    | tParametric tBoundingBox GeoEntity12 '{' FExpr '}'
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       $$ = List_Create(9, 1, sizeof(double));
       GEntity *entity = GModel::current()->getEntityByTag($3, (int)$5);
       if(!entity) {
@@ -5987,12 +6013,7 @@ FExpr_Multi :
     }
   | tNormal tSurface '{' FExpr '}' tParametric '{' FExpr ',' FExpr '}'
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       $$ = List_Create(9, 1, sizeof(double));
       int tag = (int)$4;
       GFace *gf = GModel::current()->getFaceByTag(tag);
@@ -6011,12 +6032,7 @@ FExpr_Multi :
 
   | tCurvature tSurface '{' FExpr '}' tParametric '{' FExpr ',' FExpr '}'
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       $$ = List_Create(9, 1, sizeof(double));
       int tag = (int)$4;
       GFace *gf = GModel::current()->getFaceByTag(tag);
@@ -6032,12 +6048,7 @@ FExpr_Multi :
 
   | tCurvature tCurve '{' FExpr '}' tParametric '{' FExpr '}'
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       $$ = List_Create(9, 1, sizeof(double));
       int tag = (int)$4;
       GEdge *ge = GModel::current()->getEdgeByTag(tag);
@@ -6052,12 +6063,7 @@ FExpr_Multi :
 
   | tParametric tPoint '{' FExpr '}' tIn tSurface '{' FExpr '}'
     {
-      if(GModel::current()->getOCCInternals() &&
-         GModel::current()->getOCCInternals()->getChanged())
-        GModel::current()->getOCCInternals()->synchronize(GModel::current());
-      GModel::current()->synchronizeDiscreteCADInternals();
-      if(GModel::current()->getGEOInternals()->getChanged())
-        GModel::current()->getGEOInternals()->synchronize(GModel::current());
+      syncCAD();
       $$ = List_Create(9, 1, sizeof(double));
       GVertex *gv = GModel::current()->getVertexByTag((int)$4);
       GFace *gf = GModel::current()->getFaceByTag((int)$9);
@@ -7129,11 +7135,10 @@ void DiscreteShapeFromFile(const char *fileName, double angle,
                            List_T *shapes)
 {
 #if defined(HAVE_DISCRETECAD)
-  if(gmsh_yyfactory == "Discrete" &&
-     GModel::current()->getDiscreteCADInternals()){
+  if(DiscreteCAD_Internals *d = discreteFactory()){
     std::vector<std::pair<int, int> > out;
     std::string tmp = FixRelativePath(gmsh_yyname, fileName);
-    if(!GModel::current()->getDiscreteCADInternals()->importShapes
+    if(!d->importShapes
        (tmp, angle, curveAngle, tolerance, out))
       yymsg(0, "Could not import shape");
     VectorOfPairs2ListOfShapes(out, shapes);
@@ -7260,12 +7265,7 @@ void yymsg(int level, const char *fmt, ...)
 void addPeriodicFace(int iTarget, int iSource,
                      const std::vector<double>& affineTransform)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   GFace *target = GModel::current()->getFaceByTag(std::abs(iTarget));
   GFace *source = GModel::current()->getFaceByTag(std::abs(iSource));
@@ -7280,12 +7280,7 @@ void addPeriodicFace(int iTarget, int iSource,
 void addPeriodicFace(int iTarget, int iSource,
                      const std::map<int,int>& edgeCounterparts)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   Msg::Info("Encoding periodic connection between %d and %d", iTarget, iSource);
   for(auto sIter = edgeCounterparts.begin(); sIter != edgeCounterparts.end();
@@ -7306,12 +7301,7 @@ void addPeriodicFace(int iTarget, int iSource,
 void addPeriodicEdge(int iTarget,int iSource,
                      const std::vector<double>& affineTransform)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   GEdge *target = GModel::current()->getEdgeByTag(std::abs(iTarget));
   GEdge *source = GModel::current()->getEdgeByTag(std::abs(iSource));
@@ -7368,12 +7358,7 @@ void computeAffineTransformation(SPoint3& origin, SPoint3& axis,
 
 void addEmbedded(int dim, std::vector<int> tags, int dim2, int tag2)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   if(dim2 == 2){
     GFace *gf = GModel::current()->getFaceByTag(tag2);
@@ -7433,12 +7418,7 @@ void addEmbedded(int dim, std::vector<int> tags, int dim2, int tag2)
 void removeEmbedded(const std::vector<std::pair<int, int> > &dimTags,
                     int rdim)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   for(std::size_t i = 0; i < dimTags.size(); i++){
     int dim = dimTags[i].first, tag = dimTags[i].second;
@@ -7466,12 +7446,7 @@ void removeEmbedded(const std::vector<std::pair<int, int> > &dimTags,
 
 void getAllElementaryTags(int dim, List_T *out)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   std::vector<GEntity*> entities;
   GModel::current()->getEntities(entities, dim);
@@ -7483,12 +7458,7 @@ void getAllElementaryTags(int dim, List_T *out)
 
 void getAllPhysicalTags(int dim, List_T *out)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   std::map<int, std::vector<GEntity*> > groups;
   GModel::current()->getPhysicalGroups(dim, groups);
@@ -7500,12 +7470,7 @@ void getAllPhysicalTags(int dim, List_T *out)
 
 void getElementaryTagsForPhysicalGroups(int dim, List_T *in, List_T *out)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   std::map<int, std::vector<GEntity*> > groups;
   GModel::current()->getPhysicalGroups(dim, groups);
@@ -7524,12 +7489,7 @@ void getElementaryTagsForPhysicalGroups(int dim, List_T *in, List_T *out)
 
 void getElementaryTagsForPhysicalNames(int dim, List_T *in, List_T *out)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   List_T *tags = List_Create(10, 10, sizeof(double));
   for(int i = 0; i < List_Nbr(in); i++){
@@ -7549,12 +7509,7 @@ void getElementaryTagsForPhysicalNames(int dim, List_T *in, List_T *out)
 void getElementaryTagsInBoundingBox(int dim, double x1, double y1, double z1,
                                     double x2, double y2, double z2, List_T *out)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   SBoundingBox3d box(x1, y1, z1, x2, y2, z2);
   std::vector<GEntity*> entities;
@@ -7567,12 +7522,7 @@ void getElementaryTagsInBoundingBox(int dim, double x1, double y1, double z1,
 
 void getParentTags(int dim, List_T *in, List_T *out)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   for(int i = 0; i < List_Nbr(in); i++){
     double num;
@@ -7590,12 +7540,7 @@ void getParentTags(int dim, List_T *in, List_T *out)
 
 void getBoundingBox(int dim, List_T *in, List_T *out)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   SBoundingBox3d box;
   for(int i = 0; i < List_Nbr(in); i++){
@@ -7614,12 +7559,7 @@ void getBoundingBox(int dim, List_T *in, List_T *out)
 
 void setVisibility(int dim, int visible, bool recursive)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   std::vector<GEntity*> entities;
   GModel::current()->getEntities(entities, dim);
@@ -7631,12 +7571,7 @@ void setVisibility(int dim, int visible, bool recursive)
 void setVisibility(const std::vector<std::pair<int, int> > &dimTags,
                    int visible, bool recursive)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   for(std::size_t i = 0; i < dimTags.size(); i++){
     GEntity *ge = GModel::current()->getEntityByTag
@@ -7648,12 +7583,7 @@ void setVisibility(const std::vector<std::pair<int, int> > &dimTags,
 void setColor(const std::vector<std::pair<int, int> > &dimTags,
               unsigned int val, bool recursive)
 {
-  if(GModel::current()->getOCCInternals() &&
-     GModel::current()->getOCCInternals()->getChanged())
-    GModel::current()->getOCCInternals()->synchronize(GModel::current());
-  GModel::current()->synchronizeDiscreteCADInternals();
-  if(GModel::current()->getGEOInternals()->getChanged())
-    GModel::current()->getGEOInternals()->synchronize(GModel::current());
+  syncCAD();
 
   for(std::size_t i = 0; i < dimTags.size(); i++){
     GEntity *ge = GModel::current()->getEntityByTag
@@ -7838,7 +7768,7 @@ char* treat_Struct_FullName_dot_tSTRING_String
 {
   std::string string_default(val_default? val_default : std::string(""));
   const std::string * out = nullptr;
-  std::string out_tmp; // PD: we should avoid that -> StringOption() to be changed
+  std::string out_tmp; // we should avoid that -> StringOption() to be changed
   std::string struct_namespace(c1? c1 : std::string("")), struct_name(c2);
   std::string key_member(c3);
   switch (gmsh_yynamespaces.getMember

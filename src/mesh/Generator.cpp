@@ -3,9 +3,11 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <sstream>
 #include <limits>
-#include <memory>
 #include <stdlib.h>
+#include <algorithm>
+#include <cstdio>
 #include <set>
 #include <stack>
 #include <stdexcept>
@@ -43,18 +45,17 @@
 #include "Field.h"
 #include "Options.h"
 #include "Generator.h"
-#include "meshQuadQuasiStructured.h"
+#include "meshGFaceGuidingField.h"
 #include "meshGFaceBipartiteLabelling.h"
 #include "sizeField.h"
-
 #include "meshCombine3D.h"
-
 #include "meshQuantize2.h"
+#include "meshUntangling.h"
+#include "meshMesquite.h"
+#include "meshDuplicateVertices.h"
 
 #if defined(HAVE_DOMHEX)
-#include "simple3D.h"
-// #include "yamakawa.h"
-#include "pointInsertion.h"
+#include "pointInsertionFlat.h"
 #endif
 
 #if defined(HAVE_OPTHOM)
@@ -63,23 +64,19 @@
 #include "HighOrderMeshFastCurving.h"
 #endif
 
-#include "meshUntangling.h"
-
-#include "meshMesquite.h"
-
 #if defined(HAVE_QUADMESHINGTOOLS)
 #include "cppUtils.h"
 #include "qmtMeshUtils.h"
 #include "qmtCrossField.h"
 #include "qmtSizeMap.h"
-#include "qmtCurveQuantization.h"
 #include "qmtQuadCavityRemeshing.h"
 #include "qmtMeshGeometryOptimization.h"
 #include "arrayGeometry.h"
-#include "geolog.h"
 #endif
 
-#include "meshDuplicateVertices.h"
+#if defined(HAVE_QUADMESHINGTOOLS)
+#include "qoOptimizer.h"
+#endif
 
 class EmbeddedCompatibilityTest {
 public:
@@ -540,6 +537,86 @@ static void Mesh0D(GModel *m)
   }
 }
 
+// the stages of the current mesh generation and their wall and CPU times
+static std::vector<std::pair<std::string, std::pair<double, double> > >
+  meshStageTimes;
+static int generateMeshDepth = 0;
+
+void AddMeshStageTime(const std::string &stage, double wall, double cpu)
+{
+  for(auto &s : meshStageTimes) {
+    if(s.first == stage) {
+      s.second.first += wall;
+      s.second.second += cpu;
+      return;
+    }
+  }
+  meshStageTimes.push_back(std::make_pair(stage, std::make_pair(wall, cpu)));
+}
+
+// the wall and CPU times since (wall, cpu) minus those of the stages added
+// since the first ones, as a stage of its own
+static void addRemainingStageTime(const std::string &stage, std::size_t first,
+                                  double wall, double cpu)
+{
+  double w = TimeOfDay() - wall, c = Cpu() - cpu;
+  for(std::size_t i = first; i < meshStageTimes.size(); i++) {
+    w -= meshStageTimes[i].second.first;
+    c -= meshStageTimes[i].second.second;
+  }
+  AddMeshStageTime(stage, std::max(w, 0.), std::max(c, 0.));
+}
+
+static std::size_t countTrihedra(GModel *m)
+{
+  std::size_t n = 0;
+  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it)
+    n += (*it)->trihedra.size();
+  return n;
+}
+
+// the minimum SICN of the volume elements of a hex-dominant mesh, by type,
+// and the times of the stages of its generation
+static void PrintHexDominantMeshQuality(GModel *m, double wall, double cpu)
+{
+  std::vector<MElement *> elements[4]; // hexahedra, prisms, pyramids, tets
+  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
+    GRegion *gr = *it;
+    elements[0].insert(elements[0].end(), gr->hexahedra.begin(),
+                       gr->hexahedra.end());
+    elements[1].insert(elements[1].end(), gr->prisms.begin(), gr->prisms.end());
+    elements[2].insert(elements[2].end(), gr->pyramids.begin(),
+                       gr->pyramids.end());
+    elements[3].insert(elements[3].end(), gr->tetrahedra.begin(),
+                       gr->tetrahedra.end());
+  }
+  if(elements[0].empty()) return;
+  const char *names[4] = {"hexahedra", "prisms", "pyramids", "tetrahedra"};
+  Msg::Info("Quality (minimum SICN):");
+  for(int k = 0; k < 4; k++) {
+    const std::vector<MElement *> &e = elements[k];
+    if(e.empty()) continue;
+    double qmin = 1., sum = 0.;
+    long bad = 0;
+#pragma omp parallel for reduction(min : qmin) reduction(+ : sum, bad)
+    for(long i = 0; i < (long)e.size(); i++) {
+      const double q = e[i]->minSICNShapeMeasure();
+      qmin = std::min(qmin, q);
+      sum += q;
+      bad += q < 0.1;
+    }
+    Msg::Info("  %-10s %9zu   min %.3f   mean %.3f   %ld below 0.1", names[k],
+              e.size(), qmin, sum / e.size(), bad);
+  }
+  const std::size_t nbTrihedra = countTrihedra(m);
+  if(nbTrihedra) Msg::Info("  %-10s %9zu", "trihedra", nbTrihedra);
+  Msg::Info("Timings:                    Wall (s)    CPU (s)");
+  for(auto &s : meshStageTimes)
+    Msg::Info("  %-24s %9.2f  %9.2f", s.first.c_str(), s.second.first,
+              s.second.second);
+  Msg::Info("  %-24s %9.2f  %9.2f", "total", TimeOfDay() - wall, Cpu() - cpu);
+}
+
 static void Mesh1D(GModel *m)
 {
   if(CTX::instance()->abortOnError && Msg::GetErrorCount()) return;
@@ -610,7 +687,7 @@ static void Mesh1D(GModel *m)
   Msg::StopProgressMeter();
 
   // numbered as the threads created them: renumber canonically
-  m->renumberMeshCanonically(maxVertexBefore, maxElementBefore);
+  m->renumberMeshCanonically(maxVertexBefore, maxElementBefore, true);
   CheckEmptyMesh(m, 1);
   double t2 = Cpu(), w2 = TimeOfDay();
   CTX::instance()->mesh.timer[0] = w2 - w1;
@@ -703,6 +780,35 @@ static void MatchPeriodicNodes(GModel *m)
   }
 }
 
+// Is the surface recombined into quadrangles only (Mesh.RecombinationAlgorithm
+// 2 or 3)? It is then meshed on one node out of two of its curves, recombined
+// and subdivided (quadMeshRemoveHalfOfOneDMesh).
+static bool fullQuadRecombination(GFace *gf)
+{
+  return (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
+         (CTX::instance()->mesh.algoRecombine == 2 ||
+          CTX::instance()->mesh.algoRecombine == 3) &&
+         gf->meshAttributes.method == MESH_UNSTRUCTURED &&
+         !(gf->meshAttributes.extrude &&
+           gf->meshAttributes.extrude->mesh.ExtrudeMesh);
+}
+
+// Is a surface going to be meshed with the packing of parallelograms? The
+// algorithm can be selected for the whole model or surface by surface.
+static bool packingOfParallelogramsIsUsed(GModel *m)
+{
+  for(GFace *gf : m->getFaces()) {
+    if(gf->getMeshingAlgo() != ALGO_2D_PACK_PRLGRMS ||
+       gf->meshAttributes.method != MESH_UNSTRUCTURED)
+      continue;
+    if(gf->meshAttributes.extrude && gf->meshAttributes.extrude->mesh.ExtrudeMesh)
+      continue;
+    if(CTX::instance()->mesh.meshOnlyVisible && !gf->getVisibility()) continue;
+    return true;
+  }
+  return false;
+}
+
 static void Mesh2D(GModel *m)
 {
   if(CTX::instance()->abortOnError && Msg::GetErrorCount()) return;
@@ -723,9 +829,12 @@ static void Mesh2D(GModel *m)
   if(m->getFields()->getNumBoundaryLayerFields()) nthreads = 1;
 
   for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
-    // Frontal-Delaunay for quads and co are not yet thread-safe
+    // Frontal-Delaunay for quads and co are not yet thread-safe; PACK is
+    // on CAD surfaces (the packing only reads the guiding field), not yet on
+    // discrete ones
     if((*it)->getMeshingAlgo() == ALGO_2D_FRONTAL_QUAD ||
-       (*it)->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS ||
+       ((*it)->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
+        (*it)->geomType() == GEntity::DiscreteSurface) ||
        (*it)->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS_CSTR)
       nthreads = 1;
 
@@ -733,13 +842,21 @@ static void Mesh2D(GModel *m)
     // Compound surfaces can compute a fresh cross field inside GFace::mesh.
     // PETSc/MUMPS must run on the host thread that initialized MPI.
     if(crossFieldHeatSolverUsesMumps() && !(*it)->compound.empty() &&
-       ((*it)->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS ||
-        (*it)->getMeshingAlgo() == ALGO_2D_QUAD_QUASI_STRUCT))
+       (*it)->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS)
       nthreads = 1;
 #endif
 
     // Periodic meshing is not yet thread-safe
     if((*it)->getMeshMaster() != *it) nthreads = 1;
+
+    // a surface recombined into quadrangles only is meshed on one node out
+    // of two of its curves, which it changes while it is meshed
+    if(fullQuadRecombination(*it)) nthreads = 1;
+
+    // the quad patterns are loaded and applied serially
+    if((*it)->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
+       CTX::instance()->mesh.packPatterns)
+      nthreads = 1;
 
     // Extruded meshes are not yet fully thread-safe (not sure why!)
     if((*it)->meshAttributes.extrude &&
@@ -756,8 +873,14 @@ static void Mesh2D(GModel *m)
   // meshes) is global as it depends on a smooth normal field generated from the
   // surface mesh of the source surfaces
   if(!Mesh2DWithBoundaryLayers(m)) {
+    // (not the discrete surfaces made for the compounds in a previous pass:
+    // they are meshed by the compounds)
+    std::set<GFace *> compounds;
+    for(auto it = m->firstFace(); it != m->lastFace(); ++it)
+      if((*it)->compoundSurface) compounds.insert((*it)->compoundSurface);
     std::set<GFace *, GEntityPtrLessThan> f;
-    for(auto it = m->firstFace(); it != m->lastFace(); ++it) f.insert(*it);
+    for(auto it = m->firstFace(); it != m->lastFace(); ++it)
+      if(!compounds.count(*it)) f.insert(*it);
 
     int nIter = 0, nTot = m->getNumFaces();
 
@@ -775,6 +898,24 @@ static void Mesh2D(GModel *m)
       // compound job reads and replaces the meshes of the others
       std::vector<GFace *> temp, members;
       for(GFace *gf : f) (gf->compound.empty() ? temp : members).push_back(gf);
+      if(nthreads > 1) {
+        // start with the most expensive surfaces, so that a large one does not
+        // end up alone on one thread at the end; the cost grows as the square
+        // of the number of boundary elements
+        std::vector<std::pair<std::size_t, GFace *>> cost;
+        for(GFace *gf : temp) {
+          std::size_t n = 0;
+          for(GEdge *ge : gf->edges()) n += ge->lines.size();
+          for(GEdge *ge : gf->embeddedEdges()) n += ge->lines.size();
+          cost.push_back({n, gf});
+        }
+        std::stable_sort(cost.begin(), cost.end(),
+                         [](const std::pair<std::size_t, GFace *> &a,
+                            const std::pair<std::size_t, GFace *> &b) {
+                           return a.first > b.first;
+                         });
+        for(std::size_t i = 0; i < cost.size(); i++) temp[i] = cost[i].second;
+      }
       auto meshOne = [&](GFace *gf) {
         if(exceptions) return;
         int localPending = 0;
@@ -799,61 +940,19 @@ static void Mesh2D(GModel *m)
       if(exceptions) throw std::runtime_error(Msg::GetLastError());
       if(!nPending) break;
       // iter == 2 is for meshing re-parametrized surfaces; after that, we
-      // serialize (self-intersections of 1D meshes are not thread safe)!
-      if(nIter > 2) nthreads = 1;
-      if(nIter++ > CTX::instance()->mesh.maxRetries) break;
+      // serialize (self-intersections of 1D meshes are not thread safe)! The
+      // surfaces left for the serial passes get one at least, whatever the
+      // number of retries
+      const bool last = (nIter > CTX::instance()->mesh.maxRetries);
+      if(last && nthreads == 1) break;
+      if(last || nIter > 2) nthreads = 1;
+      nIter++;
     }
 
     Msg::StopProgressMeter();
   }
   MatchPeriodicNodes(m);
-  m->renumberMeshCanonically(maxVertexBefore, maxElementBefore);
-
-  if(CTX::instance()->mesh.algo2d == ALGO_2D_QUAD_QUASI_STRUCT) {
-    replaceBadQuadDominantMeshes(m);
-
-    // In the quasi-structured pipeline, the quad-dominant mesh is subdivided
-    // into a full quad mesh. TODO: 1) a faster CAD projection approach (from
-    // uv) and 2) verify quality during projection
-
-    // bool linear = false; RefineMesh(m, linear, true, false);
-    RefineMeshWithBackgroundMeshProjection(m);
-
-    OptimizeMesh(m, "QuadQuasiStructured");
-  }
-
-  if(CTX::instance()->mesh.algo2d == ALGO_2D_PACK_PRLGRMS) {
-    for(GFace *gf : m->getFaces()) {
-      if(gf->meshStatistics.status == GFace::DONE) {
-        gf->meshStatistics.status = GFace::PENDING;
-      }
-    }
-    bool debug = (Msg::GetVerbosity() == 99);
-
-    transferSeamGEdgesVerticesToGFace(m);
-    //quadMeshingOfSimpleFacesWithPatterns(m, .02);
-    if(debug) m->writeMSH("opti1.msh");
-    //    if(debug) m->writeMSH("opti2.msh");
-    //    optimizeTopologyWithCavityRemeshing(m);
-
-    if(Msg::GetVerbosity() == 99) {
-      std::vector<std::pair<SPoint3, int>> singularities;
-      for(GFace *gf : m->getFaces()) {
-#if defined(HAVE_QUADMESHINGTOOLS)
-        improveQuadMeshTopologyWithCavityRemeshing(gf, singularities, false);
-#endif
-      }
-    }
-
-    OptimizeMesh(m, "UntangleTris");
-    if(debug) m->writeMSH("opti4.msh");
-
-    for(GFace *gf : m->getFaces()) {
-      if(gf->meshStatistics.status == GFace::PENDING) {
-        gf->meshStatistics.status = GFace::DONE;
-      }
-    }
-  }
+  m->renumberMeshCanonically(maxVertexBefore, maxElementBefore, true);
 
   CheckEmptyMesh(m, 2);
 
@@ -868,7 +967,6 @@ static void FindConnectedRegions(const std::vector<GRegion *> &del,
                                  std::vector<std::vector<GRegion *>> &connected)
 {
   std::vector<GRegion *> delaunay = del;
-  // test: connected.resize(1); connected[0] = delaunay; return;
 
   const std::size_t nbVolumes = delaunay.size();
   if(!nbVolumes) return;
@@ -906,59 +1004,6 @@ static void FindConnectedRegions(const std::vector<GRegion *> &del,
             connected.size() > 1 ? "s" : "");
 }
 
-// JFR : use hex-splitting to resolve non conformity
-//     : if howto == 1 ---> split hexes
-//     : if howto == 2 ---> create transition elements
-
-/*
- v3        v2
-  x--------x
-  |\       |
-  |  \     |
-  |    \   |
-  |      \ |
-  x--------x
-  v0       v1
- */
-
-#if defined(HAVE_DOMHEX)
-/*
-static void TestConformity(GModel *gm)
-{
-  fs_cont search;
-  buildFaceSearchStructure(gm, search);
-  int count = 0;
-  for(auto rit = gm->firstRegion(); rit != gm->lastRegion(); ++rit) {
-    GRegion *gr = *rit;
-    std::set<MFace, MFaceLessThan> bnd;
-    double vol = 0.0;
-    for(std::size_t i = 0; i < gr->getNumMeshElements(); i++) {
-      MElement *e = gr->getMeshElement(i);
-      vol += fabs(e->getVolume());
-      for(int j = 0; j < e->getNumFaces(); j++) {
-        MFace f = e->getFace(j);
-        auto it = bnd.find(f);
-        if(it == bnd.end())
-          bnd.insert(f);
-        else
-          bnd.erase(it);
-      }
-    }
-    Msg::Info("vol(%d) = %12.5E", gr->tag(), vol);
-
-    for(auto itf = bnd.begin(); itf != bnd.end(); ++itf) {
-      GFace *gfound = findInFaceSearchStructure(*itf, search);
-      if(!gfound) { count++; }
-    }
-  }
-  if(!count)
-    Msg::Info("Mesh Conformity: OK");
-  else
-    Msg::Error("Mesh is not conforming (%d hanging faces)!", count);
-}
-*/
-#endif
-
 static void Mesh3D(GModel *m)
 {
   if(CTX::instance()->abortOnError && Msg::GetErrorCount()) return;
@@ -990,15 +1035,22 @@ static void Mesh3D(GModel *m)
   std::vector<std::vector<GRegion *>> connected;
   FindConnectedRegions(delaunay, connected);
 
-  // remove quads elements for volumes that are recombined
+  // remove quads elements for volumes that are recombined, except on the
+  // surfaces shared with a volume already meshed (e.g. extruded with hexahedra
+  // or prisms), which the tetrahedra must then join with pyramids
   for(std::size_t i = 0; i < connected.size(); i++) {
     for(std::size_t j = 0; j < connected[i].size(); j++) {
       GRegion *gr = connected[i][j];
       if(CTX::instance()->mesh.recombine3DAll ||
          gr->meshAttributes.recombine3D) {
         std::vector<GFace *> f = gr->faces();
-        for(auto it = f.begin(); it != f.end(); ++it)
+        for(auto it = f.begin(); it != f.end(); ++it) {
+          GRegion *other =
+            ((*it)->getRegion(0) == gr) ? (*it)->getRegion(1) :
+                                          (*it)->getRegion(0);
+          if(other && other != gr && other->getNumMeshElements()) continue;
           quadsToTriangles(*it, 1000000);
+        }
       }
     }
   }
@@ -1011,38 +1063,47 @@ static void Mesh3D(GModel *m)
       break;
     }
 
-    MeshDelaunayVolume(connected[i]);
+#if defined(HAVE_DOMHEX) && defined(HAVE_HXT)
+    // the flat filler tetrahedralizes its regions itself
+    const bool fillerAlone = CTX::instance()->mesh.hexDominant();
+#else
+    const bool fillerAlone = false;
+#endif
+    if(!fillerAlone) MeshDelaunayVolume(connected[i]);
 
-#if defined(HAVE_DOMHEX) and defined(HAVE_HXT)
+#if defined(HAVE_DOMHEX) && defined(HAVE_HXT)
     // additional code for experimental hex mesh - will eventually be replaced
     // by new HXT-based code
     for(std::size_t j = 0; j < connected[i].size(); j++) {
       GRegion *gr = connected[i][j];
-      bool treat_region_ok = false;
-      if(CTX::instance()->mesh.algo3d == ALGO_3D_RTREE) {
-        if(old_algo_hexa()) {
-          Filler f;
-          f.treat_region(gr);
-          treat_region_ok = true;
-        }
-        else {
-          Filler3D f;
-          treat_region_ok = f.treat_region(gr);
-        }
-      }
-
-      if(treat_region_ok && (CTX::instance()->mesh.recombine3DAll ||
-                             gr->meshAttributes.recombine3D)) {
+      if(!CTX::instance()->mesh.hexDominant()) continue;
+      CombineFrames frames;
+      fillRegionFlat(gr, &frames);
+      if(CTX::instance()->mesh.recombine3DAll ||
+         gr->meshAttributes.recombine3D) {
         hexDominant = true;
-        meshCombine3D(gr);
-        RelocateVertices(gr, CTX::instance()->mesh.nbSmoothing);
+        meshCombine3D(gr, &frames);
+        const double tSmoothing = TimeOfDay(), cSmoothing = Cpu();
+        RelocateVertices(gr, CTX::instance()->mesh.recombine3DSmoothing, 1.e-2,
+                         0, true);
+        AddMeshStageTime("smoothing", TimeOfDay() - tSmoothing,
+                         Cpu() - cSmoothing);
+        if(CTX::instance()->mesh.recombine3DSmoothing > 0)
+          Msg::Info("Region %d: vertices relocated (%d passes, Wall %gs)",
+                    gr->tag(), CTX::instance()->mesh.recombine3DSmoothing + 2,
+                    TimeOfDay() - tSmoothing);
       }
     }
 #endif
   }
 
-  if(hexDominant)
+  if(hexDominant) {
+    const double tTrihedra = TimeOfDay(), cTrihedra = Cpu();
     MakeHybridHexTetMeshConformalThroughTriHedron(m);
+    AddMeshStageTime("trihedra", TimeOfDay() - tTrihedra, Cpu() - cTrihedra);
+    Msg::Info("%zu trihedra on the unmatched quadrangular faces (Wall %gs)",
+              countTrihedra(m), TimeOfDay() - tTrihedra);
+  }
 
   // ensure that all volume Jacobians are positive
   m->setAllVolumesPositive();
@@ -1063,9 +1124,50 @@ static void Mesh3D(GModel *m)
                  CTX::instance()->mesh.timer[2], t2 - t1);
 }
 
-void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter, double quality)
+// A 3D mesh would keep nodes that a change of the 2D mesh deletes (a
+// recombination, a quad topology optimization), and would not match the new 2D
+// mesh: it is deleted, as when meshing in 2D again
+static void deleteVolumeMeshBefore(GModel *m, const char *what)
+{
+  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
+    if((*it)->getNumMeshElements()) {
+      Msg::Warning("Deleting the 3D mesh, which %s would invalidate", what);
+      std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
+      return;
+    }
+  }
+}
+
+// Create the elements of order `order' and optimize them as set by the options
+static void MeshHighOrder(GModel *m, int order)
+{
+  SetOrderN(m, order, CTX::instance()->mesh.secondOrderLinear,
+            CTX::instance()->mesh.secondOrderIncomplete,
+            CTX::instance()->mesh.meshOnlyVisible);
+
+  if(CTX::instance()->mesh.hoOptimize == 2 ||
+     CTX::instance()->mesh.hoOptimize == 3)
+    OptimizeMesh(m, "HighOrderElastic");
+
+  if(CTX::instance()->mesh.hoOptimize == 1 ||
+     CTX::instance()->mesh.hoOptimize == 2)
+    OptimizeMesh(m, "HighOrder");
+
+  if(CTX::instance()->mesh.hoOptimize == 4)
+    OptimizeMesh(m, "HighOrderFastCurving");
+}
+
+void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter,
+                  double quality)
 {
   if(CTX::instance()->abortOnError && Msg::GetErrorCount()) return;
+
+  // the methods of the former quasi-structured quad mesher
+  if(how == "QuadQuasiStructured" || how == "QuadCavityRemeshing") {
+    Msg::Error("Mesh optimization method '%s' is not available anymore",
+               how.c_str());
+    return;
+  }
 
   if(how != "" && how != "Gmsh" && how != "Optimize" && how != "Optimize2D" &&
      how != "MesquiteImprove3D" && how != "MesquiteImprove2D" &&
@@ -1073,7 +1175,7 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter, doub
      how != "HighOrder" && how != "HighOrderElastic" &&
      how != "HighOrderFastCurving" && how != "Laplace2D" &&
      how != "Relocate2D" && how != "Relocate3D" &&
-     how != "QuadCavityRemeshing" && how != "QuadQuasiStructured" &&
+     how != "OptimizeQuads" &&
      how != "UntangleMeshGeometry" && how != "HXT" && how != "HXT_FlipOnly") {
     Msg::Error("Unknown mesh optimization method '%s'", how.c_str());
     return;
@@ -1085,11 +1187,30 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter, doub
     Msg::StatusBar(true, "Optimizing mesh (%s)...", how.c_str());
   double t1 = Cpu(), w1 = TimeOfDay();
 
+  // the methods other than the high-order ones handle first order elements
+  // (some silently made the mesh linear or tangled it): optimize the first
+  // order mesh, then recreate the high-order elements
+  int order = 1;
+  if(how.compare(0, 9, "HighOrder")) {
+    std::vector<GEntity *> entities;
+    m->getEntities(entities);
+    for(auto ge : entities) {
+      if(!force && ge->isFullyDiscrete()) continue;
+      for(std::size_t i = 0; i < ge->getNumMeshElements(); i++)
+        order = std::max(order, ge->getMeshElement(i)->getPolynomialOrder());
+    }
+    if(order > 1) {
+      Msg::Info("Optimizing the first order mesh, then recreating the order "
+                "%d elements",
+                order);
+      SetOrder1(m, false, !force);
+    }
+  }
+
   if(how == "" || how == "Gmsh" || how == "Optimize") {
     for(auto it = m->firstRegion(); it != m->lastRegion(); it++) {
       optimizeMeshGRegion opt;
       opt(*it, force);
-      // RelocateVerticesOfPyramids(*it, 10, 1.e-6);
     }
     m->setAllVolumesPositive();
   }
@@ -1112,6 +1233,15 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter, doub
   }
   else if(how == "UntangleTris") {
     for(GFace *gf : m->getFaces()) untangleGFaceMeshConstrained(gf);
+  }
+  else if(how == "OptimizeQuads") {
+#if defined(HAVE_QUADMESHINGTOOLS)
+    deleteVolumeMeshBefore(m, "optimizing the quadrangles");
+    QuadOpt::optimizeQuads(
+      m, std::vector<GFace *>(m->firstFace(), m->lastFace()));
+#else
+    Msg::Error("%s requires QUADMESHINGTOOLS", how.c_str());
+#endif
   }
   else if(how == "MesquiteImprove2D") {
     for(auto it = m->firstFace(); it != m->lastFace(); it++) {
@@ -1171,53 +1301,29 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter, doub
     Msg::Error("High-order mesh optimization requires the OPTHOM module");
 #endif
   }
-  else if(how == "Laplace2D") {
+  else if(how == "Laplace2D" || how == "Relocate2D") {
+    // both move the nodes in the parametric plane of the surfaces
+    std::vector<int> skipped;
     for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
       GFace *gf = *it;
-      laplaceSmoothing(gf, niter);
+      if(!gf->haveParametrization()) {
+        if(gf->getNumMeshElements()) skipped.push_back(gf->tag());
+        continue;
+      }
+      if(how == "Laplace2D")
+        laplaceSmoothing(gf, niter);
+      else
+        RelocateVertices(gf, niter);
     }
-  }
-  else if(how == "Relocate2D") {
-    for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
-      GFace *gf = *it;
-      RelocateVertices(gf, niter);
-    }
+    if(skipped.size())
+      Msg::Warning("%s skipped %zu surface(s) without parametrization (e.g. "
+                   "surface %d): create one with createGeometry() first",
+                   how.c_str(), skipped.size(), skipped[0]);
   }
   else if(how == "Relocate3D") {
     for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
       GRegion *gr = *it;
       RelocateVertices(gr, niter);
-    }
-  }
-  else if(how == "QuadCavityRemeshing") {
-    for(GFace *gf : m->getFaces()) {
-      if(gf->meshStatistics.status == GFace::DONE) {
-        gf->meshStatistics.status = GFace::PENDING;
-      }
-    }
-    transferSeamGEdgesVerticesToGFace(m);
-    optimizeTopologyWithCavityRemeshing(m);
-    for(GFace *gf : m->getFaces()) {
-      if(gf->meshStatistics.status == GFace::PENDING) {
-        gf->meshStatistics.status = GFace::DONE;
-      }
-    }
-  }
-  else if(how == "QuadQuasiStructured") {
-    // The following methods only act on faces whose status is PENDING
-    for(GFace *gf : m->getFaces()) {
-      if(gf->meshStatistics.status == GFace::DONE) {
-        gf->meshStatistics.status = GFace::PENDING;
-      }
-    }
-    transferSeamGEdgesVerticesToGFace(m);
-    quadMeshingOfSimpleFacesWithPatterns(m);
-    //    optimizeTopologyWithDiskQuadrangulationRemeshing(m);
-    optimizeTopologyWithCavityRemeshing(m);
-    for(GFace *gf : m->getFaces()) {
-      if(gf->meshStatistics.status == GFace::PENDING) {
-        gf->meshStatistics.status = GFace::DONE;
-      }
     }
   }
   else if(how == "UntangleMeshGeometry") {
@@ -1241,7 +1347,6 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter, doub
   else if(how == "HXT" || how =="HXT_FlipOnly") {
 #ifndef HAVE_HXT
     Msg::Error("Optimizing using HXT requires the HXT module");
-    return;
 #else
     if(how == "HXT_FlipOnly")
       optimizeMeshHXT(m, quality, true);
@@ -1257,6 +1362,8 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter, doub
 
   // elements were deleted or replaced
   m->destroyMeshCaches();
+
+  if(order > 1) MeshHighOrder(m, order);
 
   double t2 = Cpu(), w2 = TimeOfDay();
   Msg::StatusBar(true, "Done optimizing mesh (Wall %gs, CPU %gs)", w2 - w1,
@@ -1288,16 +1395,7 @@ void RecombineMesh(GModel *m)
   Msg::StatusBar(true, "Recombining 2D mesh...");
   double t1 = Cpu(), w1 = TimeOfDay();
 
-  // a 3D mesh would keep nodes the recombination deletes, and would not match
-  // the new 2D mesh: deleted, as when meshing in 2D again
-  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
-    if((*it)->getNumMeshElements()) {
-      Msg::Warning("Deleting the 3D mesh, which recombining the 2D mesh would "
-                   "invalidate");
-      std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
-      break;
-    }
-  }
+  deleteVolumeMeshBefore(m, "recombining the 2D mesh");
 
   for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
     GFace *gf = *it;
@@ -1387,19 +1485,30 @@ static void relocateSlaveVertices(GEdge *slave,
 static void relocateSlaveVertices(std::vector<GEntity *> &entities,
                                   bool useClosestPoint)
 {
-  std::multimap<GEntity *, GEntity *> master2slave;
+  // a master can be the slave of another entity (e.g. a corner curve of a
+  // domain periodic in two directions): relocate the slaves in the order of
+  // their depth in such chains, so that each one is relocated after its
+  // master, and not in the order of the masters in memory
+  std::vector<std::pair<int, GEntity *>> slaves;
   for(std::size_t i = 0; i < entities.size(); ++i) {
     if(entities[i]->dim() == 0) continue;
-    GEntity *master = entities[i]->getMeshMaster();
-    if(master != entities[i]) {
-      master2slave.insert(std::make_pair(master, entities[i]));
-    }
+    int depth = 0;
+    for(GEntity *e = entities[i]; e->getMeshMaster() != e && depth <= 100;
+        e = e->getMeshMaster())
+      depth++;
+    if(depth) slaves.push_back(std::make_pair(depth, entities[i]));
   }
+  std::stable_sort(
+    slaves.begin(), slaves.end(),
+    [](const std::pair<int, GEntity *> &a, const std::pair<int, GEntity *> &b) {
+      return a.first < b.first;
+    });
 
-  for(auto it = master2slave.begin(); it != master2slave.end(); ++it) {
-    if(it->first->dim() == 2) {
-      GFace *master = dynamic_cast<GFace *>(it->first);
-      GFace *slave = dynamic_cast<GFace *>(it->second);
+  for(auto &s : slaves) {
+    GEntity *slaveEntity = s.second, *masterEntity = s.second->getMeshMaster();
+    if(masterEntity->dim() == 2) {
+      GFace *master = dynamic_cast<GFace *>(masterEntity);
+      GFace *slave = dynamic_cast<GFace *>(slaveEntity);
       if(slave->affineTransform.size() < 16) continue;
       Msg::Info("Relocating nodes of slave surface %i using master %i%s",
                 slave->tag(), master->tag(),
@@ -1409,9 +1518,9 @@ static void relocateSlaveVertices(std::vector<GEntity *> &entities,
       relocateSlaveVertices(slave, slave->correspondingHighOrderVertices,
                             useClosestPoint);
     }
-    else if(it->first->dim() == 1) {
-      GEdge *master = dynamic_cast<GEdge *>(it->first);
-      GEdge *slave = dynamic_cast<GEdge *>(it->second);
+    else if(masterEntity->dim() == 1) {
+      GEdge *master = dynamic_cast<GEdge *>(masterEntity);
+      GEdge *slave = dynamic_cast<GEdge *>(slaveEntity);
       if(slave->affineTransform.size() < 16) continue;
       Msg::Info("Relocating nodes of slave curve %i using master %i%s",
                 slave->tag(), master->tag(),
@@ -1628,26 +1737,106 @@ void FixPeriodicMesh(GModel *m)
 
 // #include <google/profiler.h>
 
+// Mesh the extruded curves again, after their sources (a copy can be the
+// source of another one)
+static void meshExtrudedCurvesAgain(GModel *m)
+{
+  std::vector<GEdge *> todo;
+  for(GEdge *ge : m->getEdges()) {
+    if(!ge->meshAttributes.extrude ||
+       !ge->meshAttributes.extrude->mesh.ExtrudeMesh)
+      continue;
+    ge->meshStatistics.status = GEdge::PENDING;
+    todo.push_back(ge);
+  }
+  for(std::size_t pass = 0; pass <= todo.size() && !todo.empty(); pass++) {
+    std::vector<GEdge *> left;
+    for(GEdge *ge : todo) {
+      meshGEdge mge;
+      mge(ge);
+      if(ge->meshStatistics.status != GEdge::DONE) left.push_back(ge);
+    }
+    todo.swap(left);
+  }
+}
+
+// The curves of a surface recombined into quadrangles only need an even
+// number of elements each: those the user did not constrain are meshed again
+// with one more; the masters, then their periodic copies, then the extruded
+// ones (the copies of their sources). True if a curve was meshed again.
+static bool makeCurveMeshesEven(GModel *m)
+{
+  bool any = false;
+  auto extruded = [](GEdge *ge) {
+    return ge->meshAttributes.extrude &&
+           ge->meshAttributes.extrude->mesh.ExtrudeMesh;
+  };
+  for(int pass = 0; pass < 10; pass++) {
+    bool changed = false;
+    for(GEdge *ge : m->getEdges()) {
+      bool needed = false;
+      for(GFace *gf : ge->faces())
+        if(fullQuadRecombination(gf)) needed = true;
+      if(!needed || ge->isMeshDegenerated() || extruded(ge)) continue;
+      GEdge *master = dynamic_cast<GEdge *>(ge->getMeshMaster());
+      if(pass == 0 && master == ge) {
+        if(ge->lines.size() % 2 == 0 ||
+           ge->meshAttributes.method == MESH_TRANSFINITE)
+          continue;
+        meshGEdge mge;
+        mge.ForceNumberOfSubdivisions = (int)ge->lines.size() + 1;
+        mge(ge);
+        changed = true;
+      }
+      else if(pass && master && master != ge &&
+              ge->lines.size() != master->lines.size()) {
+        meshGEdge mge;
+        mge(ge);
+        changed = true;
+      }
+    }
+    if(changed) any = true;
+    if(pass && !changed) break;
+  }
+  if(any) meshExtrudedCurvesAgain(m);
+  return any;
+}
+
 static bool quantize1DIfNeeded(GModel *m)
 {
+  if(CTX::instance()->mesh.algoRecombine == 2 ||
+     CTX::instance()->mesh.algoRecombine == 3) {
+    makeCurveMeshesEven(m);
+    return true;
+  }
+
   if(CTX::instance()->mesh.recombineAll) {
     std::vector<int> C;
     std::vector<int> N;
     quantizeCurvesForEvenSurfaceSubdivision(C, N);
 
-    int i = 0;
-    for(auto tag : C) {
-      int Ni = N[i];
-      GEdge *ge = m->getEdgeByTag(tag);
-      size_t Ni_now = ge->lines.size();
-      if((int)Ni_now != Ni) {
-        Msg::Info("Remeshing Curve %d for Even Quantization", tag);
+    // the masters, then their periodic copies (and the copies of copies),
+    // then the extruded curves (the copies of their sources)
+    bool any = false;
+    for(int pass = 0; pass < 10; pass++) {
+      bool changed = false;
+      for(std::size_t i = 0; i < C.size(); i++) {
+        GEdge *ge = m->getEdgeByTag(C[i]);
+        if(!ge || (int)ge->lines.size() == N[i]) continue;
+        if(ge->meshAttributes.extrude &&
+           ge->meshAttributes.extrude->mesh.ExtrudeMesh)
+          continue;
+        if((pass == 0) != (ge->getMeshMaster() == ge)) continue;
+        Msg::Debug("Remeshing Curve %d for Even Quantization", C[i]);
         meshGEdge mge;
-        mge.ForceNumberOfSubdivisions = Ni;
+        mge.ForceNumberOfSubdivisions = N[i];
         mge(ge);
+        changed = true;
       }
-      i++;
+      if(changed) any = true;
+      if(pass && !changed) break;
     }
+    if(any) meshExtrudedCurvesAgain(m);
     //    for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
     //      auto ed = (*it)->edges();
     //      int count = 0;
@@ -1663,12 +1852,102 @@ static bool quantize1DIfNeeded(GModel *m)
   return true;
 }
 
+// With PACK, the boundary loops of discrete surfaces must stay polygons: a
+// closed curve gets at least 3 segments, two curves sharing both their
+// endpoints at least 2 each (OCCFace imposes the same minima on its wires).
+// Restored after the generation.
+class PackDiscreteLoops {
+  std::map<GEdge *, int> _minimumSegments;
+  void require(GEdge *edge, int minimum)
+  {
+    if(edge->meshAttributes.minimumMeshSegments >= minimum) return;
+    _minimumSegments.emplace(edge, edge->meshAttributes.minimumMeshSegments);
+    edge->meshAttributes.minimumMeshSegments = minimum;
+  }
+
+public:
+  PackDiscreteLoops(GModel *model)
+  {
+    if(!model) return;
+    for(GFace *face : model->getFaces()) {
+      if(face->geomType() != GEntity::DiscreteSurface ||
+         face->getMeshingAlgo() != ALGO_2D_PACK_PRLGRMS)
+        continue;
+      std::map<std::pair<int, int>, std::set<GEdge *>> edgesByEndpoints;
+      for(GEdge *edge : face->edges()) {
+        GVertex *first = edge->getBeginVertex();
+        GVertex *second = edge->getEndVertex();
+        if(!first || !second) continue;
+        if(first == second)
+          require(edge, 3);
+        else
+          edgesByEndpoints[std::minmax(first->tag(), second->tag())].insert(
+            edge);
+      }
+      for(const auto &entry : edgesByEndpoints)
+        if(entry.second.size() == 2)
+          for(GEdge *edge : entry.second) require(edge, 2);
+    }
+  }
+  ~PackDiscreteLoops()
+  {
+    for(const auto &entry : _minimumSegments)
+      entry.first->meshAttributes.minimumMeshSegments = entry.second;
+  }
+};
+
+// true if the meshing steps leave the mesh of the entity as it is
+// (Mesh.MeshOnlyVisible, Mesh.MeshOnlyEmpty)
+static bool keepsItsMesh(GEntity *ge)
+{
+  return ge->isFullyDiscrete() ||
+         (CTX::instance()->mesh.meshOnlyVisible && !ge->getVisibility()) ||
+         (CTX::instance()->mesh.meshOnlyEmpty && ge->getNumMeshElements());
+}
+
+// deletes the meshes of the surfaces (if dim == 1) and of the volumes that will
+// be meshed again from dimension dim, or whose boundary will be
+static void deleteMeshesMeshedAgain(GModel *m, int dim)
+{
+  std::set<GFace *> keptFaces;
+  for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
+    GFace *gf = *it;
+    bool keep = keepsItsMesh(gf);
+    if(keep && dim == 1) {
+      for(GEdge *ge : gf->edges()) keep = keep && keepsItsMesh(ge);
+      for(GEdge *ge : gf->getEmbeddedEdges()) keep = keep && keepsItsMesh(ge);
+    }
+    if(keep)
+      keptFaces.insert(gf);
+    else if(dim == 1)
+      deMeshGFace()(gf);
+  }
+  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
+    GRegion *gr = *it;
+    bool keep = keepsItsMesh(gr);
+    for(GFace *gf : gr->faces()) keep = keep && keptFaces.count(gf);
+    for(GFace *gf : gr->embeddedFaces()) keep = keep && keptFaces.count(gf);
+    if(dim == 1)
+      for(GEdge *ge : gr->embeddedEdges()) keep = keep && keepsItsMesh(ge);
+    if(!keep) deMeshGRegion()(gr);
+  }
+}
+
 bool GenerateMesh(GModel *m, int ask, bool nested)
 {
   // ProfilerStart("gmsh.prof");
   if(!nested && modelBusy()) return false;
   // released however this ends, e.g. by an exception thrown by Msg::Error
   modelLock lock;
+
+  // the stage times of the outermost generation (the background mesh of the
+  // quad meshers is generated inside)
+  if(!generateMeshDepth) meshStageTimes.clear();
+  struct DepthGuard {
+    DepthGuard() { generateMeshDepth++; }
+    ~DepthGuard() { generateMeshDepth--; }
+  } depthGuard;
+  const double wallStart = TimeOfDay(), cpuStart = Cpu();
 
   Msg::ResetErrorCounter();
 
@@ -1678,68 +1957,45 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   // Initialize pseudo random mesh generator with the same seed
   srand(CTX::instance()->mesh.randomSeed);
 
+  PackDiscreteLoops packDiscreteLoops(m);
+
   // Change any high order elements back into first order ones (but skip
   // discrete entities)
   SetOrder1(m, false, true);
   FixPeriodicMesh(m);
 
-  // Some meshing algorithms require a global background mesh
-  // and a guiding field (e.g. cross field + size map)
-  std::unique_ptr<QuadqsContextUpdater> qqs;
-  if(CTX::instance()->mesh.algo2d == ALGO_2D_PACK_PRLGRMS ||
-     CTX::instance()->mesh.algo2d == ALGO_2D_QUAD_QUASI_STRUCT) {
-    int old = m->getMeshStatus(false);
-    bool doIt = (ask >= 1 && ask <= 3);
-    bool exists = backgroundMeshAndGuidingFieldExists(m);
-    bool overwriteGModelMesh = false; // use current mesh if available
-    bool overwriteField = false;
-    if(old == 1 && ask == 1 && exists) doIt = true;
-    if(old == 1 && ask == 2 && exists) doIt = false;
-    if(old == 2 && exists && (ask == 1 || ask == 2)) {
-      // User has a mesh and wants a new one (all options may have changed)
-      doIt = true;
-      overwriteField = true;
-      overwriteGModelMesh = true;
-    }
-    if(old == 2 && ask == 1 && exists) doIt = true;
-    if(old == 2 && ask == 2 && exists) doIt = true;
-    if(getenv("GMSH_DEBUG_BGMESH")) {
-      std::size_t nTri = 0;
-      for(GFace *gf : m->getFaces()) nTri += gf->getNumMeshElements();
-      Msg::Info("- debug: before BuildBackgroundMeshAndGuidingField: old=%d "
-                "ask=%d exists=%d overwriteGModelMesh=%d doIt=%d "
-                "faceTriangles=%zu",
-                old, ask, (int)exists, (int)overwriteGModelMesh, (int)doIt,
-                nTri);
-    }
-    if(doIt) {
-      bool deleteGModelMeshAfter =
-        true; // mesh saved in background, no longer needed
-      BuildBackgroundMeshAndGuidingField(m, overwriteGModelMesh,
-                                         deleteGModelMeshAfter, overwriteField);
-    }
-
-    if(CTX::instance()->mesh.algo2d == ALGO_2D_QUAD_QUASI_STRUCT && old == 2 &&
-       exists && (ask == 1 || ask == 2)) {
-      // transferSeamGEdgesVerticesToGFace() called by quadqs remove the 1D
-      // meshes of the seam GEdge, so 2D initial meshing does not work without
-      // first remeshing the seam GEdge. We delete the whole mesh by security
-      m->deleteMesh();
-    }
-
-    if(CTX::instance()->mesh.algo2d == ALGO_2D_QUAD_QUASI_STRUCT) {
-      // note: the creation of QuadqsContextUpdater modifies many meshing
-      // parameters; current parameter values are saved and will be restored at
-      // the destruction of qqs
-      qqs.reset(new QuadqsContextUpdater());
-    }
-
-    if(CTX::instance()->mesh.algo2d == ALGO_2D_QUAD_QUASI_STRUCT) {
-      std::set<GFace *> faces;
-      for(GFace *gf : m->getFaces())
-        if(gf->edges().size() == 4) { faces.insert(gf); }
-      double maxDiffRel = 0.34; // do not deviate more than 34% from size map
-      MeshSetTransfiniteFacesAutomatic(faces, 2.35, true, maxDiffRel);
+  // The packing of parallelograms needs a guiding field (a scaled cross
+  // field), computed on a triangulation of the model
+  if(ask >= 1 && ask <= 3 && packingOfParallelogramsIsUsed(m)) {
+    FieldManager *fields = m->getFields();
+    const int old = m->getMeshStatus(false);
+    const bool exists = backgroundMeshAndGuidingFieldExists(m);
+    // a direction field given by the user is used as is
+    const bool given =
+      fields->getDirectionField() && fields->getGuidingField() <= 0;
+    // the field of a previous call is only used to go on with the mesh whose
+    // curves were sized with it; any other request for curves or surfaces is
+    // a new mesh, with a new field (the geometry, the options or the surfaces
+    // to mesh may have changed)
+    const bool reuse = exists && old == 1 && ask >= 2;
+    // nothing to do if only the volumes are left to mesh
+    const bool needed = (ask <= 2 || old < 2);
+    if(!given && !reuse && needed) {
+      if(old >= 1 && CTX::instance()->mesh.meshOnlyEmpty)
+        Msg::Warning("The guiding field of the packing of parallelograms is "
+                     "computed on a new triangulation of the model: the "
+                     "existing mesh is not kept (Mesh.MeshOnlyEmpty)");
+      // an existing triangulation is used, unless it was made with a
+      // previous guiding field
+      const bool overwriteGModelMesh = fields->getGuidingField() > 0;
+      const std::size_t first = meshStageTimes.size();
+      const double w = TimeOfDay(), c = Cpu();
+      if(BuildBackgroundMeshAndGuidingField(m, overwriteGModelMesh, true,
+                                           true) != 0) {
+        Msg::Error("Could not build background guiding field; meshing aborted");
+        return false;
+      }
+      addRemainingStageTime("guiding field", first, w, c);
     }
   }
 
@@ -1748,20 +2004,30 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
 
   // 1D mesh
   if(ask == 1 || (ask > 1 && old < 1)) {
-    std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
-    std::for_each(m->firstFace(), m->lastFace(), deMeshGFace());
+    const double w = TimeOfDay(), c = Cpu();
+    deleteMeshesMeshedAgain(m, 1);
     Mesh0D(m);
     Mesh1D(m);
     quantize1DIfNeeded(m);
+    if(generateMeshDepth == 1)
+      AddMeshStageTime("1D mesh", TimeOfDay() - w, Cpu() - c);
   }
 
   // 2D mesh
   if(ask == 2 || (ask > 2 && old < 2)) {
-    std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
+    const double w = TimeOfDay(), c = Cpu();
+    deleteMeshesMeshedAgain(m, 2);
+    // (the curves may have been meshed before the recombination into
+    // quadrangles only was asked for; the surfaces, which are all meshed
+    // again, must not keep the nodes of the curves that change)
+    if((CTX::instance()->mesh.algoRecombine == 2 ||
+        CTX::instance()->mesh.algoRecombine == 3) &&
+       !CTX::instance()->mesh.meshOnlyEmpty &&
+       !CTX::instance()->mesh.meshOnlyVisible && makeCurveMeshesEven(m))
+      std::for_each(m->firstFace(), m->lastFace(), deMeshGFace());
     Mesh2D(m);
-    // if two passes --> juste fait le ...
-    //    createSizeFieldFromExistingMesh (m, false);
-    // Mesh2D(m);
+    if(generateMeshDepth == 1)
+      AddMeshStageTime("2D mesh", TimeOfDay() - w, Cpu() - c);
   }
 
   if(m->getMeshStatus() >= 2 && CTX::instance()->mesh.optimizePyramids < 0.) {
@@ -1771,16 +2037,27 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   }
 
   // 3D mesh
-  if(ask == 3) { Mesh3D(m); }
+  if(ask == 3) {
+    const std::size_t first = meshStageTimes.size();
+    const double w = TimeOfDay(), c = Cpu();
+    Mesh3D(m);
+    if(generateMeshDepth == 1 && meshStageTimes.size() > first)
+      addRemainingStageTime("3D, other", first, w, c);
+  }
 
   // Orient the line and surface meshes so that they match the orientation of
   // the geometrical entities and/or the user orientation constraints
   if(m->getMeshStatus() >= 1)
     std::for_each(m->firstEdge(), m->lastEdge(), orientMeshGEdge());
-  if(m->getMeshStatus() >= 2)
+  if(m->getMeshStatus() >= 2) {
     std::for_each(m->firstFace(), m->lastFace(), orientMeshGFace());
+    for(GRegion *gr : m->getRegions())
+      if(gr->meshAttributes.outwardOrientation)
+        gr->orientSurfaceMeshesOutwards();
+  }
 
   // Optimize quality of 3D tet mesh
+  const double wallOptimize = TimeOfDay(), cpuOptimize = Cpu();
   if(m->getMeshStatus() == 3 &&
      CTX::instance()->mesh.algo3d != ALGO_3D_INITIAL_ONLY &&
      CTX::instance()->mesh.algo3d != ALGO_3D_HXT) {
@@ -1795,32 +2072,23 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
     }
   }
 
+  if(generateMeshDepth == 1 && m->getMeshStatus() == 3 &&
+     CTX::instance()->mesh.recombine3DAll) {
+    AddMeshStageTime("tet optimization", TimeOfDay() - wallOptimize,
+                     Cpu() - cpuOptimize);
+    PrintHexDominantMeshQuality(m, wallStart, cpuStart);
+  }
+
   // Subdivide into quads or hexas
   if(m->getMeshStatus() == 2 && CTX::instance()->mesh.algoSubdivide == 1)
-    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, true);
+    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, true, false, true);
   else if(m->getMeshStatus() == 3 && CTX::instance()->mesh.algoSubdivide == 2)
-    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, false, true);
+    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, false, true, true);
   else if(m->getMeshStatus() >= 2 && CTX::instance()->mesh.algoSubdivide == 3)
     BarycentricRefineMesh(m);
 
   if(m->getMeshStatus() && CTX::instance()->mesh.order > 1) {
-    // Create high order elements
-    SetOrderN(m, CTX::instance()->mesh.order,
-              CTX::instance()->mesh.secondOrderLinear,
-              CTX::instance()->mesh.secondOrderIncomplete,
-              CTX::instance()->mesh.meshOnlyVisible);
-
-    // Optimize high order elements
-    if(CTX::instance()->mesh.hoOptimize == 2 ||
-       CTX::instance()->mesh.hoOptimize == 3)
-      OptimizeMesh(m, "HighOrderElastic");
-
-    if(CTX::instance()->mesh.hoOptimize == 1 ||
-       CTX::instance()->mesh.hoOptimize == 2)
-      OptimizeMesh(m, "HighOrder");
-
-    if(CTX::instance()->mesh.hoOptimize == 4)
-      OptimizeMesh(m, "HighOrderFastCurving");
+    MeshHighOrder(m, CTX::instance()->mesh.order);
   }
 
   // make sure periodic meshes are actually periodic and store periodic node
@@ -1838,9 +2106,6 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
 
   Msg::PrintErrorCounter("Mesh generation error summary");
 
-  qqs.reset();
-
-  // FIXME TEST
   if(backgroundMeshAndGuidingFieldExists(m)) {
     removeAllMeshEntitiesThatHaveSmallEdges();
   }

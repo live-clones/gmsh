@@ -10,8 +10,6 @@
 #include "Numeric.h"
 #include "GModel.h"
 
-// MSubTetrahedron
-
 MSubTetrahedron::~MSubTetrahedron()
 {
   if(_pts) delete[] _pts;
@@ -218,8 +216,6 @@ void MSubTetrahedron::getIntegrationPoints(int pOrder, int *npts, IntPt **pts)
   *npts = _npts;
   *pts = _pts;
 }
-
-// MSubTriangle
 
 MSubTriangle::~MSubTriangle()
 {
@@ -476,8 +472,6 @@ void MSubTriangle::getIntegrationPoints(int pOrder, int *npts, IntPt **pts)
   *pts = _pts;
 }
 
-// MSubLine
-
 MSubLine::~MSubLine()
 {
   if(_pts) delete[] _pts;
@@ -722,8 +716,6 @@ void MSubLine::getIntegrationPoints(int pOrder, int *npts, IntPt **pts)
   *npts = _npts;
   *pts = _pts;
 }
-
-// MSubPoint
 
 MSubPoint::~MSubPoint()
 {

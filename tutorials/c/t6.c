@@ -67,9 +67,17 @@ int main(int argc, char **argv)
   gmshModelGeoMeshSetTransfiniteCurve(l3, 10, "Progression", 1.0, &ierr);
 
   // Finally, we put 30 nodes following a geometric progression on curve 1
-  // (reversed) and on curve 3: Put 30 points following a geometric progression
+  // (reversed) and on curve 3:
   gmshModelGeoMeshSetTransfiniteCurve(1, 30, "Progression", -1.2, &ierr);
   gmshModelGeoMeshSetTransfiniteCurve(3, 30, "Progression", 1.2, &ierr);
+
+  // Instead of the ratio of the progression, the size of the first element can
+  // be prescribed with "ProgressionSize" ("BumpSize" and "BetaSize" do the
+  // same for the "Bump" and "Beta" laws); a negative size puts it at the end
+  // of the curve. Try e.g.
+  //
+  // gmshModelGeoMeshSetTransfiniteCurve(1, 30, "ProgressionSize", -0.0005,
+  //                                     &ierr);
 
   // The `setTransfiniteSurface()' meshing constraint uses a transfinite
   // interpolation algorithm in the parametric plane of the surface to connect

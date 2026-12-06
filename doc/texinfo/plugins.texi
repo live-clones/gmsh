@@ -96,17 +96,27 @@ Default value: @code{0}
 @end table
 
 @item Plugin(BoundaryLayer)
-Plugin(BoundaryLayer) performs magic.
-String options:
+Plugin(BoundaryLayer) inserts boundary layers in the current mesh, which must be of order 1: layers of quadrangles along curves in a 2D mesh, or of prisms (hexahedra on quadrangles) along surfaces in a 3D mesh. The mesh is generated first, without layers; the plugin then moves the elements next to the walls to make room for them.@*
+@*
+`Volumes', `Surfaces' and `Curves' are lists of tags. For a 3D mesh, `Volumes' gives the volumes that receive the layers and `Surfaces' the walls. For a 2D mesh, `Volumes' is empty, `Surfaces' gives the surfaces that receive the layers and `Curves' the walls. A wall on the boundary gets layers on one side; a wall between two of the volumes (or surfaces), or embedded in one of them, gets layers on both sides. Where a wall ends on another surface or curve the layers end on it as well, and its mesh is modified accordingly.@*
+@*
+`Size' is the height of the first layer, `Ratio' the ratio between the heights of two successive layers and `Thickness' the total thickness: there are as many layers as needed for their heights to add up to `Thickness'. These values are never exceeded, but the thickness is reduced where the layers do not fit: between two walls closer than about three times the thickness, and down to zero along the free edge of a wall with layers on both sides. Where the thickness is reduced, the first `NumExactLayers' layers keep their height as long as possible and the others are reduced first; a negative value -n stands for one n-th of the layers.@*
+@*
+`SmoothingLayers' is the number of rings of elements around the layers that are moved to make room for them: it should be increased when the layers are thick compared with the elements next to the walls.@*
+@*
+If `HighOrder' is larger than 1 the layers are curved to that order (experimental, order 2 only): they are split then curved if `HighOrderStrategy' is 1, curved then split if it is 2, and `HighOrderPostSplitUntangle' untangles the volume mesh once more after the split.@*
+@*
+`Points' is not used.
+List options:
 @table @code
 @item Volumes
-Default value: @code{""}
+Default value: @code{@{@}}
 @item Surfaces
-Default value: @code{""}
+Default value: @code{@{@}}
 @item Curves
-Default value: @code{""}
+Default value: @code{@{@}}
 @item Points
-Default value: @code{""}
+Default value: @code{@{@}}
 @end table
 Numeric options:
 @table @code
@@ -414,6 +424,18 @@ Numeric options:
 Default value: @code{-1}
 @end table
 
+@item Plugin(DualMesh)
+Plugin(DualMesh) replaces the first order mesh of the current model by its barycentric dual: each node becomes a polygon (in 2D) or a polyhedron (in 3D) around it, one for each surface or volume it belongs to, whose vertices are the centres of the elements, the centres of their faces and the middles of their edges around the node, and the node itself if it lies on a curve. The polygons are subdivided into the triangles and the polyhedra into the tetrahedra of the barycentric subdivision of the elements, which are valid whenever the elements are. The lines on curves are split at their middle.@*
+@*
+The cells are cut along the curves of the surfaces and the surfaces of the volumes, embedded ones and seams included: a node on a curve embedded in a surface, or on a surface embedded in a volume, gets a cell on each side, so that the lines are edges of the polygons and the polygons faces of the polyhedra. Where an embedded curve or surface ends, the cell goes around its end and has it as a slit. Curves and points embedded in volumes do not cut the cells.@*
+@*
+If `Voronoi' is set, the triangles of a 2D mesh and the tetrahedra of a 3D mesh are represented by their circumcentres, and the middles of the edges and the centres of the faces between two of them are dropped: the cells are then the Voronoi cells of the nodes where the mesh is Delaunay. Each cell is subdivided into the triangles or the tetrahedra joining its node to fans of triangles on its edges or faces, and an element whose circumcentre would invert one of these is represented by its centre instead: its circumcentre if it lies inside, its centroid otherwise (as are the triangles of the surfaces of a 3D mesh, and the triangular faces).
+Numeric options:
+@table @code
+@item Voronoi
+Default value: @code{0}
+@end table
+
 @item Plugin(DuplicateNodes)
 This plugin enhances 2D meshes by inserting dummy zero-measure elements along each edge of every element. This facilitates straightforward implementation of the discontinuous Galerkin method (DG) within the tempered finite element method (TFEM) framework, enabling users to efficiently use DG in FEM-based implementations. For more information about TFEM-DG, see the companion papers `DG = FEM + flat elements' (Part I: Diffusion, Part II: Convection).@*
 @*
@@ -579,16 +601,19 @@ Define physical groups in order to specify the computation domain and the relati
 Plugin(HomologyComputation) creates new views, one for each basis element. If `Filename' is provided, the plugin saves the resulting basis chains of desired dimension along with the mesh.
 String options:
 @table @code
-@item DomainPhysicalGroups
-Default value: @code{""}
-@item SubdomainPhysicalGroups
-Default value: @code{""}
-@item ReductionImmunePhysicalGroups
-Default value: @code{""}
-@item DimensionOfChainsToSave
-Default value: @code{"0, 1, 2, 3"}
 @item Filename
 Default value: @code{""}
+@end table
+List options:
+@table @code
+@item DomainPhysicalGroups
+Default value: @code{@{@}}
+@item SubdomainPhysicalGroups
+Default value: @code{@{@}}
+@item ReductionImmunePhysicalGroups
+Default value: @code{@{@}}
+@item DimensionOfChainsToSave
+Default value: @code{@{0, 1, 2, 3@}}
 @end table
 Numeric options:
 @table @code
@@ -641,16 +666,19 @@ String options:
 @table @code
 @item TransformationMatrix
 Default value: @code{"1, 0; 0, 1"}
-@item PhysicalGroupsOfOperatedChains
-Default value: @code{"1, 2"}
-@item PhysicalGroupsOfOperatedChains2
-Default value: @code{""}
-@item PhysicalGroupsToTraceResults
-Default value: @code{""}
-@item PhysicalGroupsToProjectResults
-Default value: @code{""}
 @item NameForResultChains
 Default value: @code{"c"}
+@end table
+List options:
+@table @code
+@item PhysicalGroupsOfOperatedChains
+Default value: @code{@{1, 2@}}
+@item PhysicalGroupsOfOperatedChains2
+Default value: @code{@{@}}
+@item PhysicalGroupsToTraceResults
+Default value: @code{@{@}}
+@item PhysicalGroupsToProjectResults
+Default value: @code{@{@}}
 @end table
 Numeric options:
 @table @code
@@ -1040,6 +1068,22 @@ Default value: @code{-1}
 Default value: @code{-1}
 @end table
 
+@item Plugin(NonConformalRefinement)
+Plugin(NonConformalRefinement) splits the first order elements of highest dimension of the current mesh through the middle of their edges, up to `MaxLevel' times, until their longest edge is smaller than the mesh size field `SizeField' (the background field if negative). The elements with hanging nodes become polygons and polyhedra. The field is evaluated at the centre and edge midpoints of the elements, which allows large jumps of sizes between neighboring elements; if `SampleSpacing' is positive, it is instead evaluated on a grid of points of the elements including their corners, at most `SampleSpacing' apart (e.g. the smallest size of the field), so that no region of smaller sizes is missed. If `MaxLevelDifference' is positive, the elements sharing an edge differ by at most `MaxLevelDifference' levels of refinement (the edge then holds at most 2^`MaxLevelDifference' - 1 hanging nodes): the sizes are graded away from the small ones, a factor 2 per level, without the field having to describe it. If `OnGeometry' is set, the new nodes on curves and surfaces are placed on the geometry.
+Numeric options:
+@table @code
+@item SizeField
+Default value: @code{-1}
+@item MaxLevel
+Default value: @code{4}
+@item MaxLevelDifference
+Default value: @code{1}
+@item OnGeometry
+Default value: @code{1}
+@item SampleSpacing
+Default value: @code{0}
+@end table
+
 @item Plugin(Particles)
 Plugin(Particles) computes the trajectory of particules in the force field given by the `TimeStep'-th time step of a vector view `View'.@*
 @*
@@ -1274,16 +1318,15 @@ Parameters@*
 - PhysicalCurves: list of the physical curves upon which the tree must be built.@*
 - OutputPhysical: physical tag of the generated tree (-1 will select a new tag automatically).@*
 @*
-Note - Lists must be comma separated integers and spaces are ignored.@*
 Remark - This plugin does not overwrite a physical group.Therefore, if an existing physical tag is used in OutputPhysical, the edges of the tree will be /added/ to the specified group.
-String options:
+List options:
 @table @code
 @item PhysicalVolumes
-Default value: @code{""}
+Default value: @code{@{@}}
 @item PhysicalSurfaces
-Default value: @code{""}
+Default value: @code{@{@}}
 @item PhysicalCurves
-Default value: @code{""}
+Default value: @code{@{@}}
 @end table
 Numeric options:
 @table @code
@@ -1517,6 +1560,32 @@ Default value: @code{180}
 Default value: @code{-1}
 @item OtherView
 Default value: @code{-1}
+@end table
+
+@item Plugin(WindingNumber)
+Plugin(WindingNumber) shows the inside and the outside of the triangles of the surfaces of the model, a soup with holes, gaps and overlaps (a STL file merged, or the mesh of surfaces, or else their triangulations), through their generalized winding number: the sum of the solid angles of the triangles seen from a point, over 4 Pi (1 inside a closed surface oriented outwards, 0 outside, 2 where two closed surfaces overlap, in between near holes and gaps; inside where it is above 1/2). It is computed fast, as Barill et al. (2018): the triangles far from a point through the moments of their boxes, `Beta' times the radius of a box away (more is more accurate).@*
+@*
+The triangles are those of the surface `Surface', or of all the surfaces if it is negative; of their connected piece `Piece' (0 for the largest, 1 for the next one... the pieces are listed in the messages), or of all of them if it is negative.@*
+@*
+Plugin(WindingNumber) creates list-based views: the winding number on the plane normal to the axis `Axis' (0, 1 or 2 for x, y or z; the three planes if it is negative) at `Position' (0 to 1) across the box of the triangles, with `Resolution' cells along the longest side of the plane; and, if `IsoSurface' is set, the surface where it is 1/2 (the closed surface the triangles bound), on a grid of `IsoResolution' cells along the longest side of the box.
+Numeric options:
+@table @code
+@item Surface
+Default value: @code{-1}
+@item Piece
+Default value: @code{-1}
+@item Axis
+Default value: @code{-1}
+@item Position
+Default value: @code{0.5}
+@item Resolution
+Default value: @code{300}
+@item IsoSurface
+Default value: @code{1}
+@item IsoResolution
+Default value: @code{100}
+@item Beta
+Default value: @code{2}
 @end table
 
 @end ftable

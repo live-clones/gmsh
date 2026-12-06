@@ -184,7 +184,6 @@ static int intersectLineTriangle(double X[3], double Y[3], double Z[3],
   b[2] = P[2] - Z[0];
 
   if(!sys3x3_with_tol(mat, b, res, &det)) { return 0; }
-  //  printf("coucou %g %g %g\n",res[0],res[1],res[2]);
   if(res[0] >= eps_prec && res[0] <= 1.0 - eps_prec && res[1] >= eps_prec &&
      res[1] <= 1.0 - eps_prec && 1 - res[0] - res[1] >= eps_prec &&
      1 - res[0] - res[1] <= 1.0 - eps_prec) {
@@ -198,7 +197,6 @@ static int intersectLineTriangle(double X[3], double Y[3], double Z[3],
     return 0;
   }
   else {
-    // printf("non robust stuff\n");
     // the intersection is not robust, try another triangle
     return -10000;
   }
@@ -352,6 +350,14 @@ void optimizeMeshGRegionNetgen::operator()(GRegion *gr, bool always)
 
   if(gr->prisms.size() || gr->hexahedra.size() || gr->pyramids.size()) {
     Msg::Info("Skipping Netgen optimizer for hybrid mesh");
+    return;
+  }
+
+  // the nodes and triangles of embedded entities are not given to Netgen
+  if(gr->embeddedFaces().size() || gr->embeddedEdges().size() ||
+     gr->embeddedVertices().size()) {
+    Msg::Info("Skipping Netgen optimizer for volume %d with embedded entities",
+              gr->tag());
     return;
   }
 

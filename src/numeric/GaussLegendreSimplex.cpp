@@ -56,7 +56,6 @@ int GaussLegendreTri(int n1, int n2, IntPt *pts)
   /* get degenerate n1Xn2 Gauss-Legendre scheme to integrate over a tri */
   int i, j, index = 0;
   double *pt1, *pt2, *wt1, *wt2, dJ;
-  // const double two = 2.0000000000000000;
 
   gmshGaussLegendre1D(n1, &pt1, &wt1);
   gmshGaussLegendre1D(n2, &pt2, &wt2);

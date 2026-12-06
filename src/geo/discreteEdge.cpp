@@ -121,9 +121,9 @@ SVector3 discreteEdge::firstDer(double par) const
   SPoint3 vE = _discretization[iEdge + 1];
 
   double dx, dy, dz;
-  dx = (vE.x() - vB.x()); // / dt;
-  dy = (vE.y() - vB.y()); // / dt;
-  dz = (vE.z() - vB.z()); // / dt;
+  dx = (vE.x() - vB.x());
+  dy = (vE.y() - vB.y());
+  dz = (vE.z() - vB.z());
 
   SVector3 der(dx, dy, dz);
   return der;
@@ -337,8 +337,6 @@ void discreteEdge::mesh(bool verbose)
 #if defined(HAVE_MESH)
   if(_discretization.empty()) return;
   GEdge::mesh(verbose);
-  //  meshGEdge mesher;
-  //  mesher(this);
 #endif
 }
 

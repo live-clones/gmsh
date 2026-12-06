@@ -10,6 +10,7 @@
 #include "GmshMessage.h"
 #include "GModelIO_GEO.h"
 #include "Options.h"
+#include "GuiListener.h"
 #include "GModel.h"
 #include "Numeric.h"
 #include "Context.h"
@@ -45,8 +46,9 @@
 #if defined(HAVE_FLTK)
 #include <FL/fl_ask.H>
 #include "FlGui.h"
-#include "onelabGroup.h"
+#include "onelabActions.h"
 #include "graphicWindow.h"
+#include "fileActions.h"
 #include "drawContext.h"
 #include "ReadImg.h"
 #endif
@@ -63,10 +65,13 @@ static void FinishUpBoundingBox()
   for(int i = 0; i < 3; i++)
     range[i] = CTX::instance()->max[i] - CTX::instance()->min[i];
 
-  // OCC tolerance is 1e-7
-  double tol = std::max(1e-6, CTX::instance()->geom.tolerance);
+  // OCC tolerance is 1e-7. A direction is flat if it is thinner than this,
+  // and much thinner than the others: a tiny model is not flat
+  double largest = std::max(range[0], std::max(range[1], range[2]));
+  double tol = std::min(std::max(1e-6, CTX::instance()->geom.tolerance),
+                        1e-3 * largest);
 
-  if(range[0] < tol && range[1] < tol && range[2] < tol) {
+  if(largest <= 0.) {
     CTX::instance()->min[0] -= 1.;
     CTX::instance()->min[1] -= 1.;
     CTX::instance()->max[0] += 1.;
@@ -227,11 +232,7 @@ int ParseFile(const std::string &fileName, bool close, bool errorIfMissing)
   gmsh_yylineno = old_yylineno;
   gmsh_yyviewindex = old_yyviewindex;
 
-#if defined(HAVE_FLTK) && defined(HAVE_POST)
-  if(FlGui::available()) {
-    FlGui::instance()->updateViews(true);
-  }
-#endif
+  Gui()->viewsChanged(true);
 
   return 1;
 #endif
@@ -334,7 +335,7 @@ int MergeFile(const std::string &fileName, bool errorIfMissing,
     ~drawAgain() { CTX::instance()->geom.draw = 1; }
   } drawAgain;
 
-#if defined(HAVE_FLTK) && defined(HAVE_POST)
+#if defined(HAVE_POST)
   int numViewsBefore = PView::list.size();
 #endif
   int status = 0;
@@ -568,14 +569,14 @@ int MergeFile(const std::string &fileName, bool errorIfMissing,
 
   if(importPhysicalsInOnelab) Msg::ImportPhysicalGroupsInOnelab();
 
-#if defined(HAVE_FLTK) && defined(HAVE_POST)
-  if(FlGui::available()) {
+#if defined(HAVE_POST)
+  if(Gui()->running()) {
     // go directly to the first non-empty step after the one that is requested
     for(std::size_t i = numViewsBefore; i < PView::list.size(); i++)
       opt_view_timestep(i, GMSH_SET | GMSH_GUI,
                         PView::list[i]->getData()->getFirstNonEmptyTimeStep(
                           opt_view_timestep(i, GMSH_GET, 0)));
-    FlGui::instance()->updateViews(numViewsBefore != (int)PView::list.size());
+    Gui()->viewsChanged(numViewsBefore != (int)PView::list.size());
   }
 #endif
 
@@ -584,8 +585,10 @@ int MergeFile(const std::string &fileName, bool errorIfMissing,
 
   CTX::instance()->fileread = true;
 
-  // merge the associated option file if there is one
+  // merge the associated option file if there is one, then the visibility and
+  // colors of the entities (which mesh files, among others, do not store)
   if(!StatFile(fileName + ".opt")) MergeFile(fileName + ".opt");
+  if(!StatFile(fileName + ".vis")) MergeFile(fileName + ".vis");
   return status;
 }
 
@@ -725,7 +728,6 @@ int MergePostProcessingFile(const std::string &fileName, int showViews,
 void DeleteAllModelsAndViews()
 {
 #if defined(HAVE_POST)
-  // delete all views
   while(PView::list.size() > 0) delete PView::list[PView::list.size() - 1];
   std::vector<PView *>().swap(PView::list);
   PView::setGlobalTag(0);
@@ -744,7 +746,6 @@ void DeleteAllModelsAndViews()
   if(!Msg::GetCommRank())
     UnlinkFile(CTX::instance()->homeDir + CTX::instance()->tmpFileName);
 
-  // delete all models
   while(GModel::list.size() > 0) delete GModel::list[GModel::list.size() - 1];
   std::vector<GModel *>().swap(GModel::list);
 
@@ -765,14 +766,10 @@ void ClearProject()
   std::string base = (getenv("PWD") ? "" : CTX::instance()->homeDir);
   GModel::current()->setFileName(base + CTX::instance()->defaultFileName);
   GModel::current()->setName("");
-#if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    FlGui::instance()->resetVisibility();
-    FlGui::instance()->updateViews(true);
-    FlGui::instance()->updateFields();
-    GModel::current()->setSelection(0);
-  }
-#endif
+  Gui()->entitiesChanged();
+  Gui()->viewsChanged(true);
+  Gui()->fieldsChanged();
+  GModel::current()->setSelection(0);
   Msg::ResetErrorCounter();
 }
 
@@ -814,7 +811,6 @@ static void openProjectLocked(const std::string &fileName, bool errorIfMissing)
   // temporary hack until we fill the current GModel on the fly during parsing
   ResetTemporaryBoundingBox();
 
-  // merge the file
   MergeFile(fileName, errorIfMissing);
 
   // fill recent opened file list
@@ -847,19 +843,16 @@ void OpenProject(const std::string &fileName, bool errorIfMissing)
     openProjectLocked(fileName, errorIfMissing);
   }
 
-  // FIXME: temporary for auto-extrude testing
   if(CTX::instance()->geom.autoExtrude)
-    GModel::current()->addAutomaticExtrusionConstraints({10}, {1}, true, {});
+    GModel::current()->addAutomaticExtrusionConstraints({}, {}, {}, {}, true);
 
 #if defined(HAVE_FLTK)
-  if(FlGui::available()) {
-    file_watch_cb(nullptr, nullptr);
-    FlGui::instance()->resetVisibility();
-    FlGui::instance()->updateViews(true);
-    FlGui::instance()->updateFields();
-    GModel::current()->setSelection(0);
-  }
+  if(FlGui::available()) mergeWatchedFiles();
 #endif
+  Gui()->entitiesChanged();
+  Gui()->viewsChanged(true);
+  Gui()->fieldsChanged();
+  GModel::current()->setSelection(0);
 }
 
 void OpenProjectMacFinder(const char *fileName)
@@ -881,7 +874,7 @@ void OpenProjectMacFinder(const char *fileName)
     OpenProject(name);
     drawContext::global()->draw();
     if(CTX::instance()->launchSolverAtStartup >= 0)
-      solver_cb(nullptr, (void *)(intptr_t)CTX::instance()->launchSolverAtStartup);
+      selectSolver(CTX::instance()->launchSolverAtStartup);
   }
 #endif
 }

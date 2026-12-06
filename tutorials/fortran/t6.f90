@@ -59,9 +59,17 @@ call gmsh%model%geo%mesh%setTransfiniteCurve(l2, 6)
 call gmsh%model%geo%mesh%setTransfiniteCurve(l3, 10)
 
 ! Finally, we put 30 nodes following a geometric progression on curve 1
-! (reversed) and on curve 3: Put 30 points following a geometric progression
+! (reversed) and on curve 3:
 call gmsh%model%geo%mesh%setTransfiniteCurve(1, 30, "Progression", -1.2d0)
 call gmsh%model%geo%mesh%setTransfiniteCurve(3, 30, "Progression", +1.2d0)
+
+! Instead of the ratio of the progression, the size of the first element can
+! be prescribed with "ProgressionSize" ("BumpSize" and "BetaSize" do the
+! same for the "Bump" and "Beta" laws); a negative size puts it at the end
+! of the curve. Try e.g.
+!
+! call gmsh%model%geo%mesh%setTransfiniteCurve(1, 30, "ProgressionSize", &
+!                                              -0.0005d0)
 
 ! The `setTransfiniteSurface()' meshing constraint uses a transfinite
 ! interpolation algorithm in the parametric plane of the surface to connect the

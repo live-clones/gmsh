@@ -196,7 +196,6 @@ public:
   //    |/           |
   //    --------------
   //          heo1
-  //
 
   inline int swap_edge(HalfEdge *he0)
   {
@@ -349,7 +348,6 @@ public:
     return 0;
   }
 
-  //
   // v0   he0
   // ------------------>------ v1
   // |                      /

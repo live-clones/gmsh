@@ -26,7 +26,12 @@
 #include "mainWindow.h"
 #include "icons.h"
 #include "drawContextFltk.h"
+#include "drawContextFltkStringTexture.h"
+#include "drawContextFltkEmbedded.h"
+#include "viewButton.h"
 #include "graphicWindow.h"
+#include "fltkActions.h"
+#include "fileActions.h"
 #include "openglWindow.h"
 #include "gamepadWindow.h"
 #include "GamePad.h"
@@ -35,6 +40,7 @@
 #include "pluginWindow.h"
 #include "statisticsWindow.h"
 #include "visibilityWindow.h"
+#include "scriptStringInterface.h"
 #include "highOrderToolsWindow.h"
 #include "clippingWindow.h"
 #include "partitionDialog.h"
@@ -52,6 +58,7 @@
 #include "OS.h"
 #include "MElement.h"
 #include "PView.h"
+#include "PViewOptions.h"
 #include "Plugin.h"
 #include "OpenFile.h"
 #include "XpmIcon.h"
@@ -61,7 +68,6 @@
 #include "Actions.h"
 #include "Context.h"
 #include "StringUtils.h"
-#include "gmshPopplerWrapper.h"
 #include "PixelBuffer.h"
 
 #if defined(HAVE_MESH)
@@ -72,7 +78,60 @@
 #include "3M.h"
 #endif
 
-// Widget lifetime and nested event loops: the rules of this interface.
+// The FLTK graphical user interface of Gmsh (the web page, contrib/webapp, is
+// the other interface). Where things are:
+//
+// - FlGui (this file): the interface as a whole, made at startup (the
+//   constructor creates every window), its event loop, the rules on the
+//   lifetime of its widgets (below) and the keys it handles.
+// - graphicWindow.cpp: the main window, with its menu bar, the tiles of the
+//   scene, the tree of the modules and of the ONELAB parameters
+//   (onelabGroup.cpp; the widgets of the parameters in onelabParameters.cpp,
+//   what Check and Run do in onelabActions.cpp), the messages and the status
+//   bar; toolDock.cpp docks the tool windows in it.
+// - openglWindow.cpp: a scene, drawn by src/graphics (drawContext); what the
+//   mouse does in it is sceneView (src/graphics), shared with the web page.
+// - the tool windows, one file each (optionWindow.cpp, fieldWindow.cpp,
+//   pluginWindow.cpp, statisticsWindow.cpp, visibilityWindow.cpp,
+//   clippingWindow.cpp, manipWindow.cpp, highOrderToolsWindow.cpp, the
+//   context windows of the operations and shapes in contextWindow.cpp,
+//   onelabContextWindow.cpp, helpWindow.cpp), all on paletteWindow.
+// - fltkActions.cpp: what the items of the menus and the buttons of the
+//   modules do in the FLTK interface, in one table; fileActions.cpp: what the
+//   File and Help menus do.
+// - fileDialogs.cpp and extraDialogs.cpp: the dialogs; gmshScheme.cpp,
+//   desktop.cpp, icons.cpp and windowPlacement.cpp: the look, the colours of
+//   the desktop, the icons, where the windows go.
+//
+// The core knows no toolkit: what an option changes in the interface, it
+// tells through guiListener (src/common/GuiListener.h), which FlGui
+// implements at the end of this file.
+//
+// The menus, the buttons of the modules and the keyboard shortcuts are shared
+// with the web page (contrib/webapp) and live in src/common: Actions.cpp (the
+// items, with what Gmsh does and the keys that run them) and Shortcuts.cpp (the
+// key codes, their labels and the listing of the keys). The operations on
+// the entities picked in the scene are selectionDriver, stepped by sceneTool
+// (src/graphics).
+//
+// How to add...
+// - A menu item or a button of a module: see "How to add" in Actions.h. When
+//   the FLTK interface does it: one line in the table of
+//   fltkActions.cpp.
+// - A tool window: a class on paletteWindow in a file of its own, created in
+//   the constructor below, which names it for General.FloatingTools; then a
+//   guiAction() in the Tools menu of Actions.cpp and its line in
+//   fltkActions.cpp.
+// - A key: .key() on the item it runs in Actions.cpp (an item of keysOnly()
+//   for a key in no menu).
+// - A button of the status bar: an item of the "Status bar" menu of
+//   Actions.cpp, with its icon (IconStrokes.cpp), and its line in fltkActions.cpp.
+// - An entry of the option window: a row of the table of OptionPages.cpp
+//   (src/common), shown by both interfaces.
+// Then run the tests of benchmarks/gui (see its README.txt), which check the
+// registry, the menus and the selection workflows of the FLTK interface.
+
+// Widget lifetime and nested event loops: the rules of the FLTK interface.
 //
 // 1. Every event goes through FlGui::_dispatch(), which records the widgets
 //    it is sent to (the one with the focus, the pushed one, the one under the
@@ -138,7 +197,7 @@ void FlGui::unlock() { Fl::unlock(); }
 
 static void awake_cb(void *data)
 {
-  // without a GUI, nothing to update (instance() would create one)
+  // without a GUI, nothing to update
   if(data && FlGui::available()) FlGui::instance()->updateViews(true);
 }
 
@@ -365,8 +424,7 @@ static void default_fatal_error_handler(const char *fmt, ...)
 
 FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
              void (*error_handler)(const char *fmt, ...))
-  : _quitShouldExit(quitShouldExit), lastContextWindow(nullptr),
-    fullscreen(nullptr)
+  : _quitShouldExit(quitShouldExit), fullscreen(nullptr)
 {
   if(error_handler) {
     Fl::error = error_handler;
@@ -392,7 +450,7 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   locked = true;
   _mainThread = std::this_thread::get_id();
 
-  // the actions this interface does, given to the items of the menus
+  // the actions the FLTK interface does, given to the items of the menus
   fltkActions();
 
   // set X display
@@ -407,8 +465,7 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   if(CTX::instance()->colorScheme == 3)
     followDesktopColorScheme(desktopDark() == 1);
 
-  // apply color scheme before widget creation (noop if default color scheme is
-  // selected), so that there's no color "flashing"
+  // the colour scheme before the widgets are made, so that none flashes
   applyColorScheme();
 
   // add gamepad handler
@@ -428,7 +485,6 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   // set default font size
   FL_NORMAL_SIZE = drawContext::global()->getFontSize();
 
-  // handle themes and tooltip options
   // the gmsh scheme is ours, not one of FLTK (see gmshScheme.h)
   // one of the schemes of FLTK, or its stock look ("fltk")
   if(!gmshScheme())
@@ -453,7 +509,7 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   // add callback to respond to Mac Finder
 #if defined(__APPLE__)
   fl_open_callback(OpenProjectMacFinder);
-  fl_mac_set_about(help_about_cb, nullptr);
+  fl_mac_set_about([](Fl_Widget *, void *) { helpAbout(); }, nullptr);
 #endif
 
   // don't move input dialogs to follow mouse
@@ -506,61 +562,47 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   // the graphic windows, which the default callback would leave hidden, the
   // program then ending without asking
   fullscreen->callback(
-    [](Fl_Widget *, void *) { window_cb(nullptr, (void *)"fullscreen"); });
+    [](Fl_Widget *, void *) { toggleFullScreen(); });
 
-  // create all other windows
-  options = new optionWindow(CTX::instance()->deltaFontSize);
-  fields = new fieldWindow(CTX::instance()->deltaFontSize);
-  plugins = new pluginWindow(CTX::instance()->deltaFontSize);
-  stats = new statisticsWindow(CTX::instance()->deltaFontSize);
-  visibility = new visibilityWindow(CTX::instance()->deltaFontSize);
-  highordertools = new highOrderToolsWindow(CTX::instance()->deltaFontSize);
-  clipping = new clippingWindow(CTX::instance()->deltaFontSize);
-  partition = new partitionWindow(CTX::instance()->deltaFontSize);
-  classify = new classificationEditor(CTX::instance()->deltaFontSize);
-  manip = new manipWindow(CTX::instance()->deltaFontSize);
-  elementaryContext =
-    new elementaryContextWindow(CTX::instance()->deltaFontSize);
-  transformContext = new transformContextWindow(CTX::instance()->deltaFontSize);
-  meshContext = new meshContextWindow(CTX::instance()->deltaFontSize);
-  physicalContext = new physicalContextWindow(CTX::instance()->deltaFontSize);
-  onelabContext = new onelabContextWindow(CTX::instance()->deltaFontSize);
+  // the tool windows, which dock, each named for General.FloatingTools, and
+  // the help windows
+  int delta = CTX::instance()->deltaFontSize;
+  auto tool = [this](auto *w, const char *name) {
+    paletteWindow *p = (paletteWindow *)w->win;
+    // (none for a tool this build does not have: the partition window
+    // without METIS)
+    if(!p) return w;
+    p->dockable(true);
+    p->name(name);
+    _tools.push_back(p);
+    return w;
+  };
+  options = tool(new optionWindow(delta), "options");
+  plugins = tool(new pluginWindow(delta), "plugins");
+  fields = tool(new fieldWindow(delta), "fields");
+  visibility = tool(new visibilityWindow(delta), "visibility");
+  clipping = tool(new clippingWindow(delta), "clipping");
+  manip = tool(new manipWindow(delta), "manipulator");
+  stats = tool(new statisticsWindow(delta), "statistics");
+  highordertools = tool(new highOrderToolsWindow(delta), "highorder");
+  elementaryContext = tool(new elementaryContextWindow(delta), "elementary");
+  physicalContext = tool(new physicalContextWindow(delta), "physical");
+  transformContext = tool(new transformContextWindow(delta), "transform");
+  meshContext = tool(new meshContextWindow(delta), "mesh");
+  onelabContext = tool(new onelabContextWindow(delta), "onelab");
+  classify = tool(new classificationEditor(delta), "reclassify");
+  partition = tool(new partitionWindow(delta), "partition");
   help = new helpWindow();
 
-  // draw
   for(std::size_t i = 0; i < graph.size(); i++)
     for(std::size_t j = 0; j < graph[i]->gl.size(); j++)
       graph[i]->gl[j]->redraw();
 
-  // the tool windows dock, and are named for General.FloatingTools
-  const std::pair<Fl_Window *, const char *> tools[] = {
-    {options->win, "options"},
-    {plugins->win, "plugins"},
-    {fields->win, "fields"},
-    {visibility->win, "visibility"},
-    {clipping->win, "clipping"},
-    {manip->win, "manipulator"},
-    {stats->win, "statistics"},
-    {highordertools->win, "highorder"},
-    {elementaryContext->win, "elementary"},
-    {physicalContext->win, "physical"},
-    {transformContext->win, "transform"},
-    {meshContext->win, "mesh"},
-    {onelabContext->win, "onelab"},
-    {classify->window, "reclassify"},
-    {partition->win, "partition"}};
-  for(auto &t : tools) {
-    if(!t.first) continue;
-    paletteWindow *p = (paletteWindow *)t.first;
-    p->dockable(true);
-    p->name(t.second);
-    _tools.push_back(p);
-  }
   applyFloatingTools();
   // what docked tools skip while hidden, refreshed when shown again
   ((paletteWindow *)visibility->win)
     ->whenRevealed(
-      [](void *) { visibility_cb(nullptr, (void *)"redraw_only"); }, nullptr);
+      [](void *) { updateVisibility(); }, nullptr);
   ((paletteWindow *)stats->win)
     ->whenRevealed([](void *) { FlGui::instance()->stats->compute(false); },
                    nullptr);
@@ -569,10 +611,15 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
 
   if(CTX::instance()->showOptionsOnStartup) options->win->show();
   if(CTX::instance()->showMessagesOnStartup) graph[0]->showMessages();
+
+  // the core tells this interface what changes from now on
+  SetGuiListener(this);
 }
 
 FlGui::~FlGui()
 {
+  SetGuiListener(nullptr);
+
   // the retired widgets go with their windows
   _retiredWidgets.clear();
 
@@ -770,7 +817,7 @@ int FlGui::run(const std::string &optionFileName)
     PrintOptions(0, GMSH_FULLRC, 1, 0, optionFileName.c_str());
     int old = CTX::instance()->expertMode;
     CTX::instance()->expertMode = 1; // disable warning if non-geo file
-    visibility_save(optionFileName);
+    scriptSaveVisibilityAndColors(optionFileName);
     CTX::instance()->expertMode = old;
   }
 
@@ -814,8 +861,10 @@ int wrappedHeight(Fl_Box *b, int w)
 int fltkShortcut(const char *action, bool systemBar)
 {
   for(const ShortcutEntry &e : GetShortcuts())
-    if(!strcmp(e.action, action))
-      return (systemBar && e.inWindowBarOnly) ? 0 : fltkCode(e.shortcut);
+    if(e.action == action)
+      return (systemBar && (e.shortcut.flags & KeyInWindowBarOnly)) ?
+               0 :
+               fltkCode(e.shortcut);
   Msg::Error("Unknown shortcut action '%s'", action);
   return 0;
 }
@@ -830,34 +879,34 @@ static bool fltkTest(const Shortcut &s)
 
 int FlGui::testGlobalShortcuts(int event)
 {
-  // we only handle shortcuts here
-  if(event != FL_SHORTCUT) return 0;
+  // we only handle shortcuts here, and none under a modal dialog: FLTK gives
+  // the handlers the keys it does not use, whose Escape closes it
+  if(event != FL_SHORTCUT || Fl::modal()) return 0;
 
   // (a key of the menu bar runs its action here too, also when the system
   // menu bar of macOS did not take it)
+  // the shortcuts with the modifiers held, before those taking any modifier
+  // (Shift+Escape before Escape)
   int status = 0;
-  for(const ShortcutEntry &e : GetShortcuts()) {
-    if(!fltkTest(e.shortcut)) continue;
+  for(bool any : {false, true}) {
+    for(const ShortcutEntry &e : GetShortcuts()) {
+      if((bool)(e.shortcut.mods & AnyModifiers) != any) continue;
+      if(!fltkTest(e.shortcut)) continue;
 #if defined(__APPLE__)
-    // (Cmd+H hides the application)
-    if(e.inWindowBarOnly && graph[0]->hasSystemMenuBar()) continue;
+      // (Cmd+H hides the application)
+      if((e.shortcut.flags & KeyInWindowBarOnly) && graph[0]->hasSystemMenuBar())
+        continue;
 #endif
-    int st = runShortcut(e.action);
-    if(!st) continue; // not for this build
-    // a key passed on is handled, but as if it had not been: what is under
-    // the mouse reads it too
-    status = e.passOn ? 0 : st;
-    break;
+      // (a key reported unused, FLTK tries again with the case of its letter
+      // swapped: a key that ran its action is always used)
+      status = runShortcut(e.action);
+      if(!status) continue; // not for this build
+      break;
+    }
+    if(status) break;
   }
 
-  if(status == 2) {
-    drawContext::global()->draw();
-    return 1;
-  }
-  else if(status == 1)
-    return 1;
-  else
-    return 0;
+  return status ? 1 : 0;
 }
 
 int FlGui::testArrowShortcuts()
@@ -870,124 +919,6 @@ int FlGui::testArrowShortcuts()
       return runShortcut(e.action) ? 1 : 0;
   }
   return 0;
-}
-
-// the selection flags of all the scenes (see sceneView::selectionStep())
-static void setSelectionFlag(int sceneView::*flag)
-{
-  for(openglWindow *gl : FlGui::instance()->openglWindows()) gl->*flag = 1;
-  // the tool under way takes it now; without one, the API waiting for a
-  // selection reads it (see openglWindow::selectEntity())
-  sceneTool::step();
-}
-
-// placing an elementary entity with the mouse: the axis i frozen or not, or
-// all the axes but i frozen
-static void freezeAxis(int i, bool allBut)
-{
-  elementaryContextWindow *e = FlGui::instance()->elementaryContext;
-  if(allBut)
-    for(int j = 0; j < 3; j++) e->butt[j]->value(j != i);
-  else
-    e->butt[i]->value(!e->butt[i]->value());
-}
-
-// Escape leaves the full screen, or cancels a lasso, or toggles the mouse
-// selection
-// Escape cancels what is under way, one thing at a time: a lasso, then the
-// selection (a tool, or the API waiting for one: as 'q'), then full screen
-// (picking is switched off and on by Shift+Escape, see "mouse_selection")
-static void escape()
-{
-  bool lasso = false, selection = sceneTool::current() != nullptr;
-  for(openglWindow *gl : FlGui::instance()->openglWindows()) {
-    if(gl->lassoMode) lasso = true;
-    if(gl->selectionMode) selection = true;
-  }
-  if(lasso) {
-    for(openglWindow *gl : FlGui::instance()->openglWindows())
-      gl->lassoMode = false;
-    drawContext::global()->draw();
-    return;
-  }
-  if(selection) {
-    setSelectionFlag(&sceneView::quitSelection);
-    return;
-  }
-  if(FlGui::instance()->fullscreen->shown())
-    window_cb(nullptr, (void *)"fullscreen");
-}
-
-// the plugins of the view shown in the options window
-static void plugins_view()
-{
-  int view = FlGui::instance()->options->view.index;
-  if(PView::list.size())
-    FlGui::instance()->plugins->show(
-      (view >= 0 && view < (int)PView::list.size()) ? view : 0);
-}
-
-const std::map<std::string, fltkAction> &keyboardActions()
-{
-  static const std::map<std::string, fltkAction> actions = {
-    // reloading and running
-    {"project_reload", {[](int) { onelab_reload_cb(nullptr, nullptr); }}},
-    {"solver_run", {[](int) { onelab_cb(nullptr, (void *)"compute"); }}},
-    // the modules of the tree
-    {"module_geometry",
-     {[](int) { FlGui::instance()->toggleModule("Geometry"); }}},
-    {"module_mesh", {[](int) { FlGui::instance()->toggleModule("Mesh"); }}},
-    {"module_solver", {[](int) { FlGui::instance()->toggleModule("Solver"); }}},
-    {"module_post",
-     {[](int) { FlGui::instance()->toggleModule("Post-processing"); }}},
-    // a selection under way
-    {"selection_end",
-     {[](int) { setSelectionFlag(&sceneView::endSelection); }}},
-    {"selection_undo",
-     {[](int) { setSelectionFlag(&sceneView::undoSelection); }}},
-    {"selection_quit",
-     {[](int) { setSelectionFlag(&sceneView::quitSelection); }}},
-    // placing an elementary entity with the mouse
-    {"freeze_x", {[](int) { freezeAxis(0, false); }}},
-    {"freeze_y", {[](int) { freezeAxis(1, false); }}},
-    {"freeze_z", {[](int) { freezeAxis(2, false); }}},
-    {"freeze_but_x", {[](int) { freezeAxis(0, true); }}},
-    {"freeze_but_y", {[](int) { freezeAxis(1, true); }}},
-    {"freeze_but_z", {[](int) { freezeAxis(2, true); }}},
-    {"escape", {[](int) { escape(); }}},
-    {"mouse_selection", {[](int) { mouse_selection_cb(nullptr, nullptr); }}},
-    // the windows
-    {"options_solver", {[](int) { solver_options_cb(nullptr, nullptr); }}},
-    {"options_post", {[](int) { post_options_cb(nullptr, nullptr); }}},
-    {"plugins_view", {[](int) { plugins_view(); }}},
-    // the point of view, as the buttons of the status bar (which read Shift
-    // and Ctrl: the other side, reset, sync the viewports)
-    {"view_x", {[](int) { status_xyz1p_cb(nullptr, (void *)"x"); }}},
-    {"view_y", {[](int) { status_xyz1p_cb(nullptr, (void *)"y"); }}},
-    {"view_z", {[](int) { status_xyz1p_cb(nullptr, (void *)"z"); }}},
-    {"view_1_1", {[](int) { status_xyz1p_cb(nullptr, (void *)"1:1"); }}},
-    {"view_3d", {[](int) { status_xyz1p_cb(nullptr, (void *)"3d"); }}},
-    // the time steps and the views, on the arrows
-    {"time_step_prev",
-     {[](int) { status_play_manual(1, -CTX::instance()->post.animStep); }}},
-    {"time_step_next",
-     {[](int) { status_play_manual(1, CTX::instance()->post.animStep); }}},
-    {"view_prev",
-     {[](int) { status_play_manual(0, -CTX::instance()->post.animStep); }}},
-    {"view_next",
-     {[](int) { status_play_manual(0, CTX::instance()->post.animStep); }}},
-#if defined(HAVE_POPPLER)
-    {"page_prev", {[](int) {
-       gmshPopplerWrapper::setCurrentPageDown();
-       drawContext::global()->draw();
-     }}},
-    {"page_next", {[](int) {
-       gmshPopplerWrapper::setCurrentPageUp();
-       drawContext::global()->draw();
-     }}},
-#endif
-  };
-  return actions;
 }
 
 // What each action of the shortcut table does: the item of its name in the
@@ -1042,7 +973,7 @@ void FlGui::updateFields()
 
 void FlGui::resetVisibility()
 {
-  if(visibility->win->shown()) visibility_cb(nullptr, nullptr);
+  if(visibility->win->shown()) showVisibility();
   if(help->options->shown()) help_options_cb(nullptr, nullptr);
   updateStatistics(false);
 }
@@ -1121,9 +1052,7 @@ drawContext *FlGui::getCurrentDrawContext()
 
 char FlGui::selectEntity(int type, bool pickElements)
 {
-  return getCurrentOpenglWindow()->selectEntity(
-    type, pickElements, selectedVertices, selectedEdges, selectedFaces,
-    selectedRegions, selectedElements, selectedPoints, selectedViews);
+  return getCurrentOpenglWindow()->selectEntity(type, pickElements, selected);
 }
 
 void FlGui::setStatus(const std::string &msg, bool opengl)
@@ -1216,9 +1145,15 @@ void FlGui::setToolFloating(paletteWindow *p, bool floating)
 {
   p->floating(floating);
   if(!p->isOpen()) return;
-  // an open tool moves: a docked one leaves the dock when hidden, and a tool
-  // on the desktop joins it when shown
-  if(floating && p->parent()) p->hide();
+  // an open tool moves: a docked one leaves the dock (taken out by the dock,
+  // not closed, which would end the selection it is for), and a tool on the
+  // desktop joins it when shown
+  if(floating && p->parent()) {
+    if(paletteWindow::host)
+      paletteWindow::host->toolHidden(p);
+    else
+      p->Fl_Double_Window::hide();
+  }
   p->show();
 }
 
@@ -1265,138 +1200,288 @@ void FlGui::storeCurrentWindowsInfo()
                                graph[0]->getMessageHeight() :
                                CTX::instance()->msgSize;
   CTX::instance()->menuSize[0] = graph[0]->getMenuWidth();
-  if(graph[0]->isMenuDetached()) {
-    CTX::instance()->detachedMenu = 1;
-    CTX::instance()->menuSize[1] = graph[0]->getMenuHeight();
-    storeWindowOffset(graph[0]->getMenuWindow(), CTX::instance()->menuOffset);
-  }
-  else
-    CTX::instance()->detachedMenu = 0;
-  storeWindowOffset(options->win, CTX::instance()->optOffset);
-  CTX::instance()->optHeight = ((paletteWindow *)options->win)->desktopH();
-  storeWindowOffset(plugins->win, CTX::instance()->pluginOffset);
-  CTX::instance()->pluginSize[0] = ((paletteWindow *)plugins->win)->desktopW();
-  CTX::instance()->pluginSize[1] = ((paletteWindow *)plugins->win)->desktopH();
-  storeWindowOffset(fields->win, CTX::instance()->fieldOffset);
-  CTX::instance()->fieldSize[0] = ((paletteWindow *)fields->win)->desktopW();
-  CTX::instance()->fieldSize[1] = ((paletteWindow *)fields->win)->desktopH();
-  storeWindowOffset(stats->win, CTX::instance()->statOffset);
-  storeWindowOffset(visibility->win, CTX::instance()->visOffset);
-  storeWindowOffset(highordertools->win, CTX::instance()->hotOffset);
-  storeWindowOffset(clipping->win, CTX::instance()->clipOffset);
-  if(partition->win)
-    storeWindowOffset(partition->win, CTX::instance()->partOffset);
-  storeWindowOffset(classify->window, CTX::instance()->reclassifyOffset);
-  storeWindowOffset(manip->win, CTX::instance()->manipOffset);
-  storeWindowOffset(lastContextWindow ? lastContextWindow :
-                                        elementaryContext->win,
-                    CTX::instance()->ctxOffset);
+  CTX::instance()->detachedMenu = graph[0]->isMenuDetached() ? 1 : 0;
+  // the other windows, each in the options given to its constructor
+  gmshWindow::storeAll();
 #if defined(HAVE_3M)
   storeWindowPosition3M();
 #endif
   fileChooserStoreOffset(CTX::instance()->fileChooserOffset);
 }
 
-// Callbacks
-
 void redraw_cb(Fl_Widget *w, void *data) { drawContext::global()->draw(); }
 
-void window_cb(Fl_Widget *w, void *data)
-{
-  std::string str((const char *)data);
+// What the core tells the interface (see GuiListener.h): each option that
+// changes something beyond its widgets says so, and the interface follows
 
-  if(str == "minimize") {
-    // the docked tool windows go with the main window
-    auto iconize = [](Fl_Window *w) {
-      if(w->shown() && !w->parent()) w->iconize();
+// (from the thread of the interface only: the others, the workers of a
+// mesher or the threads of an API program, must not touch its widgets)
+bool FlGui::running() { return available() && onMainThread(); }
+
+drawContext *FlGui::scene() { return getCurrentDrawContext(); }
+
+int FlGui::desktopDark() { return ::desktopDark() == 1 ? 1 : 0; }
+
+void FlGui::optionsChanged() { options->showOptions(); }
+
+void FlGui::beforeOptionsSaved() { storeCurrentWindowsInfo(); }
+
+void FlGui::backgroundImageChanged()
+{
+  for(openglWindow *gl : openglWindows())
+    gl->getDrawContext()->invalidateBgImageTexture();
+}
+
+void FlGui::floatingToolsChanged() { applyFloatingTools(); }
+
+void FlGui::colorSchemeChanged() { applyColorScheme(true); }
+
+void FlGui::openglModeChanged() { resetOpenglMode(); }
+
+void FlGui::shadersChanged() { resetOpenglMode(); }
+
+void FlGui::tooltipsChanged()
+{
+  if(CTX::instance()->tooltips)
+    Fl_Tooltip::enable();
+  else
+    Fl_Tooltip::disable();
+}
+
+void FlGui::optionSectionsChanged()
+{
+  if(options) options->layout(true);
+}
+
+void FlGui::mouseSelectionChanged() { updateModeButtons(); }
+
+void FlGui::graphicSizeChanged()
+{
+  graph[0]->setGlWidth(CTX::instance()->glSize[0]);
+  graph[0]->setGlHeight(CTX::instance()->glSize[1]);
+}
+
+void FlGui::messageFontSizeChanged()
+{
+  graph[0]->setMessageFontSize(CTX::instance()->msgFontSize);
+}
+
+void FlGui::menuAttachedChanged()
+{
+  if(CTX::instance()->detachedMenu)
+    graph[0]->detachMenu();
+  else
+    graph[0]->attachMenu();
+}
+
+void FlGui::menuWidthChanged()
+{
+  if(CTX::instance()->menuSize[0] > 0)
+    graph[0]->setMenuWidth(CTX::instance()->menuSize[0]);
+  else
+    graph[0]->hideMenu();
+}
+
+void FlGui::sceneTransformChanged() { manip->update(); }
+
+void FlGui::clippingChanged()
+{
+  CTX *c = CTX::instance();
+  clipping->butt[0]->value(c->clipCapping);
+  clipping->butt[1]->value(c->clipWholeElements);
+  clipping->butt[2]->value(c->clipOnlyDrawIntersectingVolume);
+  clipping->butt[3]->value(c->clipOnlyVolume);
+  clipping->activateButtons();
+  clipping->resetBrowser();
+}
+
+void FlGui::lightChanged()
+{
+  options->general.sphere->setValue(CTX::instance()->lightPosition[0][0],
+                                    CTX::instance()->lightPosition[0][1],
+                                    CTX::instance()->lightPosition[0][2]);
+}
+
+void FlGui::snapChanged()
+{
+  for(int i = 0; i < 3; i++)
+    elementaryContext->value[i]->value(CTX::instance()->geom.snap[i]);
+}
+
+void FlGui::animationChanged()
+{
+  for(std::size_t i = 0; i < graph.size(); i++) graph[i]->checkAnimButtons();
+}
+
+void FlGui::viewTimeStepChanged(int num)
+{
+  // (the time step field shows the view of the option window)
+  if(num != options->view.index) return;
+  ((Fl_Valuator *)options->widget("View.TimeStep"))
+    ->maximum(PView::list[num]->getData()->getNumTimeSteps() - 1);
+}
+
+void FlGui::viewRenamed(int num)
+{
+  // the view and its aliases
+  PView *view = PView::list[num];
+  for(int i = 0; i < (int)PView::list.size(); i++) {
+    if((i == num || PView::list[i]->getAliasOf() == view->getTag() ||
+        PView::list[i]->getTag() == view->getAliasOf()) &&
+       onelab->getViewButton(i)) {
+      onelab->getViewButton(i)->copy_label("[" + std::to_string(i) + "] " +
+                                           view->getData()->getName());
+      onelab->getViewButton(i)->redraw();
+    }
+  }
+}
+
+void FlGui::viewVisibilityChanged(int num)
+{
+  if(onelab->getViewButton(num))
+    onelab->getViewButton(num)->value(PView::list[num]->getOptions()->visible);
+}
+
+void FlGui::viewOpenedOrClosed(int num) { onelab->openCloseViewButton(num); }
+
+void FlGui::viewColorMapChanged(int num)
+{
+  if(num < 0 || num == options->view.index) options->view.colorbar->redraw();
+}
+
+void FlGui::viewsChanged(bool numberChanged) { updateViews(numberChanged); }
+
+void FlGui::fieldsChanged() { updateFields(); }
+
+void FlGui::entitiesChanged() { resetVisibility(); }
+
+void FlGui::parametersChanged() { rebuildTree(); }
+
+void FlGui::setCurrentWindow(int index) { setCurrentOpenglWindow(index); }
+
+void FlGui::splitCurrentWindow(char how, double ratio)
+{
+  splitCurrentOpenglWindow(how, ratio);
+}
+
+void fltkFontEngine(const std::string &engine)
+{
+  drawContextGlobal *old = drawContext::global();
+  if(old && old->getName() == engine) return;
+  if(engine == "StringTexture")
+    drawContext::setGlobal(new drawContextFltkStringTexture);
+  else if(engine == "Embedded")
+    drawContext::setGlobal(new drawContextFltkEmbedded);
+  else
+    drawContext::setGlobal(new drawContextFltk);
+  if(old) delete old;
+}
+
+// The windows, as the Window menu has them (see fltkActions.cpp)
+
+void minimizeWindows()
+{
+  // the docked tool windows go with the main window
+  auto iconize = [](Fl_Window *w) {
+    if(w->shown() && !w->parent()) w->iconize();
+  };
+  FlGui *g = FlGui::instance();
+  for(std::size_t i = 0; i < g->graph.size(); i++)
+    iconize(g->graph[i]->getWindow());
+  for(paletteWindow *p : g->toolWindows()) iconize(p);
+}
+
+void zoomMainWindow()
+{
+  // the window manager's maximization: it fills the work area title bar
+  // included (a resize to the work area sizes the inside of the window, and
+  // the title bar then pushes its bottom off the screen), and it remembers
+  // the size to go back to
+  Fl_Window *win = FlGui::instance()->graph[0]->getWindow();
+  if(win->maximize_active())
+    win->un_maximize();
+  else
+    win->maximize();
+}
+
+bool isFullScreen()
+{
+  return FlGui::instance()->fullscreen->shown();
+}
+
+void toggleFullScreen()
+{
+  // a switch waits for the windows to be drawn, processing events: another
+  // one asked for meanwhile is ignored
+  static bool switching = false;
+  if(switching) return;
+  struct switched {
+    ~switched() { switching = false; }
+  } switched;
+  switching = true;
+  if(!FlGui::instance()->fullscreen->shown()) {
+    // resize to the size of the screen of the current graphic window first,
+    // in case fullscreen does not work
+    int x, y, w, h;
+    Fl::screen_xywh(
+      x, y, w, h,
+      windowScreen(FlGui::instance()->getCurrentOpenglWindow()->top_window()));
+    FlGui::instance()->fullscreen->resize(x, y, w, h);
+    // setting resizable() is necessary with recent FLTK versions (1.4)
+    FlGui::instance()->fullscreen->resizable(FlGui::instance()->fullscreen);
+    FlGui::instance()->fullscreen->valid(0);
+    FlGui::instance()->fullscreen->show();
+    FlGui::instance()->fullscreen->fullscreen();
+    // (not drawn at all if closed meanwhile, nor ever if the window manager
+    // does not show it: 2 s at most)
+    double start = TimeOfDay();
+    while(FlGui::available() && FlGui::instance()->fullscreen->shown() &&
+          !FlGui::instance()->fullscreen->valid() && TimeOfDay() - start < 2.)
+      FlGui::wait(0.05);
+    if(!FlGui::available() || !FlGui::instance()->fullscreen->shown()) return;
+    FlGui::instance()->fullscreen->getDrawContext()->copyViewAttributes(
+      FlGui::instance()->getCurrentOpenglWindow()->getDrawContext());
+    openglWindow::setLastHandled(FlGui::instance()->fullscreen);
+    for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
+      FlGui::instance()->graph[i]->getWindow()->hide();
+    drawContext::global()->draw();
+  }
+  else {
+    for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
+      FlGui::instance()->graph[i]->gl[0]->valid(0);
+    for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
+      FlGui::instance()->graph[i]->getWindow()->show();
+    // (a graphic window may be closed meanwhile; its first pane is never
+    // drawn if hidden, nor the window if the window manager keeps it
+    // minimized: 2 s at most)
+    auto waiting = [](std::size_t i) {
+      FlGui *g = FlGui::instance();
+      return i < g->graph.size() && g->graph[i]->getWindow()->shown() &&
+             g->graph[i]->gl[0]->visible_r() && !g->graph[i]->gl[0]->valid();
     };
-    FlGui *g = FlGui::instance();
-    for(std::size_t i = 0; i < g->graph.size(); i++)
-      iconize(g->graph[i]->getWindow());
-    for(paletteWindow *p : g->toolWindows()) iconize(p);
-  }
-  else if(str == "zoom") {
-    // the window manager's maximization: it fills the work area title bar
-    // included (a resize to the work area sizes the inside of the window, and
-    // the title bar then pushes its bottom off the screen), and it remembers
-    // the size to go back to
-    Fl_Window *win = FlGui::instance()->graph[0]->getWindow();
-    if(win->maximize_active())
-      win->un_maximize();
-    else
-      win->maximize();
-  }
-  else if(str == "fullscreen") {
-    // a switch waits for the windows to be drawn, processing events: another
-    // one asked for meanwhile is ignored
-    static bool switching = false;
-    if(switching) return;
-    struct switched {
-      ~switched() { switching = false; }
-    } switched;
-    switching = true;
-    if(!FlGui::instance()->fullscreen->shown()) {
-      // resize to the size of the screen of the current graphic window first,
-      // in case fullscreen does not work
-      int x, y, w, h;
-      Fl::screen_xywh(
-        x, y, w, h,
-        windowScreen(FlGui::instance()->getCurrentOpenglWindow()->top_window()));
-      FlGui::instance()->fullscreen->resize(x, y, w, h);
-      // setting resizable() is necessary with recent FLTK versions (1.4)
-      FlGui::instance()->fullscreen->resizable(FlGui::instance()->fullscreen);
-      FlGui::instance()->fullscreen->valid(0);
-      FlGui::instance()->fullscreen->show();
-      FlGui::instance()->fullscreen->fullscreen();
-      // (not drawn at all if closed meanwhile, nor ever if the window manager
-      // does not show it: 2 s at most)
-      double start = TimeOfDay();
-      while(FlGui::available() && FlGui::instance()->fullscreen->shown() &&
-            !FlGui::instance()->fullscreen->valid() && TimeOfDay() - start < 2.)
+    double start = TimeOfDay();
+    for(std::size_t i = 0;
+        FlGui::available() && i < FlGui::instance()->graph.size(); i++)
+      while(FlGui::available() && waiting(i) && TimeOfDay() - start < 2.)
         FlGui::wait(0.05);
-      if(!FlGui::available() || !FlGui::instance()->fullscreen->shown()) return;
-      FlGui::instance()->fullscreen->getDrawContext()->copyViewAttributes(
-        FlGui::instance()->getCurrentOpenglWindow()->getDrawContext());
-      openglWindow::setLastHandled(FlGui::instance()->fullscreen);
-      for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
-        FlGui::instance()->graph[i]->getWindow()->hide();
-      drawContext::global()->draw();
-    }
-    else {
-      for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
-        FlGui::instance()->graph[i]->gl[0]->valid(0);
-      for(std::size_t i = 0; i < FlGui::instance()->graph.size(); i++)
-        FlGui::instance()->graph[i]->getWindow()->show();
-      // (a graphic window may be closed meanwhile; its first pane is never
-      // drawn if hidden, nor the window if the window manager keeps it
-      // minimized: 2 s at most)
-      auto waiting = [](std::size_t i) {
-        FlGui *g = FlGui::instance();
-        return i < g->graph.size() && g->graph[i]->getWindow()->shown() &&
-               g->graph[i]->gl[0]->visible_r() && !g->graph[i]->gl[0]->valid();
-      };
-      double start = TimeOfDay();
-      for(std::size_t i = 0;
-          FlGui::available() && i < FlGui::instance()->graph.size(); i++)
-        while(FlGui::available() && waiting(i) && TimeOfDay() - start < 2.)
-          FlGui::wait(0.05);
-      if(!FlGui::available()) return;
-      FlGui::instance()->graph[0]->gl[0]->getDrawContext()->copyViewAttributes(
-        FlGui::instance()->getCurrentOpenglWindow()->getDrawContext());
-      openglWindow::setLastHandled(FlGui::instance()->graph[0]->gl[0]);
-      FlGui::instance()->fullscreen->fullscreen_off();
-      FlGui::instance()->fullscreen->hide();
-      drawContext::global()->draw();
-    }
+    if(!FlGui::available()) return;
+    FlGui::instance()->graph[0]->gl[0]->getDrawContext()->copyViewAttributes(
+      FlGui::instance()->getCurrentOpenglWindow()->getDrawContext());
+    openglWindow::setLastHandled(FlGui::instance()->graph[0]->gl[0]);
+    FlGui::instance()->fullscreen->fullscreen_off();
+    FlGui::instance()->fullscreen->hide();
+    drawContext::global()->draw();
   }
-  else if(str == "front") {
-    // the order is important; the docked tool windows come with the main one
-    FlGui *g = FlGui::instance();
-    for(std::size_t i = 0; i < g->graph.size(); i++)
-      g->graph[i]->getWindow()->show();
-    for(paletteWindow *p : g->toolWindows())
-      if(p->shown() && !p->parent()) p->show();
-  }
+}
+
+void bringAllToFront()
+{
+  // the order is important; the docked tool windows come with the main one
+  FlGui *g = FlGui::instance();
+  for(std::size_t i = 0; i < g->graph.size(); i++)
+    g->graph[i]->getWindow()->show();
+  for(paletteWindow *p : g->toolWindows())
+    if(p->shown() && !p->parent()) p->show();
 }
 
 // The lines of the other threads, waiting for the GUI's thread to add them

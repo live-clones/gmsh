@@ -72,7 +72,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Print.EpsQuality
-PostScript/PDF quality (0: Raster image, 1: Vector simple sort, 2: Vector accurate sort, 3: Vector unsorted)@*
+PostScript/PDF quality (0: Raster image "raster", 1: Vector simple sort "simple-sort", 2: Vector accurate sort "accurate-sort", 3: Vector unsorted "unsorted")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

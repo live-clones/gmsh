@@ -6,7 +6,6 @@
 #ifndef GRAPHIC_WINDOW_H
 #define GRAPHIC_WINDOW_H
 
-#include <functional>
 #include <map>
 #include <string>
 #include <vector>
@@ -31,28 +30,7 @@ class toolDock;
 class dockDivider;
 class paletteWindow;
 
-// the buttons of the status bar (see statusButtons() in graphicWindow.cpp)
-enum statusButtonId {
-  StatusMenu,
-  StatusModels,
-  StatusQuick,
-  StatusX,
-  StatusY,
-  StatusZ,
-  Status3D,
-  StatusRotate,
-  StatusFit,
-  StatusSelect,
-  StatusQuery,
-  StatusMeasure,
-  StatusRewind,
-  StatusBack,
-  StatusPlay,
-  StatusForward,
-  StatusButtons
-};
-
-class graphicWindow : public dockHost {
+class graphicWindow {
 private:
   bool _autoScrollMessages;
   // while the dock lets its tools go (see setDocking())
@@ -75,7 +53,9 @@ private:
   onelabGroup *_onelab;
   Fl_Box *_bottom;
 
-  Fl_Button *_butt[StatusButtons];
+  // the buttons of the status bar, by the name of their item (see the "Status
+  // bar" menu of Actions.cpp)
+  std::map<std::string, Fl_Button *> _statusButtons;
   Fl_Progress *_label;
   int _minWidth, _minHeight;
   // the size of the icons of the status bar
@@ -114,9 +94,12 @@ public:
   Fl_Window *getMenuWindow() { return _menuwin; }
   onelabGroup *getMenu() { return _onelab; }
   Fl_Progress *getProgress() { return _label; }
-  Fl_Button *getSelectionButton() { return _butt[StatusSelect]; }
-  Fl_Button *getQueryButton() { return _butt[StatusQuery]; }
-  Fl_Button *getMeasureButton() { return _butt[StatusMeasure]; }
+  // the button of the status bar of the given item, or null
+  Fl_Button *statusButton(const std::string &name)
+  {
+    auto it = _statusButtons.find(name);
+    return it == _statusButtons.end() ? nullptr : it->second;
+  }
   messageBrowser *getMessageBrowser() { return _browser; }
   std::vector<std::string> &getMessages() { return _messages; }
   void setAutoScroll(bool val) { _autoScrollMessages = val; }
@@ -132,7 +115,6 @@ public:
   void tilePushed();
   void tileReleased();
   void setMenuWidth(int w);
-  int getMenuHeight();
   void showMenu();
   void hideMenu();
   void showHideMenu();
@@ -145,19 +127,19 @@ public:
   // windows always float)
   void setDocking(bool docking);
   bool isDockShown();
-  // the dockHost of the tool windows (see paletteWindow.h): toolTornOut()
+  // what the tool windows ask (see paletteWindow::host): toolTornOut()
   // shows a tool torn out of the dock on the desktop, under the pointer;
   // toolMoved() and dragToDock() follow a floating tool moved on the desktop,
   // which is docked when dragged over the dock
-  bool takesTools() const override { return !_undocking; }
-  void dockTool(paletteWindow *w) override;
-  void toolHidden(paletteWindow *w) override;
-  void toolResized(paletteWindow *w) override;
-  void toolTornOut(paletteWindow *w, int x, int y) override;
-  void toolMoved(paletteWindow *w) override;
-  void dragToDock(paletteWindow *w) override;
-  int toolDrop(int event) override;
-  bool closeTool(Fl_Window *w) override;
+  bool takesTools() const { return !_undocking; }
+  void dockTool(paletteWindow *w);
+  void toolHidden(paletteWindow *w);
+  void toolResized(paletteWindow *w);
+  void toolTornOut(paletteWindow *w, int x, int y);
+  void toolMoved(paletteWindow *w);
+  void dragToDock(paletteWindow *w);
+  int toolDrop(int event);
+  bool closeTool(Fl_Window *w);
   // the docked tool used last, if any, and closing it
   paletteWindow *currentDockedTool();
   bool closeDockedTool();
@@ -167,7 +149,9 @@ public:
   int getDockWidth();
   void setDockWidth(int w);
   bool split(openglWindow *g, char how, double ratio);
-  void setAnimButtons(int mode);
+  // the play button as a pause button while the animation plays
+  void setAnimButtons(bool playing);
+  // the animation buttons active when there are views with time steps
   void checkAnimButtons();
   int getMessageHeight();
   void setMessageHeight(int h);
@@ -182,67 +166,45 @@ public:
   void fillRecentHistoryMenu();
 };
 
-void file_quit_cb(Fl_Widget *w, void *data);
-void file_watch_cb(Fl_Widget *w, void *data);
-void geometry_reload_cb(Fl_Widget *w, void *data);
-void geometry_edit_cb(Fl_Widget *w, void *data);
-void file_window_cb(Fl_Widget *w, void *data);
-void mesh_save_cb(Fl_Widget *w, void *data);
-void onelab_reload_cb(Fl_Widget *w, void *data);
-void help_about_cb(Fl_Widget *w, void *data);
-void status_xyz1p_cb(Fl_Widget *w, void *data);
-// the quick access menu of the status bar (also on a double click in the
-// scene)
-void quick_access_cb(Fl_Widget *w, void *data);
-// the mouse selection on or off (the "S" button of the status bar, Escape)
-void mouse_selection_cb(Fl_Widget *w, void *data);
-void status_query_cb(Fl_Widget *w, void *data);
-// whether a query is waiting for a click (see status_query_cb)
+// What the status bar does, also from the keys and the menus (see
+// fltkActions.cpp):
+// the point of view of the viewports of g (if null, the current viewport, or
+// with Ctrl all those of its window, synced): "x", "y", "z" (the axis out of
+// the screen, or into it with Shift), "3d" (isometric), "1:1" (the model
+// fitted in the window), "r" (rotated by 90 degrees), "reset"
+void setPointOfView(const char *which, graphicWindow *g = nullptr);
+// the query or the measure, the two tools that take the clicks on the model
+// until asked to stop (see sceneTool), started or stopped; whether each
+// waits for a click
+void toggleTool(const std::string &name);
 bool queryMode();
-void status_measure_cb(Fl_Widget *w, void *data);
-// whether a measurement is waiting for a click (see status_measure_cb)
 bool measureMode();
 // colour the buttons of the mouse selection, the query and the measurement
 // according to their states
 void updateModeButtons();
-void status_play_manual(int time, int incr, bool redraw = true);
-void show_hide_message_cb(Fl_Widget *w, void *data);
-void show_hide_menu_cb(Fl_Widget *w, void *data);
-void attach_detach_menu_cb(Fl_Widget *w, void *data);
-void dock_tool_cb(Fl_Widget *w, void *data);
-void dock_tools_cb(Fl_Widget *w, void *data);
-
-// The items of the action registry (see Actions.h) in this interface:
-// - fltkActions() gives the actions this interface does their run, once,
-//   before its menus are made;
-// - canRunItem() says whether an item can be used now;
-// - runItem() does what an item does (view is the index of the view, for the
-//   menu of a view);
-// - addMenuItems() adds the items of a menu to an FLTK menu, where they act
-//   on the given view; with marks, the items that toggle or set an option
-//   show its value (not in a menu that stays, which would not follow it).
-struct actionItem;
-class Fl_Menu_;
-void fltkActions();
-bool canRunItem(const actionItem &item);
-void runItem(const actionItem &item, int view = -1);
-// whether a menu of the registry has an item this interface can run now
-bool canRunAnyItem(const actionItem &menu);
-void addMenuItems(Fl_Menu_ *m, const actionItem &menu, int view,
-                  bool marks = true);
-
-// An action of the registry this interface does: what it does (view: the
-// index of the view of a menu of a view) and its check mark
-struct fltkAction {
-  std::function<void(int view)> run;
-  std::function<int()> check;
-};
-// the actions of the menu bar (see the "Menu bar" menu of Actions.cpp) and
-// of the keys that are not in a menu (see FlGui::runShortcut()), parts of
-// fltkActions() in actionMenus.cpp
-const std::map<std::string, fltkAction> &menuBarActions();
-const std::map<std::string, fltkAction> &keyboardActions();
-// the recent files, as the submenu under path (File/Open Recent)
-void addRecentFiles(Fl_Menu_ *m, const std::string &path);
+// the mouse selection on or off (the "S" button of the status bar)
+void toggleMouseSelection();
+// the quick access menu, at the pointer (the button of the status bar, a
+// double click in the scene)
+void quickAccessMenu();
+// the menu of the models, at the pointer, to pick the current one
+void modelsMenu();
+// the window whose status bar button is being clicked (for an action to act
+// on its viewports), or null
+graphicWindow *statusBarWindow();
+// the animation: a step of the time steps (time) or of the views, back to the
+// first step, played or paused (and whether it plays)
+void stepAnimation(int time, int incr, bool redraw = true);
+void rewindAnimation();
+void playOrPauseAnimation();
+bool animationPlaying();
+// the console, the menu and the docked tool windows shown or hidden, the
+// menu attached to the window or detached, and a graphic window added
+void showHideMessages();
+void showHideMenu();
+void attachDetachMenu();
+void dockCurrentTool();
+void dockAllTools();
+void newGraphicWindow();
 
 #endif

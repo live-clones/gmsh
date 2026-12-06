@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <sstream>
 #include <stack>
+#include <unordered_set>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "GModel.h"
@@ -81,7 +82,7 @@ GModel::GModel(const std::string &name)
     _parasolid_internals(nullptr), _discreteCAD_internals(nullptr),
     _fields(nullptr),
     _currentMeshEntity(nullptr), _numPartitions(0), normals(nullptr),
-    lcCallback(nullptr)
+    lcCallback(nullptr), metricCallback(nullptr)
 {
   static std::atomic<std::size_t> numModels(0);
   _serial = ++numModels;
@@ -201,8 +202,8 @@ void GModel::destroy(bool keepName)
   _lastMeshEntityError.clear();
   _lastMeshVertexError.clear();
   // (the mesh edges and faces hold nodes about to be deleted)
-  _meshEdges.clear();
-  _meshFaces.clear();
+  clearMEdges();
+  clearMFaces();
 
   for(auto it = firstRegion(); it != lastRegion(); ++it) delete *it;
   regions.clear();
@@ -222,6 +223,7 @@ void GModel::destroy(bool keepName)
 
   // The overlap managers point into the entities deleted above
   clearOverlaps();
+  _ghostCells.clear();
 
   destroyMeshCaches();
 
@@ -271,8 +273,9 @@ void GModel::deleteMesh()
   for(auto it = firstEdge(); it != lastEdge(); ++it) (*it)->deleteMesh();
   for(auto it = firstVertex(); it != lastVertex(); ++it) (*it)->deleteMesh();
   destroyMeshCaches();
-  _meshEdges.clear();
-  _meshFaces.clear();
+  _ghostCells.clear();
+  clearMEdges();
+  clearMFaces();
   _currentMeshEntity = nullptr;
   _lastMeshEntityError.clear();
   _lastMeshVertexError.clear();
@@ -576,10 +579,7 @@ void GModel::_forgetParent(GEntity *e)
   case GEntity::PartitionPoint:
   case GEntity::PartitionCurve:
   case GEntity::PartitionSurface:
-  case GEntity::PartitionVolume:
-  case GEntity::GhostCurve:
-  case GEntity::GhostSurface:
-  case GEntity::GhostVolume: return;
+  case GEntity::PartitionVolume: return;
   default: break;
   }
   for(GVertex *v : vertices)
@@ -955,7 +955,7 @@ bool GModel::getBoundaryTags(const std::vector<std::pair<int, int>> &inDimTags,
         }
         else {
           std::vector<GEdge *> const &edges = gf->edges();
-          std::vector<int> orientations(gf->edgeOrientations());
+          std::vector<int> orientations(gf->boundaryOrientations());
           auto ito = orientations.begin();
           for(auto it = edges.begin(); it != edges.end(); it++) {
             int t = (*it)->tag();
@@ -1258,7 +1258,6 @@ void GModel::removePhysicalName(const std::string &name)
   auto it = _physicalNames.begin();
   while(it != _physicalNames.end()) {
     if(it->second == name)
-      // it = _physicalNames.erase(it); // C++11 only
       _physicalNames.erase(it++);
     else
       ++it;
@@ -1304,7 +1303,6 @@ void GModel::removeElementaryName(const std::string &name)
   auto it = _elementaryNames.begin();
   while(it != _elementaryNames.end()) {
     if(it->second == name)
-      // it = _elementaryNames.erase(it); // C++11 only
       _elementaryNames.erase(it++);
     else
       ++it;
@@ -2095,7 +2093,8 @@ void GModel::getMaxMeshNumbersInUse(std::size_t &maxVertex,
 }
 
 void GModel::renumberMeshCanonically(std::size_t maxVertexBefore,
-                                     std::size_t maxElementBefore)
+                                     std::size_t maxElementBefore,
+                                     bool curvesInOrder)
 {
   destroyMeshCaches();
   std::vector<GEntity *> entities;
@@ -2137,9 +2136,22 @@ void GModel::renumberMeshCanonically(std::size_t maxVertexBefore,
   };
   std::vector<std::size_t> first(entities.size());
   std::vector<MVertex *> order;
+  // with curvesInOrder the nodes of a curve are listed along it, and stay so:
+  // the new ones (those of a curve split by the surface mesher are among the
+  // old ones) are numbered where they are
+  std::map<std::size_t, std::vector<MVertex *>> onCurve;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
     std::vector<MVertex *> &list = ge->mesh_vertices;
+    if(curvesInOrder && ge->dim() == 1) {
+      first[i] = list.size();
+      for(MVertex *v : list) {
+        if(!pending(v, i)) continue;
+        owner[v->getNum() - minNum] = 0;
+        onCurve[i].push_back(v);
+      }
+      continue;
+    }
     order.clear();
     for(MVertex *v : list)
       if(v->getNum() <= maxVertexBefore) order.push_back(v);
@@ -2163,6 +2175,9 @@ void GModel::renumberMeshCanonically(std::size_t maxVertexBefore,
   for(std::size_t i = 0; i < entities.size(); i++) {
     std::vector<MVertex *> &list = entities[i]->mesh_vertices;
     for(std::size_t j = first[i]; j < list.size(); j++) list[j]->forceNum(++nv);
+    auto it = onCurve.find(i);
+    if(it != onCurve.end())
+      for(MVertex *v : it->second) v->forceNum(++nv);
   }
   resetMaxVertexNumber(nv);
   resetMaxElementNumber(ne);
@@ -2296,6 +2311,11 @@ void GModel::renumberMeshVertices(
 #endif
 }
 
+void GModel::addGhostCells(MElement *elm, short partition)
+{
+  _ghostCells.insert(std::make_pair(elm->getNum(), partition));
+}
+
 void GModel::renumberMeshElements(
   const std::map<std::size_t, std::size_t> &mapping)
 {
@@ -2303,6 +2323,20 @@ void GModel::renumberMeshElements(
   setMaxElementNumber(CTX::instance()->mesh.firstElementTag - 1);
   std::vector<GEntity *> entities;
   getEntities(entities);
+
+  // the ghost cells, which follow their elements
+  std::vector<std::pair<MElement *, short> > ghosts;
+  if(!_ghostCells.empty()) {
+    for(auto ge : entities) {
+      for(std::size_t j = 0; j < ge->getNumMeshElements(); j++) {
+        MElement *e = ge->getMeshElement(j);
+        auto r = _ghostCells.equal_range(e->getNum());
+        for(auto it = r.first; it != r.second; it++)
+          ghosts.push_back({e, it->second});
+      }
+    }
+    _ghostCells.clear();
+  }
 
   std::map<MElement *, int> old, remap;
   std::size_t npost = 0;
@@ -2386,6 +2420,8 @@ void GModel::renumberMeshElements(
       }
     }
   }
+
+  for(auto &g : ghosts) addGhostCells(g.first, g.second);
 
 #if defined(HAVE_POST)
   // renumber any dependent element post-processing datasets
@@ -2639,23 +2675,53 @@ void GModel::setMeshElementIndex(MElement *e, int index)
   _elementIndexCache[e->getNum()] = index;
 }
 
-// each list of mesh elements of the model, with its entity, given to f
-template <class F> static void forEachElementList(GModel *m, F f)
+// overlap entities do not own their elements: they share those of the
+// partition entity they cover
+static bool sharesElements(GEntity *ge)
 {
-  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
-    f(*it, (*it)->tetrahedra);
-    f(*it, (*it)->hexahedra);
-    f(*it, (*it)->prisms);
-    f(*it, (*it)->pyramids);
-    f(*it, (*it)->trihedra);
-    f(*it, (*it)->polyhedra);
+  return ge->geomType() == GEntity::OverlapSurface ||
+         ge->geomType() == GEntity::OverlapVolume;
+}
+
+// the elements of the given entities for which pick(entity, element) is true
+// deleted, and taken out of the entities of the model that share them (an
+// entity that shares its elements only drops them)
+template <class P>
+static std::size_t removeFromEntities(GModel *m,
+                                      const std::vector<GEntity *> &entities,
+                                      P pick)
+{
+  std::vector<GEntity *> all, sharing;
+  m->getEntities(all);
+  for(GEntity *ge : all)
+    if(sharesElements(ge)) sharing.push_back(ge);
+  std::size_t n = 0;
+  // (only filled if some entities share elements)
+  std::unordered_set<MElement *> deleted;
+  for(GEntity *ge : entities) {
+    if(sharesElements(ge)) continue;
+    n += ge->removeElements(
+      [&](MElement *e) {
+        if(!pick(ge, e)) return false;
+        if(!sharing.empty()) deleted.insert(e);
+        return true;
+      },
+      true);
+    ge->deleteVertexArrays();
   }
-  for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
-    f(*it, (*it)->triangles);
-    f(*it, (*it)->quadrangles);
-    f(*it, (*it)->polygons);
+  for(GEntity *ge : sharing) {
+    bool given =
+      std::find(entities.begin(), entities.end(), ge) != entities.end();
+    // (a deleted element is only told by its address)
+    std::size_t k = ge->removeElements([&](MElement *e) {
+      if(deleted.count(e)) return true;
+      if(!given || !pick(ge, e)) return false;
+      n++;
+      return true;
+    });
+    if(k) ge->deleteVertexArrays();
   }
-  for(auto it = m->firstEdge(); it != m->lastEdge(); ++it) f(*it, (*it)->lines);
+  return n;
 }
 
 // the elements of the model for which pick(entity, element) is true deleted
@@ -2663,25 +2729,25 @@ template <class F> static void forEachElementList(GModel *m, F f)
 template <class P>
 static std::size_t removeOrReverse(GModel *m, bool reverse, P pick)
 {
+  std::vector<GEntity *> entities;
+  m->getEntities(entities);
   std::size_t n = 0;
-  forEachElementList(m, [&](GEntity *ge, auto &elements) {
-    std::size_t kept = 0;
-    for(std::size_t i = 0; i < elements.size(); i++) {
-      if(!pick(ge, elements[i])) {
-        elements[kept++] = elements[i];
-        continue;
+  if(reverse) {
+    // once, through the entity that owns them
+    for(GEntity *ge : entities) {
+      if(!sharesElements(ge)) {
+        for(std::size_t i = 0; i < ge->getNumMeshElements(); i++) {
+          MElement *e = ge->getMeshElement(i);
+          if(!pick(ge, e)) continue;
+          e->reverse();
+          n++;
+        }
       }
-      n++;
-      if(reverse) {
-        elements[i]->reverse();
-        elements[kept++] = elements[i];
-      }
-      else
-        delete elements[i];
+      ge->deleteVertexArrays();
     }
-    elements.resize(kept);
-    ge->deleteVertexArrays();
-  });
+  }
+  else
+    n = removeFromEntities(m, entities, pick);
   m->destroyMeshCaches();
   Msg::Info("%s %zu elements", reverse ? "Reversed" : "Removed", n);
   return n;
@@ -2702,9 +2768,10 @@ std::size_t GModel::reverseInvisibleElements()
     e->setVisibility(1);
     return true;
   });
-  forEachElementList(this, [](GEntity *ge, auto &) {
+  std::vector<GEntity *> entities;
+  getEntities(entities);
+  for(GEntity *ge : entities)
     if(!ge->getVisibility()) ge->setVisibility(1);
-  });
   return n;
 }
 
@@ -2714,6 +2781,15 @@ std::size_t GModel::removeElements(const std::set<GEntity *> &entities,
   return removeOrReverse(this, false, [&](GEntity *ge, MElement *e) {
     return entities.count(ge) || elements.count(e);
   });
+}
+
+std::size_t GModel::removeElements(GEntity *ge,
+                                   const std::function<bool(MElement *)> &pick)
+{
+  std::size_t n = removeFromEntities(
+    this, {ge}, [&](GEntity *, MElement *e) { return pick(e); });
+  destroyMeshCaches();
+  return n;
 }
 
 std::size_t GModel::reverseElements(const std::set<GEntity *> &entities,
@@ -3175,7 +3251,22 @@ void GModel::pruneMeshVertexAssociations()
   std::vector<MVertex *> vertices;
   getEntities(entities);
   std::size_t maxNum = 0;
+  // the nodes stored in the entities: those that no element uses any more are
+  // deleted at the end
+  std::vector<std::vector<MVertex *>> stored(entities.size());
+  // the nodes of the model points, which keep them even without a point
+  // element (e.g. in a mesh file saved without them, where the curves would
+  // otherwise take their end nodes, and remeshing the points would leave the
+  // curves that are not remeshed with deleted nodes - cf. #3189)
+  std::vector<std::pair<MVertex *, GEntity *>> pointNodes;
   for(std::size_t i = 0; i < entities.size(); i++) {
+    if(entities[i]->dim() == 0) {
+      for(MVertex *v : entities[i]->mesh_vertices) {
+        pointNodes.push_back(std::make_pair(v, entities[i]));
+        if(v->getNum() > maxNum) maxNum = v->getNum();
+        vertices.push_back(v);
+      }
+    }
     for(std::size_t j = 0; j < entities[i]->getNumMeshElements(); j++) {
       MElement *e = entities[i]->getMeshElement(j);
       for(std::size_t k = 0; k < e->getNumVertices(); k++) {
@@ -3185,7 +3276,8 @@ void GModel::pruneMeshVertexAssociations()
         vertices.push_back(v);
       }
     }
-    entities[i]->mesh_vertices.clear();
+    for(MVertex *v : entities[i]->mesh_vertices) v->setEntity(nullptr);
+    stored[i].swap(entities[i]->mesh_vertices);
   }
 
   // sort the nodes by increasing number and remove the duplicates; if the
@@ -3215,6 +3307,7 @@ void GModel::pruneMeshVertexAssociations()
       vertices.end());
   }
   _associateEntityWithMeshVertices();
+  for(auto &p : pointNodes) p.first->setEntity(p.second);
   // associate mesh nodes primarily with chain entities
   for(auto it = _chainRegions.begin(); it != _chainRegions.end(); ++it) {
     _associateEntityWithElementVertices(*it, (*it)->tetrahedra, true);
@@ -3236,6 +3329,62 @@ void GModel::pruneMeshVertexAssociations()
     _associateEntityWithElementVertices(*it, (*it)->points, true);
   }
   _storeVerticesInEntities(vertices);
+
+  // the nodes that were stored and have no entity are in no element
+  std::vector<MVertex *> unused;
+  for(auto &nodes : stored)
+    for(MVertex *v : nodes)
+      if(!v->onWhat()) unused.push_back(v);
+  _deleteMeshVertices(unused);
+}
+
+void GModel::_deleteMeshVertices(std::vector<MVertex *> &nodes)
+{
+  std::sort(nodes.begin(), nodes.end(), std::less<MVertex *>());
+  nodes.erase(std::unique(nodes.begin(), nodes.end()), nodes.end());
+  if(nodes.empty()) return;
+  auto gone = [&](MVertex *v) {
+    return std::binary_search(nodes.begin(), nodes.end(), v,
+                              std::less<MVertex *>());
+  };
+
+  // forget them where they are referenced: in the periodic node maps, in the
+  // node arrays of the transfinite meshes that used them, in the boundary
+  // layer columns and in the caches
+  auto forget = [&](std::map<MVertex *, MVertex *> &m) {
+    for(auto it = m.begin(); it != m.end();) {
+      if(gone(it->first) || gone(it->second))
+        it = m.erase(it);
+      else
+        ++it;
+    }
+  };
+  std::vector<GEntity *> entities;
+  getEntities(entities);
+  for(GEntity *ge : entities) {
+    forget(ge->correspondingVertices);
+    forget(ge->correspondingHighOrderVertices);
+  }
+  for(auto it = firstFace(); it != lastFace(); ++it) {
+    bool used = false;
+    for(auto &row : (*it)->transfinite_vertices)
+      for(MVertex *v : row) used = used || gone(v);
+    if(used) (*it)->transfinite_vertices.clear();
+    (*it)->getColumns()->removeVertices(gone);
+  }
+  for(auto it = firstRegion(); it != lastRegion(); ++it) {
+    bool used = false;
+    for(auto &slice : (*it)->transfinite_vertices)
+      for(auto &row : slice)
+        for(MVertex *v : row) used = used || gone(v);
+    if(used) (*it)->transfinite_vertices.clear();
+  }
+  _lastMeshVertexError.erase(std::remove_if(_lastMeshVertexError.begin(),
+                                            _lastMeshVertexError.end(), gone),
+                             _lastMeshVertexError.end());
+  destroyMeshCaches();
+
+  for(MVertex *v : nodes) delete v;
 }
 
 void GModel::_storePhysicalTagsInEntities(
@@ -3405,11 +3554,22 @@ int GModel::removeDuplicateMeshVertices(double tolerance,
     return 0;
   }
 
-  for(std::size_t i = 0; i < entities.size(); i++) {
-    GEntity *ge = entities[i];
-    // clear list of vertices owned by entity
-    ge->mesh_vertices.clear();
-    // replace vertices in element
+  // the duplicates can be used by the elements of all the entities (e.g. by the
+  // volumes on both sides of a surface whose nodes are merged), and by their
+  // periodic node correspondences, not only by the entities given
+  auto replace = [&](std::map<MVertex *, MVertex *> &corrVtcs) {
+    std::map<MVertex *, MVertex *> tmp;
+    for(auto &c : corrVtcs) {
+      auto t = duplicates.find(c.first), s = duplicates.find(c.second);
+      tmp[t == duplicates.end() ? c.first : t->second] =
+        (s == duplicates.end() ? c.second : s->second);
+    }
+    corrVtcs.swap(tmp);
+  };
+  for(auto ge : entities) ge->mesh_vertices.clear();
+  std::vector<GEntity *> all;
+  getEntities(all);
+  for(auto ge : all) {
     for(std::size_t j = 0; j < ge->getNumMeshElements(); j++) {
       MElement *e = ge->getMeshElement(j);
       for(std::size_t k = 0; k < e->getNumVertices(); k++) {
@@ -3417,33 +3577,14 @@ int GModel::removeDuplicateMeshVertices(double tolerance,
         if(it != duplicates.end()) e->setVertex(k, it->second);
       }
     }
-    // replace vertices in periodic copies
-    std::map<MVertex *, MVertex *> &corrVtcs = ge->correspondingVertices;
-    if(corrVtcs.size()) {
-      std::map<MVertex *, MVertex *>::iterator cIter;
-      for(cIter = duplicates.begin(); cIter != duplicates.end(); ++cIter) {
-        MVertex *oldTgt = cIter->first;
-        MVertex *newTgt = cIter->second;
-        auto cvIter = corrVtcs.find(oldTgt);
-        if(cvIter != corrVtcs.end()) {
-          MVertex *src = cvIter->second;
-          corrVtcs.erase(cvIter);
-          corrVtcs[newTgt] = src;
-        }
-      }
-      for(cIter = corrVtcs.begin(); cIter != corrVtcs.end(); ++cIter) {
-        MVertex *oldSrc = cIter->second;
-        auto nIter = duplicates.find(oldSrc);
-        if(nIter != duplicates.end()) {
-          MVertex *tgt = cIter->first;
-          MVertex *newSrc = nIter->second;
-          corrVtcs[tgt] = newSrc;
-        }
-      }
-    }
+    replace(ge->correspondingVertices);
+    replace(ge->correspondingHighOrderVertices);
   }
 
   destroyMeshCaches();
+  // (the numbered mesh edges and faces refer to the nodes deleted below)
+  clearMEdges();
+  clearMFaces();
   _associateEntityWithMeshVertices();
   _storeVerticesInEntities(vertices);
 
@@ -3806,6 +3947,11 @@ void GModel::makeDiscreteRegionsSimplyConnected()
             }
           }
         }
+        if(e->getType() == TYPE_POLYH) {
+          // moved as it is: the nodes alone do not make a polyhedron
+          r->polyhedra.push_back((MPolyhedron *)e);
+          continue;
+        }
         MElementFactory factory;
         MElement *e2 = factory.create(e->getTypeForMSH(), verts, e->getNum(),
                                       e->getPartition());
@@ -3863,6 +4009,11 @@ void GModel::makeDiscreteFacesSimplyConnected()
               touched.insert(verts[k]);
             }
           }
+        }
+        if(e->getType() == TYPE_POLYG) {
+          // moved as it is: the nodes alone do not make a polygon
+          f->polygons.push_back((MPolygon *)e);
+          continue;
         }
         MElementFactory factory;
         MElement *e2 = factory.create(e->getTypeForMSH(), verts, e->getNum(),
@@ -3925,14 +4076,26 @@ void GModel::setPhysicalNumToEntitiesInBox(int EntityDimension,
                                            std::vector<double> p2)
 {
   if(p1.size() != 3 || p2.size() != 3) return;
-  SBoundingBox3d box(p1[0], p1[2], p1[2], p2[0], p2[1], p2[3]);
+  SBoundingBox3d box(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]);
   setPhysicalNumToEntitiesInBox(EntityDimension, PhysicalNumber, box);
+}
+
+// The classification only keeps the triangles.
+static void warnNonTriangles(GModel *m)
+{
+  std::size_t n = 0;
+  for(auto gf : m->getFaces())
+    n += gf->quadrangles.size() + gf->polygons.size();
+  if(n)
+    Msg::Warning("Only triangles are classified: %zu quadrangles and polygons "
+                 "are removed", n);
 }
 
 void GModel::classifySurfaces(double angleThreshold, bool includeBoundary,
                               bool forReparametrization,
                               double curveAngleThreshold)
 {
+  warnNonTriangles(this);
   auto splitMap = std::map<int, std::vector<int>>();
   classifyFaces(this, angleThreshold, includeBoundary, forReparametrization,
                 curveAngleThreshold, splitMap);
@@ -3943,6 +4106,7 @@ void GModel::classifySurfaces(double angleThreshold, bool includeBoundary,
                               double curveAngleThreshold,
                               std::map<int, std::vector<int>> &splitMap)
 {
+  warnNonTriangles(this);
   classifyFaces(this, angleThreshold, includeBoundary, forReparametrization,
                 curveAngleThreshold, splitMap);
 }

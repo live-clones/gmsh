@@ -424,7 +424,25 @@ int latexFileDialog(const char *name)
   return dialog->run(nullptr, [&]() { CreateOutputFile(name, FORMAT_TEX); });
 }
 
-// Save mpeg dialog
+// Save movie (mpeg or mp4) dialog
+
+// not modal, so that the scene can be used between previews; FLTK closes only
+// modal windows on Escape, and offers it to the other windows too: Escape in
+// this one, and only in this one, cancels it
+class movieWindow : public Fl_Double_Window {
+public:
+  Fl_Button *cancel = nullptr;
+  movieWindow(int w, int h, const char *l) : Fl_Double_Window(w, h, l) {}
+  int handle(int event)
+  {
+    if(event == FL_SHORTCUT && Fl::event_key() == FL_Escape &&
+       Fl::first_window() == this && cancel && cancel->active_r()) {
+      cancel->do_callback();
+      return 1;
+    }
+    return Fl_Double_Window::handle(event);
+  }
+};
 
 int mpegFileDialog(const char *name, int format)
 {
@@ -444,7 +462,8 @@ int mpegFileDialog(const char *name, int format)
     dialog = new _mpegFileDialog;
     int h = 4 * WB + 11 * BH, w = 3 * BB + 4 * WB, y = WB;
     int ww = w - 2 * WB;
-    dialog->window = new Fl_Double_Window(w, h, "Movie Options");
+    movieWindow *window = new movieWindow(w, h, "Movie Options");
+    dialog->window = window;
     dialog->window->box(GMSH_WINDOW_BOX);
     dialog->window->set_non_modal();
     {
@@ -519,6 +538,7 @@ int mpegFileDialog(const char *name, int format)
     dialog->ok = new Fl_Return_Button(WB, y + WB, BB, BH, "OK");
     dialog->preview = new Fl_Button(2 * WB + BB, y + WB, BB, BH, "Preview");
     dialog->cancel = new Fl_Button(3 * WB + 2 * BB, y + WB, BB, BH, "Cancel");
+    window->cancel = dialog->cancel;
     dialog->buttons->end();
 
     dialog->window->end();
@@ -963,7 +983,7 @@ int bdfFileDialog(const char *name)
   return dialog->run(nullptr, [&]() { CreateOutputFile(name, FORMAT_BDF); });
 }
 
-// Generic mesh dialog
+// Save stl dialog
 
 int stlFileDialog(const char *name)
 {
@@ -1073,7 +1093,7 @@ int vtuFileDialog(const char *name)
     });
 }
 
-// POS format post-processing export dialog
+// View export dialogs (POS, X3D and the generic one)
 
 // write the current, visible or all views (which = 0, 1 or 2): in the file, or
 // if the format cannot hold several, in a file for each, name_i.ext

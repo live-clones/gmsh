@@ -87,27 +87,6 @@ bool intersectEdge2d(const MEdge &ed1, const MEdge &ed2)
   if(ymin1 > ymax2) return false;
   if(ymin2 > ymax1) return false;
 
-  //	       ed2.getVertex(0)->x(),ed2.getVertex(0)->y(),ed2.getVertex(1)->x(),ed2.getVertex(1)->y()
-
-  /*  SVector3 a1(ed1.getVertex(0)->x(), ed1.getVertex(0)->y(), 0);
-  SVector3 a2(ed1.getVertex(1)->x(), ed1.getVertex(1)->y(), 0);
-
-  SVector3 b1(ed2.getVertex(0)->x(), ed2.getVertex(0)->y(), 0);
-  SVector3 b2(ed2.getVertex(1)->x(), ed2.getVertex(1)->y(), 0);
-
-  SVector3 a = (a1+a2)*0.5;
-  SVector3 b = (b1+b2)*0.5;
-
-  SVector3 a1l = a + (a2-a1)*0.55;
-  SVector3 a2l = a - (a2-a1)*0.55;
-
-  SVector3 b1l = b + (b2-b1)*0.55;
-  SVector3 b2l = b - (b2-b1)*0.55;
-
-  if (orientationTest (a1l, a2l, b1l) * orientationTest (a1l, a2l, b2l) <= 0 &&
-      orientationTest (b1l, b2l, a1l) * orientationTest (b1l, b2l, a2l) <= 0 )
-    return true;
-  */
   if(ed1.getVertex(0) == ed2.getVertex(0) ||
      ed1.getVertex(0) == ed2.getVertex(1) ||
      ed1.getVertex(1) == ed2.getVertex(0) ||
@@ -130,16 +109,7 @@ bool overlap2D(MElement *e1, MElement *e2)
     MEdge ed1 = e1->getEdge(i);
     for(int j = 0; j < e2->getNumEdges(); j++) {
       MEdge ed2 = e2->getEdge(j);
-      if(intersectEdge2d(ed1, ed2)) {
-        //	printf("apero time nnodes %d %d partitions %d %d  : %g %g -- %g %g
-        // vs %g %g -- %g %g\n",
-        //	       e1->getNumVertices(),e2->getNumVertices(),
-        //	       e1->getPartition(),e2->getPartition(),
-        //	       ed1.getVertex(0)->x(),ed1.getVertex(0)->y(),ed1.getVertex(1)->x(),ed1.getVertex(1)->y(),
-        //	       ed2.getVertex(0)->x(),ed2.getVertex(0)->y(),ed2.getVertex(1)->x(),ed2.getVertex(1)->y()
-        //		       );
-        return true;
-      }
+      if(intersectEdge2d(ed1, ed2)) { return true; }
     }
   }
   return false;
@@ -153,12 +123,6 @@ bool rtree_callback(MElement *e1, void *pe2)
   if(std::binary_search(wrapper->_notOverlap.begin(),
                         wrapper->_notOverlap.end(), e1))
     return true;
-
-  //    for (int i=0;i<e1->getNumVertices();i++){
-  //      for (int j=0;j<e2->getNumVertices();j++){
-  //        if(e1->getVertex(i) == e2->getVertex(j))return true;
-  //      }
-  //    }
 
   if(e1->getDim() <= 2 && e2->getDim() <= 2) {
     wrapper->_overlap = overlap2D(e1, e2);
@@ -192,7 +156,6 @@ void filterColumns(std::vector<MElement *> &elem, blElemColumns &_elemColumns)
   for(std::size_t iCol = 0; iCol < firsts.size(); iCol++) {
     const std::vector<MElement *> &c = _elemColumns[firsts[iCol]];
     std::size_t MAX = c.size();
-    //    printf("size of column %d\n",c.size());
     for(std::size_t i = 0; i < c.size(); i++) {
       if(!std::binary_search(elem.begin(), elem.end(), c[i])) {
         MAX = i;
@@ -200,7 +163,6 @@ void filterColumns(std::vector<MElement *> &elem, blElemColumns &_elemColumns)
       }
     }
     if(!MAX) MAX = 1;
-    //    if (MAX != c.size())    printf("MAX = %d c = %d\n",MAX,c.size());
     for(std::size_t i = 0; i < MAX; i++) {
       if(orientationTest(c[i]->getVertex(0), c[i]->getVertex(1),
                          c[i]->getVertex(2)) < 0)
@@ -212,7 +174,6 @@ void filterColumns(std::vector<MElement *> &elem, blElemColumns &_elemColumns)
     //   delete c[i];
     // }
   }
-  // printf("%d --> %d\n", (int)elem.size(), (int)toKeep.size());
   elem = toKeep;
 }
 
@@ -238,9 +199,7 @@ static void filterOverlappingElements(std::vector<MLine *> &lines,
     MElement *first = _toFirst[e];
     MElement_Wrapper w(e, _elemColumns[first]);
     rtree.Search(_min, _max, rtree_callback, &w);
-    if(w._overlap) {
-      //     delete e;
-    }
+    if(w._overlap) {}
     else {
       rtree.Insert(_min, _max, e);
       newEls.push_back(e);

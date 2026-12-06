@@ -11,8 +11,6 @@
 
 #define MAX_GIFCOLORS 256
 
-/* New types */
-
 typedef unsigned int pixval;
 typedef unsigned long pixel;
 typedef int code_int;
@@ -36,8 +34,6 @@ typedef long int count_int;
              ((int)PPM_GETR(p) * (newmaxval) + (oldmaxval) / 2) / (oldmaxval), \
              ((int)PPM_GETG(p) * (newmaxval) + (oldmaxval) / 2) / (oldmaxval), \
              ((int)PPM_GETB(p) * (newmaxval) + (oldmaxval) / 2) / (oldmaxval))
-
-/* Public function */
 
 void create_gif(FILE *outfile, PixelBuffer *buffer, int dither, int sort,
                 int interlace, int transparency);

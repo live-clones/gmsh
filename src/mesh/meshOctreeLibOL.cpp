@@ -18,9 +18,6 @@ extern "C" {
 
 #include "robin_hood.h"
 
-// Debug vizu
-// #include "geolog.h"
-
 namespace SurfaceProjectorUtils {
   /* Copy useful functions from contrib/QuadMeshingTools/arrayGeometry.h
    * because this functions should work without QUADMESHINGTOOLS module */
@@ -320,9 +317,9 @@ SurfaceProjector::SurfaceProjector(GFace *gf_) : gf(NULL), OctIdx(0)
       Msg::Error("SurfaceProjector: GFace pointer is NULL");
       return;
   }
-  gf = gf_; // Assign the value, since it will be used later.
+  gf = gf_;
 
-  std::vector<MTriangle *> triangles; //Initialized as empty.
+  std::vector<MTriangle *> triangles;
   if(gf->quadrangles.size() > 0) {
     Msg::Error("SurfaceProjector: quads not implemented yet, should create "
                "fake MTriangle* just for initialize()");
@@ -515,17 +512,6 @@ bool SurfaceProjector::initialize(GFace *gf_,
       if(paramAvailable) triangle_uvs.push_back(tri_uvs);
       if(paramAvailable && disableParamPer)
         triangle_no_uv_eval.push_back(no_eval);
-      // Debug to visualize param
-      // {
-      //   GeoLog::add({points[tri_pts[0]-1], points[tri_pts[1]-1],
-      //   points[tri_pts[2]-1]},
-      //       std::vector<double>{tri_uvs[0][0],tri_uvs[1][0],tri_uvs[2][0]},
-      //       "sp_u");
-      //   GeoLog::add({points[tri_pts[0]-1], points[tri_pts[1]-1],
-      //   points[tri_pts[2]-1]},
-      //       std::vector<double>{tri_uvs[0][1],tri_uvs[1][1],tri_uvs[2][1]},
-      //       "sp_v");
-      // }
     }
   }
 
@@ -537,10 +523,8 @@ bool SurfaceProjector::initialize(GFace *gf_,
   int32_t NmbVer = (int32_t)points.size();
   double *VerTab1 = points[0].data();
   double *VerTab2 = points[1].data();
-  // double* VerTab2  = VerTab1[3];
   int32_t NmbTri = (int32_t)triangles.size();
   int32_t *TriTab1 = triangles[0].data();
-  // int32_t* TriTab2  = TriTab1[3];
   int32_t *TriTab2 = triangles[1].data();
   Msg::Debug("create libOL octree (%i vertices and %i triangles)", NmbVer,
              NmbTri);
@@ -613,12 +597,6 @@ GPoint SurfaceProjector::closestPoint(const double query[3], bool evalOnCAD,
   const vec3 &p1 = points[triangles[tri][0] - BasIdx];
   const vec3 &p2 = points[triangles[tri][1] - BasIdx];
   const vec3 &p3 = points[triangles[tri][2] - BasIdx];
-
-  // {
-  //   int rdi = rand();
-  //   GeoLog::add({p1,p2,p3},0.,"proj_"+std::to_string(rdi));
-  //   GeoLog::add(queryv3,double(dis),"proj_"+std::to_string(rdi));
-  // }
 
   double lambda[3];
   vec3 cproj;

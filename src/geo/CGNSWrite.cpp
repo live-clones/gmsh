@@ -10,6 +10,7 @@
 #include <string>
 #include <map>
 #include <utility>
+#include "GmshConfig.h"
 #include "Context.h"
 #include "GmshMessage.h"
 #include "GModel.h"
@@ -154,8 +155,8 @@ void getPartitionInterfaceEntities(const std::vector<GEntity *> &entities,
         entitiesInt.push_back(ge);
     } break;
     default: break;
-    } // switch
-  } // loop on entities
+    }
+  }
 }
 
 // Initialize MVertex -> local data correspondence (only for primary vertices)
@@ -283,7 +284,6 @@ int writeZone(GModel *model, bool saveAll, double scalingFactor, int meshDim,
   // write an element section for each entity, per element type
   cgsize_t eleStart = 0, eleEnd = 0;
   for(std::size_t i = 0; i < entities.size(); i++) {
-    // get entities
     GEntity *ge = entities[i];
     GEntity *geGeom = ge->getParentEntity();
     if(geGeom == nullptr) geGeom = ge;
@@ -506,13 +506,13 @@ void getEntitiesInPartitions(const std::vector<GEntity *> &entities,
       parts = &(pv->getPartitions());
     } break;
     default: break;
-    } // switch
+    }
     if(parts != nullptr) {
       for(std::size_t iPart = 0; iPart < parts->size(); iPart++) {
         entitiesPart[(*parts)[iPart]].push_back(ge);
       }
     }
-  } // loop on entities
+  }
 }
 
 // create partition interfaces

@@ -249,9 +249,6 @@ void help_options_cb(Fl_Widget *w, void *data)
       else if(tmp == "color")
         d = (void *)"color";
     }
-    if(s0[i].size() > 256)
-      s0[i].resize(256);
-
     if(FlGui::instance()->help->filter.matches(s0[i]))
       FlGui::instance()->help->browser->add(s0[i].c_str(), d);
   }
@@ -351,9 +348,9 @@ static std::string aboutText()
 #endif
 #if defined(HAVE_MED)
   rows.push_back(
-    std::make_pair("MED version", std::to_string(MED_NUM_MAJEUR) + "." +
-                                    std::to_string(MED_NUM_MINEUR) + "." +
-                                    std::to_string(MED_NUM_RELEASE)));
+    std::make_pair("MED version", std::to_string(MED_MAJOR_NUM) + "." +
+                                    std::to_string(MED_MINOR_NUM) + "." +
+                                    std::to_string(MED_RELEASE_NUM)));
 #endif
   rows.push_back(std::make_pair("Packaged by", GetGmshPackager()));
   // the one-line rows in a single row of the table, as Fl_Help_View spaces

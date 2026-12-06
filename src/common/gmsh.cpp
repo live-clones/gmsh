@@ -5,6 +5,8 @@
 
 #include <sstream>
 #include <regex>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "GmshConfig.h"
 #include "GmshDefines.h"
@@ -28,9 +30,6 @@
 #include "partitionEdge.h"
 #include "partitionFace.h"
 #include "partitionRegion.h"
-#include "ghostEdge.h"
-#include "ghostFace.h"
-#include "ghostRegion.h"
 #include "gmshSurface.h"
 #include "MVertex.h"
 #include "MPoint.h"
@@ -62,9 +61,12 @@
 #if defined(HAVE_MESH)
 #include "Field.h"
 #include "meshGFace.h"
+#include "meshGRegion.h"
 #include "meshGFaceDelaunay.h"
+#include "robustPredicates.h"
 #include "meshGFaceOptimize.h"
 #include "meshGRegionDelaunay.h"
+#include "meshGRegionBoundaryRecovery.h"
 #include "meshGRegionHxt.h"
 #include "meshGRegionParallelDelaunay.h"
 #include "gmshCrossFields.h"
@@ -86,11 +88,13 @@
 
 #if defined(HAVE_OPENGL)
 #include "drawContext.h"
+#include "drawContextOffscreen.h"
 #endif
 
 #if defined(HAVE_FLTK)
 #include "FlGui.h"
 #include "openglWindow.h"
+#include "onelabActions.h"
 #endif
 
 #if defined(HAVE_PARSER)
@@ -310,8 +314,14 @@ GMSH_API void gmsh::option::restoreDefaults()
 {
   UnlinkFile(CTX::instance()->homeDir + CTX::instance()->sessionFileName);
   UnlinkFile(CTX::instance()->homeDir + CTX::instance()->optionsFileName);
+  // what initialize() set for the API (exceptions on errors, messages on the
+  // terminal) is not an option to restore
+  int abortOnError = CTX::instance()->abortOnError;
+  int terminal = CTX::instance()->terminal;
   ReInitOptions(0);
   InitOptionsGUI(0);
+  CTX::instance()->abortOnError = abortOnError;
+  CTX::instance()->terminal = terminal;
 }
 
 // gmsh::model
@@ -823,12 +833,6 @@ GMSH_API void gmsh::model::getPartitions(const int dim, const int tag,
     p = static_cast<partitionFace *>(ge)->getPartitions();
   else if(ge->geomType() == GEntity::PartitionVolume)
     p = static_cast<partitionRegion *>(ge)->getPartitions();
-  else if(ge->geomType() == GEntity::GhostCurve)
-    p.push_back(static_cast<ghostEdge *>(ge)->getPartition());
-  else if(ge->geomType() == GEntity::GhostSurface)
-    p.push_back(static_cast<ghostFace *>(ge)->getPartition());
-  else if(ge->geomType() == GEntity::GhostVolume)
-    p.push_back(static_cast<ghostRegion *>(ge)->getPartition());
 
   for(std::size_t i = 0; i < p.size(); i++) partitions.push_back(p[i]);
 }
@@ -1995,19 +1999,25 @@ gmsh::model::mesh::removeElements(const int dim, const int tag,
     Msg::Error("%s does not exist", _getEntityName(dim, tag).c_str());
     return;
   }
-  if(elementTags.empty()) { ge->removeElements(true); }
-  else {
-    for(auto t : elementTags) {
-      MElement *e = GModel::current()->getMeshElementByTag(t);
-      if(!e) { Msg::Error("Unknown element %zu", t); }
-      else {
-        ge->removeElement(e, true);
-      }
-    }
-  }
-  ge->deleteVertexArrays();
-  GModel::current()->destroyMeshCaches();
+  // one pass over the elements of the entity, which takes the tags that are
+  // found out of the set
+  std::unordered_set<std::size_t> tags(elementTags.begin(), elementTags.end());
+  const bool all = tags.empty();
+  GModel::current()->removeElements(
+    ge, [&](MElement *e) { return all || tags.erase(e->getNum()) > 0; });
   // we leave the user to call reclassifyNodes()
+
+  // the tags that are left are not in the entity: an error if no element has
+  // this tag, or if its element is of a type that the entity cannot hold
+  if(tags.empty()) return;
+  for(auto t : elementTags) {
+    if(!tags.erase(t)) continue;
+    MElement *e = GModel::current()->getMeshElementByTag(t);
+    if(!e)
+      Msg::Error("Unknown element %zu", t);
+    else if(e->getDim() != dim)
+      ge->removeElement(e); // (removes nothing: reports the unsupported type)
+  }
 }
 
 GMSH_API void gmsh::model::mesh::reverse(const vectorpair &dimTags)
@@ -2056,6 +2066,15 @@ gmsh::model::mesh::affineTransform(const std::vector<double> &affineTransform,
                    _getEntityName(ge->dim(), ge->tag()).c_str());
     }
   }
+  // the sub-simplices computed for the polygons and polyhedra depend on the
+  // positions of the nodes (a mirrored tetrahedron is negative): compute them
+  // again when needed
+  for(auto gf : GModel::current()->getFaces())
+    for(auto p : gf->polygons)
+      if(!p->hasGivenTriangles()) p->setTriangles({});
+  for(auto gr : GModel::current()->getRegions())
+    for(auto p : gr->polyhedra)
+      if(!p->hasGivenTetrahedra()) p->setTetrahedra({});
   // the nodes moved: what is drawn of the mesh is built again
   CTX::instance()->meshChanged();
 }
@@ -2379,6 +2398,19 @@ GMSH_API void gmsh::model::mesh::getMaxNodeTag(std::size_t &maxTag)
   maxTag = GModel::current()->getMaxVertexNumber();
 }
 
+// explicit node or element tags must be strictly positive: a tag 0 would be
+// replaced by a new tag, possibly one given to another node or element
+static bool _checkTags(const std::vector<std::size_t> &tags, const char *what)
+{
+  for(auto t : tags) {
+    if(!t) {
+      Msg::Error("%s tags must be strictly positive (tag 0 given)", what);
+      return false;
+    }
+  }
+  return true;
+}
+
 GMSH_API void gmsh::model::mesh::addNodes(
   const int dim, const int tag, const std::vector<std::size_t> &nodeTags,
   const std::vector<double> &coord, const std::vector<double> &parametricCoord)
@@ -2405,6 +2437,7 @@ GMSH_API void gmsh::model::mesh::addNodes(
     }
     param = true;
   }
+  if(!_checkTags(nodeTags, "Node")) return;
   for(int i = 0; i < numNodes; i++) {
     std::size_t tag = (numNodeTags ? nodeTags[i] : 0); // 0 = automatic tag
     double x = coord[3 * i];
@@ -2675,6 +2708,7 @@ static void _addElements(int dim, int tag, GEntity *ge, int type,
     Msg::Error("Wrong number of node tags for element type %d", type);
     return;
   }
+  if(!_checkTags(elementTags, "Element")) return;
   std::vector<MElement *> elements(numEle);
   std::vector<MVertex *> nodes(numNodesPerEle);
   for(std::size_t j = 0; j < numEle; j++) {
@@ -2825,21 +2859,27 @@ GMSH_API void gmsh::model::mesh::addPolygons(
     return;
   }
   std::size_t n = 0;
-  for(auto m : numNodes) n += m;
+  for(auto m : numNodes) {
+    if(m < 3) {
+      Msg::Error("A polygon needs at least 3 nodes");
+      return;
+    }
+    n += m;
+  }
   if(n != nodeTags.size() ||
      (!elementTags.empty() && elementTags.size() != numNodes.size())) {
     Msg::Error("Wrong number of node tags or element tags for polygons");
     return;
   }
+  if(!_checkTags(elementTags, "Element")) return;
   std::vector<MElement *> elements;
   std::vector<MVertex *> nodes;
   std::size_t idx = 0;
   for(std::size_t i = 0; i < numNodes.size(); i++) {
-    if(numNodes[i] < 3) {
-      Msg::Error("A polygon needs at least 3 nodes");
+    if(!_getNodes(nodeTags, idx, numNodes[i], nodes)) {
+      for(auto e : elements) delete e;
       return;
     }
-    if(!_getNodes(nodeTags, idx, numNodes[i], nodes)) return;
     idx += numNodes[i];
     elements.push_back(
       new MPolygon(nodes, elementTags.empty() ? 0 : elementTags[i]));
@@ -2878,22 +2918,31 @@ GMSH_API void gmsh::model::mesh::addPolyhedra(
     return;
   }
   std::size_t nf = 0, nn = 0;
-  for(auto m : numFaces) nf += m;
-  for(auto m : faceSizes) nn += m;
+  for(auto m : numFaces) {
+    if(m < 4) {
+      Msg::Error("A polyhedron needs at least 4 faces");
+      return;
+    }
+    nf += m;
+  }
+  for(auto m : faceSizes) {
+    if(m < 3) {
+      Msg::Error("A face of a polyhedron needs at least 3 nodes");
+      return;
+    }
+    nn += m;
+  }
   if(nf != faceSizes.size() || nn != nodeTags.size() ||
      (!elementTags.empty() && elementTags.size() != numFaces.size())) {
     Msg::Error("Wrong number of face sizes, node tags or element tags for "
                "polyhedra");
     return;
   }
+  if(!_checkTags(elementTags, "Element")) return;
   std::vector<MElement *> elements;
   std::vector<MVertex *> nodes;
   std::size_t face = 0, idx = 0;
   for(std::size_t i = 0; i < numFaces.size(); i++) {
-    if(numFaces[i] < 4) {
-      Msg::Error("A polyhedron needs at least 4 faces");
-      return;
-    }
     std::vector<int> offsets = {0};
     std::size_t n = 0;
     for(int j = 0; j < numFaces[i]; j++) {
@@ -2901,7 +2950,10 @@ GMSH_API void gmsh::model::mesh::addPolyhedra(
       offsets.push_back((int)n);
     }
     face += numFaces[i];
-    if(!_getNodes(nodeTags, idx, n, nodes)) return;
+    if(!_getNodes(nodeTags, idx, n, nodes)) {
+      for(auto e : elements) delete e;
+      return;
+    }
     idx += n;
     MPolyhedron *p =
       new MPolyhedron(nodes, elementTags.empty() ? 0 : elementTags[i]);
@@ -2986,34 +3038,43 @@ GMSH_API void gmsh::model::mesh::setPolytopeSimplices(
     return;
   }
   std::vector<MVertex *> nodes;
-  std::size_t idx = 0;
-  for(std::size_t i = 0; i < elementTags.size(); i++) {
-    MElement *e = GModel::current()->getMeshElementByTag(elementTags[i]);
-    if(!e) {
-      Msg::Error("Unknown element %zu", elementTags[i]);
-      return;
+  // everything is checked first, so that an error leaves the mesh as it was
+  for(int pass = 0; pass < 2; pass++) {
+    std::size_t idx = 0;
+    for(std::size_t i = 0; i < elementTags.size(); i++) {
+      MElement *e = GModel::current()->getMeshElementByTag(elementTags[i]);
+      if(!e) {
+        Msg::Error("Unknown element %zu", elementTags[i]);
+        return;
+      }
+      int k = (e->getType() == TYPE_POLYG) ? 3 :
+              (e->getType() == TYPE_POLYH) ? 4 :
+                                             0;
+      if(!k) {
+        Msg::Error("Element %zu is not a polytope", elementTags[i]);
+        return;
+      }
+      if(numSimplices[i] < 0) {
+        Msg::Error("Negative number of simplices for polytope %zu",
+                   elementTags[i]);
+        return;
+      }
+      std::size_t n = (std::size_t)numSimplices[i] * k;
+      if(idx + n > nodeTags.size()) {
+        Msg::Error("Not enough node tags for the simplices of the polytopes");
+        return;
+      }
+      if(!_getNodes(nodeTags, idx, n, nodes)) return;
+      idx += n;
+      if(!pass) continue;
+      if(e->getType() == TYPE_POLYG)
+        static_cast<MPolygon *>(e)->setTriangles(nodes);
+      else
+        static_cast<MPolyhedron *>(e)->setTetrahedra(nodes);
     }
-    int k = (e->getType() == TYPE_POLYG) ? 3 :
-            (e->getType() == TYPE_POLYH) ? 4 :
-                                           0;
-    if(!k) {
-      Msg::Error("Element %zu is not a polytope", elementTags[i]);
-      return;
-    }
-    std::size_t n = numSimplices[i] * k;
-    if(idx + n > nodeTags.size()) {
-      Msg::Error("Not enough node tags for the simplices of the polytopes");
-      return;
-    }
-    if(!_getNodes(nodeTags, idx, n, nodes)) return;
-    idx += n;
-    if(e->getType() == TYPE_POLYG)
-      static_cast<MPolygon *>(e)->setTriangles(nodes);
-    else
-      static_cast<MPolyhedron *>(e)->setTetrahedra(nodes);
+    if(pass && idx != nodeTags.size())
+      Msg::Warning("Too many node tags for the simplices of the polytopes");
   }
-  if(idx != nodeTags.size())
-    Msg::Warning("Too many node tags for the simplices of the polytopes");
   GModel::current()->destroyMeshCaches();
 }
 
@@ -3094,6 +3155,13 @@ GMSH_API void gmsh::model::mesh::getElementProperties(
     numNodes = numPrimaryNodes = -1;
     return;
   }
+  if(parentType == TYPE_TRIH) {
+    // no basis: a trihedron only links a quadrangle to two triangles
+    dim = 3;
+    order = 1;
+    numNodes = numPrimaryNodes = 4;
+    return;
+  }
   nodalBasis *basis = nullptr;
   if(parentType == TYPE_PYR)
     basis = new pyramidalBasis(elementType);
@@ -3106,6 +3174,7 @@ GMSH_API void gmsh::model::mesh::getElementProperties(
     ElementType::getNumVertices(ElementType::getPrimaryType(elementType));
   if(numNodes != ElementType::getNumVertices(elementType)) {
     Msg::Error("Size of basis incompatible with element type");
+    delete basis;
     return;
   }
   for(int i = 0; i < basis->points.size1(); i++)
@@ -3354,7 +3423,21 @@ GMSH_API void gmsh::model::mesh::getJacobians(
                          coord, tag);
   }
   // get data
-  {
+  if(familyType == TYPE_POLYG || familyType == TYPE_POLYH) {
+    // the reference coordinates of polygons and polyhedra are the physical
+    // ones
+    const size_t begin = (task * numElements) / numTasks;
+    const size_t end = ((task + 1) * numElements) / numTasks;
+    for(size_t idx = begin * numPoints; idx < end * numPoints; idx++) {
+      if(haveDeterminants) determinants[idx] = 1.;
+      if(haveJacobians)
+        for(int k = 0; k < 9; k++) jacobians[9 * idx + k] = (k % 4) ? 0. : 1.;
+      if(havePoints)
+        for(int k = 0; k < 3; k++)
+          coord[3 * idx + k] = localCoord[3 * (idx % numPoints) + k];
+    }
+  }
+  else {
     const size_t begin = (task * numElements) / numTasks;
     const size_t end = ((task + 1) * numElements) / numTasks;
     if(haveDeterminants && haveJacobians && havePoints) {
@@ -3597,6 +3680,16 @@ GMSH_API void gmsh::model::mesh::getJacobian(
   jacobians.resize(9 * numPoints);
   determinants.resize(numPoints);
   coord.resize(3 * numPoints);
+  if(e->getType() == TYPE_POLYG || e->getType() == TYPE_POLYH) {
+    // the reference coordinates of polygons and polyhedra are the physical
+    // ones
+    for(int k = 0; k < numPoints; k++) {
+      determinants[k] = 1.;
+      for(int l = 0; l < 9; l++) jacobians[9 * k + l] = (l % 4) ? 0. : 1.;
+      for(int l = 0; l < 3; l++) coord[3 * k + l] = localCoord[3 * k + l];
+    }
+    return;
+  }
   for(int k = 0; k < numPoints; k++) {
     double value[1256][3];
     e->getGradShapeFunctions(localCoord[3 * k], localCoord[3 * k + 1],
@@ -3723,6 +3816,11 @@ GMSH_API void gmsh::model::mesh::getBasisFunctions(
 
   const std::size_t numberOfGaussPoints = localCoord.size() / 3;
   const int familyType = ElementType::getParentType(elementType);
+  if(familyType == TYPE_POLYG || familyType == TYPE_POLYH) {
+    Msg::Error("No basis functions for polygons and polyhedra (see "
+               "getPolytopeSimplices)");
+    return;
+  }
 
   if(fsName == "Lagrange" || fsName == "GradLagrange") { // Lagrange type
     if(!_checkWantedOrientations(wantedOrientations, 1, fsName, familyType))
@@ -3834,21 +3932,33 @@ GMSH_API void gmsh::model::mesh::getBasisFunctions(
   }
 }
 
+// the longest chain of periodic entities followed: a longer one would be a
+// cycle, which the meshing does not allow
+static const int MAX_PERIODIC_CHAIN = 1000;
+
+// the master node of the node v of the periodic entity ge, or nullptr
+static MVertex *_getMasterNode(GEntity *ge, MVertex *v)
+{
+  auto it = ge->correspondingVertices.find(v);
+  if(it != ge->correspondingVertices.end()) return it->second;
+  it = ge->correspondingHighOrderVertices.find(v);
+  if(it != ge->correspondingHighOrderVertices.end()) return it->second;
+  return nullptr;
+}
+
 // the master node of a node on a periodic entity, following the chains of
 // periodic entities (the node itself if it is not on a periodic entity)
 static MVertex *_masterNode(MVertex *v)
 {
-  for(int depth = 0; depth < 10; depth++) { // (no cycles)
+  for(int i = 0; i < MAX_PERIODIC_CHAIN; i++) {
     GEntity *ge = v->onWhat();
-    if(!ge || ge->getMeshMaster() == ge) break;
-    auto it = ge->correspondingVertices.find(v);
-    if(it == ge->correspondingVertices.end()) {
-      it = ge->correspondingHighOrderVertices.find(v);
-      if(it == ge->correspondingHighOrderVertices.end()) break;
-    }
-    if(it->second == v) break;
-    v = it->second;
+    MVertex *m =
+      (ge && ge->getMeshMaster() != ge) ? _getMasterNode(ge, v) : nullptr;
+    if(!m || m == v) return v;
+    v = m;
   }
+  Msg::Warning("Chain of periodic entities longer than %d from node %zu",
+               MAX_PERIODIC_CHAIN, v->getNum());
   return v;
 }
 
@@ -4092,14 +4202,20 @@ GMSH_API void gmsh::model::mesh::getFaces(
   faceTags.clear();
   orientations.clear();
   std::size_t numFaces = faceSizes.size(), numNodes = 0;
-  for(auto n : faceSizes) numNodes += n;
+  for(auto n : faceSizes) {
+    if(n < 3) {
+      Msg::Error("A face needs at least 3 nodes");
+      return;
+    }
+    numNodes += n;
+  }
   if(numNodes != nodeTags.size()) {
     Msg::Error("Face sizes do not match the number of face nodes");
     return;
   }
   if(!numFaces) return;
   faceTags.resize(numFaces);
-  orientations.resize(numFaces, 0); // TODO
+  orientations.resize(numFaces, 0);
   GModel *m = GModel::current();
   std::vector<MVertex *> v;
   std::size_t idx = 0;
@@ -4129,6 +4245,18 @@ GMSH_API void gmsh::model::mesh::createFaces(const vectorpair &dimTags)
 {
   if(!_checkInit()) return;
   GModel::current()->createMFaces(dimTags);
+}
+
+GMSH_API void gmsh::model::mesh::clearEdges()
+{
+  if(!_checkInit()) return;
+  GModel::current()->clearMEdges();
+}
+
+GMSH_API void gmsh::model::mesh::clearFaces()
+{
+  if(!_checkInit()) return;
+  GModel::current()->clearMFaces();
 }
 
 GMSH_API void
@@ -4211,7 +4339,13 @@ gmsh::model::mesh::addFaces(const std::vector<std::size_t> &faceTags,
 {
   if(!_checkInit()) return;
   std::size_t numNodes = 0;
-  for(auto n : faceSizes) numNodes += n;
+  for(auto n : faceSizes) {
+    if(n < 3) {
+      Msg::Error("A face needs at least 3 nodes");
+      return;
+    }
+    numNodes += n;
+  }
   if(faceTags.size() != faceSizes.size() || numNodes != faceNodes.size()) {
     Msg::Error("Wrong number of face sizes or face nodes");
     return;
@@ -4280,22 +4414,98 @@ static void _addLagrangeKeys(MElement *e, std::vector<int> &typeKeys,
 static int _typeKey(const HierarchicalBasis::Function &f)
 { return 4 * f.position + f.type; }
 
+// The master of the elements of a periodic entity, to key their functions as
+// those of the master entity: the master node of each node of an element, the
+// master entity, and, on surfaces, the curve of each mesh line of the model and,
+// if some curves have no mesh lines, the edges on the boundary of the mesh of
+// the (slave) entity
+struct periodicMaster {
+  std::map<MVertex *, MVertex *> nodes;
+  GEntity *entity;
+  std::unordered_map<MEdge, GEdge *, MEdgeHash, MEdgeEqual> curves;
+  std::unordered_set<MEdge, MEdgeHash, MEdgeEqual> boundary;
+};
+
+// The curve on which lies the mesh edge (a, b) of the master entity, or
+// nullptr: the curve of which it is a mesh line or, if the curves have no mesh
+// lines (e.g. in a mesh read from a file in which only the elements of the
+// physical groups were saved) and the edge is on the boundary of the mesh of
+// the entity, the curve given by the entities of its nodes: the curve on which
+// one of them lies, or else the curve of the master entity without inner nodes
+// joining their points
+static GEdge *_curveOfEdge(MVertex *a, MVertex *b, const periodicMaster &master,
+                           bool boundary)
+{
+  GEntity *ea = a->onWhat(), *eb = b->onWhat();
+  if(!ea || !eb || ea->dim() > 1 || eb->dim() > 1) return nullptr;
+  auto it = master.curves.find(MEdge(a, b));
+  if(it != master.curves.end()) return it->second;
+  if(!boundary) return nullptr;
+  if(ea->dim() == 0) std::swap(ea, eb);
+  if(ea->dim() == 1) // a boundary edge with a node inside a curve is on it
+    return (eb == ea || eb->dim() == 0) ? static_cast<GEdge *>(ea) : nullptr;
+  for(auto c : master.entity->edges()) {
+    GVertex *v0 = c->getBeginVertex(), *v1 = c->getEndVertex();
+    if(c->mesh_vertices.empty() &&
+       ((v0 == ea && v1 == eb) || (v0 == eb && v1 == ea)))
+      return c;
+  }
+  return nullptr;
+}
+
+// Follow the chains of periodic entities from the mesh edge or face given by
+// its nodes, of an element of the master entity: while the entity it lies on
+// (the curve on which it lies for an edge, see _curveOfEdge, the master entity
+// otherwise) is periodic, its nodes are replaced by their master nodes on that
+// entity, so that it ends on an entity which is not periodic. E.g. for a cell
+// periodic in x and y, an edge along the corner x = 1, y = 1 has its master on
+// the curve x = 0, y = 1, which is itself periodic in y: the edge reached is on
+// the curve x = 0, y = 0. Stops at the last entity whose master nodes are all
+// known. boundary: whether the edge is on the boundary of the mesh of the
+// entity
+static void _followPeriodicChains(std::vector<MVertex *> &nodes,
+                                  const periodicMaster &master,
+                                  bool boundary = false)
+{
+  GEntity *e = master.entity;
+  if(nodes.size() == 2) {
+    GEdge *c = _curveOfEdge(nodes[0], nodes[1], master, boundary);
+    if(c) e = c;
+  }
+  std::vector<MVertex *> m(nodes.size());
+  for(int i = 0; e->getMeshMaster() != e; i++) {
+    if(i == MAX_PERIODIC_CHAIN) {
+      Msg::Warning("Chain of periodic entities longer than %d from %s",
+                   MAX_PERIODIC_CHAIN,
+                   _getEntityName(e->dim(), e->tag()).c_str());
+      return;
+    }
+    for(std::size_t k = 0; k < nodes.size(); k++) {
+      m[k] = _getMasterNode(e, nodes[k]);
+      if(!m[k]) return;
+    }
+    nodes = m;
+    e = e->getMeshMaster();
+  }
+}
+
 // the keys of the given functions of a hierarchical basis of element e: the
 // vertex functions keyed by their node, the functions of each edge and face by
 // the global number of the edge or the face, the bubble functions by the
 // element; if master is given, the keys of the corresponding functions of the
-// master entities, the nodes being replaced by their master nodes, and the
-// edges and faces by those of the master nodes
+// master entity at the end of the chains of periodic entities, the nodes, the
+// edges and the faces being replaced by those of the master nodes (see
+// _masterNode and _followPeriodicChains)
 static void _addHierarchicalKeys(
   MElement *e, const std::vector<HierarchicalBasis::Function> &functions,
   std::vector<int> &typeKeys, std::vector<std::size_t> &entityKeys,
   std::vector<double> &coord, bool returnCoord,
-  const std::map<MVertex *, MVertex *> *master = nullptr)
+  const periodicMaster *master = nullptr)
 {
   auto node = [&](MVertex *v) {
     if(!master) return v;
-    auto it = master->find(v);
-    return (it == master->end()) ? v : it->second;
+    auto it = master->nodes.find(v);
+    return (it == master->nodes.end()) ? v : it->second;
   };
   // the global number and the barycenter of each edge and face of the element
   // with functions, computed once
@@ -4307,6 +4517,7 @@ static void _addHierarchicalKeys(
     double *xyz = nullptr, nodeXyz[3];
     if(f.type == 0) {
       MVertex *v = node(e->getVertex(f.entity));
+      if(master) v = _masterNode(v);
       key = v->getNum();
       nodeXyz[0] = v->x();
       nodeXyz[1] = v->y();
@@ -4316,8 +4527,13 @@ static void _addHierarchicalKeys(
     else if(f.type == 1) {
       if(!edgeDone[f.entity]) {
         MEdge edge = e->getEdge(f.entity);
-        if(master)
-          edge = MEdge(node(edge.getVertex(0)), node(edge.getVertex(1)));
+        if(master) {
+          bool boundary = master->boundary.count(edge) > 0;
+          std::vector<MVertex *> n = {node(edge.getVertex(0)),
+                                      node(edge.getVertex(1))};
+          _followPeriodicChains(n, *master, boundary);
+          edge = MEdge(n[0], n[1]);
+        }
         if(returnCoord) {
           MVertex *v[2] = {edge.getVertex(0), edge.getVertex(1)};
           _barycenter(v, 2, edgeXyz[f.entity]);
@@ -4335,6 +4551,7 @@ static void _addHierarchicalKeys(
           std::vector<MVertex *> v(face.getNumVertices());
           for(std::size_t k = 0; k < v.size(); k++)
             v[k] = node(face.getVertex(k));
+          _followPeriodicChains(v, *master);
           face = MFace(v);
         }
         if(returnCoord) {
@@ -4493,6 +4710,10 @@ gmsh::model::mesh::getNumberOfKeys(const int elementType,
       int newType = ElementType::getType(familyType, basisOrder, false);
       basis = BasisFactory::getNodalBasis(newType);
     }
+    if(!basis) {
+      Msg::Error("No Lagrange basis for elements of type %d", elementType);
+      return 0;
+    }
     numberOfKeys = basis->getNumShapeFunctions();
   }
   else {
@@ -4544,6 +4765,10 @@ GMSH_API void gmsh::model::mesh::getKeysInformation(
     else {
       int newType = ElementType::getType(familyType, basisOrder, false);
       basis = BasisFactory::getNodalBasis(newType);
+    }
+    if(!basis) {
+      Msg::Error("No Lagrange basis for elements of type %d", elementType);
+      return;
     }
     std::size_t numberOfKeys = basis->getNumShapeFunctions();
     std::size_t numberOfBubble = basis->getNumBubbleShapeFunctions();
@@ -4765,20 +4990,39 @@ GMSH_API void gmsh::model::mesh::getElementEdgeNodes(
     return;
   }
   if(!numElements || !numEdgesPerEle || !numNodesPerEdge) return;
-  if(numEdgesPerEle * numNodesPerEdge * numElements != nodeTags.size()) {
+  // the number of edges is fixed for a given element type, except for polygons
+  // and polyhedra, for which the edges are counted element by element
+  bool variable = (familyType == TYPE_POLYG || familyType == TYPE_POLYH);
+  std::vector<std::size_t> nePrefix;
+  if(variable) {
+    nePrefix.reserve(numElements + 1);
+    nePrefix.push_back(0);
+    for(std::size_t i = 0; i < entities.size(); i++) {
+      GEntity *ge = entities[i];
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++)
+        nePrefix.push_back(
+          nePrefix.back() +
+          ge->getMeshElementByType(familyType, j)->getNumEdges());
+    }
+  }
+  std::size_t numEdges =
+    variable ? nePrefix.back() : numEdgesPerEle * numElements;
+  if(numEdges * numNodesPerEdge != nodeTags.size()) {
     if(numTasks > 1)
       Msg::Warning("Nodes should be preallocated if numTasks > 1");
-    nodeTags.resize(numEdgesPerEle * numNodesPerEdge * numElements);
+    nodeTags.resize(numEdges * numNodesPerEdge);
   }
   const size_t begin = (task * numElements) / numTasks;
   const size_t end = ((task + 1) * numElements) / numTasks;
   size_t o = 0;
-  size_t idx = numEdgesPerEle * numNodesPerEdge * begin;
+  size_t idx =
+    numNodesPerEdge * (variable ? nePrefix[begin] : numEdgesPerEle * begin);
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
     for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++) {
       if(o >= begin && o < end) {
         MElement *e = ge->getMeshElementByType(familyType, j);
+        if(variable) numEdgesPerEle = e->getNumEdges();
         for(int k = 0; k < numEdgesPerEle; k++) {
           std::vector<MVertex *> v;
           // we could use e->getHighOrderEdge() here if we decide to remove
@@ -4830,7 +5074,8 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodes(
   };
 
   // the numbers of faces and of face nodes are fixed for a given element type,
-  // except for polyhedra, for which they are counted element by element
+  // except for polygons and polyhedra, for which they are counted element by
+  // element
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++)
     numElements += entities[i]->getNumMeshElementsByType(familyType);
@@ -4839,7 +5084,7 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodes(
     return;
   }
   if(!numElements) return;
-  bool variable = (familyType == TYPE_POLYH);
+  bool variable = (familyType == TYPE_POLYG || familyType == TYPE_POLYH);
   std::size_t nfConst = 0, nnConst = 0;
   std::vector<std::size_t> nfPrefix, nnPrefix;
   if(variable) {
@@ -4943,7 +5188,7 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodesByType(
     return;
   }
   if(!numElements) return;
-  bool variable = (familyType == TYPE_POLYH);
+  bool variable = (familyType == TYPE_POLYG || familyType == TYPE_POLYH);
   std::size_t nnConst = 0;
   std::vector<std::size_t> nnPrefix;
   if(variable) {
@@ -4998,29 +5243,24 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodesByType(
 }
 
 GMSH_API void
-gmsh::model::mesh::getGhostElements(const int dim, const int tag,
+gmsh::model::mesh::getGhostElements(const int partition,
                                     std::vector<std::size_t> &elementTags,
                                     std::vector<int> &partitions)
 {
   if(!_checkInit()) return;
   elementTags.clear();
   partitions.clear();
-  GEntity *ge = GModel::current()->getEntityByTag(dim, tag);
-  if(!ge) {
-    Msg::Error("%s does not exist", _getEntityName(dim, tag).c_str());
-    return;
+  std::vector<std::pair<std::size_t, int>> ghosts;
+  for(auto &g : GModel::current()->getGhostCells()) {
+    if(g.second != partition) continue;
+    // (not an element any more if the mesh was changed after partitioning)
+    MElement *e = GModel::current()->getMeshElementByTag(g.first);
+    if(e) ghosts.push_back(std::make_pair(g.first, e->getPartition()));
   }
-  std::map<MElement *, int, MElementPtrLessThan> ghostCells;
-  if(ge->geomType() == GEntity::GhostCurve)
-    ghostCells = static_cast<ghostEdge *>(ge)->getGhostCells();
-  else if(ge->geomType() == GEntity::GhostSurface)
-    ghostCells = static_cast<ghostFace *>(ge)->getGhostCells();
-  else if(ge->geomType() == GEntity::GhostVolume)
-    ghostCells = static_cast<ghostRegion *>(ge)->getGhostCells();
-
-  for(auto it = ghostCells.begin(); it != ghostCells.end(); it++) {
-    elementTags.push_back(it->first->getNum());
-    partitions.push_back(it->second);
+  std::sort(ghosts.begin(), ghosts.end());
+  for(auto &g : ghosts) {
+    elementTags.push_back(g.first);
+    partitions.push_back(g.second);
   }
 }
 
@@ -5080,6 +5320,20 @@ GMSH_API void gmsh::model::mesh::removeSizeCallback()
   GModel::current()->lcCallback = nullptr;
 }
 
+GMSH_API void gmsh::model::mesh::setMetricCallback(
+  std::function<void(int, int, double, double, double, double, double *)>
+    callback)
+{
+  if(!_checkInit()) return;
+  GModel::current()->metricCallback = callback;
+}
+
+GMSH_API void gmsh::model::mesh::removeMetricCallback()
+{
+  if(!_checkInit()) return;
+  GModel::current()->metricCallback = nullptr;
+}
+
 GMSH_API void
 gmsh::model::mesh::setTransfiniteCurve(const int tag, const int numNodes,
                                        const std::string &meshType,
@@ -5093,14 +5347,12 @@ gmsh::model::mesh::setTransfiniteCurve(const int tag, const int numNodes,
     if(ge) {
       ge->meshAttributes.method = MESH_TRANSFINITE;
       ge->meshAttributes.nbPointsTransfinite = numNodes;
-      ge->meshAttributes.typeTransfinite =
-        (meshType == "Progression" || meshType == "Power") ? 1 :
-        (meshType == "Bump")                               ? 2 :
-        (meshType == "Beta")                               ? 3 :
-        (meshType == "Progression_HWall")                  ? 5 :
-        (meshType == "Bump_HWall")                         ? 6 :
-        (meshType == "Beta_HWall")                         ? 7 :
-                                                             1;
+      int type = transfiniteCurveType(meshType);
+      if(!type) {
+        Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
+        type = 1;
+      }
+      ge->meshAttributes.typeTransfinite = type;
       ge->meshAttributes.coeffTransfinite =
         ge->meshAttributes.typeTransfinite > 4 ? coef : std::abs(coef);
       // in .geo file we use a negative tag to do this trick; it's a bad idea
@@ -5164,121 +5416,40 @@ gmsh::model::mesh::setTransfiniteVolume(const int tag,
   }
 }
 
-int _eulerCharacteristic(GRegion *gr)
-{
-  std::set<GVertex *> vertices;
-  std::set<GEdge *> edges;
-  for(std::size_t _i = 0; _i < gr->faces().size(); ++_i) {
-    GFace *gf = gr->faces()[_i];
-    for(std::size_t j = 0; j < gf->edges().size(); ++j) {
-      GEdge *ge = gf->edges()[j];
-      edges.insert(ge);
-      vertices.insert(ge->getBeginVertex());
-      vertices.insert(ge->getEndVertex());
-    }
-  }
-  int X = int(vertices.size()) - int(edges.size()) + int(gr->faces().size());
-  return X;
-}
-
 GMSH_API void gmsh::model::mesh::setTransfiniteAutomatic(
   const vectorpair &dimTags, const double cornerAngle, const bool recombine)
 {
 #if defined(HAVE_MESH)
   if(!_checkInit()) return;
-  Msg::Debug("setTransfiniteAutomatic() with cornerAngle=%.3f, recombine=%i",
-             cornerAngle, int(recombine));
-
-  // Collect all quad 4-sided faces (from given faces and volumes)
-  std::set<GFace *> faces;
-  if(dimTags.size() == 0) { // Empty dimTag => all faces
-    std::vector<GEntity *> entities;
-    GModel::current()->getEntities(entities, 2);
-    for(std::size_t i = 0; i < entities.size(); i++) {
-      GFace *gf = static_cast<GFace *>(entities[i]);
-      if(gf->edges().size() == 4) { faces.insert(gf); }
-    }
-  }
-  else {
-    for(std::size_t i = 0; i < dimTags.size(); ++i) {
-      if(dimTags[i].first == 2) {
-        int tag = dimTags[i].second;
-        GFace *gf = GModel::current()->getFaceByTag(tag);
-        if(!gf) {
-          Msg::Error("%s does not exist", _getEntityName(2, tag).c_str());
-          return;
-        }
-        if(gf->edges().size() == 4) { faces.insert(gf); }
-      }
-      else if(dimTags[i].first == 3) {
-        int tag = dimTags[i].second;
-        GRegion *gr = GModel::current()->getRegionByTag(tag);
-        if(!gr) {
-          Msg::Error("%s does not exist", _getEntityName(3, tag).c_str());
-          return;
-        }
-        for(GFace *gf : gr->faces()) {
-          if(gf->edges().size() == 4) { faces.insert(gf); }
-        }
-      }
-    }
-  }
-
-  // Build the chords, compute the averaged number of points on each chord,
-  // assign the transfinite attributes
-  bool okf = MeshSetTransfiniteFacesAutomatic(faces, cornerAngle, recombine);
-  if(!okf) {
-    Msg::Error("failed to automatically set transfinite faces");
-    return;
-  }
-
-  // Collect the 6-sided volumes with Euler characteristic equal to 2 (ie ball)
-  std::set<GRegion *> regions;
-  if(dimTags.size() == 0) { // Empty dimTag => all faces
-    std::vector<GEntity *> entities;
-    GModel::current()->getEntities(entities, 3);
-    for(std::size_t i = 0; i < entities.size(); i++) {
-      GRegion *gr = static_cast<GRegion *>(entities[i]);
-      if(gr->faces().size() == 6 && _eulerCharacteristic(gr) == 2) {
-        regions.insert(gr);
-      }
-    }
-  }
-  else {
-    for(std::size_t i = 0; i < dimTags.size(); ++i) {
-      if(dimTags[i].first == 3) {
-        int tag = dimTags[i].second;
-        GRegion *gr = GModel::current()->getRegionByTag(tag);
-        if(!gr) {
-          Msg::Error("%s does not exist", _getEntityName(3, tag).c_str());
-          return;
-        }
-        if(gr->faces().size() == 6 && _eulerCharacteristic(gr) == 2) {
-          regions.insert(gr);
-        }
-      }
-    }
-  }
-
-  std::size_t nr = 0;
-  for(GRegion *gr : regions) {
-    bool transfinite = true;
-    for(GFace *gf : gr->faces()) {
-      if(gf->meshAttributes.method != MESH_TRANSFINITE) {
-        transfinite = false;
-        break;
-      }
-    }
-    if(transfinite) {
-      gr->meshAttributes.method = MESH_TRANSFINITE;
-      nr += 1;
-    }
-  }
-  if(nr > 0)
-    Msg::Debug("transfinite automatic: transfinite set on %li volumes", nr);
+  MeshSetTransfiniteAutomatic(GModel::current(), dimTags, cornerAngle,
+                              recombine);
 #else
-  Msg::Error("setTransfiniteAutomatic requires the mesh module");
+  Msg::Error("Automatic transfinite constraints require the mesh module");
 #endif
+}
+
+GMSH_API void gmsh::model::mesh::setExtrudedAutomatic(
+  std::vector<int> &tags, const vectorpair &dimTags,
+  const std::vector<int> &numElements, const std::vector<double> &heights,
+  const bool recombine)
+{
+  if(!_checkInit()) return;
+  tags.clear();
+  std::vector<int> regions, sources;
+  for(auto &dt : dimTags) {
+    if(dt.first == 3)
+      regions.push_back(dt.second);
+    else if(dt.first == 2)
+      sources.push_back(dt.second);
+  }
+  // only surfaces: all the volumes, swept from them when they can be
+  if(!dimTags.empty() && regions.empty()) {
+    for(auto it = GModel::current()->firstRegion();
+        it != GModel::current()->lastRegion(); ++it)
+      regions.push_back((*it)->tag());
+  }
+  tags = GModel::current()->addAutomaticExtrusionConstraints(
+    regions, sources, numElements, heights, recombine);
 }
 
 GMSH_API void gmsh::model::mesh::setRecombine(const int dim, const int tag,
@@ -5342,7 +5513,7 @@ GMSH_API void gmsh::model::mesh::setAlgorithm(const int dim, const int tag,
       Msg::Error("%s does not exist", _getEntityName(dim, tag).c_str());
       return;
     }
-    gf->meshAttributes.algorithm = val;
+    gf->setMeshingAlgo(val);
   }
 }
 
@@ -5703,16 +5874,6 @@ GMSH_API void gmsh::model::mesh::getPeriodicNodes(
   }
 }
 
-// the master node of the node v of the periodic entity ge, or nullptr
-static MVertex *_getMasterNode(GEntity *ge, MVertex *v)
-{
-  auto it = ge->correspondingVertices.find(v);
-  if(it != ge->correspondingVertices.end()) return it->second;
-  it = ge->correspondingHighOrderVertices.find(v);
-  if(it != ge->correspondingHighOrderVertices.end()) return it->second;
-  return nullptr;
-}
-
 GMSH_API void gmsh::model::mesh::getPeriodicKeys(
   const int elementType, const std::string &functionSpaceType, const int tag,
   int &tagMaster, std::vector<int> &typeKeys, std::vector<int> &typeKeysMaster,
@@ -5764,6 +5925,9 @@ GMSH_API void gmsh::model::mesh::getPeriodicKeys(
                      entityKeys[i]);
         continue;
       }
+      // a master node on a periodic entity (e.g. at a corner of a cell periodic
+      // in several directions): the end of the chain of periodic entities
+      m = _masterNode(m);
       entityKeysMaster[i] = m->getNum();
       if(returnCoord) {
         coordMaster[3 * i] = m->x();
@@ -5776,7 +5940,8 @@ GMSH_API void gmsh::model::mesh::getPeriodicKeys(
 
 #if defined(HAVE_HIERARCHICAL_BASIS)
   // the keys of the elements of the entity, and the same keys with the master
-  // nodes, edges and faces: the elements being oriented with the master nodes
+  // nodes, edges and faces, following the chains of periodic entities: the
+  // elements being oriented with the master nodes at the end of these chains
   // (see _orientation), the basis functions are the same
   if(dim != 1 && dim != 2) {
     Msg::Error("Periodic keys of hierarchical function spaces are only "
@@ -5797,9 +5962,32 @@ GMSH_API void gmsh::model::mesh::getPeriodicKeys(
     if(!faces3D || (f.type == 2 && f.entity == 0)) functions.push_back(f);
   delete basis;
 
+  periodicMaster master;
+  master.entity = ge->getMeshMaster();
+  // (on a curve, the edges of the elements are its mesh lines)
+  if(dim == 2) {
+    GModel *m = GModel::current();
+    bool noLines = false;
+    for(auto it = m->firstEdge(); it != m->lastEdge(); ++it) {
+      if((*it)->lines.empty()) noLines = true;
+      for(auto l : (*it)->lines)
+        master.curves[MEdge(l->getVertex(0), l->getVertex(1))] = *it;
+    }
+    // the edges of a single element of the entity, if some curves have no mesh
+    // lines
+    if(noLines) {
+      std::unordered_map<MEdge, int, MEdgeHash, MEdgeEqual> count;
+      for(std::size_t j = 0; j < ge->getNumMeshElements(); j++) {
+        MElement *e = ge->getMeshElement(j);
+        for(int k = 0; k < e->getNumEdges(); k++) count[e->getEdge(k)]++;
+      }
+      for(auto &c : count)
+        if(c.second == 1) master.boundary.insert(c.first);
+    }
+  }
   for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++) {
     MElement *e = ge->getMeshElementByType(familyType, j);
-    std::map<MVertex *, MVertex *> master;
+    master.nodes.clear();
     for(std::size_t k = 0; k < e->getNumVertices(); k++) {
       MVertex *v = e->getVertex(k), *m = _getMasterNode(ge, v);
       // nodes on the boundary of the entity, with the master of their entity
@@ -5810,7 +5998,7 @@ GMSH_API void gmsh::model::mesh::getPeriodicKeys(
                      v->getNum());
         m = v;
       }
-      master[v] = m;
+      master.nodes[v] = m;
     }
     _addHierarchicalKeys(e, functions, typeKeys, entityKeys, coord,
                          returnCoord);
@@ -6406,7 +6594,6 @@ gmsh::model::geo::addPointOnGeometry(const int geometryTag, const double x,
   int outTag = tag;
   double xx = CTX::instance()->geom.scalingFactor * x;
   double yy = CTX::instance()->geom.scalingFactor * y;
-  // double zz = CTX::instance()->geom.scalingFactor * z;
   double lc = CTX::instance()->geom.scalingFactor * meshSize;
   gmshSurface *s = gmshSurface::getSurface(geometryTag);
   if(s) {
@@ -6625,6 +6812,12 @@ GMSH_API void gmsh::model::geo::synchronize()
   GModel::current()->getGEOInternals()->synchronize(GModel::current());
 }
 
+GMSH_API int gmsh::model::geo::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+  return GModel::current()->getGEOInternals()->getChanged() ? 0 : 1;
+}
+
 // gmsh::model::geo::mesh
 
 GMSH_API void
@@ -6633,18 +6826,23 @@ gmsh::model::geo::mesh::setTransfiniteCurve(const int tag, const int nPoints,
                                             const double coef)
 {
   if(!_checkInit()) return;
-  int type = (meshType == "Progression" || meshType == "Power") ? 1 :
-             (meshType == "Bump")                               ? 2 :
-             (meshType == "Beta")                               ? 3 :
-                                                                  1;
-  double c = std::abs(coef);
-  // in .geo file we use a negative tag to do this trick; it's a bad idea
-  if(coef < 0) type = -type;
+  int type = transfiniteCurveType(meshType);
+  if(!type) {
+    Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
+    type = 1;
+  }
+  // the sign of the coefficient of laws 1 to 3 reverses them, as a negative
+  // tag in a .geo file; the one of the size laws stays in the coefficient
+  double c = (type > 4) ? coef : std::abs(coef);
+  if(coef < 0 && type < 4) type = -type;
 
   // for compatibility with geo files, try both tag and -tag
+  bool found = false;
   for(int sig = -1; sig <= 1; sig += 2)
-    GModel::current()->getGEOInternals()->setTransfiniteLine(sig * tag, nPoints,
-                                                             type, c);
+    if(GModel::current()->getGEOInternals()->setTransfiniteLine(
+         sig * tag, nPoints, type, c))
+      found = true;
+  if(!found) Msg::Warning("Unknown GEO curve %d", tag);
 }
 
 GMSH_API void gmsh::model::geo::mesh::setTransfiniteSurface(
@@ -6658,8 +6856,9 @@ GMSH_API void gmsh::model::geo::mesh::setTransfiniteSurface(
           (arrangement == "AlternateLeft")  ? -2 :
           (arrangement == "Alternate")      ? 2 :
                                               -1;
-  GModel::current()->getGEOInternals()->setTransfiniteSurface(tag, t,
-                                                              cornerTags);
+  if(!GModel::current()->getGEOInternals()->setTransfiniteSurface(tag, t,
+                                                                  cornerTags))
+    Msg::Warning("Unknown GEO surface %d", tag);
 }
 
 GMSH_API void
@@ -6667,7 +6866,9 @@ gmsh::model::geo::mesh::setTransfiniteVolume(const int tag,
                                              const std::vector<int> &cornerTags)
 {
   if(!_checkInit()) return;
-  GModel::current()->getGEOInternals()->setTransfiniteVolume(tag, cornerTags);
+  if(!GModel::current()->getGEOInternals()->setTransfiniteVolume(tag,
+                                                                 cornerTags))
+    Msg::Warning("Unknown GEO volume %d", tag);
 }
 
 GMSH_API void gmsh::model::geo::mesh::setRecombine(const int dim, const int tag,
@@ -7142,16 +7343,34 @@ GMSH_API void gmsh::model::occ::revolve(
   if(e) delete e;
 }
 
-GMSH_API void gmsh::model::occ::addPipe(const vectorpair &dimTags,
-                                        const int wireTag,
-                                        vectorpair &outDimTags,
-                                        const std::string &trihedron)
+GMSH_API void gmsh::model::occ::offset(const vectorpair &dimTags,
+                                       const double thickness,
+                                       vectorpair &outDimTags,
+                                       const std::vector<int> &numElements,
+                                       const std::vector<double> &heights,
+                                       const bool recombine)
 {
   if(!_checkInit()) return;
   _createOcc();
   outDimTags.clear();
+  ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
+  GModel::current()->getOCCInternals()->offset(dimTags, thickness, outDimTags,
+                                               e);
+  if(e) delete e;
+}
+
+GMSH_API void gmsh::model::occ::addPipe(
+  const vectorpair &dimTags, const int wireTag, vectorpair &outDimTags,
+  const std::string &trihedron, const std::vector<int> &numElements,
+  const std::vector<double> &heights, const bool recombine)
+{
+  if(!_checkInit()) return;
+  _createOcc();
+  outDimTags.clear();
+  ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
   GModel::current()->getOCCInternals()->addPipe(dimTags, wireTag, outDimTags,
-                                                trihedron);
+                                                trihedron, e);
+  if(e) delete e;
 }
 
 GMSH_API void gmsh::model::occ::fillet(const std::vector<int> &volumeTags,
@@ -7401,14 +7620,14 @@ GMSH_API void gmsh::model::occ::removeAllDuplicates()
 GMSH_API void gmsh::model::occ::healShapes(
   vectorpair &outDimTags, const vectorpair &inDimTags, const double tolerance,
   const bool fixDegenerated, const bool fixSmallEdges, const bool fixSmallFaces,
-  const bool sewFaces, const bool makeSolids)
+  const bool sewFaces, const bool makeSolids, const bool fixTolerances)
 {
   if(!_checkInit()) return;
   _createOcc();
   outDimTags.clear();
   GModel::current()->getOCCInternals()->healShapes(
     inDimTags, outDimTags, tolerance, fixDegenerated, fixSmallEdges,
-    fixSmallFaces, sewFaces, makeSolids);
+    fixSmallFaces, sewFaces, makeSolids, fixTolerances);
 }
 
 GMSH_API void gmsh::model::occ::convertToNURBS(const vectorpair &inDimTags)
@@ -7538,6 +7757,13 @@ GMSH_API void gmsh::model::occ::synchronize()
   if(!_checkInit()) return;
   _createOcc();
   GModel::current()->getOCCInternals()->synchronize(GModel::current());
+}
+
+GMSH_API int gmsh::model::occ::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+  OCC_Internals *occ = GModel::current()->getOCCInternals();
+  return (occ && occ->getChanged()) ? 0 : 1;
 }
 
 // gmsh::model::occ::mesh
@@ -7938,9 +8164,21 @@ GMSH_API void gmsh::model::discrete::synchronize()
 {
   if(!_checkInit()) return;
 #if defined(HAVE_DISCRETECAD)
-  _discreteCAD()->synchronize(GModel::current());
+  if(_discreteCAD()->getChanged())
+    _discreteCAD()->synchronize(GModel::current());
 #else
   Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API int gmsh::model::discrete::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+#if defined(HAVE_DISCRETECAD)
+  return _discreteCAD()->getChanged() ? 0 : 1;
+#else
+  Msg::Error("Discrete CAD modeler not available");
+  return -1;
 #endif
 }
 
@@ -8903,6 +9141,12 @@ gmsh::algorithm::triangulate(const std::vector<double> &coord,
     Msg::Error("Number of edges index should be even");
     return;
   }
+  for(std::size_t e : edges) {
+    if(e < 1 || e > coord.size() / 2) {
+      Msg::Error("Unknown point %lu in edges to recover", e);
+      return;
+    }
+  }
 #if defined(HAVE_MESH)
   SBoundingBox3d bbox;
   for(std::size_t i = 0; i < coord.size(); i += 2)
@@ -8928,10 +9172,14 @@ gmsh::algorithm::triangulate(const std::vector<double> &coord,
     delaunayMeshIn2D(verts, tris, true, &edgesToRecover);
   }
 
-  if(tris.empty()) return;
   tri.resize(3 * tris.size());
   for(std::size_t i = 0; i < tris.size(); i++) {
     MTriangle *t = tris[i];
+    // counterclockwise in the (u, v) plane
+    SPoint3 p0 = t->getVertex(0)->point(), p1 = t->getVertex(1)->point(),
+            p2 = t->getVertex(2)->point();
+    if(robustPredicates::orient2d(p0.data(), p1.data(), p2.data()) < 0)
+      t->reverse();
     for(std::size_t j = 0; j < 3; j++)
       tri[3 * i + j] = t->getVertex(j)->getIndex() + 1; // start at 1
   }
@@ -8965,29 +9213,40 @@ GMSH_API void gmsh::algorithm::tetrahedralize(
     v->setIndex(j);
     verts[j++] = v;
   }
+  for(std::size_t i = 0; i < triangles.size(); i++) {
+    if(triangles[i] < 1 || triangles[i] > verts.size()) {
+      Msg::Error("Unknown point %zu in triangle %zu", triangles[i], i / 3 + 1);
+      for(std::size_t k = 0; k < verts.size(); k++) delete verts[k];
+      return;
+    }
+  }
   std::vector<MTriangle> trianglesToRecover;
   for(std::size_t i = 0; i < triangles.size(); i += 3)
     trianglesToRecover.emplace_back(verts[triangles[i] - 1],
                                     verts[triangles[i + 1] - 1],
                                     verts[triangles[i + 2] - 1]);
 
+  // the Delaunay tetrahedralization of the points by the 3D algorithm chosen,
+  // in which the triangles are then recovered (HXT does both)
   std::vector<MTetrahedron *> tets;
   if(CTX::instance()->mesh.algo3d == ALGO_3D_HXT) {
     delaunayMeshIn3DHxt(verts, tets, trianglesToRecover);
   }
-  else if(CTX::instance()->mesh.algo3d == ALGO_3D_PDEL3D) {
-    if(triangles.size() > 0)
-      Msg::Error("3D constrained delaunay tetrahedralization is currently only "
-                 "available using HXT");
-    delaunayMeshIn3DParallel(verts, tets);
-  }
   else {
-    if(triangles.size() > 0)
-      Msg::Error("3D constrained delaunay tetrahedralization is currently only "
-                 "available using HXT");
-    delaunayMeshIn3D(verts, tets, true);
+    if(CTX::instance()->mesh.algo3d == ALGO_3D_PDEL3D)
+      delaunayMeshIn3DParallel(verts, tets);
+    else
+      delaunayMeshIn3D(verts, tets, true);
+    if(tets.size() && trianglesToRecover.size() &&
+       !recoverTrianglesInTetrahedra(verts, tets, trianglesToRecover)) {
+      for(std::size_t i = 0; i < tets.size(); i++) delete tets[i];
+      tets.clear();
+    }
   }
-  if(tets.empty()) return;
+  if(tets.empty()) {
+    for(std::size_t i = 0; i < verts.size(); i++) delete verts[i];
+    return;
+  }
 
   if(verts.size() > coord.size() / 3) {
     // Steiner Points!
@@ -9044,6 +9303,22 @@ GMSH_API void gmsh::plugin::setNumber(const std::string &name,
 #endif
 }
 
+GMSH_API void gmsh::plugin::setNumbers(const std::string &name,
+                                       const std::string &option,
+                                       const std::vector<double> &values)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_PLUGINS)
+  try {
+    PluginManager::instance()->setPluginOption(name, option, values);
+  } catch(const std::runtime_error &e) {
+    Msg::Error("%s", e.what());
+  }
+#else
+  Msg::Error("Views require the post-processing and plugin modules");
+#endif
+}
+
 GMSH_API void gmsh::plugin::setString(const std::string &name,
                                       const std::string &option,
                                       const std::string &value)
@@ -9092,6 +9367,25 @@ GMSH_API void gmsh::graphics::draw()
 {
 #if defined(HAVE_OPENGL)
   drawContext::global()->draw(false); // not rate-limited
+#endif
+}
+
+GMSH_API void gmsh::graphics::drawInCurrentContext(const int width,
+                                                   const int height,
+                                                   const double scale)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_OPENGL)
+  static drawContextOffscreen *view = new drawContextOffscreen();
+  view->resetView(); // the view of the options, at each call
+  if(!view->begin(width, height, scale > 0. ? scale : 1., true, true)) {
+    Msg::Error("Could not draw in the current OpenGL context");
+    return;
+  }
+  view->drawCurrentOpenglWindow(false);
+  view->end();
+#else
+  Msg::Error("Gmsh was built without OpenGL");
 #endif
 }
 
@@ -9206,6 +9500,10 @@ GMSH_API void gmsh::fltk::run(const std::string &optionFileName)
   if(!_checkInit()) return;
 #if defined(HAVE_FLTK)
   _createFltk();
+  // launch the solver of a .pro file opened or merged before, as the
+  // standalone graphical user interface does
+  if(CTX::instance()->launchSolverAtStartup >= 0)
+    selectSolver(CTX::instance()->launchSolverAtStartup);
   FlGui::instance()->run(optionFileName); // this calls draw() once
 #else
   Msg::Error("Fltk not available");
@@ -9241,18 +9539,18 @@ GMSH_API int gmsh::fltk::selectEntities(vectorpair &dimTags, const int dim)
   default: ret = FlGui::instance()->selectEntity(ENT_ALL); break;
   }
   if(!FlGui::available()) return 0; // GUI closed during selection
-  for(std::size_t i = 0; i < FlGui::instance()->selectedVertices.size(); i++)
+  for(std::size_t i = 0; i < FlGui::instance()->selected.vertices.size(); i++)
     dimTags.push_back(
-      std::make_pair(0, FlGui::instance()->selectedVertices[i]->tag()));
-  for(std::size_t i = 0; i < FlGui::instance()->selectedEdges.size(); i++)
+      std::make_pair(0, FlGui::instance()->selected.vertices[i]->tag()));
+  for(std::size_t i = 0; i < FlGui::instance()->selected.edges.size(); i++)
     dimTags.push_back(
-      std::make_pair(1, FlGui::instance()->selectedEdges[i]->tag()));
-  for(std::size_t i = 0; i < FlGui::instance()->selectedFaces.size(); i++)
+      std::make_pair(1, FlGui::instance()->selected.edges[i]->tag()));
+  for(std::size_t i = 0; i < FlGui::instance()->selected.faces.size(); i++)
     dimTags.push_back(
-      std::make_pair(2, FlGui::instance()->selectedFaces[i]->tag()));
-  for(std::size_t i = 0; i < FlGui::instance()->selectedRegions.size(); i++)
+      std::make_pair(2, FlGui::instance()->selected.faces[i]->tag()));
+  for(std::size_t i = 0; i < FlGui::instance()->selected.regions.size(); i++)
     dimTags.push_back(
-      std::make_pair(3, FlGui::instance()->selectedRegions[i]->tag()));
+      std::make_pair(3, FlGui::instance()->selected.regions[i]->tag()));
   return selectionCode(ret);
 #else
   return 0;
@@ -9267,8 +9565,8 @@ GMSH_API int gmsh::fltk::selectElements(std::vector<std::size_t> &elementTags)
   _createFltk();
   char ret = FlGui::instance()->selectEntity(ENT_ALL, true);
   if(!FlGui::available()) return 0; // GUI closed during selection
-  for(std::size_t i = 0; i < FlGui::instance()->selectedElements.size(); i++)
-    elementTags.push_back(FlGui::instance()->selectedElements[i]->getNum());
+  for(std::size_t i = 0; i < FlGui::instance()->selected.elements.size(); i++)
+    elementTags.push_back(FlGui::instance()->selected.elements[i]->getNum());
   return selectionCode(ret);
 #else
   return 0;
@@ -9283,8 +9581,8 @@ GMSH_API int gmsh::fltk::selectViews(std::vector<int> &viewTags)
   _createFltk();
   char ret = FlGui::instance()->selectEntity(ENT_ALL);
   if(!FlGui::available()) return 0; // GUI closed during selection
-  for(std::size_t i = 0; i < FlGui::instance()->selectedViews.size(); i++)
-    viewTags.push_back(FlGui::instance()->selectedViews[i]->getTag());
+  for(std::size_t i = 0; i < FlGui::instance()->selected.views.size(); i++)
+    viewTags.push_back(FlGui::instance()->selected.views[i]->getTag());
   return selectionCode(ret);
 #else
   return 0;
@@ -9314,16 +9612,15 @@ GMSH_API int gmsh::fltk::pick(vectorpair &dimTags,
   case 3: type = ENT_VOLUME; break;
   default: break;
   }
-  std::vector<GVertex *> vertices;
-  std::vector<GEdge *> edges;
-  std::vector<GFace *> faces;
-  std::vector<GRegion *> regions;
-  std::vector<MElement *> ele;
-  std::vector<SPoint2> points;
-  std::vector<PView *> views;
+  scenePicks picks;
   bool ret = gl->pick(type, CTX::instance()->mesh.draw ? true : false, true,
-                      (int)x, (int)y, w, h, vertices, edges, faces, regions,
-                      ele, points, views, elements);
+                      (int)x, (int)y, w, h, picks, elements);
+  const std::vector<GVertex *> &vertices = picks.vertices;
+  const std::vector<GEdge *> &edges = picks.edges;
+  const std::vector<GFace *> &faces = picks.faces;
+  const std::vector<GRegion *> &regions = picks.regions;
+  const std::vector<MElement *> &ele = picks.elements;
+  const std::vector<PView *> &views = picks.views;
   for(std::size_t i = 0; i < vertices.size(); i++)
     dimTags.push_back(std::make_pair(0, vertices[i]->tag()));
   for(std::size_t i = 0; i < edges.size(); i++)

@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <set>
+#include <functional>
 #include "Range.h"
 #include "SPoint3.h"
 #include "SBoundingBox3d.h"
@@ -51,6 +52,25 @@ private:
 protected:
   // the oriented bounding box of the entity
   SOrientedBoundingBox *_obb;
+
+  // take the elements for which pick() is true out of a list (deleting them if
+  // del is set), keeping the order of the others; returns their number
+  template <class T>
+  static std::size_t
+  _removeElements(std::vector<T *> &elements,
+                  const std::function<bool(MElement *)> &pick, bool del)
+  {
+    std::size_t kept = 0;
+    for(T *e : elements) {
+      if(!pick(e))
+        elements[kept++] = e;
+      else if(del)
+        delete e;
+    }
+    std::size_t n = elements.size() - kept;
+    elements.resize(kept);
+    return n;
+  }
 
 public: // these will become protected at some point
   // the mesh vertices uniquely owned by the entity
@@ -129,9 +149,6 @@ public:
     PartitionCurve,
     PartitionSurface,
     PartitionVolume,
-    GhostCurve,
-    GhostSurface,
-    GhostVolume,
     OverlapSurface,
     OverlapVolume,
   };
@@ -179,9 +196,6 @@ public:
       "Partition curve",
       "Partition surface",
       "Partition volume",
-      "Ghost curve",
-      "Ghost surface",
-      "Ghost volume",
       "Overlap surface",
       "Overlap volume"};
     unsigned int type = (unsigned int)geomType();
@@ -444,6 +458,13 @@ public:
   // should be taken care of after a delete)
   virtual void removeElement(MElement *e, bool del = false) {}
   virtual void removeElements(bool del = false) {}
+  // remove the elements for which pick() is true in one pass over the
+  // elements of the entity (same warning), and return their number
+  virtual std::size_t removeElements(
+    const std::function<bool(MElement *)> &pick, bool del = false)
+  {
+    return 0;
+  }
 
   // relocate mesh vertices using their parametric coordinates
   virtual void relocateMeshVertices

@@ -81,9 +81,7 @@ int main(int argc, char **argv)
   // can be specified; try e.g. "Frenet" instead of "DiscreteTrihedron"):
   gmsh::model::occ::addPipe({{2, 1000}}, 1000, out, "DiscreteTrihedron");
 
-  // We delete the source surface, and increase the number of sub-edges for a
-  // nicer display of the geometry:
-  gmsh::model::occ::remove({{2, 1000}});
+  // We increase the number of sub-edges for a nicer display of the geometry:
   gmsh::option::setNumber("Geometry.NumSubEdges", 1000);
 
   gmsh::model::occ::synchronize();

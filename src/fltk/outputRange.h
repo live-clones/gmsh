@@ -6,6 +6,7 @@
 #ifndef OUTPUT_RANGE_H
 #define OUTPUT_RANGE_H
 
+#include <sstream>
 #include <string>
 #include <stdio.h>
 #include <stdlib.h>
@@ -117,7 +118,7 @@ public:
     _graph_menu->type(Fl_Menu_Button::POPUP123);
     addGraphMenu(_graph_menu, _graph_menu_cb, _graph_menu_reset_cb, this);
 
-    end(); // close the group
+    end();
     resizable(_output);
   }
   void value(double val)

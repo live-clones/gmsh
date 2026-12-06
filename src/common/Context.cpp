@@ -37,14 +37,23 @@ void CTX::init()
   char *byte = (char*)&word;
   bigEndian = (byte[0] ? 0 : 1);
 
-  if(homeDir.empty()) homeDir = GetEnvironmentVar("GMSH_HOME");
+  // on Windows don't accept the top directory or anything partially expanded
+  // like Settings\%USERPROFILE%
+  auto dir = [](const char *var) {
+    std::string d = GetEnvironmentVar(var);
 #if defined(WIN32)
-  if(homeDir.empty()) homeDir = GetEnvironmentVar("APPDATA");
-#else
-  if(homeDir.empty()) homeDir = GetEnvironmentVar("HOME");
+    if(d == "/" || d.find_first_of("%$") != std::string::npos) d.clear();
 #endif
-  if(homeDir.empty()) homeDir = GetEnvironmentVar("TMP");
-  if(homeDir.empty()) homeDir = GetEnvironmentVar("TEMP");
+    return d;
+  };
+  if(homeDir.empty()) homeDir = dir("GMSH_HOME");
+#if defined(WIN32)
+  if(homeDir.empty()) homeDir = dir("APPDATA");
+#else
+  if(homeDir.empty()) homeDir = dir("HOME");
+#endif
+  if(homeDir.empty()) homeDir = dir("TMP");
+  if(homeDir.empty()) homeDir = dir("TEMP");
   int len = homeDir.size();
   if(len && homeDir[len - 1] != '/') homeDir += "/";
 
@@ -70,7 +79,7 @@ void CTX::init()
   lock = 0; // very primitive locking
   fileread = false;
 
-  geom.autoExtrude = 0; // FIXME: temporary for auto-extrude testing
+  geom.autoExtrude = 0;
 
   glFontEnum = 0; // Helvetica
   guiDark = 0;
@@ -109,6 +118,7 @@ void CTX::init()
   mesh.toleranceEdgeLength = mesh.toleranceInitialDelaunay = 0;
   mesh.lcFromCurvature = mesh.lcFromPoints = mesh.lcExtendFromBoundary = 0;
   mesh.lcFromParametricPoints = 0;
+  mesh.lcFromCurvatureDeviation = 0;
   mesh.lcIntegrationPrecision = mesh.randFactor = 0;
   mesh.algo2d = mesh.algo3d = mesh.algoRecombine = mesh.recombineAll = 0;
   mesh.recombine3DAll = mesh.algoSubdivide = mesh.meshOnlyVisible = 0;
@@ -179,6 +189,12 @@ int CTX::unpackAlpha(unsigned int X)
 int CTX::numThreadsFor(std::size_t num, std::size_t worthIt) const
 {
   if(num < worthIt) return 1;
+  return numThreads ? numThreads : Msg::GetMaxThreads();
+}
+
+int CTX::numThreads3D() const
+{
+  if(mesh.maxNumThreads3D > 0) return mesh.maxNumThreads3D;
   return numThreads ? numThreads : Msg::GetMaxThreads();
 }
 

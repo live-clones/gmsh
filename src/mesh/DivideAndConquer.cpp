@@ -100,8 +100,8 @@ Segment DocRecord::LowerCommonTangent(DT vl, DT vr)
   PointNumero x, y, z, z1, z2, temp;
   Segment s;
 
-  x = vl.end; // vu le tri, c'est le point le + a droite
-  y = vr.begin; // idem, le + a gauche
+  x = vl.end; // rightmost point, the points being sorted
+  y = vr.begin; // leftmost point
   z = First(y);
   z1 = First(x);
   z2 = Predecessor(x, z1);
@@ -129,8 +129,8 @@ Segment DocRecord::UpperCommonTangent(DT vl, DT vr)
   PointNumero x, y, z, z1, z2, temp;
   Segment s;
 
-  x = vl.end; // vu le tri, c'est le point le + a droite
-  y = vr.begin; // idem, le + a gauche
+  x = vl.end; // rightmost point, the points being sorted
+  y = vr.begin; // leftmost point
   z = First(y);
   z1 = First(x);
   z2 = Predecessor(y, z);
@@ -256,11 +256,11 @@ DT DocRecord::RecurTrig(PointNumero left, PointNumero right)
 
   dt.begin = left;
   dt.end = right;
-  n = right - left + 1; // nombre de points a triangulariser
+  n = right - left + 1; // number of points to triangulate
   switch(n) {
   case 0:
   case 1:
-    // 0 ou 1 points -> rien a faire
+    // 0 or 1 point: nothing to do
     break;
 
   case 2: // deux points : cas trivial
@@ -318,7 +318,6 @@ int DocRecord::BuildDelaunay()
 int DocRecord::DListInsert(PointNumero centerPoint, PointNumero newPoint)
 {
   DListRecord *p, *newp;
-  double alpha1, alpha, beta, xx, yy;
   int first;
 
   newp = new DListRecord;
@@ -340,57 +339,55 @@ int DocRecord::DListInsert(PointNumero centerPoint, PointNumero newPoint)
   }
 
   // If we are here, the double-linked circular list has 2 or more
-  // elements, so we have to calculate where to put the new one
+  // elements, so we have to calculate where to put the new one: before the
+  // first element whose angle around the center, counted from the first
+  // point of the list, is larger than the one of the new point (the first
+  // point itself closes the turn).
+  //
+  // The angles are compared with the exact orientation predicate: computed
+  // with atan2, the angles of the nearly aligned points of a long boundary
+  // (hundreds of thousands of points on the seam of a thin cylinder) differ
+  // by less than its accuracy, and a wrong order breaks the triangulation.
 
   p = *dlist;
   first = p->point_num;
 
-  DPoint center = points[centerPoint].where;
-
-  // first, compute polar coord. of the first point
-  yy = (double)(points[first].where.v - center.v);
-  xx = (double)(points[first].where.h - center.h);
-  alpha1 = atan2(yy, xx);
-
-  // compute polar coord of the point to insert
-  yy = (double)(points[newPoint].where.v - center.v);
-  xx = (double)(points[newPoint].where.h - center.h);
-  beta = atan2(yy, xx) - alpha1;
-  if(beta <= 0) beta += 2. * M_PI;
+  const double c[2] = {(double)points[centerPoint].where.h,
+                       (double)points[centerPoint].where.v};
+  const double f[2] = {(double)points[first].where.h,
+                       (double)points[first].where.v};
+  // the quarter of the turn a point is in: 1 on the left of the direction of
+  // the first point, 2 opposite to it, 3 on its right, 4 in its direction
+  auto part = [&](const double q[2]) {
+    double o = robustPredicates::orient2d((double *)c, (double *)f,
+                                          (double *)q);
+    if(o > 0.) return 1;
+    if(o < 0.) return 3;
+    int k = (f[0] != c[0]) ? 0 : 1;
+    return ((q[k] > c[k]) == (f[k] > c[k])) ? 4 : 2;
+  };
+  const double n[2] = {(double)points[newPoint].where.h,
+                       (double)points[newPoint].where.v};
+  const int partNew = part(n);
 
   do {
-    yy = (double)(points[Succ(p)->point_num].where.v - center.v);
-    xx = (double)(points[Succ(p)->point_num].where.h - center.h);
-    alpha = atan2(yy, xx) - alpha1;
-    if(alpha <= -1.e-15 || Succ(p)->point_num == first)
-      alpha += 2. * M_PI;
-    else if(abs(alpha) <= 1e-15 &&
-            IsRightOf(centerPoint, first, Succ(p)->point_num))
-      alpha += 2. * M_PI;
-    if(alpha >= beta + 1e-15) {
+    PointNumero next = Succ(p)->point_num;
+    bool before = (next == first);
+    if(!before) {
+      const double q[2] = {(double)points[next].where.h,
+                           (double)points[next].where.v};
+      int partNext = part(q);
+      if(partNew != partNext)
+        before = (partNew < partNext);
+      else if(partNew == 1 || partNew == 3)
+        before = robustPredicates::orient2d((double *)c, (double *)n,
+                                            (double *)q) > 0.;
+    }
+    if(before) {
       Succ(newp) = Succ(p);
       Succ(p) = newp;
       Pred(newp) = p;
       Pred(Succ(newp)) = newp;
-      return 1;
-    }
-    else if(alpha >= beta - 1e-15) {
-      // Angles more or less the same. To keep consistency with rest of
-      // algorithm check with IsLeftOf to see which point should be first
-      if(IsRightOf(centerPoint, Succ(p)->point_num, newPoint)) {
-        // New point should become before Succ(p)
-        Succ(newp) = Succ(p);
-        Succ(p) = newp;
-        Pred(newp) = p;
-        Pred(Succ(newp)) = newp;
-      }
-      else {
-        // New point should become after Succ(p)
-        Succ(newp) = Succ(Succ(p));
-        Succ(Succ(p)) = newp;
-        Pred(newp) = Succ(p);
-        Pred(Succ(newp)) = newp;
-      }
       return 1;
     }
     p = Succ(p);
@@ -447,7 +444,7 @@ int DocRecord::Delete(PointNumero a, PointNumero b)
   return rslt;
 }
 
-// compte les points sur le polygone convexe
+// count the points on the convex hull
 int DocRecord::CountPointsOnHull()
 {
   PointNumero p, p2, temp;
@@ -466,7 +463,7 @@ int DocRecord::CountPointsOnHull()
   return (i <= n) ? i : -1;
 }
 
-// compte les points sur le polygone convexe
+// list the points on the convex hull
 void DocRecord::ConvexHull()
 {
   PointNumero p, p2, temp;
@@ -582,7 +579,6 @@ void DocRecord::makePosView(const std::string &fileName, GFace *gf)
       double pc[2] = {(double)points[i].where.h, (double)points[i].where.v};
       if(!onHull(i)) {
         GPoint p0(pc[0], pc[1], 0.0);
-        // if (gf) p0 = gf->point(pc[0], pc[1]);
         fprintf(f, "SP(%g,%g,%g){%g};\n", p0.x(), p0.y(), p0.z(), (double)i);
         voronoiCell(i, pts);
         for(std::size_t j = 0; j < pts.size(); j++) {
@@ -590,10 +586,6 @@ void DocRecord::makePosView(const std::string &fileName, GFace *gf)
           SPoint2 pp2 = pts[(j + 1) % pts.size()];
           GPoint p1(pp1.x(), pp1.y(), 0.0);
           GPoint p2(pp2.x(), pp2.y(), 0.0);
-          // if (gf) {
-          //    p1 = gf->point(p1.x(), p1.y());
-          //    p2 = gf->point(p2.x(), p2.y());
-          // }
           fprintf(f, "SL(%g,%g,%g,%g,%g,%g){%g,%g};\n", p1.x(), p1.y(), p1.z(),
                   p2.x(), p2.y(), p2.z(), (double)i, (double)i);
         }
@@ -676,7 +668,7 @@ void centroidOfPolygon(SPoint2 &pc, std::vector<SPoint2> &pts, double &xc,
     const double lc = bgm ? (*bgm)((pa.x() + pb.x() + pc.x()) / 3.0,
                                    (pa.y() + pb.y() + pc.y()) / 3.0, 0.0) :
                             1.0;
-    const double fact = 1. / (lc * lc * lc * lc); // rho = 1/lc^4 (emi)
+    const double fact = 1. / (lc * lc * lc * lc); // rho = 1/lc^4
     areaCell += area;
     area_tot += area * fact;
     center += ((pa + pb + pc) * (area * fact / 3.0));
@@ -706,10 +698,10 @@ void centroidOfPolygon(SPoint2 &pc, std::vector<SPoint2> &pts, double &xc,
   yc = x.y();
 }
 
-// Convertir les listes d'adjacence en triangles
+// convert the adjacency lists to triangles
 int DocRecord::ConvertDListToTriangles()
 {
-  // on suppose que n >= 3. points est suppose OK.
+  // assumes n >= 3 and valid points
 
   int n = numPoints, i, j;
   int count = 0, count2 = 0;
@@ -719,20 +711,20 @@ int DocRecord::ConvertDListToTriangles()
 
   count2 = CountPointsOnHull();
 
-  // nombre de triangles que l'on doit obtenir
+  // number of triangles to obtain
   count2 = 2 * (n - 1) - count2;
 
   // FIXME ::: WHY 2 * ???????????????????
   triangles = new Triangle[2 * count2];
 
   for(i = 0; i < n; i++) {
-    // on cree une liste de points connectes au point i (t) + nombre
-    // de points (t_length)
+    // list of the points connected to point i (t) and their number
+    // (t_length)
     striangle[i].t =
       ConvertDlistToArray(&points[i].adjacent, &striangle[i].t_length);
   }
 
-  // on balaye les noeuds de gauche a droite -> on cree les triangles
+  // sweep the nodes from left to right and create the triangles
   count = 0;
   for(i = 0; i < n; i++) {
     for(j = 0; j < striangle[i].t_length; j++) {
@@ -756,7 +748,7 @@ int DocRecord::ConvertDListToTriangles()
   return 1;
 }
 
-//  Cette routine efface toutes les listes d'adjacence de points
+// remove all the adjacency lists of the points
 void DocRecord::RemoveAllDList()
 {
   int i;

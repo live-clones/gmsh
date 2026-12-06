@@ -84,23 +84,6 @@ public:
     for(std::size_t i = 0; i < D.size(); ++i) grad += SFGrads[i] * DMVals[i];
   }
 
-  // A quoi sert cette fonction ?? (Evalue le hessien au noeuds
-  /*  virtual void hessf(MElement *ele, double u, double v, double w, HessType
-  &hess)
-    {
-      // Pas besoin des dof etc
-  //    std::vector<Dof> D;
-      std::vector<HessType> SFHess;
-  //    std::vector<double> DMVals;
-  //    fs->getKeys(ele, D);
-  //    dm->getDofValue(D, DMVals);
-      fs->hessf(ele, u, v, w, SFHess);
-
-  //    hess = HessType;
-  //    for (int i = 0; i < D.size(); ++i)
-  //      hess += SFHess[i] * DMVals[i];
-    }*/
-
   virtual void gradf(MElement *ele, double u, double v, double w,
                      std::vector<GradType> &grads) const
   {
@@ -110,23 +93,7 @@ public:
   }
   virtual void hessfuvw(MElement *ele, double u, double v, double w,
                         std::vector<HessType> &hess) const
-  {
-    // HessType hes;
-    fs->hessfuvw(ele, u, v, w, hess);
-  }
+  { fs->hessfuvw(ele, u, v, w, hess); }
 };
-
-/*
-
-class Formulation
-{
-  std::vector<FunctionSpace<double>* > scalarfs;
-  std::vector<FunctionSpace<SVector3>* > vectorfs;
-  std::vector<groupOfElements* > groups;
-  std::vector<std::pair<MElement*, std::vector<groupOfElements&> > > links;
-  dofManager<double> *dm; //
-
-};
-*/
 
 #endif

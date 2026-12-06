@@ -15,6 +15,7 @@
 #include <FL/Fl_Button.H>
 #include <FL/Fl_Double_Window.H>
 #include <FL/Fl_Input.H>
+#include <FL/Fl_Return_Button.H>
 #include <FL/Fl_Text_Buffer.H>
 #include <FL/Fl_Text_Editor.H>
 #include <FL/fl_ask.H>
@@ -22,8 +23,9 @@
 #include "FlGui.h"
 #include "hintInput.h"
 #include "graphicWindow.h"
-#include "windowPlacement.h"
+#include "paletteWindow.h"
 #include "editorWindow.h"
+#include "fileActions.h"
 #include "Context.h"
 #include "GmshMessage.h"
 #include "OS.h"
@@ -41,11 +43,17 @@ static std::string withKey(const char *text, char key)
 }
 
 // the window of an editor, which tells it when it is activated, and closes
-// with Cmd+W (Ctrl+W)
-class editorFrame : public Fl_Double_Window {
+// with Cmd+W (Ctrl+W); its offset and its size are kept in the options
+class editorFrame : public gmshWindow {
 public:
   std::function<void()> activated;
-  editorFrame(int w, int h) : Fl_Double_Window(w, h) {}
+  editorFrame(int w, int h)
+    : gmshWindow(w, h, false, nullptr, CTX::instance()->editorOffset,
+                 &CTX::instance()->editorSize[0],
+                 &CTX::instance()->editorSize[1])
+  {
+  }
+  void show() override { _showOnDesktop(); }
   int handle(int event) override
   {
     if((event == FL_FOCUS || event == FL_ENTER) && activated) activated();
@@ -55,7 +63,7 @@ public:
       do_callback();
       return 1;
     }
-    return Fl_Double_Window::handle(event);
+    return gmshWindow::handle(event);
   }
 };
 
@@ -77,11 +85,27 @@ private:
       SplitFileName(_fileName)[1] + SplitFileName(_fileName)[2];
     _win->copy_label((name + (_modified ? " *" : "")).c_str());
   }
+  // The styles of the whole text computed again (a comment or a string opened
+  // by the edit changes those of what follows), and replaced where they
+  // changed: that span is selected in the style buffer, from which the
+  // display takes what it redraws beyond the edited lines (see
+  // Fl_Text_Display::extend_range_for_styles()). This runs before the
+  // display's own modify callback, FLTK calling the last added first.
   void _restyle()
   {
     char *text = _text->text();
-    _style->text(GetScriptStyles(_fileName, text).c_str());
+    std::string now = GetScriptStyles(_fileName, text);
     free(text);
+    char *was = _style->text();
+    int n = _style->length(), m = (int)now.size(), a = 0, b = 0;
+    while(a < n && a < m && was[a] == now[a]) a++;
+    while(b < n - a && b < m - a && was[n - 1 - b] == now[m - 1 - b]) b++;
+    free(was);
+    _style->replace(a, n - b, now.substr(a, m - a - b).c_str());
+    if(a < m - b)
+      _style->select(a, m - b);
+    else
+      _style->unselect();
   }
   static void _modified_cb(int pos, int inserted, int deleted, int restyled,
                            const char *deletedText, void *data)
@@ -100,7 +124,7 @@ private:
   {
     editorWindow *e = (editorWindow *)data;
     if(!e->save()) return;
-    geometry_reload_cb(nullptr, nullptr);
+    reloadScript();
   }
   // a field focused by its shortcut, its text selected
   static void _focus(Fl_Input *field)
@@ -132,18 +156,7 @@ private:
   }
   static void _close_cb(Fl_Widget *w, void *data)
   {
-    editorWindow *e = (editorWindow *)data;
-    if(e->_modified) {
-      switch(fl_choice("Save the changes to '%s'?", "Cancel", "Save", "Discard",
-                       e->_fileName.c_str())) {
-      case 0: return;
-      case 1:
-        if(!e->save()) return;
-        break;
-      default: e->load(); break;
-      }
-    }
-    e->_win->hide();
+    ((editorWindow *)data)->close();
   }
 
 public:
@@ -157,39 +170,15 @@ public:
     _win->box(GMSH_WINDOW_BOX);
     _win->callback(_close_cb, this);
 
-    // the buttons, then the fields to find a text and to go to a line, the
-    // space between them taking what the width of the window adds, as the
-    // tool bar of the messages
-    int bh = BH - 4, wb = WB / 2, bb = BB - 3 * WB, top = bh + 2 * wb;
-    Fl_Group *bar = new Fl_Group(0, 0, width, top);
-    bar->box(GMSH_SIMPLE_TOP_BOX);
-    Fl_Button *save = new Fl_Button(wb, wb, bb, bh, "Save");
-    save->shortcut(FL_COMMAND | 's');
-    save->copy_tooltip(withKey("Save the file", 'S').c_str());
-    save->callback(_save_cb, this);
-    // (the model read again: only from a .geo script, which is what the
-    // geometry module reads; a .pro, or a program of the API, is only saved)
-    std::string ext = SplitFileName(_fileName)[2];
-    bool geo = (ext == ".geo" || ext == ".GEO");
-    int rw = geo ? 2 * bb : 0;
-    std::vector<Fl_Button *> buttons = {save};
-    if(geo) {
-      Fl_Button *reload =
-        new Fl_Button(wb + bb + WB, wb, rw, bh, "Save and reload");
-      reload->shortcut(FL_COMMAND | 'r');
-      reload->copy_tooltip(
-        withKey("Save the file, then read the model again", 'R').c_str());
-      reload->callback(_reload_cb, this);
-      buttons.push_back(reload);
-    }
-    for(Fl_Button *b : buttons) {
-      b->labelsize(FL_NORMAL_SIZE - 1);
-      b->box(FL_THIN_UP_BOX);
-    }
+    // the fields to find a text and to go to a line at the top right, the
+    // space before them taking what the width of the window adds, as the tool
+    // bar of the messages
+    int bh = BH - 4, wb = WB / 2, top = bh + 2 * wb;
     int lw = (int)(1.3 * BB), sw = 2 * BB;
     int lx = width - wb - lw, sx = lx - WB - sw;
-    int left = wb + bb + WB + (geo ? rw + WB : 0);
-    Fl_Box *space = new Fl_Box(left, wb, std::max(1, sx - WB - left), bh);
+    Fl_Group *bar = new Fl_Group(0, 0, width, top);
+    bar->box(GMSH_SIMPLE_TOP_BOX);
+    Fl_Box *space = new Fl_Box(wb, wb, std::max(1, sx - WB - wb), bh);
     static std::string findHelp =
       withKey("Find the text: the first one as it is typed, the next one on "
               "Enter",
@@ -214,19 +203,57 @@ public:
     bar->resizable(space);
     bar->end();
 
+    // the buttons at the bottom right, as in the other dialogs: Save, and
+    // Save and reload on Return - only for a .geo script, which is what the
+    // geometry module reads (a .pro, or a program of the API, is only saved)
+    std::string ext = SplitFileName(_fileName)[2];
+    bool geo = (ext == ".geo" || ext == ".GEO");
+    fl_font(FL_HELVETICA, FL_NORMAL_SIZE);
+    // (the label, and the arrow of the Return button, as wide as it is high)
+    int rw = std::max(BB, (int)fl_width("Save and reload") + BH + 4 * WB);
+    int bottom = BH + 2 * WB, by = height - bottom + WB;
+    int bx = width - WB - (geo ? rw + WB : 0) - BB;
+    Fl_Group *buttons = new Fl_Group(0, height - bottom, width, bottom);
+    buttons->box(GMSH_SIMPLE_TOP_BOX);
+    Fl_Box *rest = new Fl_Box(WB, by, std::max(1, bx - 2 * WB), BH);
+    Fl_Button *save = new Fl_Button(bx, by, BB, BH, "Save");
+    save->shortcut(FL_COMMAND | 's');
+    save->copy_tooltip(withKey("Save the file", 'S').c_str());
+    save->callback(_save_cb, this);
+    if(geo) {
+      Fl_Button *reload =
+        new Fl_Return_Button(bx + BB + WB, by, rw, BH, "Save and reload");
+      reload->copy_tooltip(
+        withKey("Save the file, then read the model again", 'R').c_str());
+      reload->callback(_reload_cb, this);
+      // (Cmd+R too)
+      Fl_Button *reloadKey = new Fl_Button(0, 0, 0, 0);
+      reloadKey->shortcut(FL_COMMAND | 'r');
+      reloadKey->callback(_reload_cb, this);
+    }
+    buttons->resizable(rest);
+    buttons->end();
+
     _text = new Fl_Text_Buffer();
     _style = new Fl_Text_Buffer();
     _text->tab_distance(4);
-    _editor = new Fl_Text_Editor(0, top, width, height - top);
+    _editor = new Fl_Text_Editor(0, top, width, height - top - bottom);
     _editor->box(GMSH_SIMPLE_TOP_BOX);
     _editor->buffer(_text);
     _editor->tab_nav(0); // Tab inserts a tab
     _editor->highlight_data(_style, _styles, 6, StylePlain, nullptr, nullptr);
     _text->add_modify_callback(_modified_cb, this);
     _win->resizable(_editor);
-    // (not narrower than the buttons and the fields, which keep their width)
-    _win->size_range(left + WB + sw + WB + lw + wb, 4 * BH);
+    // (not narrower than the fields or the buttons, which keep their width)
+    int minW = std::max(wb + WB + sw + WB + lw + wb, width - bx + WB);
+    int minH = 4 * BH + bottom;
+    _win->size_range(minW, minH);
     _win->end();
+    // the size the user left the editor at, if any
+    int *size = CTX::instance()->editorSize;
+    if(size[0] > 0 || size[1] > 0)
+      _win->size(size[0] > 0 ? std::max(size[0], minW) : width,
+                 size[1] > 0 ? std::max(size[1], minH) : height);
     colors();
     load();
   }
@@ -271,8 +298,8 @@ public:
     _editor->linenumber_width((int)fl_width("00000") + 4);
     _editor->redraw();
   }
-  // the file read again if it changed on disk (the graphical interface adds
-  // to the scripts) and not here
+  // the file read again if it changed on disk (the FLTK interface adds to the
+  // scripts) and not here
   void refresh()
   {
     if(!_modified && onDisk() != _read) load();
@@ -298,9 +325,27 @@ public:
     _modified = false;
     _title();
   }
+  // the window closed, its changes saved or discarded as the user chooses:
+  // false if it stays open (the user cancelled, or the file was not saved)
+  bool close()
+  {
+    if(_modified) {
+      _win->show();
+      switch(fl_choice("Save the changes to '%s'?", "Cancel", "Save", "Discard",
+                       _fileName.c_str())) {
+      case 0: return false;
+      case 1:
+        if(!save()) return false;
+        break;
+      default: load(); break;
+      }
+    }
+    _win->hide();
+    return true;
+  }
   // the file written: false if it could not be, or if it changed on disk
-  // since it was read (as when the graphical interface added to a script) and
-  // is not to be overwritten
+  // since it was read (as when the FLTK interface added to a script) and is
+  // not to be overwritten
   bool save()
   {
     if(!_modified) return true;
@@ -354,11 +399,17 @@ public:
   }
   void show()
   {
-    if(!_win->shown()) centerWindow(_win);
     _win->show();
     _editor->take_focus();
   }
 };
+
+// one window for each file, kept
+static std::map<std::string, editorWindow *> &editors()
+{
+  static std::map<std::string, editorWindow *> e;
+  return e;
+}
 
 void editFile(const std::string &fileName)
 {
@@ -369,9 +420,7 @@ void editFile(const std::string &fileName)
     SystemCall(ReplaceSubString("%s", file, FixWindowsPath(prog)));
     return;
   }
-  // one window for each file, kept
-  static std::map<std::string, editorWindow *> editors;
-  editorWindow *&e = editors[fileName];
+  editorWindow *&e = editors()[fileName];
   if(!e)
     e = new editorWindow(fileName);
   else {
@@ -379,4 +428,11 @@ void editFile(const std::string &fileName)
     e->refresh();
   }
   e->show();
+}
+
+bool closeEditors()
+{
+  for(auto &e : editors())
+    if(!e.second->close()) return false;
+  return true;
 }

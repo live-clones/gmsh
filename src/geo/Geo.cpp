@@ -15,6 +15,7 @@
 #include "GeoInterpolation.h"
 #include "Context.h"
 #include "MVertexRTree.h"
+#include "MElement.h"
 #include "fullMatrix.h"
 
 #if defined(HAVE_MESH)
@@ -371,7 +372,21 @@ bool EndCurve(Curve *c)
       sys[1][1] = y3 * y3;
       rhs[0] = 1;
       rhs[1] = 1;
-      sys2x2(sys, rhs, sol);
+      // the two end points do not give the two radii when they are symmetric
+      // with respect to an axis (they give the same equation twice): the
+      // major axis point is then taken to be on the ellipse
+      double det = sys[0][0] * sys[1][1] - sys[1][0] * sys[0][1];
+      double scale = sys[0][0] * sys[1][1] + sys[1][0] * sys[0][1];
+      if(scale && fabs(det) < 1.e-10 * scale) {
+        double a2 = v3.Pos.X * v3.Pos.X + v3.Pos.Y * v3.Pos.Y;
+        sol[0] = a2 ? 1. / a2 : 0.;
+        if(y1 * y1 >= y3 * y3)
+          sol[1] = y1 ? (1. - x1 * x1 * sol[0]) / (y1 * y1) : 0.;
+        else
+          sol[1] = (1. - x3 * x3 * sol[0]) / (y3 * y3);
+      }
+      else
+        sys2x2(sys, rhs, sol);
       if(sol[0] <= 0 || sol[1] <= 0) {
         Msg::Error("Ellipse with tag %d is wrong", c->Num);
         ok = false;
@@ -381,9 +396,8 @@ bool EndCurve(Curve *c)
       else {
         f1 = sqrt(1. / sol[0]);
         f2 = sqrt(1. / sol[1]);
-        // myasin() permet de contourner les problemes de precision
-        // sur y1/f2 ou y3/f2, qui peuvent legerement etre hors de
-        // [-1,1]
+        // myasin() works around precision problems on y1/f2 or y3/f2, which can
+        // be slightly outside [-1,1]
         if(x1 < 0)
           A1 = -myasin(y1 / f2) + A4 + M_PI;
         else
@@ -952,6 +966,93 @@ Volume *DuplicateVolume(Volume *v)
   return pv;
 }
 
+// with Geometry.CopyMeshingMethod, a copy keeps the extrusions of the copied
+// entities whose source was copied too (e.g. all of them for an extruded
+// volume): the extrusion then starts from the copy of the source
+struct copiedEntities {
+  std::map<int, int> points, curves, surfaces;
+  std::vector<std::pair<Curve *, Curve *> > c;
+  std::vector<std::pair<Surface *, Surface *> > s;
+  void add(Curve *o, Curve *n)
+  {
+    if(o->beg && n->beg) points[o->beg->Num] = n->beg->Num;
+    if(o->end && n->end) points[o->end->Num] = n->end->Num;
+    Curve *po = FindCurve(-o->Num), *r = FindCurve(-n->Num);
+    if(o->Num < 0 && po && po->Extrude && r) {
+      // the copy of a reversed curve is reversed: swap its tags so that the
+      // copied extrusion goes in the same direction as the original
+      Tree_T *t = GModel::current()->getGEOInternals()->Curves;
+      Tree_Suppress(t, &n);
+      Tree_Suppress(t, &r);
+      std::swap(n->Num, r->Num);
+      Tree_Insert(t, &n);
+      Tree_Insert(t, &r);
+      o = po;
+      n = r;
+    }
+    curves[o->Num] = n->Num;
+    curves[-o->Num] = -n->Num;
+    if(o->Num > 0) c.push_back(std::make_pair(o, n));
+  }
+  void add(Surface *o, Surface *n)
+  {
+    surfaces[o->Num] = n->Num;
+    surfaces[-o->Num] = -n->Num;
+    for(int i = 0; i < List_Nbr(o->Generatrices); i++)
+      add(*(Curve **)List_Pointer(o->Generatrices, i),
+          *(Curve **)List_Pointer(n->Generatrices, i));
+    s.push_back(std::make_pair(o, n));
+  }
+};
+
+static ExtrudeParams *CopyExtrusion(ExtrudeParams *e, std::map<int, int> &src)
+{
+  if(!e) return nullptr;
+  auto it = src.find(e->geo.Source);
+  if(it == src.end()) return nullptr;
+  ExtrudeParams *ne = new ExtrudeParams(*e);
+  ne->geo.Source = it->second;
+  return ne;
+}
+
+void CopyExtrusions(int dim, int tag, int newTag)
+{
+  copiedEntities m;
+  Volume *v = nullptr, *nv = nullptr;
+  if(dim == 1) {
+    // (the copy of a reversed curve keeps its positive tag, without extrusion)
+    Curve *o = FindCurve(tag), *n = FindCurve(newTag);
+    if(o && n && tag > 0) m.add(o, n);
+  }
+  else if(dim == 2) {
+    Surface *o = FindSurface(tag), *n = FindSurface(newTag);
+    if(o && n) m.add(o, n);
+  }
+  else if(dim == 3) {
+    v = FindVolume(tag);
+    nv = FindVolume(newTag);
+    if(!v || !nv || List_Nbr(v->Surfaces) != List_Nbr(nv->Surfaces)) return;
+    for(int i = 0; i < List_Nbr(v->Surfaces); i++)
+      m.add(*(Surface **)List_Pointer(v->Surfaces, i),
+            *(Surface **)List_Pointer(nv->Surfaces, i));
+  }
+  for(auto &p : m.c) {
+    Curve *o = p.first, *n = p.second;
+    if(n->Extrude || !o->Extrude) continue;
+    n->Extrude = CopyExtrusion(o->Extrude, o->Extrude->geo.Mode == COPIED_ENTITY ?
+                                             m.curves : m.points);
+    Curve *r = FindCurve(-n->Num);
+    if(r && n->Extrude) r->Extrude = new ExtrudeParams(*n->Extrude);
+  }
+  for(auto &p : m.s) {
+    Surface *o = p.first, *n = p.second;
+    if(n->Extrude || !o->Extrude) continue;
+    n->Extrude = CopyExtrusion(o->Extrude, o->Extrude->geo.Mode == COPIED_ENTITY ?
+                                             m.surfaces : m.curves);
+  }
+  if(v && nv && !nv->Extrude) nv->Extrude = CopyExtrusion(v->Extrude, m.surfaces);
+}
+
 void DeletePoint(int ip, bool recursive)
 {
   Vertex *v = FindPoint(ip);
@@ -1446,6 +1547,69 @@ static void ApplyTransformationToVolume(double matrix[4][4], Volume *v)
   }
 }
 
+// the extrusion of a transformed entity follows it: vectors are transformed by
+// the linear part of the matrix, the point on the axis by the whole matrix,
+// and a symmetry reverses the rotation
+static void ApplyTransformationToExtrusion(double m[4][4], ExtrudeParams *e,
+                                           int dim, int tag)
+{
+  if(!e || e->geo.Type == BOUNDARY_LAYER) return;
+  double *vec[3] = {e->geo.trans, e->geo.axe, e->geo.pt};
+  for(int k = 0; k < 3; k++) {
+    double r[3];
+    for(int i = 0; i < 3; i++)
+      r[i] = m[i][0] * vec[k][0] + m[i][1] * vec[k][1] + m[i][2] * vec[k][2] +
+             (k == 2 ? m[i][3] : 0.);
+    for(int i = 0; i < 3; i++) vec[k][i] = r[i];
+  }
+  if(e->geo.Type == TRANSLATE) return;
+  double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+               m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+               m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  if(det < 0) e->geo.angle = -e->geo.angle;
+  // a rotation stays a rotation if the columns are orthogonal and of the same
+  // length
+  double g[3][3];
+  for(int i = 0; i < 3; i++)
+    for(int j = 0; j < 3; j++)
+      g[i][j] = m[0][i] * m[0][j] + m[1][i] * m[1][j] + m[2][i] * m[2][j];
+  double tol = 1e-12 * (g[0][0] + g[1][1] + g[2][2]);
+  if(std::abs(g[0][1]) > tol || std::abs(g[0][2]) > tol ||
+     std::abs(g[1][2]) > tol || std::abs(g[0][0] - g[1][1]) > tol ||
+     std::abs(g[0][0] - g[2][2]) > tol)
+    Msg::Warning("The extrusion by rotation of %s %d cannot follow a "
+                 "non-uniform transformation",
+                 dim == 1 ? "curve" : (dim == 2 ? "surface" : "volume"), tag);
+}
+
+static void ApplyTransformationToExtrusions(double matrix[4][4],
+                                            std::set<Curve *> &curves,
+                                            std::set<Surface *> &surfaces,
+                                            std::set<Volume *> &volumes)
+{
+  for(Curve *c : curves) {
+    ApplyTransformationToExtrusion(matrix, c->Extrude, 1, c->Num);
+    Curve *r = FindCurve(-c->Num);
+    if(r && r->Extrude != c->Extrude)
+      ApplyTransformationToExtrusion(matrix, r->Extrude, 1, c->Num);
+  }
+  for(Surface *s : surfaces)
+    ApplyTransformationToExtrusion(matrix, s->Extrude, 2, s->Num);
+  for(Volume *v : volumes)
+    ApplyTransformationToExtrusion(matrix, v->Extrude, 3, v->Num);
+}
+
+static void AddShapeEntities(Surface *s, std::set<Curve *> &curves,
+                             std::set<Surface *> &surfaces)
+{
+  if(!surfaces.insert(s).second) return;
+  for(int i = 0; i < List_Nbr(s->Generatrices); i++) {
+    Curve *c;
+    List_Read(s->Generatrices, i, &c);
+    if(Curve *cc = FindCurve(std::abs(c->Num))) curves.insert(cc);
+  }
+}
+
 static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
 {
   Vertex *v;
@@ -1453,6 +1617,9 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
   Surface *s;
   Volume *vol;
   bool ok = true;
+  std::set<Curve *> curves;
+  std::set<Surface *> surfaces;
+  std::set<Volume *> volumes;
 
   List_Reset(ListOfTransformedPoints);
 
@@ -1479,8 +1646,10 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
     case MSH_SEGM_ELLI_INV:
     case MSH_SEGM_NURBS:
       c = FindCurve(O.Num);
-      if(c)
+      if(c) {
         ApplyTransformationToCurve(matrix, c);
+        if(Curve *cc = FindCurve(std::abs(O.Num))) curves.insert(cc);
+      }
       else {
         Msg::Error("Unknown GEO curve with tag %d", O.Num);
         ok = false;
@@ -1490,8 +1659,10 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
     case MSH_SURF_TRIC:
     case MSH_SURF_PLAN:
       s = FindSurface(O.Num);
-      if(s)
+      if(s) {
         ApplyTransformationToSurface(matrix, s);
+        AddShapeEntities(s, curves, surfaces);
+      }
       else {
         Msg::Error("Unknown GEO surface with tag %d", O.Num);
         ok = false;
@@ -1499,8 +1670,13 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
       break;
     case MSH_VOLUME:
       vol = FindVolume(O.Num);
-      if(vol)
+      if(vol) {
         ApplyTransformationToVolume(matrix, vol);
+        volumes.insert(vol);
+        for(int j = 0; j < List_Nbr(vol->Surfaces); j++)
+          AddShapeEntities(*(Surface **)List_Pointer(vol->Surfaces, j), curves,
+                           surfaces);
+      }
       else {
         Msg::Error("Unknown GEO volume with tag %d", O.Num);
         ok = false;
@@ -1513,6 +1689,8 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
       break;
     }
   }
+
+  ApplyTransformationToExtrusions(matrix, curves, surfaces, volumes);
 
   // recompute curve parameters if control points have been transformed.
   // Warning: in theory we should always redo these checks; but in practice this
@@ -1640,10 +1818,29 @@ static int CompareTwoCurves(const void *a, const void *b)
   Curve *c2 = *(Curve **)b;
   int comp;
 
-  // if two curves are discrete, assume that they are different if their tags
-  // are different
+  // two discrete curves are different if their tags are different, unless
+  // both are copies of the same curve by the same extrusion: the top of an
+  // extruded discrete surface and of its lateral surfaces
   if(c1->Typ == MSH_SEGM_DISCRETE && c2->Typ == MSH_SEGM_DISCRETE) {
-    return c1->Num - c2->Num;
+    bool copy1 = c1->Extrude && c1->Extrude->geo.Mode == COPIED_ENTITY;
+    bool copy2 = c2->Extrude && c2->Extrude->geo.Mode == COPIED_ENTITY;
+    if(copy1 != copy2) return copy1 - copy2;
+    if(!copy1) return c1->Num - c2->Num;
+    if((c1->Num > 0) != (c2->Num > 0)) return (c1->Num > 0) - (c2->Num > 0);
+    auto &g1 = c1->Extrude->geo, &g2 = c2->Extrude->geo;
+    if(std::abs(g1.Source) != std::abs(g2.Source))
+      return std::abs(g1.Source) - std::abs(g2.Source);
+    if(g1.Type != g2.Type) return g1.Type - g2.Type;
+    for(int i = 0; i < 3; i++) {
+      if(g1.trans[i] != g2.trans[i]) return g1.trans[i] < g2.trans[i] ? -1 : 1;
+      if(g1.axe[i] != g2.axe[i]) return g1.axe[i] < g2.axe[i] ? -1 : 1;
+      if(g1.pt[i] != g2.pt[i]) return g1.pt[i] < g2.pt[i] ? -1 : 1;
+    }
+    if(g1.angle != g2.angle) return g1.angle < g2.angle ? -1 : 1;
+    if(!c1->beg || !c2->beg || !c1->end || !c2->end) return c1->Num - c2->Num;
+    comp = CompareVertex(&c1->beg, &c2->beg);
+    if(comp) return comp;
+    return CompareVertex(&c1->end, &c2->end);
   }
 
   if(c1->Typ != c2->Typ) {
@@ -1759,7 +1956,6 @@ static void ReplaceDuplicatePointsNew(double tol = -1.)
   Msg::Info("New Coherence...");
   if(tol < 0) tol = CTX::instance()->geom.tolerance * CTX::instance()->lc;
 
-  // create rtree
   MVertexRTree pos(tol);
   std::map<MVertex *, Vertex *> v2V;
   std::vector<MVertex *> used, unused;
@@ -2039,6 +2235,40 @@ static void ReplaceDuplicatePoints(std::map<int, int> *v_report = nullptr)
   if(!success) ReplaceDuplicatePointsNew();
 }
 
+// When Coherence removes the top of an extrusion (a copy of its source, with
+// COPIED_ENTITY extrusion parameters) as a duplicate of an existing entity
+// without extrusion parameters (e.g. a Duplicata extruded next), the existing
+// entity takes them over, so that its mesh is still copied (#2519) - unless
+// the chain of copies leads back to it, i.e. it is where the chain starts
+static bool copyChainReaches(int dim, int source, int target)
+{
+  std::set<int> visited;
+  while(visited.insert(std::abs(source)).second) {
+    if(std::abs(source) == std::abs(target)) return true;
+    ExtrudeParams *e = nullptr;
+    if(dim == 1) {
+      Curve *c = FindCurve(std::abs(source));
+      if(c) e = c->Extrude;
+    }
+    else {
+      Surface *s = FindSurface(std::abs(source));
+      if(s) e = s->Extrude;
+    }
+    if(!e || e->geo.Mode != COPIED_ENTITY) return false;
+    source = e->geo.Source;
+  }
+  return false;
+}
+
+static void transferExtrusion(int dim, ExtrudeParams *from, int source,
+                              int keptNum, ExtrudeParams *&kept)
+{
+  if(!from || from->geo.Mode != COPIED_ENTITY || kept) return;
+  if(copyChainReaches(dim, source, keptNum)) return;
+  kept = new ExtrudeParams(*from);
+  kept->geo.Source = source;
+}
+
 static void ReplaceDuplicateCurves(std::map<int, int> *c_report = nullptr)
 {
   Curve *c, *c2, **pc, **pc2;
@@ -2136,6 +2366,21 @@ static void ReplaceDuplicateCurves(std::map<int, int> *c_report = nullptr)
   }
   List_Delete(All);
 
+  // the removed tops of extrusions hand their parameters over, once all the
+  // sources are the kept curves
+  All = Tree2List(curves2delete);
+  for(int i = 0; i < List_Nbr(All); i++) {
+    List_Read(All, i, &c);
+    if(!c->Extrude || c->Extrude->geo.Mode != COPIED_ENTITY) continue;
+    if(!(pc = (Curve **)Tree_PQuery(allNonDuplicatedCurves, &c))) continue;
+    int source = c->Extrude->geo.Source;
+    if((c2 = FindCurve(std::abs(source), curves2delete)) &&
+       (pc2 = (Curve **)Tree_PQuery(allNonDuplicatedCurves, &c2)))
+      source = (*pc2)->Num;
+    transferExtrusion(1, c->Extrude, source, (*pc)->Num, (*pc)->Extrude);
+  }
+  List_Delete(All);
+
   // Replace old curves in surfaces
   All = Tree2List(GModel::current()->getGEOInternals()->Surfaces);
   for(int i = 0; i < List_Nbr(All); i++) {
@@ -2228,15 +2473,10 @@ static void RemoveDegenerateCurves()
       List_Read(All, i, &s);
       List_T *ll = s->Generatrices;
       s->Generatrices = List_Create(4, 1, sizeof(Curve *));
-      // List_Delete(s->GeneratricesByTag);
-      // s->GeneratricesByTag = List_Create(4, 1, sizeof(int));
       for(int j = 0; j < List_Nbr(ll); j++) {
         Curve *c;
         List_Read(ll, j, &c);
-        if(!c->degenerate()) {
-          List_Add(s->Generatrices, &c);
-          // List_Add(s->GeneratricesByTag, &c->Num);
-        }
+        if(!c->degenerate()) { List_Add(s->Generatrices, &c); }
       }
       if(List_Nbr(ll) != List_Nbr(s->Generatrices))
         Msg::Info("Coherence: surface %d goes from %d to %d bounding curves",
@@ -2325,15 +2565,10 @@ static void RemoveDegenerateSurfaces()
 
     List_T *ll = s->Generatrices;
     s->Generatrices = List_Create(4, 1, sizeof(Curve *));
-    // List_Delete(s->GeneratricesByTag);
-    // s->GeneratricesByTag = List_Create(4, 1, sizeof(int));
     for(int j = 0; j < List_Nbr(ll); j++) {
       Curve *c;
       List_Read(ll, j, &c);
-      if(unique.find(c->Num) != unique.end()) {
-        List_Add(s->Generatrices, &c);
-        // List_Add(s->GeneratricesByTag, &c->Num);
-      }
+      if(unique.find(c->Num) != unique.end()) { List_Add(s->Generatrices, &c); }
     }
     List_Delete(ll);
 
@@ -2442,6 +2677,22 @@ static void ReplaceDuplicateSurfaces(std::map<int, int> *s_report = nullptr)
           s->Extrude->geo.Source = (*ps2)->Num;
       }
     }
+  }
+  List_Delete(All);
+
+  // the removed tops of extrusions hand their parameters over, once all the
+  // sources are the kept surfaces
+  All = Tree2List(surfaces2delete);
+  for(int i = 0; i < List_Nbr(All); i++) {
+    List_Read(All, i, &s);
+    if(!s->Extrude || s->Extrude->geo.Mode != COPIED_ENTITY) continue;
+    if(!(ps = (Surface **)Tree_PQuery(allNonDuplicatedSurfaces, &s)))
+      continue;
+    int source = s->Extrude->geo.Source;
+    if((s2 = FindSurface(std::abs(source), surfaces2delete)) &&
+       (ps2 = (Surface **)Tree_PQuery(allNonDuplicatedSurfaces, &s2)))
+      source = (*ps2)->Num;
+    transferExtrusion(2, s->Extrude, source, (*ps)->Num, (*ps)->Extrude);
   }
   List_Delete(All);
 
@@ -2784,7 +3035,9 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
       Msg::Error("Cannot extrude curve with no begin or end point");
       return 0;
     }
-    if(pc->beg == pc->end && type != BOUNDARY_LAYER) {
+    // the extruded mesh of a discrete curve does not need the geometry
+    bool meshOnly = pc->Typ == MSH_SEGM_DISCRETE && e && e->mesh.ExtrudeMesh;
+    if(pc->beg == pc->end && type != BOUNDARY_LAYER && !meshOnly) {
       Msg::Warning("Extrusion of periodic curves is not supported with the "
                    "built-in kernel");
     }
@@ -2900,6 +3153,16 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
     return ic;
   }
 
+  // a discrete copy is identified by its extrusion (see CompareTwoCurves),
+  // in both orientations
+  if(chapeau->Typ == MSH_SEGM_DISCRETE) {
+    revpc = FindCurve(-chapeau->Num);
+    if(revpc && !revpc->Extrude) {
+      revpc->Extrude = new ExtrudeParams;
+      revpc->Extrude->geo = chapeau->Extrude->geo;
+    }
+  }
+
   int ibeg, iend;
   if(pc) {
     ibeg = pc->beg->Num;
@@ -3008,6 +3271,36 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
   }
 
   if(!ps && !gf) return 0;
+
+  // a discrete surface whose boundary the built-in kernel does not know (as
+  // after a mesh is read) would be extruded without lateral surfaces
+  if(ps && ps->Typ == MSH_SURF_DISCRETE && !List_Nbr(ps->Generatrices)) {
+    GFace *f = GModel::current()->getFaceByTag(std::abs(is));
+    // the mesh can have its boundary nodes on curves the surface does not
+    // know about (as in MSH2 files)
+    bool nodesOnCurves = false;
+    if(f && f->edges().empty()) {
+      for(std::size_t i = 0; i < f->getNumMeshElements() && !nodesOnCurves;
+          i++) {
+        MElement *el = f->getMeshElement(i);
+        for(std::size_t j = 0; j < el->getNumVertices(); j++) {
+          GEntity *ge = el->getVertex(j)->onWhat();
+          if(ge && ge->dim() < 2) {
+            nodesOnCurves = true;
+            break;
+          }
+        }
+      }
+    }
+    if(f && (nodesOnCurves ||
+             (f->edges().size() &&
+              !GModel::current()->exportDiscreteGEOBoundary(std::abs(is))))) {
+      Msg::Error("The boundary of discrete surface %d is not known by the "
+                 "built-in kernel: use CreateTopology before the extrusion",
+                 std::abs(is));
+      return 0;
+    }
+  }
 
   Msg::Debug("Extrude Surface %d", is);
 

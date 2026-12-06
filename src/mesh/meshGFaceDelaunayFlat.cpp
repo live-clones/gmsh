@@ -40,6 +40,7 @@
 #include <algorithm>
 #include <limits>
 #include <numeric>
+#include <functional>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "robustPredicates.h"
@@ -440,24 +441,20 @@ double computeRadius(const flatMeshData &data,
         backgroundMesh::current()->getAngle(midpoint[0], midpoint[1], 0) :
         0.0;
     const double ca = std::cos(quadAngle), sa = std::sin(quadAngle);
+    double J[4];
+    buildTangentFrame(gf, midpoint, J);
+    double xmin = 1e200, xmax = -1e200, ymin = 1e200, ymax = -1e200;
+    for(const double *q : {p1, p2, p3}) {
+      const double X = J[0] * q[0] + J[1] * q[1];
+      const double Y = J[2] * q[0] + J[3] * q[1];
+      const double x = X * ca + Y * sa, y = -X * sa + Y * ca;
+      xmin = std::min(xmin, x);
+      xmax = std::max(xmax, x);
+      ymin = std::min(ymin, y);
+      ymax = std::max(ymax, y);
+    }
 
-    double x0 = p1[0] * ca + p1[1] * sa;
-    double y0 = -p1[0] * sa + p1[1] * ca;
-    double x1 = p2[0] * ca + p2[1] * sa;
-    double y1 = -p2[0] * sa + p2[1] * ca;
-    double x2 = p3[0] * ca + p3[1] * sa;
-    double y2 = -p3[0] * sa + p3[1] * ca;
-    double xmax = std::max(std::max(x0, x1), x2);
-    double ymax = std::max(std::max(y0, y1), y2);
-    double xmin = std::min(std::min(x0, x1), x2);
-    double ymin = std::min(std::min(y0, y1), y2);
-
-    double metric[3];
-    buildMetric(gf, midpoint, metric);
-    double RATIO =
-      std::pow(metric[0] * metric[2] - metric[1] * metric[1], -0.25);
-
-    radius = std::max(xmax - xmin, ymax - ymin) / (RATIO * lc);
+    radius = std::max(xmax - xmin, ymax - ymin) / lc;
   }
 
   if(gf && source) {
@@ -1406,17 +1403,21 @@ double optimalPointFrontal(GFace *gf, std::size_t worst, int active_edge,
    and the edge length
 */
 
-bool optimalPointFrontalB(GFace *gf, std::size_t worst, int active_edge,
-                          const flatMeshData &data,
-                          double newPoint[2], double metric[3])
+bool optimalPointFrontalB(
+  GFace *gf, std::size_t worst, int active_edge, const flatMeshData &data,
+  double newPoint[2], double metric[3],
+  const std::function<bool(double, double)> &inside = nullptr)
 {
+  // (true if the point is inside the parametric domain, when a test is given)
+  auto found = [&]() { return !inside || inside(newPoint[0], newPoint[1]); };
+
   // as a starting point, let us use the "fast algo"
   double d =
     optimalPointFrontal(gf, worst, active_edge, data, newPoint, metric);
 
   // fast mode: on a plane the parametric optimal point IS the surface point,
   // so skip the 3D frame and the circle/surface Newton projection
-  if(data.fastCircles && data.planar) return true;
+  if(data.fastCircles && data.planar) return found();
 
   const std::array<std::size_t, 3> &base = data.triangles[worst];
   int ip1 = (active_edge + 2) % 3;
@@ -1430,7 +1431,7 @@ bool optimalPointFrontalB(GFace *gf, std::size_t worst, int active_edge,
   SVector3 v1v2(a2[0] - a1[0], a2[1] - a1[1], a2[2] - a1[2]);
   SVector3 tmp(a3[0] - middle.x(), a3[1] - middle.y(), a3[2] - middle.z());
   SVector3 n1 = crossprod(v1v2, tmp);
-  if(n1.norm() < 1.e-12) return true;
+  if(n1.norm() < 1.e-12) return found();
 
   SVector3 n2 = crossprod(n1, v1v2);
   n1.normalize();
@@ -1444,22 +1445,18 @@ bool optimalPointFrontalB(GFace *gf, std::size_t worst, int active_edge,
     GPoint gp =
       data.discrete->intersectionWithCircleSpatial(n1, n2, middle, d,
                                                    newPoint);
-    if(gp.succeeded()) return true;
+    if(gp.succeeded()) return found();
     return false;
   }
 #endif
 
-  double uvt[3] = {newPoint[0], newPoint[1], 0.0};
-  curveFunctorCircle cc(n2, n1, middle, d);
-  surfaceFunctorGFace ss(gf);
-
-  if(intersectCurveSurface(cc, ss, uvt, d * 1.e-8)) {
-    newPoint[0] = uvt[0];
-    newPoint[1] = uvt[1];
+  // (if no point is found, keep the estimate of the fast algo)
+  const double uvMiddle[2] = {0.5 * (data.Us[base[ip1]] + data.Us[base[ip2]]),
+                              0.5 * (data.Vs[base[ip1]] + data.Vs[base[ip2]])};
+  if(intersectCircleSurface(gf, n2, n1, middle, uvMiddle, d, newPoint,
+                            inside))
     return true;
-  }
-
-  return true;
+  return found();
 }
 
 // Same as computeEquivalences (meshGFaceOptimize.cpp), which takes the shared
@@ -1695,6 +1692,15 @@ void bowyerWatsonFrontalFlat(
   Range<double> RV = gf->parBounds(1);
   SPoint2 FAR(RU.high() + (RU.high() - RU.low()),
               RV.high() + (RV.high() - RV.low()));
+  // the parametric domain test of the new points
+  std::function<bool(double, double)> inside = nullptr;
+  if(true_boundary)
+    inside = [&](double u, double v) {
+      SPoint2 NP(u, v);
+      int nIntersections;
+      return pointInsideParametricDomain(*true_boundary, NP, FAR,
+                                         nIntersections);
+    };
 
   // insert points
   while(!ActiveTris.empty()) {
@@ -1708,12 +1714,9 @@ void bowyerWatsonFrontalFlat(
                    DATA.vertices.size() - DATA.numBoundary,
                    DATA.circumRadius[worst]);
       double newPoint[2], metric[3];
-      if(optimalPointFrontalB(gf, worst, active_edge, DATA, newPoint, metric)) {
-        SPoint2 NP(newPoint[0], newPoint[1]);
-        int nIntersections;
-        if(!true_boundary ||
-           pointInsideParametricDomain(*true_boundary, NP, FAR, nIntersections))
-          insertAPoint(gf, newPoint, metric, DATA, ActiveTris, worst);
+      if(optimalPointFrontalB(gf, worst, active_edge, DATA, newPoint, metric,
+                              inside)) {
+        insertAPoint(gf, newPoint, metric, DATA, ActiveTris, worst);
       }
       else {
         Msg::Debug("no point found");

@@ -80,22 +80,21 @@ static inline double computeEdgeLinearLength(BDS_Point *p1, BDS_Point *p2,
 
 static double computeEdgeLinearLength(BDS_Edge *e, GFace *f)
 {
-  // FIXME !!!
   return f->geomType() == GEntity::Plane ?
            e->length() :
            computeEdgeLinearLength(e->p1, e->p2, f);
 }
 
 // Extend1dMeshIn2dSurfaces() and Mesh.LcFromCurvature are constant for the
-// whole meshing of a face, but they used to be re-read from the (non inlined)
-// option structures for every single edge; they are now looked up once per
-// pass and threaded through.
+// whole meshing of a face: they are looked up once per pass and threaded
+// through.
 struct BDSSizeContext {
   bool extend1d;
   bool lcFromCurvature;
   BDSSizeContext(GFace *gf)
     : extend1d(Extend1dMeshIn2dSurfaces(gf)),
-      lcFromCurvature(CTX::instance()->mesh.lcFromCurvature)
+      lcFromCurvature(CTX::instance()->mesh.lcFromCurvature ||
+                      CTX::instance()->mesh.lcFromCurvatureDeviation > 0)
   {
   }
 };
@@ -290,9 +289,6 @@ static bool edges_sort(std::pair<double, BDS_Edge *> a,
                        std::pair<double, BDS_Edge *> b)
 {
   // don't compare pointers: it leads to non-deterministic behavior
-  // if (a.first == b.first){
-  //   return ((*a.second) < (*b.second));
-  // }
   if(std::abs(a.first - b.first) < 1e-10) {
     if(a.second->p1->iD == b.second->p1->iD)
       return (a.second->p2->iD < b.second->p2->iD);
@@ -538,8 +534,6 @@ static double getMaxLcWhenCollapsingEdge(GFace *gf, BDS_Edge *e, BDS_Point *p,
   BDS_Point *o = e->othervertex(p);
 
   double maxLc = 0.0;
-  // this used to build a real BDS_Edge for each candidate, which registered
-  // itself in the two endpoints' edge lists and then had to be unregistered
   for(std::size_t i = 0; i < p->edges.size(); i++) {
     BDS_Edge *pe = p->edges[i];
     BDS_Point *newP1 = nullptr, *newP2 = nullptr;
@@ -910,7 +904,6 @@ void refineMeshBDS(GFace *gf, BDS_Mesh &m, const int NIT,
                "%6d splits, %6d swaps, %6d collapses, %6d moves",
                IT, minL, minE, maxL, maxE, SMALL, LARGE, TOTAL, nb_split,
                nb_swap, nb_collaps, nb_smooth);
-    // getchar();
     if(nb_split == 0 && nb_collaps == 0) break;
   }
 
@@ -965,8 +958,14 @@ void refineMeshBDS(GFace *gf, BDS_Mesh &m, const int NIT,
       if(++ITER == 10) {
         if(invalid && !computeNodalSizeField) {
           gf->meshStatistics.status = GFace::FAILED;
-          Msg::Warning("%d element%s remain invalid in surface %d", invalid,
-                       (invalid > 1) ? "s" : "", gf->tag());
+          // (the periodic generator, the one with a true boundary, then
+          // refines the bounding curves and meshes again)
+          if(true_boundary)
+            Msg::Info("%d element%s remain invalid in surface %d", invalid,
+                      (invalid > 1) ? "s" : "", gf->tag());
+          else
+            Msg::Warning("%d element%s remain invalid in surface %d", invalid,
+                         (invalid > 1) ? "s" : "", gf->tag());
         }
         break;
       }

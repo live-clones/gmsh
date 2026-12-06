@@ -218,6 +218,7 @@ Vertex *DuplicateVertex(Vertex *v);
 Curve *DuplicateCurve(Curve *c);
 Surface *DuplicateSurface(Surface *s);
 Volume *DuplicateVolume(Volume *s);
+void CopyExtrusions(int dim, int tag, int newTag);
 
 void DeletePoint(int Num, bool recursive = false);
 void DeleteCurve(int Num, bool recursive = false);

@@ -14,6 +14,7 @@
 #endif
 
 #include <clocale>
+#include <iostream>
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
@@ -25,6 +26,7 @@
 #include "GmshGlobal.h"
 #include "GModel.h"
 #include "Options.h"
+#include "GuiListener.h"
 #include "Context.h"
 #include "OpenFile.h"
 #include "StringUtils.h"
@@ -157,8 +159,11 @@ void Msg::Initialize(int argc, char **argv)
       sargv[sargc++] = argv[i];
   }
   sargv[sargc] = nullptr;
+  // do not let PETSc install its signal handlers: popping them afterwards
+  // would not restore the ones of the host application (e.g. Julia, which uses
+  // SIGSEGV internally and handles Ctrl-C)
+  PetscOptionsSetValue(nullptr, "-no_signal_handler", nullptr);
   PetscInitialize(&sargc, &sargv, nullptr, nullptr);
-  PetscPopSignalHandler();
 #if defined(HAVE_SLEPC)
   SlepcInitialize(&sargc, &sargv, nullptr, nullptr);
 #endif
@@ -202,11 +207,6 @@ void Msg::Initialize(int argc, char **argv)
   }
 
   InitializeOnelab("Gmsh");
-
-#if defined(_OPENMP)
-  // this is deprecated
-  //omp_set_nested(true);
-#endif
 }
 
 void Msg::Finalize()
@@ -381,19 +381,29 @@ Msg::NoThrow::NoThrow() : _abortOnError(CTX::instance()->abortOnError)
 
 Msg::NoThrow::~NoThrow() { CTX::instance()->abortOnError = _abortOnError; }
 
+// (copied under the lock of the threads that set them)
 std::string Msg::GetFirstWarning()
 {
-  return _firstWarning;
+  std::string s;
+#pragma omp critical(MsgWarning)
+  s = _firstWarning;
+  return s;
 }
 
 std::string Msg::GetFirstError()
 {
-  return _firstError;
+  std::string s;
+#pragma omp critical(MsgError)
+  s = _firstError;
+  return s;
 }
 
 std::string Msg::GetLastError()
 {
-  return _lastError;
+  std::string s;
+#pragma omp critical(MsgError)
+  s = _lastError;
+  return s;
 }
 
 void Msg::SetExecutableName(const std::string &name)
@@ -564,10 +574,10 @@ void Msg::Error(const char *fmt, ...)
 #if defined(HAVE_FLTK)
     if(FlGui::available()) return; // don't throw if GUI is running
 #endif
-    throw std::runtime_error(_lastError);
+    throw std::runtime_error(str);
   }
   else if(CTX::instance()->abortOnError == 3) {
-    throw std::runtime_error(_lastError);
+    throw std::runtime_error(str);
   }
   else if(CTX::instance()->abortOnError == 4) {
     Exit(1);
@@ -1239,9 +1249,7 @@ void Msg::InitializeOnelab(const std::string &name, const std::string &sockname)
 
     std::vector<onelab::string> ps;
     _onelabClient->get(ps, name + "/Action");
-    if(ps.size()){
-      //removed message, as terminal is set to 1 when we get here
-      //Info("Performing ONELAB '%s'", ps[0].getValue().c_str());
+    if(ps.size()) {
       if(ps[0].getValue() == "initialize") Exit(0);
     }
   }
@@ -1259,7 +1267,6 @@ void Msg::FinalizeOnelab()
       it != onelab::server::instance()->lastClient(); it++){
     (*it)->kill();
   }
-  // clear db
   onelab::server::instance()->clear();
   // delete local client
   if(_onelabClient){
@@ -1303,9 +1310,7 @@ void Msg::LoadOnelabClient(const std::string &clientName, const std::string &soc
     std::string action, cmd;
     std::vector<onelab::string> ps;
     client->get(ps, clientName + "/Action");
-    if(ps.size() && ps[0].getValue().size())
-      action.assign(ps[0].getValue());
-    //cmd.assign("");
+    if(ps.size() && ps[0].getValue().size()) action.assign(ps[0].getValue());
     if(!action.compare("compute")){
       std::vector<onelab::string> ps;
       client->get(ps,clientName+"/FullCmdLine");
@@ -1314,7 +1319,6 @@ void Msg::LoadOnelabClient(const std::string &clientName, const std::string &soc
 
       if(cmd.size()){
         Msg::Info("Loader calls <%s>", cmd.c_str());
-        //client->sendInfo(strcat("Loader calls",cmd.c_str()));
         std::cout << "Loader calls " << cmd << std::endl;
         SystemCall(cmd.c_str(), true); //true->blocking
       }
@@ -1630,12 +1634,8 @@ void Msg::ImportPhysicalGroupsInOnelab()
       _onelabClient->clear(tmp);
     }
 
-#if defined(HAVE_FLTK)
-    if(guiHere()){
-      FlGui::instance()->resetVisibility();
-      FlGui::instance()->rebuildTree();
-    }
-#endif
+    Gui()->entitiesChanged();
+    Gui()->parametersChanged();
   }
 #endif
 }

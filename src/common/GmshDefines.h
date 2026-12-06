@@ -64,6 +64,7 @@
 #define FORMAT_XAO          56
 #define FORMAT_OBJ          57
 #define FORMAT_MP4          58
+#define FORMAT_PLY          59
 
 // Element types
 #define TYPE_PNT     1
@@ -159,8 +160,7 @@
 #define MSH_TET_40   80
 #define MSH_TET_46   81
 #define MSH_TET_52   82
-#define MSH_TET_58   83
-//
+#define MSH_TET_58 83
 #define MSH_LIN_1    84
 #define MSH_TRI_1    85
 #define MSH_QUA_1    86
@@ -245,6 +245,7 @@
 #define ALGO_2D_FRONTAL_QUAD      8
 #define ALGO_2D_PACK_PRLGRMS      9
 #define ALGO_2D_PACK_PRLGRMS_CSTR 10
+// (removed: selecting it is an error)
 #define ALGO_2D_QUAD_QUASI_STRUCT 11
 #define ALGO_2D_FRONTAL_SCAFFOLD  12
 

@@ -3,6 +3,8 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <fstream>
+#include <sstream>
 #include <algorithm>
 #include "meshMetric.h"
 #include "meshGFaceOptimize.h"
@@ -226,15 +228,6 @@ void meshMetric::computeValues()
 std::vector<MVertex *> getLSBlob(std::size_t minNbPt, v2t_cont::iterator it,
                                  v2t_cont &adj)
 {
-  //  static const double RADFACT = 3;
-  //
-  //  SPoint3 p0 = it->first->point();  // Vertex coordinates (center of circle)
-  //
-  //  double rad = 0.;
-  //  for (auto itEl = it->second.begin(); itEl != it->second.end(); itEl++)
-  //    rad = std::max(rad,(*itEl)->getOuterRadius());
-  //  rad *= RADFACT;
-
   // Vector of vertices in blob and in boundary of blob
   std::vector<MVertex *> vv(1, it->first), bvv(1, it->first);
   do {
@@ -246,8 +239,6 @@ std::vector<MVertex *> getLSBlob(std::size_t minNbPt, v2t_cont::iterator it,
         for(std::size_t iV = 0; iV < (*itBVEl)->getNumVertices();
             iV++) { // ... look for adjacent vertices...
           MVertex *v = (*itBVEl)->getVertex(iV);
-          // if ((find(vv.begin(),vv.end(),v) == vv.end()) &&
-          //     (p0.distance(v->point()) <= rad)) nbvv.insert(v);
           if(find(vv.begin(), vv.end(), v) == vv.end())
             nbvv.insert(v); // ... and add them in the new boundary if they are
                             // not already in the blob
@@ -260,7 +251,6 @@ std::vector<MVertex *> getLSBlob(std::size_t minNbPt, v2t_cont::iterator it,
       bvv.assign(nbvv.begin(), nbvv.end());
       vv.insert(vv.end(), nbvv.begin(), nbvv.end());
     }
-    //  } while (!bvv.empty());
   } while(vv.size() < minNbPt); // Repeat until min. number of points is reached
 
   return vv;
@@ -490,9 +480,6 @@ void meshMetric::computeMetricEigenDir(MVertex *ver, SMetric3 &hessian,
     double lambda_n =
       0.; // Eigenvalues of metric for normal & tangential directions
     if(_technique == meshMetric::EIGENDIRECTIONS_LINEARINTERP_H) {
-      // const double h_dist = hmin + ((hmax-hmin)/_e)*dist;
-      // // Characteristic element size in the normal direction - linear interp
-      // between hmin and hmax  lambda_n = 1./(h_dist*h_dist);
       double beta = CTX::instance()->mesh.smoothRatio;
       double h_dista = std::min((hmin + (dist * log(beta))), hmax);
       lambda_n = 1. / (h_dista * h_dista);
@@ -660,12 +647,12 @@ void meshMetric::scaleMetric(int nbElementsTarget, nodalMetricTensor &nmt)
     SMetric3 m3 = nmt[e->getVertex(2)];
     if(_dim == 2) {
       SMetric3 m = interpolation(m1, m2, m3, 0.3333, 0.3333);
-      N += sqrt(m.determinant()) * e->getVolume() * 4. / sqrt(3.0); // 3.0
+      N += sqrt(m.determinant()) * e->getVolume() * 4. / sqrt(3.0);
     }
     else {
       SMetric3 m4 = nmt[e->getVertex(3)];
       SMetric3 m = interpolation(m1, m2, m3, m4, 0.25, 0.25, 0.25);
-      N += sqrt(m.determinant()) * e->getVolume() * 12. / sqrt(2.0); // 4.0;
+      N += sqrt(m.determinant()) * e->getVolume() * 12. / sqrt(2.0);
     }
   }
   double scale = pow((double)nbElementsTarget / N, 2.0 / _dim);

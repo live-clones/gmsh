@@ -1,4 +1,4 @@
-// Gmsh Boundary Layer Plugin - Copyright (C) 2026 C. Geuzaine and J.-F. Remacle
+// Gmsh Boundary Layer Plugin - Copyright (C) 2025-2026 C. Geuzaine and J.-F. Remacle
 //
 // This program is free software: you can redistribute it and/or modify it under
 // the terms of the GNU Affero General Public License as published by the Free
@@ -11,7 +11,7 @@
 // details.
 //
 // You should have received a copy of the GNU Affero General Public License
-// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #include "highOrderBoundaryLayerUntangler.h"
 
@@ -1374,9 +1374,13 @@ namespace {
     return createRegionVertex(gr, p);
   }
 
+  // Nodes created in a volume that end up on a surface are moved to it; the
+  // caller removes them from the volume afterwards. Nodes on the curves and
+  // points bounding the surface stay where they are.
   static void classifyHighOrderVertexOnFace(GFace *gf, MVertex *v)
   {
     if(!gf || !v) return;
+    if(v->onWhat() != gf && (!v->onWhat() || v->onWhat()->dim() < 3)) return;
     SPoint3 p = v->point();
     double guess[2] = {0., 0.};
     GPoint gp = gf->closestPoint(p, guess);
@@ -1632,6 +1636,14 @@ namespace {
 
       gf->quadrangles = newQuads;
       gf->deleteVertexArrays();
+    }
+
+    for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
+      GRegion *gr = *it;
+      auto &nodes = gr->mesh_vertices;
+      nodes.erase(std::remove_if(nodes.begin(), nodes.end(),
+                                 [gr](MVertex *v) { return v->onWhat() != gr; }),
+                  nodes.end());
     }
 
     Msg::Info("High-order boundary layer: split %zu boundary P2 quadrangles "

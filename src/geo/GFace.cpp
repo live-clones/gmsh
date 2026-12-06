@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <sstream>
+#include <unordered_set>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "GModel.h"
@@ -39,12 +40,35 @@
 
 GFace::GFace(GModel *model, int tag)
   : GEntity(model, tag), r1(nullptr), r2(nullptr), stl_from_mesh(false),
-    va_geom_triangles(nullptr), compoundSurface(nullptr)
+    va_geom_triangles(nullptr), va_geom_lines(nullptr), compoundSurface(nullptr)
 {
   meshStatistics.status = GFace::PENDING;
   meshStatistics.refineAllEdges = false;
   meshStatistics.nbRefineAllEdges = 0;
   GFace::resetMeshAttributes();
+}
+
+void GFace::addRegion(GRegion *r)
+{
+  if(r == r1 || r == r2) return;
+  if(!r1)
+    r1 = r;
+  else if(!r2)
+    r2 = r;
+  else // e.g. a boundary layer on both sides, or a volume defined twice
+    Msg::Info("Surface %d already bounds volumes %d and %d: volume %d not "
+              "recorded",
+              tag(), r1->tag(), r2->tag(), r->tag());
+}
+
+void GFace::delRegion(GRegion *r)
+{
+  if(r == r1) {
+    r1 = r2;
+    r2 = nullptr;
+  }
+  else if(r == r2)
+    r2 = nullptr;
 }
 
 GFace::~GFace()
@@ -55,8 +79,22 @@ GFace::~GFace()
   // mesh)
   delete va_geom_triangles;
   va_geom_triangles = nullptr;
+  delete va_geom_lines;
+  va_geom_lines = nullptr;
 
   GFace::deleteMesh();
+}
+
+void GFace::setMeshingAlgo(int val)
+{
+  if(val == ALGO_2D_QUAD_QUASI_STRUCT) {
+    // as for Mesh.Algorithm (opt_mesh_algo2d)
+    Msg::Error("Mesh algorithm %d (Quasi-Structured Quad) has been removed: "
+               "use %d (Packing of Parallelograms) and recombine surface %d",
+               ALGO_2D_QUAD_QUASI_STRUCT, ALGO_2D_PACK_PRLGRMS, tag());
+    return;
+  }
+  meshAttributes.algorithm = val;
 }
 
 int GFace::getMeshingAlgo() const
@@ -85,21 +123,25 @@ bool GFace::isOrphan()
 int GFace::delEdge(GEdge *edge)
 {
   const auto found = std::find(l_edges.begin(), l_edges.end(), edge);
+  if(found == l_edges.end()) return 0;
 
-  if(found != l_edges.end()) { l_edges.erase(found); }
+  const std::size_t pos = std::distance(l_edges.begin(), found);
+  l_edges.erase(found);
+  if(pos >= l_dirs.size()) return 0;
 
-  const auto pos = std::distance(l_edges.begin(), found);
-
-  if(l_dirs.empty()) { return 0; }
-
-  if(l_dirs.size() < static_cast<std::size_t>(pos)) {
-    l_dirs.erase(std::prev(l_dirs.end()));
-    return 0;
-  }
-
-  const auto orientation = l_dirs.at(pos);
-  l_dirs.erase(std::next(begin(l_dirs), pos));
+  const int orientation = l_dirs[pos];
+  l_dirs.erase(l_dirs.begin() + pos);
   return orientation;
+}
+
+// Whether the curve is already used with this sign: a curve can be used twice,
+// with opposite signs (the seam of a periodic surface)
+static bool hasEdge(const std::vector<GEdge *> &edges,
+                    const std::vector<int> &dirs, GEdge *ge, int sign)
+{
+  for(std::size_t i = 0; i < edges.size(); i++)
+    if(edges[i] == ge && (i < dirs.size() ? dirs[i] : 1) == sign) return true;
+  return false;
 }
 
 void GFace::setBoundEdges(const std::vector<int> &tagEdges)
@@ -126,20 +168,21 @@ void GFace::setBoundEdges(const std::vector<int> &tagEdges,
   if(signEdges.size() != tagEdges.size()) {
     Msg::Error("Wrong number of curve signs in surface %d", tag());
     setBoundEdges(tagEdges);
+    return;
   }
-  for(std::vector<int>::size_type i = 0; i < tagEdges.size(); i++) {
+  std::vector<GEdge *> edges;
+  std::vector<int> signs;
+  for(std::size_t i = 0; i < tagEdges.size(); i++) {
     GEdge *ge = model()->getEdgeByTag(tagEdges[i]);
     if(ge) {
-      if(std::find(l_edges.begin(), l_edges.end(), ge) == l_edges.end()) {
-        l_edges.push_back(ge);
-        l_dirs.push_back(signEdges[i]);
-        ge->addFace(this);
-      }
+      edges.push_back(ge);
+      signs.push_back(signEdges[i]);
     }
     else {
       Msg::Error("Unknown curve %d in surface %d", tagEdges[i], tag());
     }
   }
+  setBoundEdges(edges, signs);
 }
 
 void GFace::setBoundEdges(const std::vector<GEdge *> &edges,
@@ -147,10 +190,10 @@ void GFace::setBoundEdges(const std::vector<GEdge *> &edges,
 {
   for(std::size_t i = 0; i < edges.size(); i++) {
     GEdge *ge = edges[i];
-    if(std::find(l_edges.begin(), l_edges.end(), ge) != l_edges.end())
-      continue;
+    const int sign = i < signEdges.size() ? signEdges[i] : 1;
+    if(hasEdge(l_edges, l_dirs, ge, sign)) continue;
     l_edges.push_back(ge);
-    l_dirs.push_back(i < signEdges.size() ? signEdges[i] : 1);
+    l_dirs.push_back(sign);
     ge->addFace(this);
   }
 }
@@ -163,6 +206,7 @@ void GFace::deleteMesh()
   mesh_vertices.clear();
   transfinite_vertices.clear();
   removeElements(true);
+  _columns.clearData();
   correspondingVertices.clear();
   correspondingHighOrderVertices.clear();
   deleteVertexArrays();
@@ -180,6 +224,8 @@ void GFace::deleteGeometryVertexArrays()
   if(!va_geom_triangles) return;
   delete va_geom_triangles;
   va_geom_triangles = nullptr;
+  delete va_geom_lines;
+  va_geom_lines = nullptr;
   // what the surfaces of the model are drawn from is merged from these
   CTX::instance()->geomChanged(ENT_SURFACE);
 }
@@ -575,7 +621,6 @@ void GFace::writePY(FILE *fp)
     fprintf(fp, "], %d)\n", tag());
   }
   else {
-    // TODO
     Msg::Warning("Skipping surface %d in export", tag());
   }
 }
@@ -1240,6 +1285,12 @@ GPoint GFace::closestPoint(const SPoint3 &queryPoint,
   }
 }
 
+GPoint GFace::closestPointFromTrustedGuess(
+  const SPoint3 &queryPoint, const double initialGuess[2]) const
+{
+  return closestPoint(queryPoint, initialGuess);
+}
+
 bool GFace::containsParam(const SPoint2 &pt)
 {
   if(geomType() == BoundaryLayerSurface) return false;
@@ -1377,7 +1428,6 @@ bool GFace::normalToPlanarMesh(SVector3 &normal, bool orient) const
   samplingPnts[samplingPnts.size() - 2].position(p0);
   samplingPnts[samplingPnts.size() - 1].position(p1);
   normal.point().position(n);
-  //samplingPnts[1].position(p1);
   double sumAngle = 0;
   for (const auto &P : samplingPnts) {
     P.position(p2);
@@ -1639,6 +1689,14 @@ bool GFace::fillVertexArray(bool force)
   return true;
 }
 
+bool GFace::fillLineVertexArray()
+{
+  if(va_geom_lines) return true;
+  if(!fillVertexArray()) return false;
+  va_geom_lines = va_geom_triangles->edges();
+  return true;
+}
+
 bool GFace::storeSTLAsMesh()
 {
   // as the STL might be non-conforming, we make no effort to have a conformal
@@ -1769,23 +1827,9 @@ int fillSizemapFromScalarBackgroundField(
 
 #endif
 
-static int meshCompoundMakeQuads(GFace *gf)
-{
-  if(gf->meshAttributes.algorithm != ALGO_2D_PACK_PRLGRMS &&
-     gf->meshAttributes.algorithm != ALGO_2D_QUAD_QUASI_STRUCT)
-    return 0;
-
-  // recombineIntoQuads(gf, false, 2, true, .01);
-
-  meshGFaceQuadrangulateBipartiteLabelling(gf->tag());
-  return 0;
-}
-
 static int meshCompoundComputeCrossFieldWithHeatEquation(GFace *gf)
 {
-  if(gf->meshAttributes.algorithm != ALGO_2D_PACK_PRLGRMS &&
-     gf->meshAttributes.algorithm != ALGO_2D_QUAD_QUASI_STRUCT)
-    return 0;
+  if(gf->meshAttributes.algorithm != ALGO_2D_PACK_PRLGRMS) return 0;
 
 #if defined(HAVE_QUADMESHINGTOOLS)
 
@@ -1822,9 +1866,6 @@ static int meshCompoundComputeCrossFieldWithHeatEquation(GFace *gf)
   }
 
   std::vector<std::array<double, 5> > singularityList;
-
-  FieldManager *fields = gf->model()->getFields();
-  fields->setBackgroundFieldId(0);
 
   int TEMP = CTX::instance()->mesh.algo2d;
   CTX::instance()->mesh.algo2d = ALGO_2D_PACK_PRLGRMS;
@@ -1868,8 +1909,11 @@ static void meshCompound(GFace *gf, bool verbose)
       gf->meshAttributes.transfiniteArrangement;
     df->meshAttributes.transfiniteSmoothing =
       gf->meshAttributes.transfiniteSmoothing;
-    df->meshAttributes.algorithm = gf->meshAttributes.algorithm;
   }
+  // the compound is meshed as its surfaces were asked to be
+  df->meshAttributes.algorithm = gf->meshAttributes.algorithm;
+  df->meshAttributes.recombine = gf->meshAttributes.recombine;
+  df->meshAttributes.recombineAngle = gf->meshAttributes.recombineAngle;
 
   std::vector<GFace *> triangles_tag;
 
@@ -1928,15 +1972,17 @@ static void meshCompound(GFace *gf, bool verbose)
     df->addEmbeddedVertex(*it);
 
   FieldManager *fields = gf->model()->getFields();
-  int BGTAG = fields->getBackgroundField();
-  Field *backgroundField = fields->get(BGTAG);
+  int previousGuidingView = -1;
+  if(Field *guiding = fields->get(fields->getGuidingField()))
+    previousGuidingView = (int)guiding->options["ViewIndex"]->numericalValue();
 
   if(df->createGeometry()) {
     Msg::Error("Could not create geometry of discrete surface %d (check "
                "orientation of input triangulations)",
                df->tag());
   }
-  else {
+  else if(!fields->getDirectionField()) {
+    // (the guiding field of the model, when there is one, covers the compound)
     int scf = meshCompoundComputeCrossFieldWithHeatEquation(df);
     if(scf != 0) { return; }
   }
@@ -1948,13 +1994,10 @@ static void meshCompound(GFace *gf, bool verbose)
   }
   df->mesh(verbose);
 
-  meshCompoundMakeQuads(df);
-
-  if(fields->getBackgroundField() > 0 &&
-     fields->getBackgroundField() != BGTAG) {
-    fields->deleteField(fields->getBackgroundField());
-    fields->setBackgroundField(backgroundField);
-  }
+  if(previousGuidingView >= 0)
+    fields->setGuidingField(previousGuidingView);
+  else
+    fields->clearGuidingField();
 
   if(!magic) {
     df->physicals.clear();
@@ -2024,14 +2067,38 @@ void GFace::mesh(bool verbose)
   }
 
 #if defined(HAVE_MESH)
-  //  if(compound.size())
-  //    meshAttributes.meshSizeFactor = CTX::instance()->mesh.compoundLcFactor;
+  // The mesh of a surface of a compound only serves to parametrize the
+  // compound: a triangulation, whatever the algorithm of the compound (the
+  // packing of parallelograms would need a guiding field following the
+  // curves inside the compound)
+  const int algorithm = meshAttributes.algorithm;
+  // only compounds of surfaces use the mesh of a compound curve
+  if(compound.empty()) {
+    std::vector<GEdge *> curves = edges();
+    for(GEdge *ge : embedded_edges) curves.push_back(ge);
+    for(GEdge *ge : curves) {
+      if(ge->compoundCurve) {
+        Msg::Error("Curve %d is part of a compound curve, but surface %d is "
+                   "not part of a compound surface: their meshes will not "
+                   "conform (add the surface to a compound surface or remove "
+                   "the compound curve)", ge->tag(), tag());
+        break;
+      }
+    }
+  }
+  if(compound.size()) {
+    meshAttributes.meshSizeFactor = CTX::instance()->mesh.compoundLcFactor;
+    if(getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS) {
+      meshAttributes.algorithm = ALGO_2D_FRONTAL;
+    }
+  }
 
   meshGFace mesher;
   mesher(this, verbose);
 
   if(compound.size()) { // Some faces are meshed together
     meshAttributes.meshSizeFactor = 1;
+    meshAttributes.algorithm = algorithm;
 
     orientMeshGFace orient;
     orient(this);
@@ -2305,6 +2372,10 @@ void GFace::setMeshMaster(GFace *master, const std::vector<double> &tfo)
       return;
     }
 
+    // the end points do not give the orientation of a closed curve
+    if(forward.first == forward.second)
+      sign = localEdge->closedMasterOrientation(masterEdge, tfo);
+
     if(masterEdge->getMeshMaster() != localEdge) {
       localEdge->setMeshMaster(masterEdge, tfo);
       Msg::Info("Setting curve master %d - %d", localEdge->tag(),
@@ -2428,7 +2499,7 @@ void GFace::setMeshMaster(GFace *master, const std::map<int, int> &edgeCopies)
     }
   }
 
-  // --- find out the transformation
+  // find out the transformation
 
   bool translation = true;
   SVector3 DX;
@@ -2553,8 +2624,8 @@ void GFace::setMeshMaster(GFace *master, const std::map<int, int> &edgeCopies)
     }
   }
 
-  // --- now check and encode the transformation
-  // --- including for edges and vertices
+  // now check and encode the transformation, including for edges and
+  // vertices
 
   setMeshMaster(master, tfo);
 }
@@ -2572,6 +2643,8 @@ void GFace::addElement(MElement *e)
 
 void GFace::removeElement(MElement *e, bool del)
 {
+  if(_columns._toFirst.count(e))
+    _columns.removeElements([&](MElement *other) { return other == e; });
   switch(e->getType()) {
   case TYPE_TRI: {
     auto it = std::find(triangles.begin(), triangles.end(),
@@ -2612,6 +2685,28 @@ void GFace::removeElements(bool del)
   triangles.clear();
   quadrangles.clear();
   polygons.clear();
+  _columns.clearElementData();
+}
+
+std::size_t GFace::removeElements(const std::function<bool(MElement *)> &pick,
+                                  bool del)
+{
+  if(_columns._toFirst.empty())
+    return _removeElements(triangles, pick, del) +
+           _removeElements(quadrangles, pick, del) +
+           _removeElements(polygons, pick, del);
+  // the boundary layer columns forget the elements that are removed
+  std::unordered_set<MElement *> removed;
+  auto p = [&](MElement *e) {
+    if(!pick(e)) return false;
+    removed.insert(e);
+    return true;
+  };
+  std::size_t n = _removeElements(triangles, p, del) +
+                  _removeElements(quadrangles, p, del) +
+                  _removeElements(polygons, p, del);
+  _columns.removeElements([&](MElement *e) { return removed.count(e) > 0; });
+  return n;
 }
 
 bool GFace::reorder(const int elementType,

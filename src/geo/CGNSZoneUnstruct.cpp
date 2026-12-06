@@ -6,6 +6,7 @@
 // Contributor(s):
 //   Thomas Toulorge
 
+#include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "MVertex.h"
 #include "MElement.h"
@@ -167,10 +168,8 @@ int CGNSZoneUnstruct::readElements(
   int cgnsErr;
 
   // data structures for node coordinate transformation (CPEX0045)
-  // std::vector<bool> nodeUpdated;
   std::vector<SPoint3> rawNode;
   if(eltNodeTransfo() != nullptr) {
-    // nodeUpdated = std::vector<bool>(nbNode(), false);
     rawNode.resize(nbNode());
     for(int iN = 0; iN < nbNode(); iN++) {
       rawNode[iN] = allVert[startNode() + iN]->point();

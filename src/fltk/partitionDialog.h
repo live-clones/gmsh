@@ -26,13 +26,13 @@ public:
   Fl_Check_Button *setGhostCells;
   Fl_Check_Button *setTopology;
   Fl_Check_Button *setPhysical;
+  Fl_Check_Button *setPeriodic;
   // Group 1
   Fl_Choice *choiceMetisAlg;
   Fl_Toggle_Button *toggleButtonAdvMetis;
   // Group 2
   Fl_Choice *choiceEdgeMatch;
   Fl_Choice *choiceRefineAlg;
-  // weight
   // the weights of the elements (see weights in partitionDialog.cpp)
   Fl_Value_Input *inputWeight[6];
 

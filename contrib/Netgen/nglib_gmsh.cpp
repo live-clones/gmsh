@@ -123,6 +123,13 @@ namespace nglib {
     try {
       m->CalcLocalH(mp.grading);
       if(generate) {
+        // (Netgen only checks this after meshing, and can crash before)
+        m->FindOpenElements(1);
+        if(m->CheckConsistentBoundary()) {
+          Msg::Error("Netgen: the surface mesh does not bound a volume "
+                     "(open, non-manifold or inconsistently oriented)");
+          return NG_VOLUME_FAILURE;
+        }
         if(MeshVolume(mp, *m) != MESHING3_OK) {
           Msg::Error("Netgen could not mesh the volume");
           return NG_VOLUME_FAILURE;

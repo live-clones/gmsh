@@ -4,6 +4,9 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <stdlib.h>
+#include <map>
+#include <set>
+#include <string>
 #include <vector>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
@@ -23,6 +26,7 @@
 #include "GEdge.h"
 #include "discreteFace.h"
 #include "discreteEdge.h"
+#include "MEdge.h"
 #include "MLine.h"
 #include "MTriangle.h"
 #include "MQuadrangle.h"
@@ -159,16 +163,14 @@ void splitQuadRecovery::add(const MFace &f, MVertex *v, GFace *gf)
   }
 }
 
-int splitQuadRecovery::buildPyramids(GModel *gm)
+int splitQuadRecovery::buildPyramids(const std::vector<GRegion *> &regions)
 {
   if(_quad.empty()) return 0;
 
   Msg::Info("Generating pyramids for hybrid mesh...");
   int npyram = 0;
   int ntrihedra = 0;
-  for(auto it = gm->firstRegion(); it != gm->lastRegion(); it++) {
-    GRegion *gr = *it;
-    if(gr->meshAttributes.method == MESH_TRANSFINITE) continue;
+  for(GRegion *gr : regions) {
     if(gr->isFullyDiscrete()) {
       continue;
     }
@@ -334,6 +336,54 @@ regionGroupBoundary::~regionGroupBoundary()
   _gr->embeddedVertices() = _embVertices;
 }
 
+std::size_t warnIfBoundaryIsOpen(GRegion *gr)
+{
+  std::map<MEdge, int, MEdgeLessThan> uses;
+  for(GFace *gf : gr->faces()) {
+    for(std::size_t i = 0; i < gf->getNumMeshElements(); i++) {
+      MElement *e = gf->getMeshElement(i);
+      for(int j = 0; j < e->getNumEdges(); j++) uses[e->getEdge(j)]++;
+    }
+  }
+  std::size_t open = 0;
+  std::set<int> curves, points;
+  for(auto &u : uses) {
+    if(u.second != 1) continue;
+    open++;
+    // the curve of the edge is the one of a node inside it, or one between
+    // the points of its two nodes
+    GEntity *ge[2] = {u.first.getVertex(0)->onWhat(),
+                      u.first.getVertex(1)->onWhat()};
+    if(ge[0] && ge[0]->dim() == 1)
+      curves.insert(ge[0]->tag());
+    else if(ge[1] && ge[1]->dim() == 1)
+      curves.insert(ge[1]->tag());
+    else
+      for(int i = 0; i < 2; i++)
+        if(ge[i] && ge[i]->dim() == 0) points.insert(ge[i]->tag());
+  }
+  if(!open) return 0;
+  // (a few of them are enough to find the place)
+  auto list = [](const std::set<int> &tags) {
+    std::string s;
+    int n = 0;
+    for(int t : tags) {
+      if(n++ == 20) return s + " ...";
+      s += " " + std::to_string(t);
+    }
+    return s;
+  };
+  std::string where;
+  if(curves.size()) where += " on curve(s)" + list(curves);
+  if(points.size())
+    where += std::string(curves.size() ? " and" : "") + " between point(s)" +
+             list(points);
+  Msg::Warning("The boundary of volume %d is not closed: %zu edge(s) of its "
+               "surface mesh are in a single element,%s",
+               gr->tag(), open, where.c_str());
+  return open;
+}
+
 void MeshDelaunayVolume(std::vector<GRegion *> &regions)
 {
   if(regions.empty()) return;
@@ -345,11 +395,19 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
 
   if(CTX::instance()->mesh.algo3d == ALGO_3D_PDEL3D) {
     int ret = meshGRegionParallelDelaunay(regions);
-    if(ret == 1) Msg::Error("Parallel Delaunay 3D mesh failed");
-    if(ret != 2) return;
-    Msg::Warning("Falling back to Delaunay (del3d)");
+    if(!ret) return;
+    // del3d takes over, when the input is not supported (2) and when the
+    // parallel mesher failed (1), from volumes without what that left in them
+    // (the Steiner points of its boundary recovery)
+    if(ret == 1) {
+      for(GRegion *gr : regions) gr->deleteMesh();
+      Msg::Warning("Parallel Delaunay 3D mesh failed: falling back to "
+                   "Delaunay (del3d)");
+    }
+    else
+      Msg::Warning("Falling back to Delaunay (del3d)");
   }
-  if(CTX::instance()->mesh.algo3d != ALGO_3D_RTREE &&
+  if(!CTX::instance()->mesh.hexDominant() &&
      CTX::instance()->mesh.algo3d != ALGO_3D_DELAUNAY &&
      CTX::instance()->mesh.algo3d != ALGO_3D_PDEL3D &&
      CTX::instance()->mesh.algo3d != ALGO_3D_INITIAL_ONLY &&
@@ -399,17 +457,16 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
     }
   }
   else if(CTX::instance()->mesh.algo3d != ALGO_3D_INITIAL_ONLY &&
-          CTX::instance()->mesh.algo3d != ALGO_3D_RTREE) {
+          !CTX::instance()->mesh.hexDominant()) {
     insertVerticesInRegion(gr, CTX::instance()->mesh.maxIterDelaunay3D, 1.,
                            true, &sqr);
     for(auto gr : regions) _deleteUnusedVertices(gr);
 
-    int nHybrid = sqr.buildPyramids(gr->model());
+    int nHybrid = sqr.buildPyramids(regions);
     if(nHybrid && sqr.doWeCreatePyramids()) {
       //      Msg::Info("Optimizing pyramids for hybrid mesh...");
       gr->model()->setAllVolumesPositive();
       RelocateVerticesOfPyramids(regions, 3);
-      // RelocateVertices(regions, 3);
       //      Msg::Info("Done optimizing pyramids for hybrid mesh");
     }
 
@@ -419,10 +476,6 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
       for(int i = 0; i < CTX::instance()->mesh.optimize; i++)
         for(auto r : regions) optimizeMeshGRegion()(r);
     }
-
-    // test:
-    // bool createBoundaryLayerOneLayer(GRegion *gr, std::vector<GFace *> &
-    // bls); createBoundaryLayerOneLayer(gr, allFaces);
   }
 }
 
@@ -475,7 +528,8 @@ void optimizeMeshGRegion::operator()(GRegion *gr, bool always)
 }
 
 bool buildFaceSearchStructure(GModel *model, fs_cont &search,
-                              bool onlyTriangles)
+                              bool onlyTriangles,
+                              std::map<GFace *, GFace *> *duplicates)
 {
   search.clear();
 
@@ -491,7 +545,13 @@ bool buildFaceSearchStructure(GModel *model, fs_cont &search,
   while(fit != faces_to_consider.end()) {
     for(std::size_t i = 0; i < (*fit)->getNumMeshElements(); i++) {
       MFace ff = (*fit)->getMeshElement(i)->getFace(0);
-      if(!onlyTriangles || ff.getNumVertices() == 3) search[ff] = *fit;
+      if(onlyTriangles && ff.getNumVertices() != 3) continue;
+      GFace *&gf = search[ff];
+      if(duplicates && gf && gf != *fit) {
+        (*duplicates)[gf] = *fit;
+        (*duplicates)[*fit] = gf;
+      }
+      gf = *fit;
     }
     ++fit;
   }

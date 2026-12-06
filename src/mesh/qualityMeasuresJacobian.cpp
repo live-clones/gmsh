@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <iostream>
 #include <limits>
 #include "MPolygon.h"
 #include "MPolyhedron.h"
@@ -887,7 +888,6 @@ namespace jacobianBasedQuality {
     return 3 * std::pow(boundFraction * boundFraction, 1. / 3);
   }
 
-  // Miscellaneous
   template <typename Comp>
   void _subdivideDomainsMinOrMax(std::vector<_coeffData *> &domains,
                                  double &minL, double &maxL, bool debug)

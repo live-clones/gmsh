@@ -106,7 +106,6 @@ void voroMetal3D::execute(std::vector<SPoint3> &vertices,
 
   delta = 0.2 * (max_x - min_x);
   min_x = min_y = min_z = 0;
-  // max_x=max_y=max_z = 1;
   max_x = xMax;
   max_y = yMax;
   max_z = zMax;

@@ -19,6 +19,7 @@
 // every p4est-specific data structure and every debug/scratch .pos file
 // writer that used to live alongside the algorithm.
 
+#include "GmshConfig.h"
 #include "OctreeSizeField.h"
 #include "GmshMessage.h"
 
@@ -59,8 +60,6 @@ extern "C" {
 #include <set>
 #include <vector>
 
-// Small helpers (ported unchanged from automaticMeshSizeField.cpp)
-
 static inline void norme2(double v[3], double *n)
 {
   *n = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
@@ -79,7 +78,7 @@ static bool rtreeCallback(uint64_t id, void *ctx)
   return true;
 }
 
-// Gmsh -> HXT glue (ported unchanged)
+// Gmsh -> HXT glue
 
 static HXTStatus getAllFacesOfAllRegions(std::vector<GRegion *> &regions,
                                          HXTMesh *m,
@@ -376,8 +375,7 @@ static HXTStatus Gmsh2HxtGlobal(std::vector<GFace *> &faces, HXTMesh *m,
 }
 
 // Context closed over by the refinement/assignment predicates and by
-// computeFeatureSize(): the successor of ForestOptions, without anything
-// p4est- or anisotropy-specific.
+// computeFeatureSize()
 
 namespace {
 
@@ -399,10 +397,7 @@ struct SizeFieldContext {
 
 } // namespace
 
-// Medial axis / feature size (Dey-Zhao via Voronoi poles) -- ported nearly
-// unchanged from automaticMeshSizeField.cpp's featureSize(); only the
-// debug .pos file writes and the (pure drawing) sortClockwise/facet-ordering
-// code have been dropped.
+// Medial axis / feature size (Dey-Zhao via Voronoi poles)
 
 // To quickly sort 4 integers
 static void sort4(int *d)
@@ -757,8 +752,6 @@ static void computeFeatureSize(SizeFieldContext &ctx)
   for(MVertex *v : allVertices) delete v;
 }
 
-// Orchestration: OctreeSizeField::updateHXT()
-
 HXTStatus OctreeSizeField::updateHXT()
 {
   if(!updateNeeded) return HXT_STATUS_OK;
@@ -984,8 +977,7 @@ HXTStatus OctreeSizeField::updateHXT()
   octreeBBox *= 1.5;
   _octree = new SizeOctree(octreeBBox);
   // Cells with no intersection with the surface mesh inherit this starting
-  // value through refinement/balancing, mirroring the old bulkSize()
-  // callback used to initialize every p4est cell.
+  // value through refinement/balancing.
   _octree->root()->h = _hbulk;
 
   if(_features && _nPointsPerGap > 0) {

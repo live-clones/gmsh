@@ -31,11 +31,11 @@ Lc1 = 0.01
 Lc2 = 0.003
 
 
-def hypot(a, b):
-    return math.sqrt(a * a + b * b)
-
-
-ccos = (-h5 * R1 + e2 * hypot(h5, hypot(e2, R1))) / (h5 * h5 + e2 * e2)
+# The circle arc of radius R1 centered on (0, h5) (curve 3 below) is tangent to
+# the lines going to (e2, 0) and (-e2, 0): the cosine and the sine of the angle
+# of its end points from the vertical solve e2 * ssin = R1 + h5 * ccos:
+ccos = ((-h5 * R1 + e2 * math.sqrt(h5 * h5 + e2 * e2 - R1 * R1)) /
+        (h5 * h5 + e2 * e2))
 ssin = math.sqrt(1 - ccos * ccos)
 
 # We start by defining some points and some lines. To make the code shorter we
@@ -55,9 +55,9 @@ factory.addPoint(e1 + e2, h1, 0, Lc1, 11)
 factory.addPoint(e1 + e2, 0, 0, Lc1, 12)
 factory.addPoint(e2, 0, 0, Lc1, 13)
 
-factory.addPoint(R1 / ssin, h5 + R1 * ccos, 0, Lc2, 14)
+factory.addPoint(R1 * ssin, h5 + R1 * ccos, 0, Lc2, 14)
 factory.addPoint(0, h5, 0, Lc2, 15)
-factory.addPoint(-R1 / ssin, h5 + R1 * ccos, 0, Lc2, 16)
+factory.addPoint(-R1 * ssin, h5 + R1 * ccos, 0, Lc2, 16)
 factory.addPoint(-e2, 0.0, 0, Lc1, 17)
 
 factory.addPoint(-R2, h1 + h3, 0, Lc2, 18)

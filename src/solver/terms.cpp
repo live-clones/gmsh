@@ -7,6 +7,7 @@
 //   Eric Bechet
 //
 
+#include <iostream>
 #include "terms.h"
 
 void BilinearTermToScalarTerm::get(MElement *ele, int npts, IntPt *GP,
@@ -87,7 +88,6 @@ void IsotropicElasticTerm::get(MElement *ele, int npts, IntPt *GP,
     fullMatrix<double> BT(nbFF, 6);
     m.resize(nbFF, nbFF);
     m.setAll(0.);
-    // std::cout << m.size1() << "  " << m.size2() << std::endl;
     for(int i = 0; i < npts; i++) {
       const double u = GP[i].pt[0];
       const double v = GP[i].pt[1];
@@ -95,8 +95,7 @@ void IsotropicElasticTerm::get(MElement *ele, int npts, IntPt *GP,
       const double weight = GP[i].weight;
       const double detJ = ele->getJacobian(u, v, w, jac);
       std::vector<TensorialTraits<SVector3>::GradType> Grads;
-      BilinearTerm<SVector3, SVector3>::space1.gradf(ele, u, v, w,
-                                                     Grads); // a optimiser ??
+      BilinearTerm<SVector3, SVector3>::space1.gradf(ele, u, v, w, Grads);
       for(int j = 0; j < nbFF; j++) {
         BT(j, 0) = B(0, j) = Grads[j](0, 0);
         BT(j, 1) = B(1, j) = Grads[j](1, 1);
@@ -126,10 +125,8 @@ void IsotropicElasticTerm::get(MElement *ele, int npts, IntPt *GP,
       const double w = GP[i].pt[2];
       const double weight = GP[i].weight;
       const double detJ = ele->getJacobian(u, v, w, jac);
-      std::vector<TensorialTraits<SVector3>::GradType>
-        Grads; // tableau de matrices...
-      std::vector<TensorialTraits<SVector3>::GradType>
-        GradsT; // tableau de matrices...
+      std::vector<TensorialTraits<SVector3>::GradType> Grads;
+      std::vector<TensorialTraits<SVector3>::GradType> GradsT;
       BilinearTerm<SVector3, SVector3>::space1.gradf(ele, u, v, w, Grads);
       BilinearTerm<SVector3, SVector3>::space2.gradf(ele, u, v, w, GradsT);
       for(int j = 0; j < nbFF1; j++) {

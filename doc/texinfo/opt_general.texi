@@ -2,18 +2,18 @@
 
 @ftable @code
 @item General.AxesFormatX
-Number format for X-axis (in standard C form)@*
-Default value: @code{"%.3g"}@*
+Number format for X-axis (in standard C form); use adaptive automatic default if empty@*
+Default value: @code{""}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.AxesFormatY
-Number format for Y-axis (in standard C form)@*
-Default value: @code{"%.3g"}@*
+Number format for Y-axis (in standard C form); use adaptive automatic default if empty@*
+Default value: @code{""}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.AxesFormatZ
-Number format for Z-axis (in standard C form)@*
-Default value: @code{"%.3g"}@*
+Number format for Z-axis (in standard C form); use adaptive automatic default if empty@*
+Default value: @code{""}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.AxesLabelX
@@ -38,12 +38,12 @@ Saved in: @code{General.OptionsFileName}
 
 @item General.BuildInfo
 Gmsh build information (read-only)@*
-Default value: @code{"Version: 5.0.0-git-9445a481a; License: GNU General Public License; Build OS: MacOSARM-sdk; Build date: 20261109; Build host: cg.local; Build options: 64Bit Bamg Blossom BoundaryLayers Cgns Dlopen DomHex Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh ONELAB ONELABMetamodel OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader; FLTK version: 1.5.0; OCC version: 8.1.0; MED version: 6.0.1; Packaged by: geuzaine; Web site: https://gmsh.info; Issue tracker: https://gitlab.onelab.info/gmsh/gmsh/issues"}@*
+Default value: @code{"Version: 5.0.0-git-30c8683ab; License: GNU General Public License; Build OS: MacOSARM-sdk; Build date: 20261203; Build host: mac.user.uliege.priv; Build options: 64Bit Bamg Blossom BoundaryLayers Cgns DiscreteCAD Dlopen DomHex DualMesh Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh NonConformalRefinement ONELAB OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader; FLTK version: 1.5.0; OCC version: 8.0.1; MED version: 6.0.1; Packaged by: geuzaine; Web site: https://gmsh.info; Issue tracker: https://gitlab.onelab.info/gmsh/gmsh/issues"}@*
 Saved in: @code{-}
 
 @item General.BuildOptions
 Gmsh build options (read-only)@*
-Default value: @code{"64Bit Bamg Blossom BoundaryLayers Cgns Dlopen DomHex Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh ONELAB ONELABMetamodel OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader"}@*
+Default value: @code{"64Bit Bamg Blossom BoundaryLayers Cgns DiscreteCAD Dlopen DomHex DualMesh Eigen[contrib] FFmpeg Fltk Gmm[contrib] HierarchicalBasis Hxt Jpeg MathEx[contrib] Med Mesh Metis[contrib] Mmg Mpeg MtMetis[contrib] Netgen Nii2mesh NonConformalRefinement ONELAB OctreeSizeField OpenCASCADE OpenCASCADE-CAF OpenGL OpenMP[Homebrew] OptHom Parser Plugins Png Post QuadMeshingTools QuadTri Solver TetGen/BR TinyXML2[contrib] Voro++[contrib] Zlib tinyobjloader"}@*
 Saved in: @code{-}
 
 @item General.DefaultFileName
@@ -183,7 +183,7 @@ Saved in: @code{General.SessionFileName}
 
 @item General.Version
 Gmsh version (read-only)@*
-Default value: @code{"5.0.0-git-9445a481a"}@*
+Default value: @code{"5.0.0-git-30c8683ab"}@*
 Saved in: @code{-}
 
 @item General.WatchFilePattern
@@ -222,7 +222,7 @@ Default value: @code{0.02}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.Axes
-Axes (0: None, 1: Simple axes, 2: Box, 3: Full grid, 4: Open grid, 5: Ruler)@*
+Axes (0: None "none", 1: Simple axes "simple", 2: Box "box", 3: Full grid "full-grid", 4: Open grid "open-grid", 5: Ruler "ruler")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -317,7 +317,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.BackgroundGradient
-Draw background gradient (0: None, 1: Vertical, 2: Horizontal, 3: Radial)@*
+Draw background gradient (0: None "none", 1: Vertical "vertical", 2: Horizontal "horizontal", 3: Radial "radial")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -537,7 +537,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.ColorScheme
-Color scheme for graphics; System is light or dark as the desktop, and Classic without a GUI (0: Light, 1: Classic, 2: Dark, 3: System)@*
+Color scheme for graphics; System is light or dark as the desktop, and Classic without a GUI (0: Light "light", 1: Classic "classic", 2: Dark "dark", 3: System "system")@*
 Default value: @code{3}@*
 Saved in: @code{General.SessionFileName}
 
@@ -585,6 +585,26 @@ Saved in: @code{General.OptionsFileName}
 Draw bounding boxes@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
+
+@item General.EditorOffsetX
+Horizontal offset (in pixels) of the upper left corner of the editor window, relative to the upper left corner of the graphic window@*
+Default value: @code{150}@*
+Saved in: @code{General.SessionFileName}
+
+@item General.EditorOffsetY
+Vertical offset (in pixels) of the upper left corner of the editor window, relative to the upper left corner of the graphic window@*
+Default value: @code{50}@*
+Saved in: @code{General.SessionFileName}
+
+@item General.EditorHeight
+Height (in pixels) of the editor window (0: 36 times the font size)@*
+Default value: @code{0}@*
+Saved in: @code{General.SessionFileName}
+
+@item General.EditorWidth
+Width (in pixels) of the editor window (0: 48 times the font size)@*
+Default value: @code{0}@*
+Saved in: @code{General.SessionFileName}
 
 @item General.ExpertMode
 Enable expert mode (to disable all the messages meant for inexperienced users)@*
@@ -647,7 +667,7 @@ Default value: @code{150}@*
 Saved in: @code{General.SessionFileName}
 
 @item General.FltkColorScheme
-FLTK user interface color theme; System is light or dark as the desktop (0: Light, 1: Dark, 2: System)@*
+FLTK user interface color theme; System is light or dark as the desktop (0: Light "light", 1: Dark "dark", 2: System "system")@*
 Default value: @code{2}@*
 Saved in: @code{General.SessionFileName}
 
@@ -1006,13 +1026,18 @@ Vertical offset (in pixels) of the upper left corner of the option window, relat
 Default value: @code{100}@*
 Saved in: @code{General.SessionFileName}
 
+@item General.OptionsSingleSection
+Open a single section of the option window at a time@*
+Default value: @code{1}@*
+Saved in: @code{General.SessionFileName}
+
 @item General.OrderIndependentTransparency
 Use order-independent (weighted blended) transparency instead of back-to-front sorting? (shader pipeline only)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.Orthographic
-Projection mode (0: Perspective, 1: Orthographic)@*
+Projection mode (0: Perspective "perspective", 1: Orthographic "orthographic")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -1162,7 +1187,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item General.Shading
-Shading model; the studio shading has soft lighting and a shadow cast by light 0 on a floor normal to the X, Y or Z axis (shader pipeline only) (0: Classic, 1: Studio (X floor), 2: Studio (Y floor), 3: Studio (Z floor))@*
+Shading model; the studio shading has soft lighting and a shadow cast by light 0 on a floor normal to the X, Y or Z axis (shader pipeline only) (0: Classic "classic", 1: Studio (X floor) "studio-x", 2: Studio (Y floor) "studio-y", 3: Studio (Z floor) "studio-z")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -1312,7 +1337,7 @@ Default value: @code{0}@*
 Saved in: @code{-}
 
 @item General.VectorType
-Default vector display type, for normals, etc. (1: Line, 2: Arrow, 3: Pyramid, 4: 3D arrow)@*
+Default vector display type, for normals, etc. (1: Line "line", 2: Arrow "arrow", 3: Pyramid "pyramid", 4: 3D arrow "3d-arrow")@*
 Default value: @code{4}@*
 Saved in: @code{General.OptionsFileName}
 

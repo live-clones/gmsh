@@ -5,8 +5,8 @@
 #include "hxt_message.h"
 #define HXT_PETSC_CHECK(status) HXT_CHECK_MSG(status == 0 ? HXT_STATUS_OK : HXT_STATUS_FAILED, "PETSc error")
 
-#if PETSC_VERSION_MAJOR != 3 || PETSC_VERSION_MINOR < 6
-#error PETSc version >= 3.6 is required
+#if PETSC_VERSION_MAJOR < 3 || (PETSC_VERSION_MAJOR == 3 && PETSC_VERSION_MINOR < 12)
+#error PETSc version >= 3.12 is required
 #endif
 
 
@@ -252,15 +252,9 @@ HXTStatus hxtLinearSystemPETScCreate(HXTLinearSystemPETSc **pSystem, int nElemen
   static int prefixid = 0;
   char prefix[256];
   sprintf(prefix, "hxtsys%i", prefixid++);
-  #if PETSC_VERSION_MINOR < 7
-  HXT_PETSC_CHECK(PetscOptionsPrefixPush(prefix));
-  HXT_PETSC_CHECK(PetscOptionsInsertString(petscOptions));
-  HXT_PETSC_CHECK(PetscOptionsPrefixPop());
-  #else
   HXT_PETSC_CHECK(PetscOptionsPrefixPush(NULL, prefix));
   HXT_PETSC_CHECK(PetscOptionsInsertString(NULL, petscOptions));
   HXT_PETSC_CHECK(PetscOptionsPrefixPop(NULL));
-  #endif
   HXTLinearSystemPETSc *system;
   HXT_CHECK( hxtMalloc(&system, sizeof(HXTLinearSystemPETSc)) );
   *pSystem = system;

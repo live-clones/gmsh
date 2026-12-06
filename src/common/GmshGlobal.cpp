@@ -54,11 +54,12 @@
 #endif
 #endif
 
+#include "GuiListener.h"
 #if defined(HAVE_FLTK)
 #include "FlGui.h"
 #include "graphicWindow.h"
 #include "drawContext.h"
-#include "onelabGroup.h"
+#include "onelabActions.h"
 
 #endif
 
@@ -72,6 +73,8 @@ int GmshInitialize(int argc, char **argv, bool readConfigFiles,
 
 #if defined(HAVE_FLTK)
   RedirectIOToConsole();
+  // the engines that draw text, whether or not the interface runs
+  SetFontEngineMaker(fltkFontEngine);
 #endif
   SetCrashReport(true);
 
@@ -277,7 +280,6 @@ int GmshFinalize()
   }
 #endif
 
-  // delete all models and views
   DeleteAllModelsAndViews();
 
   // clear remaining static data
@@ -396,19 +398,12 @@ int GmshBatch()
       GModel::current()->computeSizeField();
     }
     else if(CTX::instance()->batch == 69) {
-
-      //      void testRelaying();
-      //      testRelaying() ;
-      //
-      //
-
       std::vector<int> tags;
       computeCrossField(GModel::current(), tags);
       GoodbyeMessage();
       CTX::instance()->batch = 0;
       // still a bug in allocation somewhere
       exit(0);
-
     }
 #endif
   }
@@ -444,7 +439,6 @@ int GmshBatch()
 int GmshFLTK(int argc, char **argv)
 {
 #if defined(HAVE_FLTK) && defined(HAVE_POST)
-  // create the GUI
   FlGui::create(argc, argv);
 
   StartupMessage();
@@ -523,7 +517,7 @@ int GmshFLTK(int argc, char **argv)
   }
 
   // launch solver (if requested) and fill onelab tree
-  solver_cb(nullptr, (void *)(intptr_t)CTX::instance()->launchSolverAtStartup);
+  selectSolver(CTX::instance()->launchSolverAtStartup);
 
   // loop
   return FlGui::instance()->run();
@@ -556,7 +550,6 @@ GMSH_API int GmshMainBatch(int argc, char **argv)
 
 GMSH_API int GmshMainFLTK(int argc, char **argv)
 {
-  // Create a new model
   new GModel();
 
   // Hack to generate automatic documentation (before getting

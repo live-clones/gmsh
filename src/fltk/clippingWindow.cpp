@@ -16,8 +16,6 @@
 #include "GModel.h"
 #include "Context.h"
 
-void clip_cb(Fl_Widget *w, void *data) { FlGui::instance()->clipping->show(); }
-
 static void clip_num_cb(Fl_Widget *w, void *data)
 {
   FlGui::instance()->clipping->resetBrowser();
@@ -148,8 +146,9 @@ static void clip_update(bool adjusting)
   // what the user asks for (the context holds what is being drawn with,
   // which differs while a value is chosen)
   int wantCapping = FlGui::instance()->clipping->butt[0]->value();
-  int wantWhole =
-    wantCapping ? 0 : FlGui::instance()->clipping->butt[1]->value();
+  // capping excludes whole element mode
+  if(wantCapping) FlGui::instance()->clipping->butt[1]->value(0);
+  int wantWhole = FlGui::instance()->clipping->butt[1]->value();
   int wantIntersecting = FlGui::instance()->clipping->butt[2]->value();
   int wantOnlyVolume = FlGui::instance()->clipping->butt[3]->value();
 
@@ -180,7 +179,17 @@ static void clip_update(bool adjusting)
                     Fl::event() == FL_DRAG ? clip_drag_cb : clip_settle_cb);
 
   FlGui::instance()->clipping->updateCount();
-  CTX::instance()->drawBBox = adjusting ? 1 : 0;
+  // the bounding box shown while a value is adjusted, then as
+  // General.DrawBoundingBoxes has it
+  static int saved = -1;
+  if(adjusting) {
+    if(saved < 0) saved = CTX::instance()->drawBBox;
+    CTX::instance()->drawBBox = 1;
+  }
+  else if(saved >= 0) {
+    CTX::instance()->drawBBox = saved;
+    saved = -1;
+  }
   drawContext::global()->draw();
 }
 

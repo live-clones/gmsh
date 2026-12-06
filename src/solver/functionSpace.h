@@ -18,14 +18,11 @@
 #include "dofManager.h"
 #include "simpleFunction.h"
 
-// class SVoid{};
 template <class T> struct TensorialTraits {
   typedef T ValType;
   typedef T GradType[3];
   typedef T HessType[3][3];
   typedef T ThirdDevType[3][3][3];
-  /*  typedef SVoid DivType;
-    typedef SVoid CurlType;*/
 };
 
 template <> struct TensorialTraits<double> {
@@ -34,8 +31,6 @@ template <> struct TensorialTraits<double> {
   typedef STensor3 HessType;
   typedef double TensProdType;
   typedef STensor33 ThirdDevType;
-  /*  typedef SVoid DivType;
-    typedef SVoid CurlType;*/
 };
 
 template <> struct TensorialTraits<SVector3> {
@@ -44,18 +39,11 @@ template <> struct TensorialTraits<SVector3> {
   typedef STensor3 HessType;
   typedef STensor3 TensProdType;
   typedef STensor3 ThirdDevType;
-  //  typedef double DivType;
-  //  typedef SVector3 CurlType;
 };
 
 template <> struct TensorialTraits<STensor3> {
   typedef STensor3 ValType;
-  //  typedef STensor3 GradType;
-  //  typedef STensor3 HessType;
-  //  typedef STensor3 TensProdType;
   typedef STensor43 TensProdType;
-  //  typedef double DivType;
-  //  typedef SVector3 CurlType;
 };
 
 class FunctionSpaceBase {
@@ -140,7 +128,7 @@ public:
     vals.resize(curpos + ndofs);
     ele->getShapeFunctions(u, v, w, &(vals[curpos]));
   }
-  // Fonction renvoyant un vecteur contenant le grandient de chaque FF
+  // the gradient of each shape function
   virtual void gradf(MElement *ele, double u, double v, double w,
                      std::vector<GradType> &grads) const
   {
@@ -151,7 +139,7 @@ public:
     double jac[3][3];
     double invjac[3][3];
     ele->getJacobian(u, v, w,
-                     jac); // redondant : on fait cet appel a l'exterieur
+                     jac); // redundant: this call is also made by the caller
     inv3x3(jac, invjac);
     for(int i = 0; i < ndofs; ++i)
       grads.push_back(
@@ -162,14 +150,12 @@ public:
                  invjac[2][0] * gradsuvw[i][0] + invjac[2][1] * gradsuvw[i][1] +
                    invjac[2][2] * gradsuvw[i][2]));
   }
-  // Fonction renvoyant un vecteur contenant le hessien [][] de chaque FF dans
-  // l'espace ISOPARAMETRIQUE
+  // the Hessian of each shape function in the reference (isoparametric) space
   virtual void hessfuvw(MElement *ele, double u, double v, double w,
                         std::vector<HessType> &hess) const
   {
     int ndofs = ele->getNumShapeFunctions();
-    hess.reserve(hess.size() + ndofs); // permet de mettre les composantes
-                                       // suivantes à la suite du vecteur
+    hess.reserve(hess.size() + ndofs); // appended after the existing entries
     double hessuvw[256][3][3];
     ele->getHessShapeFunctions(u, v, w, hessuvw);
     HessType hesst;
@@ -232,7 +218,7 @@ public:
     vals.resize(curpos + ndofs);
     ele->getShapeFunctions(u, v, w, &(vals[curpos]));
   }
-  // Fonction renvoyant un vecteur contenant le grandient de chaque FF
+  // the gradient of each shape function
   virtual void gradf(MElement *ele, double u, double v, double w,
                      std::vector<GradType> &grads) const
   {
@@ -244,7 +230,7 @@ public:
     double jac[3][3];
     double invjac[3][3];
     ele->getJacobian(u, v, w,
-                     jac); // redondant : on fait cet appel a l'exterieur
+                     jac); // redundant: this call is also made by the caller
     inv3x3(jac, invjac);
     for(int i = 0; i < ndofs; ++i)
       grads.push_back(
@@ -255,15 +241,13 @@ public:
                  invjac[2][0] * gradsuvw[i][0] + invjac[2][1] * gradsuvw[i][1] +
                    invjac[2][2] * gradsuvw[i][2]));
   }
-  // Fonction renvoyant un vecteur contenant le hessien [][] de chaque FF dans
-  // l'espace ISOPARAMETRIQUE
+  // the Hessian of each shape function in the reference (isoparametric) space
   virtual void hessfuvw(MElement *ele, double u, double v, double w,
                         std::vector<HessType> &hess) const
   {
     if(ele->getParent()) ele = ele->getParent();
     int ndofs = ele->getNumShapeFunctions();
-    hess.reserve(hess.size() + ndofs); // permet de mettre les composantes
-                                       // suivantes à la suite du vecteur
+    hess.reserve(hess.size() + ndofs); // appended after the existing entries
     double hessuvw[256][3][3];
     ele->getHessShapeFunctions(u, v, w, hessuvw);
     HessType hesst;
@@ -766,7 +750,6 @@ void xFemFunctionSpace<T>::getKeys(MElement *ele, std::vector<Dof> &keys) const
 }
 
 // Filtered function space
-//
 
 template <class T, class F>
 void FilteredFunctionSpace<T, F>::f(MElement *ele, double u, double v, double w,

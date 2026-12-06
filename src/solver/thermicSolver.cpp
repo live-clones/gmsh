@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <iostream>
 #include <string.h>
 #include "GmshConfig.h"
 #include "thermicSolver.h"
@@ -190,8 +191,6 @@ double thermicSolver::computeL2Norm(simpleFunction<double> *sol)
           thermicFields[i].g->begin();
         it != thermicFields[i].g->end(); ++it) {
       MElement *e = *it;
-      // printf("element (%g,%g) (%g,%g)
-      // (%g,%g)\n",e->getVertex(0)->x(),e->getVertex(0)->y(),e->getVertex(1)->x(),e->getVertex(1)->y(),e->getVertex(2)->x(),e->getVertex(2)->y());
       int npts;
       IntPt *GP;
       double jac[3][3];
@@ -209,9 +208,6 @@ double thermicSolver::computeL2Norm(simpleFunction<double> *sol)
         solField.f(e, u, v, w, FEMVALUE);
         double diff = (*sol)(p.x(), p.y(), p.z()) - FEMVALUE;
         val += diff * diff * detJ * weight;
-        // printf("(%g %g) : detJ=%g we=%g FV=%g sol=%g
-        // diff=%g\n",p.x(),p.y(),detJ,weight,FEMVALUE,(*sol)(p.x(), p.y(),
-        // p.z()),diff);
       }
     }
   }
@@ -229,8 +225,6 @@ double thermicSolver::computeLagNorm(int tag, simpleFunction<double> *sol)
           LagrangeMultiplierFields[i].g->begin();
         it != LagrangeMultiplierFields[i].g->end(); ++it) {
       MElement *e = *it;
-      // printf("element (%g,%g)
-      // (%g,%g)\n",e->getVertex(0)->x(),e->getVertex(0)->y(),e->getVertex(1)->x(),e->getVertex(1)->y());
       int npts;
       IntPt *GP;
       double jac[3][3];
@@ -250,9 +244,6 @@ double thermicSolver::computeLagNorm(int tag, simpleFunction<double> *sol)
         val += diff * diff * detJ * weight;
         val2 += (*sol)(p.x(), p.y(), p.z()) * (*sol)(p.x(), p.y(), p.z()) *
                 detJ * weight;
-        // printf("(%g %g) : u,v=(%g,%g) detJ=%g we=%g FV=%g sol=%g
-        // diff=%g\n",p.x(),p.y(),u,v,detJ,weight,FEMVALUE,(*sol)(p.x(), p.y(),
-        // p.z()),diff);
       }
     }
   }
@@ -289,7 +280,7 @@ PView *thermicSolver::buildTemperatureView(const std::string postFileName)
   for(auto it = v.begin(); it != v.end(); ++it) {
     double val;
     MPoint p(*it);
-    Field.f(&p, 0, 0, 0, val); // printf("valv=%g\n",val);
+    Field.f(&p, 0, 0, 0, val);
     std::vector<double> vec;
     vec.push_back(val);
     data[(*it)->getNum()] = vec;
@@ -300,8 +291,7 @@ PView *thermicSolver::buildTemperatureView(const std::string postFileName)
     double uvw[3];
     double xyz[3] = {it->first->x(), it->first->y(), it->first->z()};
     it->second->xyz2uvw(xyz, uvw);
-    Field.f(it->second, uvw[0], uvw[1], uvw[2],
-            val); // printf("valvc=%g\n",val);
+    Field.f(it->second, uvw[0], uvw[1], uvw[2], val);
     std::vector<double> vec;
     vec.push_back(val);
     data[it->first->getNum()] = vec;

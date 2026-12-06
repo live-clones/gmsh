@@ -52,8 +52,12 @@ void findTransfiniteCorners(GFace *gf, std::vector<MVertex *> &corners)
       corners.push_back(gf->meshAttributes.corners[i]->mesh_vertices[0]);
   }
   else {
-    // try to find the corners automatically
-    std::vector<GEdge *> fedges = gf->edges();
+    // try to find the corners automatically (skipping the degenerate curves,
+    // e.g. at the pole of a sphere, as computeEdgeLoops() does: the loop of the
+    // other curves is closed)
+    std::vector<GEdge *> fedges;
+    for(auto ge : gf->edges())
+      if(!ge->degenerate(0)) fedges.push_back(ge);
     GEdgeLoop el(fedges);
     for(auto it = el.begin(); it != el.end(); it++)
       corners.push_back(it->getBeginVertex()->mesh_vertices[0]);
@@ -910,7 +914,6 @@ int MeshTransfiniteSurface(GFace *gf)
                  ((i % 2 == 0 && j % 2 == 1) || (i % 2 == 1 && j % 2 == 0))) ||
                 (gf->meshAttributes.transfiniteArrangement == -2 &&
                  ((i % 2 == 0 && j % 2 == 0) || (i % 2 == 1 && j % 2 == 1)))) {
-          //        else if(rand() % 2 == 0){
           _addTriangle(gf, v1, v2, v3);
           _addTriangle(gf, v3, v4, v1);
         }
@@ -1223,6 +1226,17 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
   Msg::Debug("transfinite automatic: assigning number of points ...");
   std::size_t ne = 0;
   for(std::set<GEdge *> &chord : chords) {
+    // leave alone the chords with a curve already transfinite, i.e. set by
+    // the user
+    bool user = false;
+    for(GEdge *ge : chord)
+      if(ge->meshAttributes.method == MESH_TRANSFINITE) user = true;
+    if(user) {
+      Msg::Debug("- chord with %li edges left alone, already transfinite",
+                 chord.size());
+      continue;
+    }
+
     double avgNbPoints = 0;
     for(GEdge *ge : chord) {
       int n = meshGEdgeTargetNumberOfPoints(ge);
@@ -1241,13 +1255,10 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
       ge->meshAttributes.nbPointsTransfinite = N;
       ge->meshAttributes.typeTransfinite = 1; /* Progression */
       ge->meshAttributes.coeffTransfinite = 1.;
-      if(CTX::instance()->mesh.algo2d == ALGO_2D_QUAD_QUASI_STRUCT) {
-        ge->meshAttributes.typeTransfinite = 4; /* Use size map */
-      }
       ne += 1;
     }
   }
-  Msg::Debug("transfinite automatic: transfinite set on %li edges", ne);
+  Msg::Info("Transfinite constraints set on %li curves", ne);
 
   std::size_t nf = 0;
   for(GFace *gf : faces) {
@@ -1272,6 +1283,6 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
       }
     }
   }
-  Msg::Debug("transfinite automatic: transfinite set on %li faces", nf);
+  Msg::Info("Transfinite constraints set on %li surfaces", nf);
   return true;
 }

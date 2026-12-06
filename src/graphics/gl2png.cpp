@@ -57,7 +57,6 @@ void create_png(FILE *file, PixelBuffer *buffer, int quality)
   int width = buffer->getWidth();
   int numcomp = buffer->getNumComp();
 
-  // png_set_compression_level(png_ptr, 5);
   png_set_IHDR(png_ptr, info_ptr, width, height, 8,
                (numcomp == 3) ? PNG_COLOR_TYPE_RGB : PNG_COLOR_TYPE_RGBA,
                PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_BASE,

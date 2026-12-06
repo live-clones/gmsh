@@ -44,7 +44,6 @@ int createSizeFieldFromExistingMesh(GModel *gm, bool computeCrosses)
 
   std::vector<MTriangle *> triangles;
   for(auto itf = gm->firstFace(); itf != gm->lastFace(); ++itf) {
-    //    quadsToTriangles(gf, minqual);
     if((*itf)->tag() < 100000)
       triangles.insert(triangles.end(), (*itf)->triangles.begin(),
                        (*itf)->triangles.end());

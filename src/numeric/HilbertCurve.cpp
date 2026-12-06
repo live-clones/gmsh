@@ -75,16 +75,14 @@ void HilbertSort::ComputeGrayCode(int n)
       // travel_bit = 2**p, the bit we want to travel.
       travel_bit = e ^ f;
       for(i = 0; i < N; i++) {
-        // // Rotate gc[i] left by (p + 1) % n bits.
+        // Rotate gc[i] left by (p + 1) % n bits.
         k = gc[i] * (travel_bit * 2);
         g = ((k | (k / N)) & mask);
         // Calculate the permuted Gray code by xor with the start point (e).
         transgc[e][d][i] = (g ^ e);
       }
-      //      assert(transgc[e][d][0] == e);
-      //      assert(transgc[e][d][N - 1] == f);
-    } // d
-  } // e
+    }
+  }
 
   // Count the consecutive '1' bits (trailing) on the right.
   tsb1mod3[0] = 0;
@@ -144,7 +142,6 @@ int HilbertSort::Split(MVertex **vertices, int arraysize, int GrayCode0,
       swapvert = vertices[i];
       vertices[i] = vertices[j];
       vertices[j] = swapvert;
-      // Continue patitioning the array;
     } while(true);
   }
   else {
@@ -161,7 +158,6 @@ int HilbertSort::Split(MVertex **vertices, int arraysize, int GrayCode0,
       swapvert = vertices[i];
       vertices[i] = vertices[j];
       vertices[j] = swapvert;
-      // Continue patitioning the array;
     } while(true);
   }
 

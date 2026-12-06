@@ -46,6 +46,7 @@ opt(CGNS_CPEX0045 "Enable high-order CGNS import/export following CPEX0045 (expe
 opt(COVERAGE "Enable code coverage instrumentation (GCC/Clang only)" OFF)
 opt(DISCRETECAD "Enable the discrete CAD modeler" ${DEFAULT})
 opt(DOMHEX "Enable experimental DOMHEX code" ${DEFAULT})
+opt(DUAL_MESH "Enable dual mesh plugin" ${DEFAULT})
 opt(EIGEN "Enable Eigen for linear algebra (instead of Blas/Lapack)" ON)
 opt(FFMPEG "Enable FFmpeg for MP4 movie export" ${DEFAULT})
 opt(FLTK "Enable FLTK graphical user interface (requires mesh/post)" ${DEFAULT})
@@ -68,6 +69,7 @@ opt(MSVC_STATIC_RUNTIME "Enable static Visual C++ runtime" OFF)
 opt(MUMPS "Enable MUMPS sparse direct linear solver" OFF)
 opt(NETGEN "Enable Netgen 3D frontal mesh generator" ${DEFAULT})
 opt(NII2MESH "Enable 3D voxel image to a triangulated mesh" ${DEFAULT})
+opt(NONCONFORMAL_REFINEMENT "Enable non-conformal refinement plugin" ${DEFAULT})
 opt(NUMPY "Enable fullMatrix and numpy array conversion for private API" OFF)
 opt(PETSC4PY "Enable petsc4py wrappers for petsc matrices for private API" OFF)
 opt(OCC "Enable OpenCASCADE CAD kernel" ${DEFAULT})
@@ -76,7 +78,6 @@ opt(OCC_STATIC "Link OpenCASCADE static instead of dynamic libraries (requires E
 opt(OCC_TBB "Add TBB libraries in list of OCC libraries" OFF)
 opt(OCTREE_SIZE_FIELD "Enable the octree-based automatic mesh size field" ${DEFAULT})
 opt(ONELAB "Enable ONELAB solver interface" ${DEFAULT})
-opt(ONELAB_METAMODEL "Enable ONELAB metamodels (experimental)" ${DEFAULT})
 opt(OPENACC "Enable OpenACC" OFF)
 opt(OPENMP "Enable OpenMP" ${DEFAULT})
 opt(OPTHOM "Enable high-order mesh optimization tools" ${DEFAULT})
@@ -98,6 +99,7 @@ opt(SOLVER "Enable built-in finite element solvers (required for reparametrizati
 opt(SYSTEM_CONTRIB "Use system versions of contrib libraries, when possible" OFF)
 opt(TCMALLOC "Enable libtcmalloc (fast malloc that does not release memory)" OFF)
 opt(TESTS "Enable tests" ${DEFAULT})
+opt(GUI_TESTS "Enable the tests of the graphical user interface, which open windows (benchmarks/gui)" OFF)
 opt(TINYOBJLOADER "Enable TibyObjLoader for reading Wavefront files)" ON)
 opt(TINYXML2 "Enable TinyXML2 parser (used by XAO reader)" ${DEFAULT})
 opt(VISUDEV "Enable additional visualization capabilities for development purposes" OFF)
@@ -157,6 +159,11 @@ if(ENABLE_PRIVATE_API)
        src/graphics/*.h
        contrib/HighOrderMeshOptimizer/*.h contrib/MeshOptimizer/*.h
        contrib/MeshQualityOptimizer/*.h)
+  # (not recursive: without the headers of its tests)
+  if(ENABLE_HIERARCHICAL_BASIS)
+    file(GLOB HIERARCHICAL_HEADERS contrib/HierarchicalBasis/*.h)
+    list(APPEND HEADERS ${HIERARCHICAL_HEADERS})
+  endif()
   set(GMSH_PRIVATE_API ${CMAKE_CURRENT_BINARY_DIR}/src/common/GmshConfig.h
       ${CMAKE_CURRENT_BINARY_DIR}/src/common/GmshVersion.h ${HEADERS})
   get_property(IAMCHILD DIRECTORY PROPERTY PARENT_DIRECTORY)
@@ -170,7 +177,7 @@ if(ENABLE_PRIVATE_API)
   endif()
 endif()
 
-set(ONELAB_PY contrib/onelab/python/onelab.py)
+set(ONELAB_PY utils/solvers/python/onelab.py)
 set(GMSH_PY api/gmsh.py)
 set(GMSH_JL api/gmsh.jl)
 
@@ -648,7 +655,10 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/fltk AND ENABLE_FLTK)
     execute_process(COMMAND ${FLTK_CONFIG_SCRIPT} --api-version
                     OUTPUT_VARIABLE FLTK_VERSION)
     string(STRIP "${FLTK_VERSION}" FLTK_VERSION)
-    if(FLTK_VERSION VERSION_LESS "1.4.0")
+    if(NOT FLTK_VERSION)
+      # e.g. a shell script that CMake cannot run on Windows (MSYS2)
+      message(STATUS "Could not run ${FLTK_CONFIG_SCRIPT}: trying FindFLTK")
+    elseif(FLTK_VERSION VERSION_LESS "1.4.0")
       message(FATAL_ERROR "Gmsh requires FLTK 1.4.0 or higher (found FLTK "
         "${FLTK_VERSION}); set ENABLE_FLTK=0 to build without the GUI")
     else()
@@ -709,14 +719,7 @@ endif()
 
 if(ENABLE_ONELAB)
   set_config_option(HAVE_ONELAB "ONELAB")
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/onelab)
-    if(ENABLE_ONELAB_METAMODEL)
-      add_subdirectory(contrib/onelab)
-      include_directories(contrib/onelab)
-      set_config_option(HAVE_ONELAB_METAMODEL "ONELABMetamodel")
-    endif()
-    file(COPY ${ONELAB_PY} DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
-  endif()
+  file(COPY ${ONELAB_PY} DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
 if(ENABLE_BUILD_IOS)
@@ -950,18 +953,24 @@ if(HAVE_MESH)
     set_config_option(HAVE_BOUNDARY_LAYERS "BoundaryLayers")
   endif()
 
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/DualMesh AND ENABLE_DUAL_MESH)
+    add_subdirectory(contrib/DualMesh)
+    include_directories(contrib/DualMesh)
+    set_config_option(HAVE_DUAL_MESH "DualMesh")
+  endif()
+
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/NonConformalRefinement
+     AND ENABLE_NONCONFORMAL_REFINEMENT)
+    add_subdirectory(contrib/NonConformalRefinement)
+    include_directories(contrib/NonConformalRefinement)
+    set_config_option(HAVE_NONCONFORMAL_REFINEMENT "NonConformalRefinement")
+  endif()
+
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/OctreeSizeField
      AND ENABLE_OCTREE_SIZE_FIELD)
     add_subdirectory(contrib/OctreeSizeField)
     include_directories(contrib/OctreeSizeField)
     set_config_option(HAVE_OCTREE_SIZE_FIELD "OctreeSizeField")
-  endif()
-
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/HierarchicalBasis
-     AND ENABLE_HIERARCHICAL_BASIS)
-    add_subdirectory(contrib/HierarchicalBasis)
-    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/contrib/HierarchicalBasis)
-    set_config_option(HAVE_HIERARCHICAL_BASIS "HierarchicalBasis")
   endif()
 
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/domhex AND ENABLE_DOMHEX)
@@ -1066,6 +1075,14 @@ if(HAVE_MESH)
   endif()
 endif()
 
+# (the basis functions only need the mesh elements, not the mesh generators)
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/HierarchicalBasis
+   AND ENABLE_HIERARCHICAL_BASIS)
+  add_subdirectory(contrib/HierarchicalBasis)
+  include_directories(${CMAKE_CURRENT_SOURCE_DIR}/contrib/HierarchicalBasis)
+  set_config_option(HAVE_HIERARCHICAL_BASIS "HierarchicalBasis")
+endif()
+
 if(ENABLE_MED OR ENABLE_CGNS)
   find_package(HDF5)
   if(HDF5_FOUND)
@@ -1149,43 +1166,25 @@ if(HAVE_SOLVER)
       endif()
     endforeach()
     if(PETSC_VARIABLES)
-      # try to find PETSC_CC_INCLUDES for PETSc >= 3.4
+      # the includes (PETSC_CC_INCLUDES)
       string(REGEX MATCH "PETSC_CC_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES
              ${PETSC_VARIABLES})
       if(PETSC_PACKAGES_INCLUDES)
         string(REPLACE "PETSC_CC_INCLUDES = " "" PETSC_PACKAGES_INCLUDES
                ${PETSC_PACKAGES_INCLUDES})
-      else()
-        # try to find PETSC_PACKAGES_INCLUDES in older versions
-        list(APPEND EXTERNAL_INCLUDES ${ENV_PETSC_DIR}/include)
-        list(APPEND EXTERNAL_INCLUDES ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/include)
-        string(REGEX MATCH "PACKAGES_INCLUDES = [^\n\r]*" PETSC_PACKAGES_INCLUDES
-               ${PETSC_VARIABLES})
-        string(REPLACE "PACKAGES_INCLUDES = " "" PETSC_PACKAGES_INCLUDES
-               ${PETSC_PACKAGES_INCLUDES})
+        string(REPLACE "-I" "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+        string(REPLACE " " ";" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
+        foreach(VAR ${PETSC_PACKAGES_INCLUDES})
+          # seem to include unexisting directories (/usr/include/lib64)
+          # check to avoid warnings
+          if(EXISTS ${VAR})
+            list(APPEND EXTERNAL_INCLUDES ${VAR})
+          endif()
+        endforeach()
       endif()
-      if(PETSC_PACKAGES_INCLUDES)
-        if(PETSC_PACKAGES_INCLUDES)
-          string(REPLACE "-I" "" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
-          string(REPLACE " " ";" PETSC_PACKAGES_INCLUDES ${PETSC_PACKAGES_INCLUDES})
-          foreach(VAR ${PETSC_PACKAGES_INCLUDES})
-            # seem to include unexisting directories (/usr/include/lib64)
-            # check to avoid warnings
-            if(EXISTS ${VAR})
-              list(APPEND EXTERNAL_INCLUDES ${VAR})
-            endif()
-          endforeach()
-        endif()
-      endif()
-      # find libraries (<= 3.0)
-      set(PETSC_LIBS_REQUIRED petscksp petscdm petscmat petscvec petsc)
-      find_all_libraries(PETSC_LIBS PETSC_LIBS_REQUIRED
-                         ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib "")
-      # petsc 3.1 creates only one library (libpetsc)
-      if(NOT PETSC_LIBS)
-        find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib
-                     NO_DEFAULT_PATH)
-      endif()
+      # the library (a single one, libpetsc)
+      find_library(PETSC_LIBS petsc PATHS ${ENV_PETSC_DIR}/${ENV_PETSC_ARCH}/lib
+                   NO_DEFAULT_PATH)
       if(PETSC_LIBS)
         set_config_option(HAVE_PETSC "PETSc")
         if(NOT HAVE_BLAS)
@@ -1591,8 +1590,19 @@ endif()
 # don't issue warnings for contributed libraries and for autogenerated files
 check_cxx_compiler_flag("-w" NOWARN)
 if(NOWARN)
-  file(GLOB_RECURSE NOWARN_SRC contrib/*.cpp contrib/*.cc contrib/*.cxx
-       contrib/*.c src/parser/Gmsh.*.cpp)
+  # (not in contrib/webapp, Gmsh's own code, whose build directories hold the
+  # sources of its dependencies: hundreds of thousands of files, 13 s of
+  # globbing)
+  file(GLOB CONTRIB_DIRS LIST_DIRECTORIES true contrib/*)
+  list(REMOVE_ITEM CONTRIB_DIRS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/webapp)
+  file(GLOB NOWARN_SRC src/parser/Gmsh.*.cpp)
+  foreach(DIR ${CONTRIB_DIRS})
+    if(IS_DIRECTORY ${DIR})
+      file(GLOB_RECURSE DIR_SRC ${DIR}/*.cpp ${DIR}/*.cc ${DIR}/*.cxx
+           ${DIR}/*.c)
+      list(APPEND NOWARN_SRC ${DIR_SRC})
+    endif()
+  endforeach()
   set_compile_flags(NOWARN_SRC "-w")
 endif()
 
@@ -1816,7 +1826,9 @@ if(ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
       list(APPEND LINK_LIBRARIES "-Wl,--exclude-libs,ALL")
     endif()
   endif()
-  target_link_libraries(shared ${LINK_LIBRARIES})
+  # private: programs linking to the shared library only need the library
+  # itself, not the libraries it was built with (#3532)
+  target_link_libraries(shared PRIVATE ${LINK_LIBRARIES})
   # plugins loaded from shared libraries link to the shared Gmsh library, which
   # must export what they use (the private API)
   if(ENABLE_PRIVATE_API AND DLFCN_H)
@@ -1887,7 +1899,13 @@ elseif(EMSCRIPTEN)
   # WebAssembly build: the virtual filesystem, and memory limits increased to
   # handle OpenCASCADE models
   set(FLAGS "-sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456")
-  set(FLAGS "${FLAGS} -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=5242880")
+  if(CMAKE_CXX_FLAGS MATCHES "-m64|MEMORY64")
+    # wasm64 (Memory64: -m64, or -sMEMORY64=1, in the compile flags): up to
+    # 16 GB
+    set(FLAGS "${FLAGS} -sMAXIMUM_MEMORY=17179869184 -sSTACK_SIZE=5242880")
+  else()
+    set(FLAGS "${FLAGS} -sMAXIMUM_MEMORY=4294967296 -sSTACK_SIZE=5242880")
+  endif()
   # (all the symbols are exported, as the JavaScript API calls them by name,
   # with the allocation functions of the C library it hands arguments with)
   set(FLAGS "${FLAGS} -sFILESYSTEM=1 -sEXPORT_ALL=1")
@@ -2114,7 +2132,7 @@ if(ENABLE_BUILD_LIB OR ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
   export(EXPORT gmshTargets FILE "${CMAKE_CURRENT_BINARY_DIR}/gmshTargets.cmake")
 endif()
 
-if(ENABLE_ONELAB AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/onelab)
+if(ENABLE_ONELAB)
   install(FILES ${ONELAB_PY} DESTINATION ${GMSH_BIN})
 endif()
 if(ENABLE_BUILD_LIB OR ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
@@ -2374,14 +2392,21 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
   file(GLOB_RECURSE ALLFILES
        tutorials/*.geo examples/*.geo benchmarks/?d/*.geo benchmarks/extrude/*.geo
        benchmarks/occ/*.geo benchmarks/discreteCADModel/*.geo
+       # benchmarks/hexdom/*.geo # fails on windows and macos
        benchmarks/io_msh/polytopes.geo
        benchmarks/io_msh/read_back.geo benchmarks/io_msh/faces.geo
-       benchmarks/io_msh/views.geo
+       benchmarks/io_msh/views.geo benchmarks/io_msh/seam.geo
        benchmarks/io_vtk/*.geo)
   # fails on the CI machines, not understood yet:
   list(FILTER ALLFILES EXCLUDE REGEX "io_vtk/vtu_roundtrip.geo$")
   # calls Mesh 3 explicitly:
   list(FILTER ALLFILES EXCLUDE REGEX "occ/mmg3d_multidomain_bgmesh.geo$")
+  # the self-checking quad cases, which need PACK and its optimizer
+  if(HAVE_QUADMESHINGTOOLS)
+    file(GLOB QUADFILES benchmarks/quads/analytic_*.geo
+         benchmarks/quads/combined_*.geo)
+    list(APPEND ALLFILES ${QUADFILES})
+  endif()
   filter_tests("${ALLFILES}" TESTFILES)
   foreach(TESTFILE ${TESTFILES})
     # use relative path for Cygwin/MinGW (the pure win exe built with the MinGW
@@ -2392,6 +2417,9 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
   # test c++ and c api tutorials with dynamic builds
   if(ENABLE_BUILD_DYNAMIC)
     file(GLOB_RECURSE ALLFILES tutorials/c++/*.cpp tutorials/c/*.c)
+    if(HAVE_OCC AND HAVE_METIS)
+      list(APPEND ALLFILES ${CMAKE_CURRENT_SOURCE_DIR}/examples/api/seam_brep.cpp)
+    endif()
     filter_tests("${ALLFILES}" TESTFILES)
     foreach(TESTFILE ${TESTFILES})
       get_filename_component(TEST ${TESTFILE} NAME)
@@ -2409,25 +2437,92 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
       endif()
       add_test(${TEST} ${TEST} -nopopup)
     endforeach()
+    if(HAVE_OCC AND HAVE_METIS)
+      add_test(seam_brep_partition seam_brep_cpp --partition -nopopup)
+    endif()
+    # the programs written for General.ScriptingLanguages compile (with the
+    # compilers of the build, syntax only); the test calls internal functions,
+    # which the shared library only exports with the private API
+    if(NOT WIN32 AND ENABLE_PRIVATE_API)
+      add_executable(script_programs benchmarks/misc/script_programs.cpp)
+      target_link_libraries(script_programs shared)
+      target_compile_definitions(script_programs PRIVATE
+        TEST_CC="${CMAKE_C_COMPILER}" TEST_CXX="${CMAKE_CXX_COMPILER}"
+        TEST_API_DIR="${CMAKE_CURRENT_SOURCE_DIR}/api")
+      add_test(NAME script_programs COMMAND script_programs)
+      set_tests_properties(script_programs PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
     #if(HAVE_HIERARCHICAL_BASIS AND HAVE_EIGEN)
     #  add_subdirectory(contrib/HierarchicalBasis/tests)
     #endif()
   endif()
-  # enable this once we have worked out the path issues on the build machines
-  if(0 AND ENABLE_BUILD_DYNAMIC)
-    find_package(PythonInterp)
-    if(PYTHONINTERP_FOUND)
-      file(GLOB_RECURSE ALLFILES tutorials/python/*.py examples/api/*.py)
+  # the tests of the graphical user interface (see benchmarks/gui/README.txt),
+  # which open windows: only when asked
+  if(ENABLE_GUI_TESTS AND HAVE_FLTK AND ENABLE_BUILD_DYNAMIC)
+    file(GLOB GUITESTFILES benchmarks/gui/*.cpp)
+    foreach(TESTFILE ${GUITESTFILES})
+      get_filename_component(TEST ${TESTFILE} NAME_WE)
+      set(TEST gui_${TEST})
+      add_executable(${TEST} ${TESTFILE})
+      target_link_libraries(${TEST} shared)
+      add_test(NAME ${TEST} COMMAND ${TEST} -nopopup)
+      set_tests_properties(${TEST} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    endforeach()
+  endif()
+  # test the Python tutorials, examples and tests with dynamic
+  # builds, if a Python interpreter runs on this machine. The Python module is
+  # copied next to the library, where it looks for it first whatever the name
+  # of the build directory; a test is skipped, not failed, when the module
+  # cannot load the library or when a module the test needs is missing (see
+  # utils/misc/ctest_python.py)
+  if(ENABLE_BUILD_DYNAMIC)
+    if(CMAKE_VERSION VERSION_LESS 3.12)
+      find_package(PythonInterp 3)
+      set(PYTHON ${PYTHON_EXECUTABLE})
+    else()
+      find_package(Python3 COMPONENTS Interpreter)
+      set(PYTHON ${Python3_EXECUTABLE})
+    endif()
+    set(PYTHON_FAILED 1)
+    if(PYTHON)
+      execute_process(COMMAND ${PYTHON} -c "import ctypes, runpy"
+                      RESULT_VARIABLE PYTHON_FAILED OUTPUT_QUIET ERROR_QUIET)
+    endif()
+    if(PYTHON_FAILED)
+      message(STATUS "No operational Python interpreter: skipping Python tests")
+    else()
+      configure_file(${CMAKE_CURRENT_SOURCE_DIR}/api/gmsh.py
+                     ${CMAKE_CURRENT_BINARY_DIR}/gmsh.py COPYONLY)
+      file(GLOB ALLFILES tutorials/python/*.py examples/api/*.py
+           benchmarks/misc/*.py benchmarks/occ/*.py benchmarks/step/*.py
+           benchmarks/io_msh/wrong_counts.py
+           benchmarks/extrude/extrude_merged_mesh.py
+           benchmarks/extrude/duplicata_extruded.py
+           benchmarks/extrude/pipe_points.py
+           benchmarks/discreteCADModel/failed_operations.py)
+      # need an external solver:
+      list(FILTER ALLFILES EXCLUDE REGEX "api/onelab_run.*.py$")
+      # writes its file in the source directory:
+      list(FILTER ALLFILES EXCLUDE REGEX "api/step_header_data.py$")
+      # measures speed, and takes a minute on slow machines:
+      list(FILTER ALLFILES EXCLUDE REGEX "api/import_perf.py$")
+      # needs graphics and the path of the executable:
+      list(FILTER ALLFILES EXCLUDE REGEX "misc/tiny_model.py$")
+      # needs a module that is not part of Gmsh:
+      list(FILTER ALLFILES EXCLUDE REGEX "misc/testPyramidalBasis.py$")
+      if(NOT HAVE_MMG)
+        list(FILTER ALLFILES EXCLUDE REGEX "occ/mmg3d_multidomain_bgmesh_check.py$")
+      endif()
       filter_tests("${ALLFILES}" TESTFILES)
       foreach(TESTFILE ${TESTFILES})
         get_filename_component(TEST ${TESTFILE} NAME)
         string(REPLACE "\." "_" TEST ${TEST})
-        add_test(NAME ${TEST} COMMAND ${PYTHON_EXECUTABLE} ${TESTFILE} -nopopup)
-        set_property(TEST ${TEST} APPEND PROPERTY ENVIRONMENT
-                     "PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/api")
-        set_property(TEST ${TEST} APPEND PROPERTY ENVIRONMENT
-                     "LD_LIBRARY_PATH=${CMAKE_CURRENT_BINARY_DIR}")
-        endforeach()
+        add_test(NAME ${TEST} COMMAND ${PYTHON}
+                 ${CMAKE_CURRENT_SOURCE_DIR}/utils/misc/ctest_python.py
+                 ${TESTFILE} -nopopup)
+        set_tests_properties(${TEST} PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
+                             "PYTHONPATH=${CMAKE_CURRENT_BINARY_DIR}")
+      endforeach()
     endif()
   endif()
 endif()

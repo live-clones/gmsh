@@ -5,6 +5,7 @@
 //
 // Contributed by Gilles Marckmann <gilles.marckmann@ec-nantes.fr>
 
+#include <iostream>
 #include <stdio.h>
 #include <algorithm>
 #include "Navigator.h"
@@ -43,8 +44,8 @@ void Navigator::drawIcons()
   gmshColor4ubv((GLubyte *)&CTX::instance()->color.smallAxes);
 
   double scale = l / 100.;
-  glEnable(GL_BLEND);
-  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  gmshBlend(true);
+  gmshBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   glEnable(GL_LINE_SMOOTH);
 
   switch(mode) {
@@ -577,7 +578,7 @@ void Navigator::drawIcons()
   default: break;
   }
 
-  glDisable(GL_BLEND);
+  gmshBlend(false);
   glDisable(GL_LINE_SMOOTH);
   gmshPopMatrix();
 }
@@ -596,8 +597,9 @@ void Navigator::move()
     ctx->camera.lookAtCg();
     reference_speed = 1.5 * frequency * (ctx->camera.Lc) / 100.;
   }
-  // change the plane
+  // look at the centre of gravity (1:1)
   if(pad->toggle(pad->button_map[0])) ctx->camera.lookAtCg();
+  // change the plane: the next axis
   if(pad->toggle(pad->button_map[1])) {
     switch(along) {
     case AXE_X:
@@ -651,11 +653,8 @@ void Navigator::move()
   azimut = -(ax0_cur) * (2. * ctx->camera.aperture * 0.01745329);
   elevation = (ax1_cur) * (2. * ctx->camera.aperture * 0.01745329);
 
-  //========================================================
-
   switch(mode) {
   case PEDESTRIAN:
-    //------------------------------------------
     // accelaration
     if(!pad->button[pad->button_map[4]]) {
       if(pad->axe[pad->axe_map[1]] != 0.) {
@@ -666,11 +665,6 @@ void Navigator::move()
         }
         speed = std::max(speed, (frequency * ctx->camera.Lc / 1000.));
         reference_speed = std::min(speed, (frequency * (ctx->camera.Lc)));
-        /*
-          std::cout<<"acc: "<< acc << std::endl;
-          std::cout<<"lc: "<< ctx->camera.Lc << std::endl;
-          std::cout<<"vitesse: "<< reference_speed << std::endl;
-        */
       }
     }
     lift = -.25 * pad->axe[pad->axe_map[5]] * reference_speed;
@@ -685,12 +679,10 @@ void Navigator::move()
     }
     ctx->camera.move_and_look(speed, lateral, lift, 0., 0., angular_lat, azimut,
                               elevation);
-    //-------------------------------------
 
-    break; // end of mode PESDESTRIAN
+    break;
 
   case DIVER:
-    //-------------------------------------
     // accelaration
     //    pad->affiche();
     if(!pad->button[pad->button_map[4]]) {
@@ -717,14 +709,12 @@ void Navigator::move()
 
     ctx->camera.move_and_look(speed, lateral, lift, angular_fr, angular_up,
                               angular_lat, azimut, elevation);
-    //-------------------------------------
-    break; // end of mode DIVER
+    break;
 
-  case PLANE: break; // end of mode PLANE
+  case PLANE: break;
 
-  case CAR: break; // end of mode CAR
+  case CAR: break;
 
   default: break;
-
-  } // end of switch(mode)
+  }
 }

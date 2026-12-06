@@ -1,3 +1,4 @@
+#include <iostream>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "meshMesquite.h"
@@ -39,10 +40,10 @@ int mesquiteImprove (GRegion *gr){
     }
   }
 
-  // create an ArrayMesh to pass the above mesh into Mesquite 
-  MESQUITE_NS::ArrayMesh mesh (3 , verts.size()/3 , &verts[0],
-			       &fixed[0], tets.size()/4, MESQUITE_NS::TETRAHEDRON, &tets[0]);
-  // 
+  // create an ArrayMesh to pass the above mesh into Mesquite
+  MESQUITE_NS::ArrayMesh mesh(3, verts.size() / 3, &verts[0], &fixed[0],
+                              tets.size() / 4, MESQUITE_NS::TETRAHEDRON,
+                              &tets[0]);
   MESQUITE_NS::MsqError err ;
 
   MESQUITE_NS::ShapeImprover shape_wrapper ;
@@ -100,17 +101,15 @@ int mesquiteImprove (GFace *gf){
 	  fixed.push_back(0);
 	vs.push_back(t->getVertex(i));
 	verts.push_back(t->getVertex(i)->x());
-	verts.push_back(t->getVertex(i)->y());
-	//	verts.push_back(t->getVertex(i)->z());
+    verts.push_back(t->getVertex(i)->y());
       }
       tris.push_back(t->getVertex(i)->getIndex());
     }
   }
 
-  // create an ArrayMesh to pass the above mesh into Mesquite 
-  MESQUITE_NS::ArrayMesh mesh (2 , verts.size()/2 , &verts[0],
-			       &fixed[0], tris.size()/3, MESQUITE_NS::TRIANGLE, &tris[0]);
-  // 
+  // create an ArrayMesh to pass the above mesh into Mesquite
+  MESQUITE_NS::ArrayMesh mesh(2, verts.size() / 2, &verts[0], &fixed[0],
+                              tris.size() / 3, MESQUITE_NS::TRIANGLE, &tris[0]);
   MESQUITE_NS::MsqError err ;
 
 
@@ -143,7 +142,6 @@ int mesquiteImprove (GFace *gf){
 				  err);    
     vs[i]->x() = mesh_vertex.x();
     vs[i]->y() = mesh_vertex.y();
-    //    vs[i]->z() = mesh_vertex.z();
   }
  
   return 0;
