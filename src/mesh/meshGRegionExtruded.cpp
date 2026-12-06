@@ -322,187 +322,47 @@ void meshGRegionExtruded::operator()(GRegion *gr)
   }
 }
 
-static int edgeExists(MVertex *v1, MVertex *v2,
-                      std::set<std::pair<MVertex *, MVertex *> > &edges)
-{
-  std::pair<MVertex *, MVertex *> p(std::min(v1, v2), std::max(v1, v2));
-  return edges.count(p);
-}
-
-static void createEdge(MVertex *v1, MVertex *v2,
-                       std::set<std::pair<MVertex *, MVertex *> > &edges)
-{
-  std::pair<MVertex *, MVertex *> p(std::min(v1, v2), std::max(v1, v2));
-  edges.insert(p);
-}
-
-static void deleteEdge(MVertex *v1, MVertex *v2,
-                       std::set<std::pair<MVertex *, MVertex *> > &edges)
-{
-  std::pair<MVertex *, MVertex *> p(std::min(v1, v2), std::max(v1, v2));
-  edges.erase(p);
-}
-
-// subdivide the 3 lateral faces of each prism
-static void phase1(GRegion *gr, extrudedNodes &pos,
-                   std::set<std::pair<MVertex *, MVertex *>> &edges, int ntry)
+// Split the prisms of a non-recombined extruded region into 3 tetrahedra: the
+// diagonal of each lateral face starts at its bottom node of lowest number,
+// a choice shared by the prisms on both sides of the face, and never cyclic
+// (a cycle would need v0 < v1 < v2 < v0); the diagonals are stored in edges,
+// for the lateral surfaces
+static void splitPrisms(GRegion *gr, extrudedNodes &pos,
+                        std::set<std::pair<MVertex *, MVertex *>> &edges)
 {
   ExtrudeParams *ep = gr->meshAttributes.extrude;
   GFace *from = gr->model()->getFaceByTag(std::abs(ep->geo.Source));
   if(!from) return;
 
-  for(std::size_t i = 0; i < from->triangles.size(); i++) {
-    for(int j = 0; j < ep->mesh.NbLayer; j++) {
-      for(int k = 0; k < ep->mesh.NbElmLayer[j]; k++) {
-        std::vector<MVertex *> v;
-        if(getExtrudedVertices(from->triangles[i], j, k, pos, v) == 6) {
-          if(ntry == 1) {
-            if(!edgeExists(v[0], v[4], edges)) createEdge(v[1], v[3], edges);
-            if(!edgeExists(v[4], v[2], edges)) createEdge(v[1], v[5], edges);
-            if(!edgeExists(v[3], v[2], edges)) createEdge(v[0], v[5], edges);
-          }
-          else {
-            if(v[1]->getNum() < v[0]->getNum())
-              createEdge(v[1], v[3], edges);
-            else
-              createEdge(v[0], v[4], edges);
-            if(v[1]->getNum() < v[2]->getNum())
-              createEdge(v[1], v[5], edges);
-            else
-              createEdge(v[4], v[2], edges);
-            if(v[0]->getNum() < v[2]->getNum())
-              createEdge(v[0], v[5], edges);
-            else
-              createEdge(v[3], v[2], edges);
-          }
-        }
-      }
-    }
-  }
-}
-
-// modify lateral edges to make them "tet-compatible"
-static void phase2(GRegion *gr, extrudedNodes &pos,
-                   std::set<std::pair<MVertex *, MVertex *>> &edges,
-                   std::set<std::pair<MVertex *, MVertex *>> &edges_swap,
-                   int &swap)
-{
-  ExtrudeParams *ep = gr->meshAttributes.extrude;
-  GFace *from = gr->model()->getFaceByTag(std::abs(ep->geo.Source));
-  if(!from) return;
-
-  for(std::size_t i = 0; i < from->triangles.size(); i++) {
-    for(int j = 0; j < ep->mesh.NbLayer; j++) {
-      for(int k = 0; k < ep->mesh.NbElmLayer[j]; k++) {
-        std::vector<MVertex *> v;
-        if(getExtrudedVertices(from->triangles[i], j, k, pos, v) == 6) {
-          if(edgeExists(v[3], v[1], edges) && edgeExists(v[4], v[2], edges) &&
-             edgeExists(v[0], v[5], edges)) {
-            swap++;
-            if(!edgeExists(v[3], v[1], edges_swap)) {
-              deleteEdge(v[3], v[1], edges);
-              createEdge(v[0], v[4], edges);
-              createEdge(v[3], v[1], edges_swap);
-              createEdge(v[0], v[4], edges_swap);
-            }
-            else if(!edgeExists(v[4], v[2], edges_swap)) {
-              deleteEdge(v[4], v[2], edges);
-              createEdge(v[1], v[5], edges);
-              createEdge(v[4], v[2], edges_swap);
-              createEdge(v[1], v[5], edges_swap);
-            }
-            else if(!edgeExists(v[0], v[5], edges_swap)) {
-              deleteEdge(v[0], v[5], edges);
-              createEdge(v[3], v[2], edges);
-              createEdge(v[0], v[5], edges_swap);
-              createEdge(v[3], v[2], edges_swap);
-            }
-          }
-          else if(edgeExists(v[0], v[4], edges) &&
-                  edgeExists(v[1], v[5], edges) &&
-                  edgeExists(v[3], v[2], edges)) {
-            swap++;
-            if(!edgeExists(v[0], v[4], edges_swap)) {
-              deleteEdge(v[0], v[4], edges);
-              createEdge(v[3], v[1], edges);
-              createEdge(v[0], v[4], edges_swap);
-              createEdge(v[3], v[1], edges_swap);
-            }
-            else if(!edgeExists(v[1], v[5], edges_swap)) {
-              deleteEdge(v[1], v[5], edges);
-              createEdge(v[4], v[2], edges);
-              createEdge(v[1], v[5], edges_swap);
-              createEdge(v[4], v[2], edges_swap);
-            }
-            else if(!edgeExists(v[3], v[2], edges_swap)) {
-              deleteEdge(v[3], v[2], edges);
-              createEdge(v[0], v[5], edges);
-              createEdge(v[3], v[2], edges_swap);
-              createEdge(v[0], v[5], edges_swap);
-            }
-          }
-        }
-      }
-    }
-  }
-}
-
-// create tets
-static void phase3(GRegion *gr, extrudedNodes &pos,
-                   std::set<std::pair<MVertex *, MVertex *>> &edges)
-{
-  ExtrudeParams *ep = gr->meshAttributes.extrude;
-  GFace *from = gr->model()->getFaceByTag(std::abs(ep->geo.Source));
-  if(!from) return;
+  // the tetrahedra (nodes 0 1 2 at the bottom, 3 4 5 above them) for the
+  // diagonals 1-3 or 0-4, 1-5 or 4-2, 0-5 or 3-2
+  static const int tets[2][2][2][3][4] = {
+    {{{{0, 1, 2, 4}, {3, 4, 5, 2}, {0, 3, 4, 2}},
+      {{0, 1, 2, 4}, {3, 4, 5, 0}, {0, 2, 4, 5}}},
+     {{{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}}, // (cyclic)
+      {{0, 1, 2, 5}, {3, 4, 5, 0}, {0, 1, 4, 5}}}},
+    {{{{0, 1, 2, 3}, {3, 4, 5, 2}, {1, 3, 4, 2}},
+      {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}}}, // (cyclic)
+     {{{0, 1, 2, 3}, {3, 4, 5, 1}, {3, 1, 5, 2}},
+      {{0, 1, 2, 5}, {3, 4, 5, 1}, {1, 3, 5, 0}}}}};
+  auto edge = [&](MVertex *a, MVertex *b) {
+    edges.insert(std::make_pair(std::min(a, b), std::max(a, b)));
+  };
 
   for(std::size_t i = 0; i < from->triangles.size(); i++) {
     MTriangle *tri = from->triangles[i];
     for(int j = 0; j < ep->mesh.NbLayer; j++) {
       for(int k = 0; k < ep->mesh.NbElmLayer[j]; k++) {
         std::vector<MVertex *> v;
-        if(getExtrudedVertices(tri, j, k, pos, v) == 6) {
-          if(edgeExists(v[3], v[1], edges) && edgeExists(v[4], v[2], edges) &&
-             edgeExists(v[3], v[2], edges)) {
-            createTet(v[0], v[1], v[2], v[3], gr, tri);
-            createTet(v[3], v[4], v[5], v[2], gr, tri);
-            createTet(v[1], v[3], v[4], v[2], gr, tri);
-          }
-          else if(edgeExists(v[3], v[1], edges) &&
-                  edgeExists(v[1], v[5], edges) &&
-                  edgeExists(v[3], v[2], edges)) {
-            createTet(v[0], v[1], v[2], v[3], gr, tri);
-            createTet(v[3], v[4], v[5], v[1], gr, tri);
-            createTet(v[3], v[1], v[5], v[2], gr, tri);
-          }
-          else if(edgeExists(v[3], v[1], edges) &&
-                  edgeExists(v[1], v[5], edges) &&
-                  edgeExists(v[5], v[0], edges)) {
-            createTet(v[0], v[1], v[2], v[5], gr, tri);
-            createTet(v[3], v[4], v[5], v[1], gr, tri);
-            createTet(v[1], v[3], v[5], v[0], gr, tri);
-          }
-          else if(edgeExists(v[4], v[0], edges) &&
-                  edgeExists(v[4], v[2], edges) &&
-                  edgeExists(v[3], v[2], edges)) {
-            createTet(v[0], v[1], v[2], v[4], gr, tri);
-            createTet(v[3], v[4], v[5], v[2], gr, tri);
-            createTet(v[0], v[3], v[4], v[2], gr, tri);
-          }
-          else if(edgeExists(v[4], v[0], edges) &&
-                  edgeExists(v[4], v[2], edges) &&
-                  edgeExists(v[5], v[0], edges)) {
-            createTet(v[0], v[1], v[2], v[4], gr, tri);
-            createTet(v[3], v[4], v[5], v[0], gr, tri);
-            createTet(v[0], v[2], v[4], v[5], gr, tri);
-          }
-          else if(edgeExists(v[4], v[0], edges) &&
-                  edgeExists(v[1], v[5], edges) &&
-                  edgeExists(v[5], v[0], edges)) {
-            createTet(v[0], v[1], v[2], v[5], gr, tri);
-            createTet(v[3], v[4], v[5], v[0], gr, tri);
-            createTet(v[0], v[1], v[4], v[5], gr, tri);
-          }
-        }
+        if(getExtrudedVertices(tri, j, k, pos, v) != 6) continue;
+        bool a = v[1]->getNum() < v[0]->getNum(); // 1-3, else 0-4
+        bool b = v[1]->getNum() < v[2]->getNum(); // 1-5, else 4-2
+        bool c = v[0]->getNum() < v[2]->getNum(); // 0-5, else 3-2
+        a ? edge(v[1], v[3]) : edge(v[0], v[4]);
+        b ? edge(v[1], v[5]) : edge(v[4], v[2]);
+        c ? edge(v[0], v[5]) : edge(v[3], v[2]);
+        for(auto &t : tets[a][b][c])
+          createTet(v[t[0]], v[t[1]], v[t[2]], v[t[3]], gr, tri);
       }
     }
   }
@@ -549,39 +409,8 @@ int SubdivideExtrudedMesh(GModel *m)
   for(std::size_t i = 0; i < regions.size(); i++)
     nodes.emplace_back(regions[i]->meshAttributes.extrude, pos);
 
-  std::set<std::pair<MVertex *, MVertex *> > edges;
-
-  for(int ntry = 1; ntry <= 2; ntry++) {
-    // create edges on lateral sides of "prisms"
-    for(std::size_t i = 0; i < regions.size(); i++)
-      phase1(regions[i], nodes[i], edges, ntry);
-    // swap lateral edges to make them "tet-compatible"
-    int j = 0, swap;
-    std::set<std::pair<MVertex *, MVertex *> > edges_swap;
-    do {
-      swap = 0;
-      for(std::size_t i = 0; i < regions.size(); i++)
-        phase2(regions[i], nodes[i], edges, edges_swap, swap);
-      Msg::Info("Swapping %d", swap);
-      if(j && j == swap) {
-        if(ntry == 1) {
-          Msg::Info("Subdivision failed, trying alternative split");
-          edges.clear();
-          break;
-        }
-        else {
-          Msg::Error(
-            "Unable to subdivide extruded mesh: change surface mesh or "
-            "recombine extrusion instead");
-          return -1;
-        }
-      }
-      j = swap;
-    } while(swap);
-    if(!swap) break;
-  }
-
   // delete volume elements and create tetrahedra instead
+  std::set<std::pair<MVertex *, MVertex *>> edges;
   for(std::size_t i = 0; i < regions.size(); i++) {
     GRegion *gr = regions[i];
     for(std::size_t i = 0; i < gr->tetrahedra.size(); i++)
@@ -594,7 +423,7 @@ int SubdivideExtrudedMesh(GModel *m)
     gr->prisms.clear();
     for(std::size_t i = 0; i < gr->pyramids.size(); i++) delete gr->pyramids[i];
     gr->pyramids.clear();
-    phase3(gr, nodes[i], edges);
+    splitPrisms(gr, nodes[i], edges);
   }
 
   // remesh bounding surfaces, to make them compatible with the volume mesh
