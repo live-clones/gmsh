@@ -1265,6 +1265,8 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
 
   std::size_t nf = 0;
   for(GFace *gf : faces) {
+    // (leave alone the surfaces already transfinite, i.e. set by the user)
+    if(gf->meshAttributes.method == MESH_TRANSFINITE) continue;
     bool transfinite = true;
     std::vector<int> nPoints(4, 0);
     std::size_t count = 0;

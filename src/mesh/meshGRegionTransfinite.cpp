@@ -772,22 +772,34 @@ void MeshSetTransfiniteAutomatic(
     }
   }
 
+  std::set<GRegion *> regions;
+  if(dimTags.empty()) {
+    for(auto it = m->firstRegion(); it != m->lastRegion(); ++it)
+      regions.insert(*it);
+  }
+  for(auto &dt : dimTags) {
+    if(dt.first != 3) continue;
+    GRegion *gr = m->getRegionByTag(dt.second);
+    if(gr) regions.insert(gr);
+  }
+
+  // the entities already transfinite, i.e. set by the user, are left alone
+  std::set<GEntity *> user;
+  for(GFace *gf : faces) {
+    if(gf->meshAttributes.method == MESH_TRANSFINITE) user.insert(gf);
+    for(GEdge *ge : gf->edges())
+      if(ge->meshAttributes.method == MESH_TRANSFINITE) user.insert(ge);
+  }
+  for(GRegion *gr : regions)
+    if(gr->meshAttributes.method == MESH_TRANSFINITE) user.insert(gr);
+
   // the chords, the averaged number of points on each chord and the
   // transfinite attributes of the surfaces; then the 6-sided volumes (balls)
   // whose surfaces are all transfinite
   if(MeshSetTransfiniteFacesAutomatic(faces, cornerAngle, recombine)) {
-    std::set<GRegion *> regions;
-    if(dimTags.empty()) {
-      for(auto it = m->firstRegion(); it != m->lastRegion(); ++it)
-        regions.insert(*it);
-    }
-    for(auto &dt : dimTags) {
-      if(dt.first != 3) continue;
-      GRegion *gr = m->getRegionByTag(dt.second);
-      if(gr) regions.insert(gr);
-    }
     std::size_t nr = 0;
     for(GRegion *gr : regions) {
+      if(user.count(gr)) continue;
       if(gr->faces().size() != 6 || eulerCharacteristic(gr) != 2) continue;
       bool transfinite = true;
       for(GFace *gf : gr->faces()) {
@@ -808,11 +820,11 @@ void MeshSetTransfiniteAutomatic(
     // end of a .geo file)
     GEO_Internals *geo = m->getGEOInternals();
     for(GFace *gf : faces) {
-      if(gf->meshAttributes.method != MESH_TRANSFINITE ||
+      if(user.count(gf) || gf->meshAttributes.method != MESH_TRANSFINITE ||
          gf->getNativeType() != GEntity::GmshModel)
         continue;
       for(GEdge *ge : gf->edges())
-        if(ge->meshAttributes.method == MESH_TRANSFINITE &&
+        if(!user.count(ge) && ge->meshAttributes.method == MESH_TRANSFINITE &&
            ge->getNativeType() == GEntity::GmshModel)
           geo->setTransfiniteLine(ge->tag(),
                                   ge->meshAttributes.nbPointsTransfinite,
@@ -825,7 +837,7 @@ void MeshSetTransfiniteAutomatic(
         geo->setRecombine(2, gf->tag(), gf->meshAttributes.recombineAngle);
     }
     for(GRegion *gr : regions)
-      if(gr->meshAttributes.method == MESH_TRANSFINITE &&
+      if(!user.count(gr) && gr->meshAttributes.method == MESH_TRANSFINITE &&
          gr->getNativeType() == GEntity::GmshModel)
         geo->setTransfiniteVolume(gr->tag(), std::vector<int>());
   }

@@ -343,10 +343,14 @@ namespace {
   bool findSweep(GRegion *r, GFace *s, GFace *t, sweep &sw)
   {
     if(s == t) return false;
+    // (no entities embedded in the volume or its faces: an extruded mesh
+    // cannot have nodes on them)
     if(!r->embeddedFaces().empty() || !r->embeddedEdges().empty() ||
-       !r->embeddedVertices().empty() || !s->embeddedEdges().empty() ||
-       !s->embeddedVertices().empty())
+       !r->embeddedVertices().empty())
       return false;
+    for(auto f : r->faces())
+      if(!f->embeddedEdges().empty() || !f->embeddedVertices().empty())
+        return false;
     auto sv = asSet(s->vertices()), tv = asSet(t->vertices());
     auto se = asSet(s->edges()), te = asSet(t->edges());
     auto re = asSet(r->edges());
@@ -1285,7 +1289,21 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   // are the bottom curves of the other one, or a lateral face of a sweep that
   // is the target of another one, whose source is a lateral face as well (its
   // structured mesh is copied, on the nodes of the target).
-  const bool glue = heights.empty(); // (layers the same both ways)
+  // (links of two sweeps going opposite ways, and lateral faces between them,
+  // get the same mesh only if the layers are the same both ways)
+  bool symmetric = true;
+  {
+    std::vector<int> n = numElements;
+    std::vector<double> h = heights, dh;
+    if(n.empty()) n.push_back(1);
+    if(h.empty())
+      for(std::size_t k = 0; k < n.size(); k++)
+        h.push_back((k + 1.) / n.size());
+    for(std::size_t k = 0; k < h.size(); k++)
+      dh.push_back(h[k] - (k ? h[k - 1] : 0.));
+    for(std::size_t k = 0, l = n.size() - 1; k < n.size(); k++, l--)
+      if(n[k] != n[l] || std::abs(dh[k] - dh[l]) > 1e-12) symmetric = false;
+  }
   auto key = [](GEntity *e) { return std::make_pair(e->dim(), e->tag()); };
   std::map<std::pair<int, int>, std::vector<role>> assigned;
   std::vector<const sweep *> chosen;
@@ -1301,6 +1319,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     int kind = 2;
     int tag = 0;
     const sweep *sw = nullptr;
+    GEntity *from = nullptr; // (the first point of a link)
   };
   using roleMap = std::map<std::pair<int, int>, std::vector<role>>;
   const roleMap *mine = nullptr;
@@ -1335,6 +1354,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     if(x.mode == EXTRUDED_ENTITY && x.source->dim() == 0 && x.simple) {
       o.kind = 1;
       o.sw = x.sw;
+      o.from = x.source;
     }
     return o;
   };
@@ -1343,6 +1363,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   auto sameOrigin = [&](const origin &a, const origin &b, tieList &t) {
     if(a.kind == 0 && b.kind == 0) return a.tag == b.tag;
     if(a.kind == 1 && b.kind == 1) {
+      if(a.from != b.from && !symmetric) return false;
       if(a.sw != b.sw) t.push_back({a.sw, b.sw});
       return true;
     }
@@ -1353,9 +1374,8 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     if(x.mode == KEPT) return false;
     if(y.mode == KEPT) return true;
     if(x == y) return true;
-    if(!glue) return false;
     if(e->dim() == 1) return sameOrigin(originOf(x, 0), originOf(y, 0), t);
-    if(e->dim() != 2 || !recombine) return false;
+    if(e->dim() != 2 || !recombine || !symmetric) return false;
     auto has = [](const role &r, GEntity *c) {
       return std::find(r.sides.begin(), r.sides.end(), c) != r.sides.end();
     };
@@ -1486,14 +1506,18 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     }
   };
   choose(-1, -1);
-  std::size_t total = 0;
-  for(auto &c : cand) total += c.size();
+  // (no other try if all the volumes that can be swept are)
+  std::size_t total = 0, sweepable = 0;
+  for(auto &c : cand) {
+    total += c.size();
+    if(!c.empty()) sweepable++;
+  }
   int bestVolume = -1, bestSweep = -1;
   std::size_t bestCount = chosen.size();
-  if(total <= 200) {
+  if(total <= 200 && bestCount < sweepable) {
     for(std::size_t i = 0; i < regs.size(); i++)
       for(std::size_t c = 0; c < cand[i].size(); c++) {
-        if(bestCount == regs.size()) break;
+        if(bestCount == sweepable) break;
         choose(i, c);
         if(chosen.size() > bestCount) {
           bestCount = chosen.size();
@@ -1501,8 +1525,8 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
           bestSweep = c;
         }
       }
+    choose(bestVolume, bestSweep);
   }
-  choose(bestVolume, bestSweep);
   for(std::size_t i = 0; i < regs.size(); i++) {
     if(done[i] || cand[i].empty()) continue;
     Msg::Info("Volume %d not swept: its sweeps conflict with those of its "
