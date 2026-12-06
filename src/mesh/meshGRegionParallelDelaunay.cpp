@@ -3589,8 +3589,9 @@ namespace pdel3d {
       m.xyz.resize(4 * (first + numKept));
 #pragma omp parallel for schedule(static) num_threads(nthreads)
       for(int i = 0; i < nthreads; i++) {
+        // (data(): a thread without candidates writes at the end of the array)
         std::copy(localPts[i].begin(), localPts[i].end(),
-                  &m.xyz[4 * (first + offset[i])]);
+                  m.xyz.data() + 4 * (first + offset[i]));
         for(std::size_t j = 0; j < localTets[i].size(); j++) {
           toInsert[offset[i] + j] = (vIdx)(first + offset[i] + j);
           hints[offset[i] + j] = localTets[i][j];
