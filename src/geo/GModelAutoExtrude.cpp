@@ -339,355 +339,405 @@ namespace {
     return true;
   }
 
+  // The search for a sweep of volume r from its face s to its face t, in
+  // steps: the links from the vertices of s to t, the fractions of the sweep
+  // at the stations, the lateral faces, their columns from the source up, the
+  // copies of the source curves in the top chains, and the check that all of
+  // s and t is used
+  struct sweepSearch {
+    GRegion *r;
+    GFace *s, *t;
+    sweep &sw;
+    std::set<GVertex *, GEntityPtrLessThan> sv, tv, images;
+    std::set<GEdge *, GEntityPtrLessThan> se, te, other, linkCurves;
+    std::set<GEdge *, GEntityPtrLessThan> sourceUsed, targetUsed;
+    std::map<GVertex *, double, GEntityPtrLessThan> vb; // fraction at vertices
+    std::map<GEdge *, GVertex *, GEntityPtrLessThan> linkOf; // link of curves
+    std::vector<lateralFace> faces;
+
+    sweepSearch(GRegion *r_, GFace *s_, GFace *t_, sweep &sw_)
+      : r(r_), s(s_), t(t_), sw(sw_)
+    {
+    }
+    // the fraction of the sweep at vertex v (-1 if not known)
+    double vertexB(GVertex *v)
+    {
+      auto it = vb.find(v);
+      return (it == vb.end()) ? -1. : it->second;
+    }
+    bool start()
+    {
+      if(s == t) return false;
+      // (no entities embedded in the volume or its faces: an extruded mesh
+      // cannot have nodes on them)
+      if(!r->embeddedFaces().empty() || !r->embeddedEdges().empty() ||
+         !r->embeddedVertices().empty())
+        return false;
+      for(auto f : r->faces())
+        if(!f->embeddedEdges().empty() || !f->embeddedVertices().empty())
+          return false;
+      sv = asSet(s->vertices());
+      tv = asSet(t->vertices());
+      se = asSet(s->edges());
+      te = asSet(t->edges());
+      // the source can have more curves than the target, not fewer
+      if(sv.empty() || se.empty() || sv.size() < tv.size() ||
+         se.size() < te.size())
+        return false;
+      for(auto v : sv)
+        if(tv.count(v)) return false;
+      for(auto e : se)
+        if(te.count(e) || e->degenerate(0)) return false;
+      Msg::Debug("Volume %d: sweep from surface %d to %d?", r->tag(), s->tag(),
+                 t->tag());
+      sw = sweep();
+      sw.region = r;
+      sw.source = s;
+      sw.target = t;
+      for(auto e : asSet(r->edges()))
+        if(!se.count(e) && !te.count(e)) other.insert(e);
+      return true;
+    }
+    bool findLinks()
+    {
+      // the links, through the stations
+      std::set<GVertex *, GEntityPtrLessThan> stationVertices;
+      double minLength = 1e300, maxLength = 0.;
+      for(auto v : sv) {
+        link l;
+        if(!findLink(v, other, sv, tv, l)) {
+          Msg::Debug(" - no link from point %d to the target", v->tag());
+          return false;
+        }
+        if(l.c.curves.empty()) continue;
+        if(!images.insert(l.v.back()).second) return false;
+        for(std::size_t k = 1; k + 1 < l.v.size(); k++)
+          if(!stationVertices.insert(l.v[k]).second) return false;
+        for(auto c : l.c.curves) linkCurves.insert(c);
+        double length = chainLength(l.c);
+        sw.linkLength += length;
+        minLength = std::min(minLength, length);
+        maxLength = std::max(maxLength, length);
+        sw.links[v] = l;
+      }
+      if(sw.links.empty()) return false;
+      sw.linkLength /= sw.links.size();
+      // (nearly collapsed links: not a sweep)
+      if(minLength < 0.01 * maxLength) {
+        Msg::Debug(" - links of lengths from %g to %g", minLength, maxLength);
+        return false;
+      }
+      sw.wedge = minLength < 0.1 * maxLength;
+
+      return true;
+    }
+    bool findStations()
+    {
+      // the fraction of the sweep at the stations: the curves between them
+      // (the sections) join vertices at the same fraction, the mean of their
+      // fractions along their links
+      for(auto v : sv) vb[v] = 0.;
+      for(auto v : tv) vb[v] = 1.;
+      std::map<GVertex *, std::pair<GVertex *, int>, GEntityPtrLessThan> where;
+      for(auto &l : sw.links)
+        for(std::size_t k = 1; k + 1 < l.second.v.size(); k++)
+          where[l.second.v[k]] = {l.first, (int)k};
+      std::map<GVertex *, GVertex *, GEntityPtrLessThan> parent;
+      std::function<GVertex *(GVertex *)> root = [&](GVertex *v) {
+        auto it = parent.find(v);
+        if(it == parent.end() || it->second == v) return v;
+        return it->second = root(it->second);
+      };
+      std::vector<GEdge *> sections;
+      for(auto e : other) {
+        if(linkCurves.count(e)) continue;
+        GVertex *a = e->getBeginVertex(), *b = e->getEndVertex();
+        if(!a || !b) return false;
+        if(sv.count(a) || sv.count(b) || tv.count(a) || tv.count(b)) {
+          Msg::Debug(" - curve %d joins a station to the source or the target",
+                     e->tag());
+          return false;
+        }
+        parent[root(a)] = root(b);
+        sections.push_back(e);
+      }
+      std::map<GVertex *, std::pair<double, int>, GEntityPtrLessThan> mean;
+      for(auto &w : where) {
+        auto &m = mean[root(w.first)];
+        m.first += sw.links[w.second.first].b[w.second.second];
+        m.second++;
+      }
+      for(auto &w : where) {
+        auto &m = mean[root(w.first)];
+        double b = m.first / m.second;
+        sw.links[w.second.first].b[w.second.second] = b;
+        vb[w.first] = b;
+      }
+      // (the inner vertices of the sections, on no link)
+      for(auto e : sections)
+        for(auto v : {e->getBeginVertex(), e->getEndVertex()}) {
+          if(vb.count(v)) continue;
+          auto it = mean.find(root(v));
+          if(it == mean.end()) return false;
+          vb[v] = it->second.first / it->second.second;
+        }
+      for(auto &l : sw.links)
+        for(std::size_t k = 0; k + 1 < l.second.b.size(); k++)
+          if(l.second.b[k + 1] <= l.second.b[k]) return false;
+      for(auto &v : vb)
+        if(v.second > 0. && v.second < 1.) {
+          bool found = false;
+          for(auto x : sw.stations)
+            if(std::abs(x - v.second) < 1e-12) found = true;
+          if(!found) sw.stations.push_back(v.second);
+        }
+      std::sort(sw.stations.begin(), sw.stations.end());
+
+      return true;
+    }
+    bool findLateralFaces()
+    {
+      // the lateral faces: each one between two links (or a seam), from its
+      // bottom chain to its top chain
+      for(auto &l : sw.links)
+        for(auto c : l.second.c.curves) linkOf[c] = l.first;
+      for(auto f : r->faces()) {
+        if(f == s || f == t) continue;
+        lateralFace L;
+        L.face = f;
+        std::set<GVertex *, GEntityPtrLessThan> sides;
+        std::vector<GEdge *> rest;
+        L.b0 = 2.;
+        L.b1 = -1.;
+        for(auto e : asSet(f->edges())) {
+          auto it = linkOf.find(e);
+          if(it == linkOf.end()) {
+            rest.push_back(e);
+            continue;
+          }
+          sides.insert(it->second);
+          for(auto v : {e->getBeginVertex(), e->getEndVertex()}) {
+            L.b0 = std::min(L.b0, vertexB(v));
+            L.b1 = std::max(L.b1, vertexB(v));
+          }
+        }
+        if(sides.empty() || sides.size() > 2 || L.b0 < 0. || L.b1 <= L.b0) {
+          Msg::Debug(" - surface %d is not between two links", f->tag());
+          return false;
+        }
+        std::vector<GEdge *> bottom, top;
+        for(auto e : rest) {
+          double x = vertexB(e->getBeginVertex()),
+                 y = vertexB(e->getEndVertex());
+          if(std::abs(x - L.b0) < 1e-12 && std::abs(y - L.b0) < 1e-12)
+            bottom.push_back(e);
+          else if(std::abs(x - L.b1) < 1e-12 && std::abs(y - L.b1) < 1e-12)
+            top.push_back(e);
+          else {
+            Msg::Debug(" - curve %d of surface %d is neither at its bottom nor "
+                       "at its top",
+                       e->tag(), f->tag());
+            return false;
+          }
+        }
+        if(bottom.empty() || top.empty()) return false;
+        if((L.b0 == 0.) != (se.count(bottom[0]) > 0)) return false;
+        if((L.b1 == 1.) != (te.count(top[0]) > 0)) return false;
+        // the side links must span [b0, b1]
+        std::vector<GVertex *> lv(sides.begin(), sides.end());
+        for(auto l : lv) {
+          const link &k = sw.links[l];
+          auto in = [&](double b) {
+            return b >= L.b0 - 1e-12 && b <= L.b1 + 1e-12;
+          };
+          for(std::size_t i = 0; i < k.c.curves.size(); i++) {
+            bool inFace = false;
+            for(auto e : f->edges())
+              if(e == k.c.curves[i]) inFace = true;
+            if(inFace != (in(k.b[i]) && in(k.b[i + 1]))) return false;
+          }
+        }
+        L.l0 = lv[0];
+        L.l1 = lv.back();
+        faces.push_back(L);
+      }
+
+      return true;
+    }
+    bool stackColumns()
+    {
+      // the columns of faces, from the source upwards: the bottom of a face is
+      // the top of the face below it, and the links of its sides stay the same
+      // (l0 at the start of the chains)
+      std::map<GVertex *, GVertex *, GEntityPtrLessThan> at; // link of a vertex
+      for(auto &l : sw.links)
+        for(auto v : l.second.v) at[v] = l.first;
+      auto vertexAt = [&](GVertex *l, double b) -> GVertex * {
+        const link &k = sw.links[l];
+        for(std::size_t i = 0; i < k.v.size(); i++)
+          if(std::abs(k.b[i] - b) < 1e-12) return k.v[i];
+        return nullptr;
+      };
+      std::vector<bool> done(faces.size(), false);
+      std::vector<int> order;
+      for(std::size_t pass = 0; pass <= sw.stations.size(); pass++) {
+        for(std::size_t i = 0; i < faces.size(); i++) {
+          lateralFace &L = faces[i];
+          if(done[i]) continue;
+          std::vector<GEdge *> bottom, top;
+          for(auto e : asSet(L.face->edges())) {
+            if(linkOf.count(e)) continue;
+            if(std::abs(vertexB(e->getBeginVertex()) - L.b0) < 1e-12)
+              bottom.push_back(e);
+            else
+              top.push_back(e);
+          }
+          if(L.b0 == 0.) {
+            // a face on the source: its chain from the end with the smaller tag
+            auto onSide = [&](GVertex *v) {
+              return v == vertexAt(L.l0, 0.) || v == vertexAt(L.l1, 0.);
+            };
+            if(!findChain(bottom, onSide, nullptr, L.bottom)) return false;
+            L.l0 = at[L.bottom.a];
+            L.l1 = at[L.bottom.b];
+            L.column = order.size();
+          }
+          else {
+            // the face below: its top is this bottom
+            int below = -1;
+            for(auto j : order) {
+              const lateralFace &B = faces[j];
+              if(std::abs(B.b1 - L.b0) > 1e-12) continue;
+              for(auto e : B.top.curves)
+                if(std::find(bottom.begin(), bottom.end(), e) != bottom.end())
+                  below = j;
+            }
+            if(below < 0) continue; // not yet
+            const lateralFace &B = faces[below];
+            if(B.top.curves.size() != bottom.size()) return false;
+            L.bottom = B.top;
+            L.l0 = B.l0;
+            L.l1 = B.l1;
+            L.column = B.column;
+          }
+          auto onSideTop = [&](GVertex *v) {
+            return v == vertexAt(L.l0, L.b1) || v == vertexAt(L.l1, L.b1);
+          };
+          if(!findChain(top, onSideTop, vertexAt(L.l0, L.b1), L.top))
+            return false;
+          // a closed top goes round the way the bottom does
+          if(L.top.a == L.top.b) {
+            SPoint2 s0 = chainUV(L.bottom, L.face, 1e-3);
+            if(chainUV(L.top, L.face, 1. - 1e-3).distance(s0) <
+               chainUV(L.top, L.face, 1e-3).distance(s0))
+              reverseChain(L.top);
+          }
+          done[i] = true;
+          order.push_back(i);
+        }
+      }
+      for(auto d : done)
+        if(!d) {
+          Msg::Debug(" - lateral surfaces not stacked on the source");
+          return false;
+        }
+      sw.lateral.clear();
+      std::map<int, int> index;
+      for(auto i : order) {
+        index[i] = sw.lateral.size();
+        sw.lateral.push_back(faces[i]);
+      }
+      for(auto &L : sw.lateral) L.column = index[order[L.column]];
+      sw.columns.clear();
+      std::map<int, int> columnOf;
+      for(std::size_t i = 0; i < sw.lateral.size(); i++) {
+        lateralFace &L = sw.lateral[i];
+        if(!columnOf.count(L.column)) {
+          columnOf[L.column] = sw.columns.size();
+          sw.columns.push_back({});
+        }
+        sw.columns[columnOf[L.column]].push_back(i);
+      }
+
+      return true;
+    }
+    bool findCopies()
+    {
+      // each inner vertex of a top chain faces an inner vertex of the source
+      // chain of its column, and each top curve copies the source curves
+      // between them
+      const double tol = 1e-6;
+      for(auto &L : sw.lateral) {
+        const chain &src = sw.lateral[L.column].bottom;
+        L.innerImage.assign(src.inner.size(), nullptr);
+        std::vector<std::size_t> cut(1, 0);
+        for(std::size_t j = 0; j < L.top.inner.size(); j++) {
+          double ft = L.top.start[j + 1];
+          std::size_t k = 0;
+          while(k < src.inner.size() && std::abs(src.start[k + 1] - ft) > tol)
+            k++;
+          if(k == src.inner.size()) {
+            Msg::Debug(" - point %d of surface %d faces no point of the "
+                       "source",
+                       L.top.inner[j]->tag(), L.face->tag());
+            return false;
+          }
+          L.innerImage[k] = L.top.inner[j];
+          cut.push_back(k + 1);
+        }
+        cut.push_back(src.curves.size());
+        L.copyOf.clear();
+        for(std::size_t j = 0; j + 1 < cut.size(); j++) {
+          if(cut[j + 1] <= cut[j]) return false;
+          std::vector<int> c;
+          for(std::size_t k = cut[j]; k < cut[j + 1]; k++) c.push_back(k);
+          L.copyOf.push_back(c);
+        }
+        if(L.b0 == 0.)
+          for(auto e : L.bottom.curves)
+            if(!sourceUsed.insert(e).second) return false;
+        if(L.b1 == 1.)
+          for(auto e : L.top.curves)
+            if(!targetUsed.insert(e).second) return false;
+      }
+      for(auto &L : sw.lateral) {
+        double b = chainLength(L.bottom), t = chainLength(L.top);
+        if(std::min(b, t) < 0.01 * std::max(b, t)) {
+          Msg::Debug(" - surface %d of lengths %g and %g at its ends",
+                     L.face->tag(), b, t);
+          return false;
+        }
+        if(std::min(b, t) < 0.1 * std::max(b, t)) sw.wedge = true;
+      }
+      return true;
+    }
+    bool usesAll()
+    {
+      // all the curves and points of s and t are on the lateral faces
+      std::size_t ns = 0, nt = 0;
+      for(auto &L : sw.lateral) {
+        if(L.b0 == 0.) ns += L.bottom.inner.size();
+        if(L.b1 == 1.) nt += L.top.inner.size();
+      }
+      bool ok =
+        sourceUsed.size() == se.size() && targetUsed.size() == te.size() &&
+        ns + sw.links.size() == sv.size() && nt + images.size() == tv.size();
+      if(!ok)
+        Msg::Debug(" - source %zu/%zu curves, %zu+%zu/%zu points; target "
+                   "%zu/%zu curves, %zu+%zu/%zu points",
+                   sourceUsed.size(), se.size(), ns, sw.links.size(), sv.size(),
+                   targetUsed.size(), te.size(), nt, images.size(), tv.size());
+      return ok;
+    }
+  };
+
   // whether region r is a sweep from its face s to its face t
   bool findSweep(GRegion *r, GFace *s, GFace *t, sweep &sw)
   {
-    if(s == t) return false;
-    // (no entities embedded in the volume or its faces: an extruded mesh
-    // cannot have nodes on them)
-    if(!r->embeddedFaces().empty() || !r->embeddedEdges().empty() ||
-       !r->embeddedVertices().empty())
-      return false;
-    for(auto f : r->faces())
-      if(!f->embeddedEdges().empty() || !f->embeddedVertices().empty())
-        return false;
-    auto sv = asSet(s->vertices()), tv = asSet(t->vertices());
-    auto se = asSet(s->edges()), te = asSet(t->edges());
-    auto re = asSet(r->edges());
-    // the source can have more curves than the target, not fewer
-    if(sv.empty() || se.empty() || sv.size() < tv.size() ||
-       se.size() < te.size())
-      return false;
-    for(auto v : sv)
-      if(tv.count(v)) return false;
-    for(auto e : se)
-      if(te.count(e) || e->degenerate(0)) return false;
-    Msg::Debug("Volume %d: sweep from surface %d to %d?", r->tag(), s->tag(),
-               t->tag());
-    sw = sweep();
-    sw.region = r;
-    sw.source = s;
-    sw.target = t;
-    std::set<GEdge *, GEntityPtrLessThan> other;
-    for(auto e : re)
-      if(!se.count(e) && !te.count(e)) other.insert(e);
-
-    // the links, through the stations
-    std::set<GVertex *, GEntityPtrLessThan> images, stationVertices;
-    std::set<GEdge *, GEntityPtrLessThan> linkCurves;
-    double minLength = 1e300, maxLength = 0.;
-    for(auto v : sv) {
-      link l;
-      if(!findLink(v, other, sv, tv, l)) {
-        Msg::Debug(" - no link from point %d to the target", v->tag());
-        return false;
-      }
-      if(l.c.curves.empty()) continue;
-      if(!images.insert(l.v.back()).second) return false;
-      for(std::size_t k = 1; k + 1 < l.v.size(); k++)
-        if(!stationVertices.insert(l.v[k]).second) return false;
-      for(auto c : l.c.curves) linkCurves.insert(c);
-      double length = chainLength(l.c);
-      sw.linkLength += length;
-      minLength = std::min(minLength, length);
-      maxLength = std::max(maxLength, length);
-      sw.links[v] = l;
-    }
-    if(sw.links.empty()) return false;
-    sw.linkLength /= sw.links.size();
-    // (nearly collapsed links: not a sweep)
-    if(minLength < 0.01 * maxLength) {
-      Msg::Debug(" - links of lengths from %g to %g", minLength, maxLength);
-      return false;
-    }
-    sw.wedge = minLength < 0.1 * maxLength;
-
-    // the fraction of the sweep at the stations: the curves between them
-    // (the sections) join vertices at the same fraction, the mean of their
-    // fractions along their links
-    std::map<GVertex *, double, GEntityPtrLessThan> vb;
-    for(auto v : sv) vb[v] = 0.;
-    for(auto v : tv) vb[v] = 1.;
-    std::map<GVertex *, std::pair<GVertex *, int>, GEntityPtrLessThan> where;
-    for(auto &l : sw.links)
-      for(std::size_t k = 1; k + 1 < l.second.v.size(); k++)
-        where[l.second.v[k]] = {l.first, (int)k};
-    std::map<GVertex *, GVertex *, GEntityPtrLessThan> parent;
-    std::function<GVertex *(GVertex *)> root = [&](GVertex *v) {
-      auto it = parent.find(v);
-      if(it == parent.end() || it->second == v) return v;
-      return it->second = root(it->second);
-    };
-    std::vector<GEdge *> sections;
-    for(auto e : other) {
-      if(linkCurves.count(e)) continue;
-      GVertex *a = e->getBeginVertex(), *b = e->getEndVertex();
-      if(!a || !b) return false;
-      if(sv.count(a) || sv.count(b) || tv.count(a) || tv.count(b)) {
-        Msg::Debug(" - curve %d joins a station to the source or the target",
-                   e->tag());
-        return false;
-      }
-      parent[root(a)] = root(b);
-      sections.push_back(e);
-    }
-    std::map<GVertex *, std::pair<double, int>, GEntityPtrLessThan> mean;
-    for(auto &w : where) {
-      auto &m = mean[root(w.first)];
-      m.first += sw.links[w.second.first].b[w.second.second];
-      m.second++;
-    }
-    for(auto &w : where) {
-      auto &m = mean[root(w.first)];
-      double b = m.first / m.second;
-      sw.links[w.second.first].b[w.second.second] = b;
-      vb[w.first] = b;
-    }
-    // (the inner vertices of the sections, on no link)
-    for(auto e : sections)
-      for(auto v : {e->getBeginVertex(), e->getEndVertex()}) {
-        if(vb.count(v)) continue;
-        auto it = mean.find(root(v));
-        if(it == mean.end()) return false;
-        vb[v] = it->second.first / it->second.second;
-      }
-    for(auto &l : sw.links)
-      for(std::size_t k = 0; k + 1 < l.second.b.size(); k++)
-        if(l.second.b[k + 1] <= l.second.b[k]) return false;
-    for(auto &v : vb)
-      if(v.second > 0. && v.second < 1.) {
-        bool found = false;
-        for(auto x : sw.stations)
-          if(std::abs(x - v.second) < 1e-12) found = true;
-        if(!found) sw.stations.push_back(v.second);
-      }
-    std::sort(sw.stations.begin(), sw.stations.end());
-
-    // the lateral faces: each one between two links (or a seam), from its
-    // bottom chain to its top chain
-    std::map<GEdge *, GVertex *, GEntityPtrLessThan> linkOf;
-    for(auto &l : sw.links)
-      for(auto c : l.second.c.curves) linkOf[c] = l.first;
-    auto vertexB = [&](GVertex *v) {
-      auto it = vb.find(v);
-      return (it == vb.end()) ? -1. : it->second;
-    };
-    std::vector<lateralFace> faces;
-    for(auto f : r->faces()) {
-      if(f == s || f == t) continue;
-      lateralFace L;
-      L.face = f;
-      std::set<GVertex *, GEntityPtrLessThan> sides;
-      std::vector<GEdge *> rest;
-      L.b0 = 2.;
-      L.b1 = -1.;
-      for(auto e : asSet(f->edges())) {
-        auto it = linkOf.find(e);
-        if(it == linkOf.end()) {
-          rest.push_back(e);
-          continue;
-        }
-        sides.insert(it->second);
-        for(auto v : {e->getBeginVertex(), e->getEndVertex()}) {
-          L.b0 = std::min(L.b0, vertexB(v));
-          L.b1 = std::max(L.b1, vertexB(v));
-        }
-      }
-      if(sides.empty() || sides.size() > 2 || L.b0 < 0. || L.b1 <= L.b0) {
-        Msg::Debug(" - surface %d is not between two links", f->tag());
-        return false;
-      }
-      std::vector<GEdge *> bottom, top;
-      for(auto e : rest) {
-        double x = vertexB(e->getBeginVertex()), y = vertexB(e->getEndVertex());
-        if(std::abs(x - L.b0) < 1e-12 && std::abs(y - L.b0) < 1e-12)
-          bottom.push_back(e);
-        else if(std::abs(x - L.b1) < 1e-12 && std::abs(y - L.b1) < 1e-12)
-          top.push_back(e);
-        else {
-          Msg::Debug(" - curve %d of surface %d is neither at its bottom nor "
-                     "at its top",
-                     e->tag(), f->tag());
-          return false;
-        }
-      }
-      if(bottom.empty() || top.empty()) return false;
-      if((L.b0 == 0.) != (se.count(bottom[0]) > 0)) return false;
-      if((L.b1 == 1.) != (te.count(top[0]) > 0)) return false;
-      // the side links must span [b0, b1]
-      std::vector<GVertex *> lv(sides.begin(), sides.end());
-      for(auto l : lv) {
-        const link &k = sw.links[l];
-        auto in = [&](double b) {
-          return b >= L.b0 - 1e-12 && b <= L.b1 + 1e-12;
-        };
-        for(std::size_t i = 0; i < k.c.curves.size(); i++) {
-          bool inFace = false;
-          for(auto e : f->edges())
-            if(e == k.c.curves[i]) inFace = true;
-          if(inFace != (in(k.b[i]) && in(k.b[i + 1]))) return false;
-        }
-      }
-      L.l0 = lv[0];
-      L.l1 = lv.back();
-      faces.push_back(L);
-    }
-
-    // the columns of faces, from the source upwards: the bottom of a face is
-    // the top of the face below it, and the links of its sides stay the same
-    // (l0 at the start of the chains)
-    std::map<GVertex *, GVertex *, GEntityPtrLessThan> at; // link of a vertex
-    for(auto &l : sw.links)
-      for(auto v : l.second.v) at[v] = l.first;
-    auto vertexAt = [&](GVertex *l, double b) -> GVertex * {
-      const link &k = sw.links[l];
-      for(std::size_t i = 0; i < k.v.size(); i++)
-        if(std::abs(k.b[i] - b) < 1e-12) return k.v[i];
-      return nullptr;
-    };
-    std::vector<bool> done(faces.size(), false);
-    std::set<GEdge *, GEntityPtrLessThan> sourceUsed, targetUsed;
-    std::vector<int> order;
-    for(std::size_t pass = 0; pass <= sw.stations.size(); pass++) {
-      for(std::size_t i = 0; i < faces.size(); i++) {
-        lateralFace &L = faces[i];
-        if(done[i]) continue;
-        std::vector<GEdge *> bottom, top;
-        for(auto e : asSet(L.face->edges())) {
-          if(linkOf.count(e)) continue;
-          if(std::abs(vertexB(e->getBeginVertex()) - L.b0) < 1e-12)
-            bottom.push_back(e);
-          else
-            top.push_back(e);
-        }
-        if(L.b0 == 0.) {
-          // a face on the source: its chain from the end with the smaller tag
-          auto onSide = [&](GVertex *v) {
-            return v == vertexAt(L.l0, 0.) || v == vertexAt(L.l1, 0.);
-          };
-          if(!findChain(bottom, onSide, nullptr, L.bottom)) return false;
-          L.l0 = at[L.bottom.a];
-          L.l1 = at[L.bottom.b];
-          L.column = order.size();
-        }
-        else {
-          // the face below: its top is this bottom
-          int below = -1;
-          for(auto j : order) {
-            const lateralFace &B = faces[j];
-            if(std::abs(B.b1 - L.b0) > 1e-12) continue;
-            for(auto e : B.top.curves)
-              if(std::find(bottom.begin(), bottom.end(), e) != bottom.end())
-                below = j;
-          }
-          if(below < 0) continue; // not yet
-          const lateralFace &B = faces[below];
-          if(B.top.curves.size() != bottom.size()) return false;
-          L.bottom = B.top;
-          L.l0 = B.l0;
-          L.l1 = B.l1;
-          L.column = B.column;
-        }
-        auto onSideTop = [&](GVertex *v) {
-          return v == vertexAt(L.l0, L.b1) || v == vertexAt(L.l1, L.b1);
-        };
-        if(!findChain(top, onSideTop, vertexAt(L.l0, L.b1), L.top))
-          return false;
-        // a closed top goes round the way the bottom does
-        if(L.top.a == L.top.b) {
-          SPoint2 s0 = chainUV(L.bottom, L.face, 1e-3);
-          if(chainUV(L.top, L.face, 1. - 1e-3).distance(s0) <
-             chainUV(L.top, L.face, 1e-3).distance(s0))
-            reverseChain(L.top);
-        }
-        done[i] = true;
-        order.push_back(i);
-      }
-    }
-    for(auto d : done)
-      if(!d) {
-        Msg::Debug(" - lateral surfaces not stacked on the source");
-        return false;
-      }
-    sw.lateral.clear();
-    std::map<int, int> index;
-    for(auto i : order) {
-      index[i] = sw.lateral.size();
-      sw.lateral.push_back(faces[i]);
-    }
-    for(auto &L : sw.lateral) L.column = index[order[L.column]];
-    sw.columns.clear();
-    std::map<int, int> columnOf;
-    for(std::size_t i = 0; i < sw.lateral.size(); i++) {
-      lateralFace &L = sw.lateral[i];
-      if(!columnOf.count(L.column)) {
-        columnOf[L.column] = sw.columns.size();
-        sw.columns.push_back({});
-      }
-      sw.columns[columnOf[L.column]].push_back(i);
-    }
-
-    // each inner vertex of a top chain faces an inner vertex of the source
-    // chain of its column, and each top curve copies the source curves
-    // between them
-    const double tol = 1e-6;
-    for(auto &L : sw.lateral) {
-      const chain &src = sw.lateral[L.column].bottom;
-      L.innerImage.assign(src.inner.size(), nullptr);
-      std::vector<std::size_t> cut(1, 0);
-      for(std::size_t j = 0; j < L.top.inner.size(); j++) {
-        double ft = L.top.start[j + 1];
-        std::size_t k = 0;
-        while(k < src.inner.size() && std::abs(src.start[k + 1] - ft) > tol)
-          k++;
-        if(k == src.inner.size()) {
-          Msg::Debug(" - point %d of surface %d faces no point of the "
-                     "source",
-                     L.top.inner[j]->tag(), L.face->tag());
-          return false;
-        }
-        L.innerImage[k] = L.top.inner[j];
-        cut.push_back(k + 1);
-      }
-      cut.push_back(src.curves.size());
-      L.copyOf.clear();
-      for(std::size_t j = 0; j + 1 < cut.size(); j++) {
-        if(cut[j + 1] <= cut[j]) return false;
-        std::vector<int> c;
-        for(std::size_t k = cut[j]; k < cut[j + 1]; k++) c.push_back(k);
-        L.copyOf.push_back(c);
-      }
-      if(L.b0 == 0.)
-        for(auto e : L.bottom.curves)
-          if(!sourceUsed.insert(e).second) return false;
-      if(L.b1 == 1.)
-        for(auto e : L.top.curves)
-          if(!targetUsed.insert(e).second) return false;
-    }
-    for(auto &L : sw.lateral) {
-      double b = chainLength(L.bottom), t = chainLength(L.top);
-      if(std::min(b, t) < 0.01 * std::max(b, t)) {
-        Msg::Debug(" - surface %d of lengths %g and %g at its ends",
-                   L.face->tag(), b, t);
-        return false;
-      }
-      if(std::min(b, t) < 0.1 * std::max(b, t)) sw.wedge = true;
-    }
-    // all the curves and points of s and t are on the lateral faces
-    std::size_t ns = 0, nt = 0;
-    for(auto &L : sw.lateral) {
-      if(L.b0 == 0.) ns += L.bottom.inner.size();
-      if(L.b1 == 1.) nt += L.top.inner.size();
-    }
-    bool ok =
-      sourceUsed.size() == se.size() && targetUsed.size() == te.size() &&
-      ns + sw.links.size() == sv.size() && nt + images.size() == tv.size();
-    if(!ok)
-      Msg::Debug(" - source %zu/%zu curves, %zu+%zu/%zu points; target "
-                 "%zu/%zu curves, %zu+%zu/%zu points",
-                 sourceUsed.size(), se.size(), ns, sw.links.size(), sv.size(),
-                 targetUsed.size(), te.size(), nt, images.size(), tv.size());
-    return ok;
+    sweepSearch x(r, s, t, sw);
+    return x.start() && x.findLinks() && x.findStations() &&
+           x.findLateralFaces() && x.stackColumns() && x.findCopies() &&
+           x.usesAll();
   }
 
   // the law of a sweep: where a node of the source is at the fraction b of the
@@ -1314,14 +1364,16 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   std::vector<bool> done(regs.size(), false);
 
   // the origin of the nodes of a curve with role x: a curve (copies), the
-  // layers of a sweep (links), or unique (0, 1, 2; 3 for a cycle of copies)
+  // layers of a sweep (links), or unique (or a cycle of copies)
+  enum originKind { CURVE, LAYERS, UNIQUE, CYCLE };
   struct origin {
-    int kind = 2;
+    originKind kind = UNIQUE;
     int tag = 0;
     const sweep *sw = nullptr;
     GEntity *from = nullptr; // (the first point of a link)
   };
   using roleMap = std::map<std::pair<int, int>, std::vector<role>>;
+  // (the roles of the sweep being tried, seen with those already assigned)
   const roleMap *mine = nullptr;
   auto rolesOf = [&](GEntity *e) {
     std::vector<const role *> r;
@@ -1339,20 +1391,20 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
                                                           int depth) {
     origin o;
     if(depth > 1000) {
-      o.kind = 3;
+      o.kind = CYCLE;
       return o;
     }
     if(x.mode == COPIED_ENTITY && x.chain.empty() && x.source->dim() == 1) {
       auto r = rolesOf(x.source);
       if(r.empty()) {
-        o.kind = 0;
+        o.kind = CURVE;
         o.tag = x.source->tag();
         return o;
       }
       return originOf(*r[0], depth + 1);
     }
     if(x.mode == EXTRUDED_ENTITY && x.source->dim() == 0 && x.simple) {
-      o.kind = 1;
+      o.kind = LAYERS;
       o.sw = x.sw;
       o.from = x.source;
     }
@@ -1361,8 +1413,8 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   // whether two roles of an entity give it the same mesh (with the layers of
   // sweeps to tie)
   auto sameOrigin = [&](const origin &a, const origin &b, tieList &t) {
-    if(a.kind == 0 && b.kind == 0) return a.tag == b.tag;
-    if(a.kind == 1 && b.kind == 1) {
+    if(a.kind == CURVE && b.kind == CURVE) return a.tag == b.tag;
+    if(a.kind == LAYERS && b.kind == LAYERS) {
       if(a.from != b.from && !symmetric) return false;
       if(a.sw != b.sw) t.push_back({a.sw, b.sw});
       return true;
@@ -1455,7 +1507,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
             auto d = rolesOf(e.first);
             origin o;
             if(d.empty()) {
-              o.kind = 0;
+              o.kind = CURVE;
               o.tag = e.first->tag();
             }
             else
@@ -1465,7 +1517,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
           for(auto &e : r) {
             // (no cycle of copies)
             if(e.second.mode == COPIED_ENTITY && e.first->dim() == 1 &&
-               originOf(e.second, 0).kind == 3)
+               originOf(e.second, 0).kind == CYCLE)
               ok = false;
             auto it = assigned.find(key(e.first));
             if(it == assigned.end()) {
