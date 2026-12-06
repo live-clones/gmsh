@@ -193,6 +193,16 @@ static void syncCAD(bool geo = true)
 
 // the QuadTri structured/unstructured coupling was removed in Gmsh 5: the
 // default 3D mesh algorithm makes the interface conformal with pyramids
+// the result of an extrusion, in the list of its input shapes
+static List_T *extrudeOutput(bool r, List_T *shapes,
+                             const std::vector<std::pair<int, int> > &out)
+{
+  if(!r) yymsg(0, "Could not extrude shapes");
+  List_Reset(shapes);
+  VectorOfPairs2ListOfShapes(out, shapes);
+  return shapes;
+}
+
 static void quadTriIgnored()
 {
   static bool done = false;
@@ -287,7 +297,7 @@ static int surfaceSphereCenter(List_T *constraints)
 %type <v> VExpr VExpr_Single CircleOptions TransfiniteType ExtrudeUsing
 %type <i> NumericAffectation NumericIncrement BooleanOperator BooleanOption
 %type <i> PhysicalId_per_dim_entity GeoEntity GeoEntity123 GeoEntity12 GeoEntity012
-%type <i> TransfiniteArrangement RecombineAngle
+%type <i> TransfiniteArrangement RecombineAngle OptExtrudeParameters
 %type <i> Append AppendOrNot
 %type <u> ColorExpr
 %type <c> StringExpr StringExprVar SendToFile HomologyCommand
@@ -3717,114 +3727,57 @@ Loop :
 //  E X T R U D E
 
 Extrude :
-    tExtrude VExpr '{' ListOfShapes '}'
-    {
-      std::vector<std::pair<int, int> > inDimTags, outDimTags;
-      ListOfShapes2VectorOfPairs($4, inDimTags);
-      bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
-        r = GModel::current()->getOCCInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags);
-      }
-      else{
-        r = GModel::current()->getGEOInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags);
-      }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $4;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
-    }
-  | tExtrude '{' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes '}'
-    {
-      std::vector<std::pair<int, int> > inDimTags, outDimTags;
-      ListOfShapes2VectorOfPairs($10, inDimTags);
-      bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
-        r = GModel::current()->getOCCInternals()->revolve
-          (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags);
-      }
-      else{
-        r = GModel::current()->getGEOInternals()->revolve
-          (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags);
-      }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $10;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
-    }
-  | tExtrude '{' VExpr ',' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes '}'
-    {
-      std::vector<std::pair<int, int> > inDimTags, outDimTags;
-      ListOfShapes2VectorOfPairs($12, inDimTags);
-      bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
-        yymsg(0, "Twisting extrude not available with OpenCASCADE geometry kernel");
-      }
-      else{
-        r = GModel::current()->getGEOInternals()->twist
-          (inDimTags, $7[0], $7[1], $7[2], $3[0], $3[1], $3[2], $5[0], $5[1], $5[2],
-           $9, outDimTags);
-      }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $12;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
-    }
-  | tExtrude VExpr '{' ListOfShapes
+    tExtrude VExpr '{' ListOfShapes
     {
       extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
     }
-                       ExtrudeParameters '}'
+                       OptExtrudeParameters '}'
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($4, inDimTags);
+      ExtrudeParams *e = $6 ? &extr : nullptr;
       bool r = true;
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         r = GModel::current()->getOCCInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags, &extr);
+          (inDimTags, $2[0], $2[1], $2[2], outDimTags, e);
       }
       else{
         r = GModel::current()->getGEOInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags, &extr);
+          (inDimTags, $2[0], $2[1], $2[2], outDimTags, e);
       }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $4;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
+      $$ = extrudeOutput(r, $4, outDimTags);
     }
   | tExtrude '{' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
-      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
+      extr = ExtrudeParams();
     }
-                                                   ExtrudeParameters '}'
+                                                   OptExtrudeParameters '}'
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($10, inDimTags);
+      ExtrudeParams *e = $12 ? &extr : nullptr;
       bool r = true;
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         r = GModel::current()->getOCCInternals()->revolve
           (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags,
-           &extr);
+           e);
       }
       else{
         r = GModel::current()->getGEOInternals()->revolve
           (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags,
-           &extr);
+           e);
       }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $10;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
+      $$ = extrudeOutput(r, $10, outDimTags);
     }
   | tExtrude '{' VExpr ',' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
-      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
+      extr = ExtrudeParams();
     }
-                                                             ExtrudeParameters '}'
+                                                             OptExtrudeParameters '}'
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($12, inDimTags);
+      ExtrudeParams *e = $14 ? &extr : nullptr;
       bool r = true;
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         yymsg(0, "Twisting extrude not available with OpenCASCADE geometry kernel");
@@ -3832,12 +3785,9 @@ Extrude :
       else{
         r = GModel::current()->getGEOInternals()->twist
           (inDimTags, $7[0], $7[1], $7[2], $3[0], $3[1], $3[2], $5[0], $5[1], $5[2],
-           $9,  outDimTags, &extr);
+           $9, outDimTags, e);
       }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $12;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
+      $$ = extrudeOutput(r, $12, outDimTags);
     }
   | tExtrude '{' ListOfShapes
     {
@@ -4044,6 +3994,16 @@ ExtrudeParameters :
     }
   | ExtrudeParameters ExtrudeParameter
     {
+    }
+;
+
+OptExtrudeParameters :
+    {
+      $$ = 0;
+    }
+  | ExtrudeParameters
+    {
+      $$ = 1;
     }
 ;
 
