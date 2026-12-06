@@ -846,28 +846,29 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
     N = std::max(filterMinimumN, (int)(a + 1.99));
   }
 
-  // force odd number of points if blossom is used for recombination
-  // only do it if recombination method is 2 (simple full quad) or 4
-  // bipartite labelling
-
+  // an odd number of points (an even number of segments) on the curves of
+  // the surfaces to recombine, with two different rules: with RecombineAll
+  // only for the full-quad algorithms 2 and 4 (with increaseN), for the
+  // surfaces asked to be recombined with any algorithm (Blossom included).
+  // The two cannot be merged without changing meshes: the first rule for
+  // Recombine Surface breaks recombined extrusions and Blossom on some models,
+  // the second for RecombineAll can leave Blossom more triangles
+  int algo = CTX::instance()->mesh.algoRecombine;
+  bool fullQuad = (algo == 2 || algo == 4);
   if((ge->meshAttributes.method != MESH_TRANSFINITE ||
       CTX::instance()->mesh.flexibleTransfinite) &&
-     CTX::instance()->mesh.algoRecombine != 0) {
-    std::vector<GFace *> const &faces = ge->faces();
+     algo != 0) {
     if(CTX::instance()->mesh.recombineAll) {
-      if(CTX::instance()->mesh.algoRecombine == 2 ||
-         CTX::instance()->mesh.algoRecombine == 4){
-	if(N % 2 == 0) N++;
-      	N = increaseN(N);
+      if(fullQuad) {
+        if(N % 2 == 0) N++;
+        N = increaseN(N);
       }
     }
     else {
-      for(auto it = faces.begin(); it != faces.end(); it++) {
-        if((*it)->meshAttributes.recombine) {
-          if(CTX::instance()->mesh.algoRecombine == 2 ||
-             CTX::instance()->mesh.algoRecombine == 4)
-            N = increaseN(N);
-            if(N % 2 == 0) N++;
+      for(GFace *gf : ge->faces()) {
+        if(gf->meshAttributes.recombine) {
+          if(fullQuad) N = increaseN(N);
+          if(N % 2 == 0) N++;
           break;
         }
       }
