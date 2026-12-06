@@ -2633,13 +2633,29 @@ void Scaffold::untangle()
 void Scaffold::transfer()
 {
   long scaffold = 0;
-  for(Node &v : _v) {
-    if(!v.alive || v.mv) continue;
+  // (a node removed from M that a triangle still has, taken for inside the
+  // cavity of an insertion while the mesh touching itself there gave it a
+  // triangle outside it too, is given its mesh node as well: none, the mesh
+  // of the surface crashed, a mid-surface of trim_strip_001; 6 December
+  // 2026)
+  std::vector<char> used(_v.size(), 0);
+  for(const Tri &t : _t)
+    if(t.alive)
+      for(int k = 0; k < 3; k++) used[t.v[k]] = 1;
+  long removed = 0;
+  for(std::size_t i = 0; i < _v.size(); i++) {
+    Node &v = _v[i];
+    if((!v.alive && !used[i]) || v.mv) continue;
+    if(!v.alive) removed++;
     scaffold += v.scaffold;
     const SPoint2 uv = uvAt(v.at);
     v.mv = new MFaceVertex(v.x[0], v.x[1], v.x[2], _gf, uv.x(), uv.y());
     _gf->mesh_vertices.push_back(v.mv);
   }
+  if(removed)
+    Msg::Warning("Surface %d: %ld nodes removed from its mesh still in some "
+                 "of its triangles, kept",
+                 _gf->tag(), removed);
   // the triangles on the same three mesh nodes (two nodes of M can be the
   // same mesh node, along a seam): if none of their edges has exactly one
   // other triangle (a pillow on the surface, each edge with the two triangles
