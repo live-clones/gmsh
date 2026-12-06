@@ -320,9 +320,16 @@ findBoundaryOfOverlapEntities<2>(const OverlapCollection<2> &overlaps);
 template OverlapBoundariesMesh<3>
 findBoundaryOfOverlapEntities<3>(const OverlapCollection<3> &overlaps);
 
+// A facet is in two partition entities when the partitions cut an internal
+// interface: on the interface, between elements of different partitions, it is
+// both in a piece of the interface (with the partition of the facet element
+// only) and in a partition boundary (with the partitions on both sides). The
+// piece of the interface is kept in the dict, and the partition boundary in
+// "shared".
 template <int dim>
 static BoundaryToPartitionEntity<dim>
-buildBoundaryElementToEntityDict(GModel *const model)
+buildBoundaryElementToEntityDict(GModel *const model,
+                                 BoundaryToPartitionEntity<dim> &shared)
 {
   BoundaryToPartitionEntity<dim> boundaryToEntity;
   static_assert(dim == 2 || dim == 3, "Only dim=2 and dim=3 are supported.");
@@ -332,7 +339,7 @@ buildBoundaryElementToEntityDict(GModel *const model)
   // In 2D, build a MEdge -> PartitionEdge dict
   // In 3D, build a MFace -> PartitionFace dict
   // We iterate over all partition entities and their elements and build the
-  // dict. Keys should be unique.
+  // dict.
   auto processEntity = [&](auto *entity) {
     auto partitionEntity = dynamic_cast<BEntity *>(entity);
     if(!partitionEntity) return;
@@ -342,10 +349,18 @@ buildBoundaryElementToEntityDict(GModel *const model)
       MElement *element = partitionEntity->getMeshElement(i);
 
       auto addBoundary = [&](const auto &boundary) {
-        // try_emplace returns {iterator, bool inserted}
-        if(!boundaryToEntity.try_emplace(boundary, partitionEntity).second) {
+        auto [it, inserted] =
+          boundaryToEntity.try_emplace(boundary, partitionEntity);
+        if(inserted) return;
+        // already in another entity: the piece of the interface goes in the
+        // dict, the partition boundary in "shared"
+        BEntity *other = partitionEntity;
+        if(other->getParentEntity()->dim() == dim - 1)
+          std::swap(it->second, other);
+        if(it->second->getParentEntity()->dim() != dim - 1 ||
+           other->getParentEntity()->dim() != dim ||
+           !shared.try_emplace(boundary, other).second)
           Msg::Error("Boundary object already has an associated entity.");
-        }
       };
 
       if constexpr(dim == 2) {
@@ -370,9 +385,11 @@ buildBoundaryElementToEntityDict(GModel *const model)
 }
 
 template BoundaryToPartitionEntity<2>
-buildBoundaryElementToEntityDict<2>(GModel *const model);
+buildBoundaryElementToEntityDict<2>(GModel *const model,
+                                    BoundaryToPartitionEntity<2> &shared);
 template BoundaryToPartitionEntity<3>
-buildBoundaryElementToEntityDict<3>(GModel *const model);
+buildBoundaryElementToEntityDict<3>(GModel *const model,
+                                    BoundaryToPartitionEntity<3> &shared);
 
 // Helper to create a high-order line element from an edge and its parent
 // element
@@ -483,7 +500,19 @@ void overlapBuildBoundaries(GModel *const model, OverlapManager &mgr,
                             const OverlapCollection<dim> &overlaps)
 {
   // Is this MEdge/MFace on an existing partitionEdge/Face ?
-  auto boundaryToEntity = buildBoundaryElementToEntityDict<dim>(model);
+  BoundaryToPartitionEntity<dim> shared;
+  auto boundaryToEntity = buildBoundaryElementToEntityDict<dim>(model, shared);
+  // The partitions of the entity of a facet, and of the partition boundary it
+  // is also in, if any
+  auto partitionsOf = [&shared](const auto &melement, GEntity *entity) {
+    auto parts = getEntityPartition(entity);
+    auto it = shared.find(melement);
+    if(it != shared.end()) {
+      auto more = getEntityPartition(it->second);
+      parts.insert(parts.end(), more.begin(), more.end());
+    }
+    return parts;
+  };
   // What is the map of MEdge/MFace -> parent element of the overlap for each
   // **parent** entity ? It's a vector per partition, then the entry is a dict
   // Entity -> (boundary -> parentElement)
@@ -551,7 +580,7 @@ void overlapBuildBoundaries(GModel *const model, OverlapManager &mgr,
               // Skip glue facets: if the facet's partition entity belongs to
               // the current partition, the patch attaches to its own subdomain
               // here (same guard as the inter-partition branch below)
-              auto parts = getEntityPartition(partitionEntity);
+              auto parts = partitionsOf(melement, partitionEntity);
               if(std::find(parts.begin(), parts.end(), partition) ==
                  parts.end()) {
                 boundariesOnInterface[parentEntity][melement] = parentElement;
@@ -566,7 +595,7 @@ void overlapBuildBoundaries(GModel *const model, OverlapManager &mgr,
             // subdomains are the current partition, add to inner boundary
             // (which will lead to a duplicate element) On small partitions it's
             // an edge case but this is actually critical.
-            auto parts = getEntityPartition(partitionEntity);
+            auto parts = partitionsOf(melement, partitionEntity);
             if(std::find(parts.begin(), parts.end(), partition) ==
                parts.end()) {
               innerboundaryMap[melement] = parentElement;
