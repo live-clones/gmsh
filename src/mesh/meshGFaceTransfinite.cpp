@@ -301,6 +301,15 @@ int MeshTransfiniteSurface(GFace *gf)
     return 0;
   }
 
+  for(auto c : corners) {
+    if(std::find(d_vertices.begin(), d_vertices.end(), c) == d_vertices.end()) {
+      Msg::Error("Corner point %d of transfinite surface %d is not on its "
+                 "boundary",
+                 c->onWhat() ? c->onWhat()->tag() : 0, gf->tag());
+      return 0;
+    }
+  }
+
   // create a list of all boundary vertices, starting at the first
   // transfinite corner
   std::vector<MVertex *> m_vertices;

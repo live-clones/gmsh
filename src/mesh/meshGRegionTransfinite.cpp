@@ -22,6 +22,7 @@
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
 #include "MPrism.h"
+#include "MFace.h"
 #include "Context.h"
 
 /*
@@ -260,6 +261,30 @@ void findTransfiniteCorners(GRegion *gr, std::vector<MVertex *> &corners)
   }
 }
 
+// The elements of a transfinite volume are split along fixed diagonals, which
+// need not be those of the triangles of its surfaces (they depend on the
+// arrangement of each surface): warn about the surfaces whose elements are not
+// faces of the volume elements
+static void checkBoundary(GRegion *gr)
+{
+  std::set<MFace, MFaceLessThan> faces;
+  for(std::size_t i = 0; i < gr->getNumMeshElements(); i++) {
+    MElement *e = gr->getMeshElement(i);
+    for(int j = 0; j < e->getNumFaces(); j++) faces.insert(e->getFace(j));
+  }
+  for(GFace *gf : gr->faces()) {
+    for(std::size_t i = 0; i < gf->getNumMeshElements(); i++) {
+      MElement *e = gf->getMeshElement(i);
+      if(!faces.count(e->getFace(0))) {
+        Msg::Warning("Transfinite volume %d does not match the mesh of surface "
+                     "%d: change its arrangement, or recombine it",
+                     gr->tag(), gf->tag());
+        break;
+      }
+    }
+  }
+}
+
 int MeshTransfiniteVolume(GRegion *gr)
 {
   if(gr->meshAttributes.method != MESH_TRANSFINITE) return 0;
@@ -342,6 +367,15 @@ int MeshTransfiniteVolume(GRegion *gr)
 
   // create points using transfinite interpolation
 
+  // the triangular faces of a 5-face volume meshed with the 3-sided surface
+  // algorithm (Mesh.TransfiniteTri) only have nodes (i, j) with j < i, the
+  // node (i, i) of the slanted side standing for all j >= i
+  bool tri = false;
+  for(int f = 0; f < 6; f++)
+    if(faces.size() == 5 && orientedFaces[f].getSurface() &&
+       orientedFaces[f].getSurface()->meshAttributes.transfinite3)
+      tri = true;
+
   MVertex *const sv[8] = {orientedFaces[4].getVertex(0, 0),
                           orientedFaces[4].getVertex(N_i - 1, 0),
                           orientedFaces[4].getVertex(N_i - 1, N_j - 1),
@@ -390,7 +424,9 @@ int MeshTransfiniteVolume(GRegion *gr)
         // (the degenerate face of a 5-face volume is the edge s0 s4)
         f[3] = (corners.size() == 8) ? orientedFaces[3].getVertex(j, k) : c[8];
 
-        if(i && j && k && i != N_i - 1 && j != N_j - 1 && k != N_k - 1) {
+        if(tri && j >= i && i && k && k != N_k - 1 && i != N_i - 1)
+          tab[i][j][k] = f[2]; // (on the slanted lateral face)
+        else if(i && j && k && i != N_i - 1 && j != N_j - 1 && k != N_k - 1) {
           MVertex *newv = transfiniteHex(gr, f, c, sv, u, v, w);
           gr->mesh_vertices.push_back(newv);
           tab[i][j][k] = newv;
@@ -475,11 +511,6 @@ int MeshTransfiniteVolume(GRegion *gr)
   else {
     // the first column of cells (i = 0, or on the diagonal i = j with the
     // 3-sided surface algorithm), whose nodes s0 and s4 are degenerate
-    bool tri = false;
-    for(int f = 0; f < 6; f++)
-      if(orientedFaces[f].getSurface() &&
-         orientedFaces[f].getSurface()->meshAttributes.transfinite3)
-        tri = true;
     if(!tri) {
       if(all || sides) {
         first = &prism4;
@@ -491,9 +522,26 @@ int MeshTransfiniteVolume(GRegion *gr)
       }
     }
     else {
-      if(r[0] && r[1] && r[2]) {
+      // (recombined, the triangular faces have quadrangles away from their
+      // slanted side only with the Right arrangement)
+      auto right = [&](int f) {
+        return orientedFaces[f]
+                 .getSurface()
+                 ->meshAttributes.transfiniteArrangement == 1;
+      };
+      if(r[0] && r[1] && r[2] && !r[4] && !r[5]) {
         first = &prism4;
         p = &prisms34;
+      }
+      else if(r[0] && r[1] && r[2] && r[4] && r[5]) {
+        if(!right(4) || !right(5)) {
+          Msg::Error("Transfinite volume %d: its recombined 3-sided surfaces "
+                     "need the Right arrangement",
+                     gr->tag());
+          return 0;
+        }
+        first = &prism4;
+        p = &hex;
       }
       else if(none) {
         first = &tets3b;
@@ -506,6 +554,7 @@ int MeshTransfiniteVolume(GRegion *gr)
       for(int i = 1; i < N_i - 1; i++)
         for(int j = 0; j < i; j++)
           for(int k = 0; k < N_k - 1; k++) addCell(*p, i, j, k);
+      checkBoundary(gr);
       return 1;
     }
   }
@@ -517,7 +566,7 @@ int MeshTransfiniteVolume(GRegion *gr)
   for(int i = 0; i < N_i - 1; i++)
     for(int j = 0; j < N_j - 1; j++)
       for(int k = 0; k < N_k - 1; k++) addCell(i ? *p : *first, i, j, k);
-
+  checkBoundary(gr);
   return 1;
 }
 
