@@ -4415,6 +4415,10 @@ bool OCC_Internals::_extrude(int mode,
                              std::vector<std::pair<int, int>> &outDimTags,
                              ExtrudeParams *e, const std::string &trihedron)
 {
+  // (the geometry is extruded without its mesh if the layers are wrong)
+  if(e && e->mesh.ExtrudeMesh &&
+     !ExtrudeParams::checkLayers(e->mesh.NbElmLayer, e->mesh.hLayer, true))
+    e = nullptr;
   std::vector<int> inTags[4];
   for(std::size_t i = 0; i < inDimTags.size(); i++) {
     int dim = inDimTags[i].first;
@@ -4535,6 +4539,10 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
                            std::vector<std::pair<int, int>> &outDimTags,
                            ExtrudeParams *e)
 {
+  // (the geometry is extruded without its mesh if the layers are wrong)
+  if(e && e->mesh.ExtrudeMesh &&
+     !ExtrudeParams::checkLayers(e->mesh.NbElmLayer, e->mesh.hLayer, true))
+    e = nullptr;
   std::vector<TopoDS_Face> faces;
   for(auto &dt : inDimTags) {
     if(dt.first != 2) {

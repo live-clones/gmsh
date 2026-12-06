@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <cmath>
 #include "GmshMessage.h"
 #include "Geo.h"
 #include "ExtrudeParams.h"
@@ -131,6 +132,55 @@ void ExtrudeParams::Extrude(double t, double &x, double &y, double &z)
     break;
   default: Msg::Error("Unknown extrusion type"); break;
   }
+}
+
+bool ExtrudeParams::checkLayers(const std::vector<int> &n,
+                                const std::vector<double> &h, bool top)
+{
+  if(n.empty()) {
+    Msg::Error("No element layers");
+    return false;
+  }
+  if(!h.empty() && h.size() != n.size()) {
+    Msg::Error("Wrong layers: %zu numbers of elements, %zu heights", n.size(),
+               h.size());
+    return false;
+  }
+  for(std::size_t i = 0; i < n.size(); i++) {
+    if(n[i] < 1) {
+      Msg::Error("Wrong number of elements in layer %zu: %d", i + 1, n[i]);
+      return false;
+    }
+  }
+  // (negative heights: a boundary layer in the opposite direction)
+  for(std::size_t i = 0; i < h.size(); i++) {
+    if(h[i] * h[0] <= 0. || (i && std::abs(h[i]) <= std::abs(h[i - 1]))) {
+      Msg::Error("Layer heights should be of one sign and increasing in "
+                 "absolute value");
+      return false;
+    }
+  }
+  if(top && !h.empty() && std::abs(h.back() - 1.) > 1e-6) {
+    Msg::Error("Last layer height %g should be 1 (the end of the extrusion)",
+               h.back());
+    return false;
+  }
+  return true;
+}
+
+bool ExtrudeParams::setLayers(const std::vector<int> &n,
+                              const std::vector<double> &h)
+{
+  if(!checkLayers(n, h, false)) return false;
+  mesh.ExtrudeMesh = true;
+  mesh.NbLayer = n.size();
+  mesh.NbElmLayer = n;
+  mesh.hLayer = h;
+  if(h.empty()) {
+    for(std::size_t i = 0; i < n.size(); i++)
+      mesh.hLayer.push_back((i + 1.) / n.size());
+  }
+  return true;
 }
 
 double ExtrudeParams::u(int iLayer, int iElemLayer)

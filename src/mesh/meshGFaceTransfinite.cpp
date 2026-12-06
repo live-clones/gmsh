@@ -319,6 +319,9 @@ int MeshTransfiniteSurface(GFace *gf)
 
   Msg::Info("Meshing surface %d (Transfinite)", gf->tag());
 
+  // (set below for the 3-sided algorithm, with Mesh.TransfiniteTri)
+  gf->meshAttributes.transfinite3 = false;
+
   // make sure that all bounding edges have begin/end points: everything in here
   // depends on it
   const std::vector<GEdge *> &edges = gf->edges();

@@ -4211,8 +4211,9 @@ used to generate structured triangular by setting
 @item Transfinite Volume @{ @var{expression-list} @} < = @{ @var{expression-list} @} > ;
 Select five- or six-face volumes to be meshed with the 3D transfinite
 algorithm.  The @var{expression-list} on the right-hand-side should
-contain the tags of the six or eight points on the boundary of the
-volume that define the corners of the transfinite interpolation. If no
+contain the tags of the six (for a five-face volume) or eight (for a
+six-face volume) points on the boundary of the volume that define the
+corners of the transfinite interpolation. If no
 tags are given, the transfinite algorithm will try to find the corners
 automatically. @value{SYNC}
 

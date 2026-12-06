@@ -333,8 +333,8 @@ struct F_Transfinite {
     double val;
 
     if(coef <= 0.0 || coef == 1.0 || (atype == 3 && coef < 1.)) {
-      // coef < 0 should never happen
-      val = d * coef / ge->length();
+      // (uniform)
+      val = d / ge->length();
     }
     else {
       switch(atype) {
@@ -369,11 +369,6 @@ struct F_Transfinite {
           val = dfbeta(1. - t, coef);
         else
           val = dfbeta(t, coef);
-        break;
-      }
-      case 4: {
-        // standard boundary layer progression: TODO
-        val = d / (length * t);
         break;
       }
       default:
@@ -813,7 +808,7 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
     N = 1;
   }
   else if(ge->meshAttributes.method == MESH_TRANSFINITE &&
-          ge->meshAttributes.typeTransfinite == 4) {
+          std::abs(ge->meshAttributes.typeTransfinite) == 4) {
     // Transfinite (prescribed number of edges) but the points are positioned
     // according to the standard size constraints (size map, etc)
     a = Integration(ge, t_begin, t_end, F_Lc(), Points,
@@ -908,7 +903,8 @@ void meshGEdge::operator()(GEdge *ge)
 
   if(MeshExtrudedCurve(ge)) {
     // if there is a periodic constraint, fill the corresponding node arrays
-    if(ge->getMeshMaster() != ge) {
+    // (once the curve is meshed: its source can still be pending)
+    if(ge->meshStatistics.status == GEdge::DONE && ge->getMeshMaster() != ge) {
       GEdge *gef = dynamic_cast<GEdge *>(ge->getMeshMaster());
       fillCorrespondingNodes(gef, ge, ge->masterOrientation);
     }

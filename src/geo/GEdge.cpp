@@ -53,6 +53,30 @@ std::string transfiniteCurveTypeName(int type)
   return "Unknown";
 }
 
+bool transfiniteCurveLaw(int &type, double &coef)
+{
+  if(type < 1 || type > 7) {
+    Msg::Error("Transfinite curve law '%s' is not implemented",
+               transfiniteCurveTypeName(type).c_str());
+    type = 1;
+    coef = 1.;
+    return false;
+  }
+  if(type == 4) return true; // (Sizemap: no coefficient)
+  if(coef == 0.) {
+    Msg::Error("Zero coefficient for transfinite curve law '%s'",
+               transfiniteCurveTypeName(type).c_str());
+    type = 1;
+    coef = 1.;
+    return false;
+  }
+  if(coef < 0 && type < 4) {
+    type = -type;
+    coef = -coef;
+  }
+  return true;
+}
+
 GEdge::GEdge(GModel *model, int tag, GVertex *v0, GVertex *v1)
   : GEntity(model, tag), _length(0.), _tooSmall(false), _cp(nullptr), _v0(v0),
     _v1(v1), masterOrientation(0), compoundCurve(nullptr)

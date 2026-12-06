@@ -377,9 +377,10 @@ int MeshTransfiniteVolume(GRegion *gr)
 
   std::vector<MVertex *> corners;
   findTransfiniteCorners(gr, corners);
-  if(corners.size() != 6 && corners.size() != 8) {
-    Msg::Error("Volume %d is transfinite but has %d corners", gr->tag(),
-               corners.size());
+  // (6 corners for 5 faces, 8 for 6)
+  if(corners.size() != 2 * faces.size() - 4) {
+    Msg::Error("Transfinite volume %d has %zu surfaces but %zu corners",
+               gr->tag(), faces.size(), corners.size());
     return 0;
   }
 

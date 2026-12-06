@@ -4058,33 +4058,28 @@ ExtrudeParameters :
 ExtrudeParameter :
     tLayers '{' FExpr '}' tEND
     {
-      int n = (int)fabs($3);
-      if(n){ // we accept n==0 to easily disable layers
-        extr.mesh.ExtrudeMesh = true;
-        extr.mesh.NbLayer = 1;
-        extr.mesh.NbElmLayer.clear();
-        extr.mesh.hLayer.clear();
-        extr.mesh.NbElmLayer.push_back((int)fabs($3));
-        extr.mesh.hLayer.push_back(1.);
-      }
+      // (Layers{0} disables the layers)
+      if(!(int)$3)
+        extr.mesh.ExtrudeMesh = false;
+      else if(!extr.setLayers({(int)$3}, {}))
+        yymsg(0, "Wrong layer definition");
     }
   | tLayers '{' ListOfDouble ',' ListOfDouble '}' tEND
     {
-      extr.mesh.ExtrudeMesh = true;
-      extr.mesh.NbLayer = List_Nbr($3);
-      if(List_Nbr($3) == List_Nbr($5)){
-	extr.mesh.NbElmLayer.clear();
-	extr.mesh.hLayer.clear();
-	for(int i = 0; i < List_Nbr($3); i++){
-	  double d;
-	  List_Read($3, i, &d);
-	  extr.mesh.NbElmLayer.push_back((d > 0) ? (int)d : 1);
-	  List_Read($5, i, &d);
-	  extr.mesh.hLayer.push_back(d);
-	}
+      std::vector<int> n;
+      std::vector<double> h;
+      for(int i = 0; i < List_Nbr($3); i++){
+        double d;
+        List_Read($3, i, &d);
+        n.push_back((int)d);
       }
-      else
-	yymsg(0, "Wrong layer definition {%d, %d}", List_Nbr($3), List_Nbr($5));
+      for(int i = 0; i < List_Nbr($5); i++){
+        double d;
+        List_Read($5, i, &d);
+        h.push_back(d);
+      }
+      if(h.empty() || !extr.setLayers(n, h))
+        yymsg(0, "Wrong layer definition");
       List_Delete($3);
       List_Delete($5);
     }
@@ -4377,6 +4372,7 @@ Constraints :
       syncCAD(false);
       int type = (int)$6[0];
       double coef = $6[1];
+      transfiniteCurveLaw(type, coef);
       int npoints = ((int)$5 < 2) ? 2 : (int)$5;
       if(!$3){
         GModel::current()->getGEOInternals()->setTransfiniteLine

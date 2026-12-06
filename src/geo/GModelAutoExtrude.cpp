@@ -1225,6 +1225,9 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   bool recombine)
 {
   Msg::Info("Setting automatic extrusion constraints...");
+  if(!numElements.empty() &&
+     !ExtrudeParams::checkLayers(numElements, heights, true))
+    return {};
 
   std::vector<GRegion *> regs;
   if(regionTags.empty()) regs.insert(regs.end(), firstRegion(), lastRegion());

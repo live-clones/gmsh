@@ -5340,6 +5340,14 @@ gmsh::model::mesh::setTransfiniteCurve(const int tag, const int numNodes,
                                        const double coef)
 {
   if(!_checkInit()) return;
+  int type = transfiniteCurveType(meshType);
+  double c = coef;
+  if(!type) {
+    Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
+    type = 1;
+    c = 1.;
+  }
+  transfiniteCurveLaw(type, c);
   // for compatibility with geo files, try both tag and -tag
   for(int sig = -1; sig <= 1; sig += 2) {
     int t = sig * tag;
@@ -5347,17 +5355,8 @@ gmsh::model::mesh::setTransfiniteCurve(const int tag, const int numNodes,
     if(ge) {
       ge->meshAttributes.method = MESH_TRANSFINITE;
       ge->meshAttributes.nbPointsTransfinite = numNodes;
-      int type = transfiniteCurveType(meshType);
-      if(!type) {
-        Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
-        type = 1;
-      }
       ge->meshAttributes.typeTransfinite = type;
-      ge->meshAttributes.coeffTransfinite =
-        ge->meshAttributes.typeTransfinite > 4 ? coef : std::abs(coef);
-      // in .geo file we use a negative tag to do this trick; it's a bad idea
-      if(coef < 0 && ge->meshAttributes.typeTransfinite < 4)
-        ge->meshAttributes.typeTransfinite *= -1;
+      ge->meshAttributes.coeffTransfinite = c;
     }
     else {
       if(t > 0) {
@@ -6609,23 +6608,13 @@ static ExtrudeParams *_getExtrudeParams(const std::vector<int> &numElements,
                                         const std::vector<double> &heights,
                                         const bool recombine)
 {
-  ExtrudeParams *e = nullptr;
-  if(numElements.size()) {
-    e = new ExtrudeParams();
-    e->mesh.ExtrudeMesh = true;
-    e->mesh.NbElmLayer = numElements;
-    e->mesh.hLayer = heights;
-    if(e->mesh.hLayer.empty()) {
-      e->mesh.NbLayer = numElements.size();
-      for(int i = 0; i < e->mesh.NbLayer; i++) {
-        e->mesh.hLayer.push_back((i + 1.) / e->mesh.NbLayer);
-      }
-    }
-    else {
-      e->mesh.NbLayer = heights.size();
-    }
-    e->mesh.Recombine = recombine;
+  if(numElements.empty()) return nullptr;
+  ExtrudeParams *e = new ExtrudeParams();
+  if(!e->setLayers(numElements, heights)) {
+    delete e;
+    return nullptr;
   }
+  e->mesh.Recombine = recombine;
   return e;
 }
 
@@ -6665,7 +6654,7 @@ GMSH_API void gmsh::model::geo::twist(
   const std::vector<int> &numElements, const std::vector<double> &heights,
   const bool recombine)
 {
-  _checkInit();
+  if(!_checkInit()) return;
   outDimTags.clear();
   ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
   GModel::current()->getGEOInternals()->twist(dimTags, x, y, z, dx, dy, dz, ax,
@@ -6682,7 +6671,8 @@ GMSH_API void gmsh::model::geo::extrudeBoundaryLayer(
   outDimTags.clear();
   ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
   if(!e) {
-    Msg::Error("Element layers are required for boundary layer extrusion");
+    if(numElements.empty())
+      Msg::Error("Element layers are required for boundary layer extrusion");
     return;
   }
   e->mesh.BoundaryLayerIndex = second ? 1 : 0;
@@ -6827,14 +6817,13 @@ gmsh::model::geo::mesh::setTransfiniteCurve(const int tag, const int nPoints,
 {
   if(!_checkInit()) return;
   int type = transfiniteCurveType(meshType);
+  double c = coef;
   if(!type) {
     Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
     type = 1;
+    c = 1.;
   }
-  // the sign of the coefficient of laws 1 to 3 reverses them, as a negative
-  // tag in a .geo file; the one of the size laws stays in the coefficient
-  double c = (type > 4) ? coef : std::abs(coef);
-  if(coef < 0 && type < 4) type = -type;
+  transfiniteCurveLaw(type, c);
 
   // for compatibility with geo files, try both tag and -tag
   bool found = false;

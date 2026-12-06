@@ -3519,6 +3519,10 @@ void ExtrudeShapes(int type, List_T *list_in, double T0, double T1, double T2,
                    double A0, double A1, double A2, double X0, double X1,
                    double X2, double alpha, ExtrudeParams *e, List_T *list_out)
 {
+  // (the geometry is extruded without its mesh if the layers are wrong)
+  if(e && type != BOUNDARY_LAYER && e->mesh.ExtrudeMesh &&
+     !ExtrudeParams::checkLayers(e->mesh.NbElmLayer, e->mesh.hLayer, true))
+    e = nullptr;
   for(int i = 0; i < List_Nbr(list_in); i++) {
     Shape shape;
     List_Read(list_in, i, &shape);
