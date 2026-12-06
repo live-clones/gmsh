@@ -41,6 +41,7 @@
 #include "Field.h"
 #include "BackgroundMesh.h"
 #include "HighOrder.h"
+#include "meshGRegion.h"
 #endif
 
 #if defined(HAVE_POST)
@@ -4487,6 +4488,26 @@ Constraints :
         List_Delete($3);
       }
       List_Delete($4);
+    }
+  | tTransfinite '{' ListOfShapes '}' TransfiniteCorners tEND
+    {
+      // automatic constraints on the 4-sided surfaces of the entities (of the
+      // whole model if none) and on the 6-sided volumes, with the corner angle
+      // and the recombination given after the braces
+      std::vector<std::pair<int, int> > dimTags;
+      ListOfShapes2VectorOfPairs($3, dimTags);
+      double angle = 2.35, recombine = 1.;
+      if(List_Nbr($5) > 0) List_Read($5, 0, &angle);
+      if(List_Nbr($5) > 1) List_Read($5, 1, &recombine);
+      syncCAD();
+#if defined(HAVE_MESH)
+      MeshSetTransfiniteAutomatic(GModel::current(), dimTags, angle,
+                                  recombine != 0.);
+#else
+      yymsg(0, "Automatic transfinite constraints require the mesh module");
+#endif
+      List_Delete($3);
+      List_Delete($5);
     }
   | tTransfQuadTri ListOfDoubleOrAll tEND
     {

@@ -9,11 +9,15 @@
 //
 
 #include <map>
+#include <set>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "meshGFace.h"
 #include "GFace.h"
 #include "GRegion.h"
+#include "GEdge.h"
+#include "GModel.h"
+#include "GModelIO_GEO.h"
 #include "MVertex.h"
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
@@ -815,4 +819,113 @@ int MeshTransfiniteVolume(GRegion *gr)
   }
 
   return 1;
+}
+
+// the Euler characteristic of the boundary of a volume (2 for a ball)
+static int eulerCharacteristic(GRegion *gr)
+{
+  std::set<GVertex *> vertices;
+  std::set<GEdge *> edges;
+  for(GFace *gf : gr->faces()) {
+    for(GEdge *ge : gf->edges()) {
+      edges.insert(ge);
+      vertices.insert(ge->getBeginVertex());
+      vertices.insert(ge->getEndVertex());
+    }
+  }
+  return int(vertices.size()) - int(edges.size()) + int(gr->faces().size());
+}
+
+void MeshSetTransfiniteAutomatic(
+  GModel *m, const std::vector<std::pair<int, int>> &dimTags,
+  double cornerAngle, bool recombine)
+{
+  Msg::Info("Setting automatic transfinite constraints (corner angle=%.3f,"
+            " recombine=%i)...",
+            cornerAngle, int(recombine));
+
+  // the 4-sided surfaces, given or of the given volumes (all if none given)
+  std::set<GFace *> faces;
+  if(dimTags.empty()) {
+    for(auto it = m->firstFace(); it != m->lastFace(); ++it)
+      if((*it)->edges().size() == 4) faces.insert(*it);
+  }
+  for(auto &dt : dimTags) {
+    if(dt.first == 2) {
+      GFace *gf = m->getFaceByTag(dt.second);
+      if(!gf) {
+        Msg::Error("Unknown surface %d", dt.second);
+        continue;
+      }
+      if(gf->edges().size() == 4) faces.insert(gf);
+    }
+    else if(dt.first == 3) {
+      GRegion *gr = m->getRegionByTag(dt.second);
+      if(!gr) {
+        Msg::Error("Unknown volume %d", dt.second);
+        continue;
+      }
+      for(GFace *gf : gr->faces())
+        if(gf->edges().size() == 4) faces.insert(gf);
+    }
+  }
+
+  // the chords, the averaged number of points on each chord and the
+  // transfinite attributes of the surfaces; then the 6-sided volumes (balls)
+  // whose surfaces are all transfinite
+  if(MeshSetTransfiniteFacesAutomatic(faces, cornerAngle, recombine)) {
+    std::set<GRegion *> regions;
+    if(dimTags.empty()) {
+      for(auto it = m->firstRegion(); it != m->lastRegion(); ++it)
+        regions.insert(*it);
+    }
+    for(auto &dt : dimTags) {
+      if(dt.first != 3) continue;
+      GRegion *gr = m->getRegionByTag(dt.second);
+      if(gr) regions.insert(gr);
+    }
+    std::size_t nr = 0;
+    for(GRegion *gr : regions) {
+      if(gr->faces().size() != 6 || eulerCharacteristic(gr) != 2) continue;
+      bool transfinite = true;
+      for(GFace *gf : gr->faces()) {
+        if(gf->meshAttributes.method != MESH_TRANSFINITE) {
+          transfinite = false;
+          break;
+        }
+      }
+      if(transfinite) {
+        gr->meshAttributes.method = MESH_TRANSFINITE;
+        nr += 1;
+      }
+    }
+    if(nr > 0) Msg::Info("Transfinite constraints set on %lu volumes", nr);
+
+    // the constraints of the entities of the built-in kernel are also stored
+    // in its internals, which set them again when synchronized (e.g. at the
+    // end of a .geo file)
+    GEO_Internals *geo = m->getGEOInternals();
+    for(GFace *gf : faces) {
+      if(gf->meshAttributes.method != MESH_TRANSFINITE ||
+         gf->getNativeType() != GEntity::GmshModel)
+        continue;
+      for(GEdge *ge : gf->edges())
+        if(ge->meshAttributes.method == MESH_TRANSFINITE &&
+           ge->getNativeType() == GEntity::GmshModel)
+          geo->setTransfiniteLine(ge->tag(),
+                                  ge->meshAttributes.nbPointsTransfinite,
+                                  ge->meshAttributes.typeTransfinite,
+                                  ge->meshAttributes.coeffTransfinite);
+      geo->setTransfiniteSurface(gf->tag(),
+                                 gf->meshAttributes.transfiniteArrangement,
+                                 std::vector<int>());
+      if(gf->meshAttributes.recombine)
+        geo->setRecombine(2, gf->tag(), gf->meshAttributes.recombineAngle);
+    }
+    for(GRegion *gr : regions)
+      if(gr->meshAttributes.method == MESH_TRANSFINITE &&
+         gr->getNativeType() == GEntity::GmshModel)
+        geo->setTransfiniteVolume(gr->tag(), std::vector<int>());
+  }
+  Msg::Info("Done setting automatic transfinite constraints");
 }

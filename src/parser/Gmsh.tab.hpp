@@ -550,7 +550,7 @@
 
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 typedef union YYSTYPE
-#line 214 "Gmsh.y"
+#line 215 "Gmsh.y"
 {
   char *c;
   int i;

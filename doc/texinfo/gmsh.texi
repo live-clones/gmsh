@@ -4265,6 +4265,17 @@ volume that define the corners of the transfinite interpolation. If no
 tags are given, the transfinite algorithm will try to find the corners
 automatically. @value{SYNC}
 
+@item Transfinite @{ @var{transform-list} @} < = @{ @var{expression}, @var{expression} @} > ;
+Set transfinite constraints automatically on the four-sided surfaces of
+the entities in @var{transform-list} (e.g.
+@code{Transfinite @{ Volume@{1@}; @};}, on the whole model if the list is
+empty), and on the six-sided volumes all of whose surfaces get them. The
+number of points on the curves follows the mesh sizes. The optional
+expressions give the angle (in radians, 2.35 by default) above which a
+corner disqualifies a surface, and whether the transfinite surfaces are
+recombined (1, the default) or not (0). See also
+@code{gmsh/model/mesh/setTransfiniteAutomatic} in the API. @value{SYNC}
+
 @item TransfQuadTri @{ @var{expression-list} @} ;
 Apply the transfinite QuadTri algorithm on the @var{expression-list}
 list of volumes.  A transfinite volume with any combination of

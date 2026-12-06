@@ -61,6 +61,7 @@
 #if defined(HAVE_MESH)
 #include "Field.h"
 #include "meshGFace.h"
+#include "meshGRegion.h"
 #include "meshGFaceDelaunay.h"
 #include "robustPredicates.h"
 #include "meshGFaceOptimize.h"
@@ -5415,116 +5416,15 @@ gmsh::model::mesh::setTransfiniteVolume(const int tag,
   }
 }
 
-int _eulerCharacteristic(GRegion *gr)
-{
-  std::set<GVertex *> vertices;
-  std::set<GEdge *> edges;
-  for(std::size_t _i = 0; _i < gr->faces().size(); ++_i) {
-    GFace *gf = gr->faces()[_i];
-    for(std::size_t j = 0; j < gf->edges().size(); ++j) {
-      GEdge *ge = gf->edges()[j];
-      edges.insert(ge);
-      vertices.insert(ge->getBeginVertex());
-      vertices.insert(ge->getEndVertex());
-    }
-  }
-  int X = int(vertices.size()) - int(edges.size()) + int(gr->faces().size());
-  return X;
-}
-
 GMSH_API void gmsh::model::mesh::setTransfiniteAutomatic(
   const vectorpair &dimTags, const double cornerAngle, const bool recombine)
 {
 #if defined(HAVE_MESH)
   if(!_checkInit()) return;
-  Msg::Info("Setting automatic transfinite constraints (corner angle=%.3f,"
-            " recombine=%i)...", cornerAngle, int(recombine));
-
-  // Collect all quad 4-sided faces (from given faces and volumes)
-  std::set<GFace *> faces;
-  if(dimTags.size() == 0) { // Empty dimTag => all faces
-    std::vector<GEntity *> entities;
-    GModel::current()->getEntities(entities, 2);
-    for(std::size_t i = 0; i < entities.size(); i++) {
-      GFace *gf = static_cast<GFace *>(entities[i]);
-      if(gf->edges().size() == 4) { faces.insert(gf); }
-    }
-  }
-  else {
-    for(std::size_t i = 0; i < dimTags.size(); ++i) {
-      if(dimTags[i].first == 2) {
-        int tag = dimTags[i].second;
-        GFace *gf = GModel::current()->getFaceByTag(tag);
-        if(!gf) {
-          Msg::Error("%s does not exist", _getEntityName(2, tag).c_str());
-          continue;
-        }
-        if(gf->edges().size() == 4) { faces.insert(gf); }
-      }
-      else if(dimTags[i].first == 3) {
-        int tag = dimTags[i].second;
-        GRegion *gr = GModel::current()->getRegionByTag(tag);
-        if(!gr) {
-          Msg::Error("%s does not exist", _getEntityName(3, tag).c_str());
-          continue;
-        }
-        for(GFace *gf : gr->faces()) {
-          if(gf->edges().size() == 4) { faces.insert(gf); }
-        }
-      }
-    }
-  }
-
-  // Build the chords, compute the averaged number of points on each chord,
-  // assign the transfinite attributes
-  if(MeshSetTransfiniteFacesAutomatic(faces, cornerAngle, recombine)) {
-    // Collect the 6-sided volumes with Euler characteristic equal to 2 (ie ball)
-    std::set<GRegion *> regions;
-    if(dimTags.size() == 0) { // Empty dimTag => all faces
-      std::vector<GEntity *> entities;
-      GModel::current()->getEntities(entities, 3);
-      for(std::size_t i = 0; i < entities.size(); i++) {
-        GRegion *gr = static_cast<GRegion *>(entities[i]);
-        if(gr->faces().size() == 6 && _eulerCharacteristic(gr) == 2) {
-          regions.insert(gr);
-        }
-      }
-    }
-    else {
-      for(std::size_t i = 0; i < dimTags.size(); ++i) {
-        if(dimTags[i].first == 3) {
-          int tag = dimTags[i].second;
-          GRegion *gr = GModel::current()->getRegionByTag(tag);
-          if(!gr) {
-            Msg::Error("%s does not exist", _getEntityName(3, tag).c_str());
-            continue;
-          }
-          if(gr->faces().size() == 6 && _eulerCharacteristic(gr) == 2) {
-            regions.insert(gr);
-          }
-        }
-      }
-    }
-    std::size_t nr = 0;
-    for(GRegion *gr : regions) {
-      bool transfinite = true;
-      for(GFace *gf : gr->faces()) {
-        if(gf->meshAttributes.method != MESH_TRANSFINITE) {
-          transfinite = false;
-          break;
-        }
-      }
-      if(transfinite) {
-        gr->meshAttributes.method = MESH_TRANSFINITE;
-        nr += 1;
-      }
-    }
-    if(nr > 0)
-      Msg::Info("Transfinite constraints set on %li volumes", nr);
-  }
-  Msg::Info("Done setting automatic transfinite constraints");
+  MeshSetTransfiniteAutomatic(GModel::current(), dimTags, cornerAngle,
+                              recombine);
 #else
-  Msg::Error("Autmatic transfinite constraints requires the mesh module");
+  Msg::Error("Automatic transfinite constraints require the mesh module");
 #endif
 }
 
