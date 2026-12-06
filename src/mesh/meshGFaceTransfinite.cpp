@@ -210,75 +210,22 @@ static void rescaleIrregularTransfinite(int &L, int &Lb, int &H, int &Hb,
   else if(L < Lb)
     L = Lb;
 
-  if(duplicate_size_L == 0) {
-    for(size_t i = 0; i < duplicate_start_H; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
+  // the node before each start position repeated to fill the shorter side
+  for(size_t i = 0; i <= U.size(); i++) {
+    for(int side = 0; side < 2; side++) {
+      size_t start = side ? duplicate_start_L : duplicate_start_H;
+      size_t size = side ? duplicate_size_L : duplicate_size_H;
+      if(!size || start != i) continue;
+      for(size_t n = 0; n < size; n++) {
+        m_vertices_new.push_back(m_vertices[start - 1]);
+        U_new.push_back(U[start - 1]);
+        V_new.push_back(V[start - 1]);
+      }
     }
-    for(size_t i = 0; i < duplicate_size_H; i++) {
-      m_vertices_new.push_back(m_vertices[duplicate_start_H - 1]);
-      U_new.push_back(U[duplicate_start_H - 1]);
-      V_new.push_back(V[duplicate_start_H - 1]);
-    }
-    for(size_t i = duplicate_start_H; i < U.size(); i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-  }
-  else if(duplicate_size_H == 0) {
-    for(size_t i = 0; i < duplicate_start_L; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-    for(size_t i = 0; i < duplicate_size_L; i++) {
-      m_vertices_new.push_back(m_vertices[duplicate_start_L - 1]);
-      U_new.push_back(U[duplicate_start_L - 1]);
-      V_new.push_back(V[duplicate_start_L - 1]);
-    }
-    for(size_t i = duplicate_start_L; i < U.size(); i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-  }
-  else {
-    size_t start_1 = duplicate_start_L < duplicate_start_H ? duplicate_start_L :
-                                                             duplicate_start_H;
-    size_t size_1 = duplicate_start_L < duplicate_start_H ? duplicate_size_L :
-                                                            duplicate_size_H;
-    for(size_t i = 0; i < start_1; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-    for(size_t i = 0; i < size_1; i++) {
-      m_vertices_new.push_back(m_vertices[start_1 - 1]);
-      U_new.push_back(U[start_1 - 1]);
-      V_new.push_back(V[start_1 - 1]);
-    }
-    size_t start_2 = duplicate_start_L < duplicate_start_H ? duplicate_start_H :
-                                                             duplicate_start_L;
-    size_t size_2 = duplicate_start_L < duplicate_start_H ? duplicate_size_H :
-                                                            duplicate_size_L;
-
-    for(size_t i = start_1; i < start_2; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-    for(size_t i = 0; i < size_2; i++) {
-      m_vertices_new.push_back(m_vertices[start_2 - 1]);
-      U_new.push_back(U[start_2 - 1]);
-      V_new.push_back(V[start_2 - 1]);
-    }
-    for(size_t i = start_2; i < U.size(); i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
+    if(i == U.size()) break;
+    m_vertices_new.push_back(m_vertices[i]);
+    U_new.push_back(U[i]);
+    V_new.push_back(V[i]);
   }
 
   U = U_new;
@@ -1029,8 +976,9 @@ int MeshTransfiniteSurface(GFace *gf)
   return 1;
 }
 
-bool id_loop_from_closed_pairs(const std::vector<std::array<int, 2>> &pairs,
-                               std::vector<int> &loop)
+static bool
+id_loop_from_closed_pairs(const std::vector<std::array<int, 2>> &pairs,
+                          std::vector<int> &loop)
 {
   /* warning: does not verify if the loop is closed, eg [1,2], [2,3] will
    * produce [1,2,3] */
@@ -1068,7 +1016,7 @@ bool id_loop_from_closed_pairs(const std::vector<std::array<int, 2>> &pairs,
   return true;
 }
 
-bool faceIsValidQuad(GFace *gf, double angle_threshold_rad)
+static bool faceIsValidQuad(GFace *gf, double angle_threshold_rad)
 {
   if(gf->edges().size() != 4) return false;
 
@@ -1130,7 +1078,7 @@ bool faceIsValidQuad(GFace *gf, double angle_threshold_rad)
   return true;
 }
 
-GEdge *quad_face_opposite_edge(GFace *face, GEdge *edge)
+static GEdge *quad_face_opposite_edge(GFace *face, GEdge *edge)
 {
   if(face->edges().size() != 4) return nullptr;
   GEdge *op = nullptr;
@@ -1155,18 +1103,13 @@ GEdge *quad_face_opposite_edge(GFace *face, GEdge *edge)
   return op;
 }
 
-void build_chords(const std::set<GFace *> &faces,
-                  std::vector<std::set<GEdge *>> &chords, double maxDiffRel,
-                  bool ignoreEmbedded = false)
+// The chords: the sets of curves linked by opposite sides of the faces
+static void build_chords(const std::set<GFace *> &faces,
+                         std::vector<std::set<GEdge *>> &chords)
 {
-  /* Connectivity */
   std::map<GEdge *, std::vector<GFace *>> edge2faces;
-  for(GFace *gf : faces) {
-    if(!ignoreEmbedded &&
-       (gf->embeddedEdges().size() > 0 || gf->embeddedVertices().size() > 0))
-      continue;
-    for(GEdge *ge : gf->edges()) { edge2faces[ge].push_back(gf); }
-  }
+  for(GFace *gf : faces)
+    for(GEdge *ge : gf->edges()) edge2faces[ge].push_back(gf);
 
   Msg::Debug("build chords: %li faces, %li edges", faces.size(),
              edge2faces.size());
@@ -1185,15 +1128,10 @@ void build_chords(const std::set<GFace *> &faces,
     while(Q.size() > 0) {
       GEdge *ge = Q.front();
       Q.pop();
-      int n = meshGEdgeTargetNumberOfPoints(ge);
       chord.insert(ge);
       for(GFace *gf : edge2faces[ge]) {
         GEdge *ge2 = quad_face_opposite_edge(gf, ge);
         if(ge2 && done.find(ge2) == done.end()) {
-          int n2 = meshGEdgeTargetNumberOfPoints(ge2);
-          if(double(std::abs(n2 - n)) / double(std::max(n, n2)) > maxDiffRel) {
-            continue;
-          }
           Q.push(ge2);
           done[ge2] = true;
         }
@@ -1204,15 +1142,13 @@ void build_chords(const std::set<GFace *> &faces,
   }
 }
 
-bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
-                                      double cornerAngle, bool setRecombine,
-                                      double maxDiffRel, bool ignoreEmbedded)
+void MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
+                                      double cornerAngle, bool setRecombine)
 {
-  /* Filter with topology and geometry */
+  // (no faces with embedded curves or points)
   std::set<GFace *> faces;
   for(GFace *gf : candidate_faces) {
-    if(!ignoreEmbedded &&
-       (gf->embeddedEdges().size() > 0 || gf->embeddedVertices().size() > 0))
+    if(gf->embeddedEdges().size() > 0 || gf->embeddedVertices().size() > 0)
       continue;
     if(faceIsValidQuad(gf, cornerAngle)) { faces.insert(gf); }
   }
@@ -1222,7 +1158,7 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
     "transfinite automatic: building chords from %li quadrangular faces...",
     faces.size());
   std::vector<std::set<GEdge *>> chords;
-  build_chords(faces, chords, maxDiffRel);
+  build_chords(faces, chords);
   Msg::Debug("... found %li chords", chords.size());
 
   /* Determine the number of points, set the transfinite curves */
@@ -1289,5 +1225,4 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
     }
   }
   Msg::Info("Transfinite constraints set on %li surfaces", nf);
-  return true;
 }

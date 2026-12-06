@@ -278,20 +278,19 @@ static double dfbeta(double t, double beta)
   return 2 * beta / ((1 + beta - t) * (-1 + beta + t) * zlog);
 }
 
+// The density of the nodes of a transfinite curve; the law is set up once per
+// curve (the size laws 5 to 7 solve for their ratio or coefficient)
 struct F_Transfinite {
-  double operator()(GEdge *ge, double t_)
+  double length, coef, t_begin, t_end;
+  int type, atype, nbpt;
+  F_Transfinite(GEdge *ge)
   {
-    double length = ge->length();
-    if(length == 0.0) {
+    length = ge->length();
+    if(length == 0.0)
       Msg::Error("Zero-length curve %d in transfinite mesh", ge->tag());
-      return 1.;
-    }
-
-    SVector3 der = ge->firstDer(t_);
-    double d = norm(der);
-    double coef = ge->meshAttributes.coeffTransfinite;
-    int type = ge->meshAttributes.typeTransfinite;
-    int nbpt = ge->meshAttributes.nbPointsTransfinite;
+    coef = ge->meshAttributes.coeffTransfinite;
+    type = ge->meshAttributes.typeTransfinite;
+    nbpt = ge->meshAttributes.nbPointsTransfinite;
 
     // the size laws (5, 6, 7) give the size of the first element, at the end
     // of the curve if the coefficient is negative, which a negative tag in a
@@ -318,16 +317,21 @@ struct F_Transfinite {
       coef = bissection_get_beta(2, fabs(coef), length, nbpt);
       type = 3 * (sgn ? 1 : -1);
     }
-
-    int atype = std::abs(type);
+    atype = std::abs(type);
 
     if(CTX::instance()->mesh.flexibleTransfinite &&
        CTX::instance()->mesh.lcFactor)
       nbpt /= CTX::instance()->mesh.lcFactor;
 
     Range<double> bounds = ge->parBounds(0);
-    double t_begin = bounds.low();
-    double t_end = bounds.high();
+    t_begin = bounds.low();
+    t_end = bounds.high();
+  }
+  double operator()(GEdge *ge, double t_)
+  {
+    if(length == 0.0) return 1.;
+    SVector3 der = ge->firstDer(t_);
+    double d = norm(der);
     double t = (t_ - t_begin) / (t_end - t_begin);
 
     double val;
@@ -816,7 +820,7 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
     N = ge->meshAttributes.nbPointsTransfinite;
   }
   else if(ge->meshAttributes.method == MESH_TRANSFINITE) {
-    a = Integration(ge, t_begin, t_end, F_Transfinite(), Points,
+    a = Integration(ge, t_begin, t_end, F_Transfinite(ge), Points,
                     CTX::instance()->mesh.lcIntegrationPrecision);
     N = ge->meshAttributes.nbPointsTransfinite;
     if(CTX::instance()->mesh.flexibleTransfinite &&
