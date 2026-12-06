@@ -637,9 +637,8 @@ static void Mesh1D(GModel *m)
   if(m->getFields()->getNumBoundaryLayerFields()) nthreads = 1;
 
   for(auto it = m->firstEdge(); it != m->lastEdge(); ++it) {
-    // (extruded meshes are not thread-safe: ExtrudeParams::Extrude changes the
-    // angle of the shared parameters and calls ProtudeXYZ, which resets a
-    // global list; copies read the meshes of their sources)
+    // (extruded meshes are meshed in sequence: copies and lateral entities
+    // read the meshes of their sources, which another thread can be making)
     if((*it)->meshAttributes.extrude &&
        (*it)->meshAttributes.extrude->mesh.ExtrudeMesh)
       nthreads = 1;
