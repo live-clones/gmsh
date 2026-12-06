@@ -38,6 +38,17 @@
 #include "qmtCrossField.h"
 #endif
 
+int transfiniteSurfaceArrangement(const std::string &name)
+{
+  if(name == "Left") return -1;
+  if(name == "Right") return 1;
+  if(name == "AlternateRight" || name == "Alternate") return 2;
+  if(name == "AlternateLeft") return -2;
+  Msg::Warning("Unknown transfinite arrangement '%s': using 'Left'",
+               name.c_str());
+  return -1;
+}
+
 GFace::GFace(GModel *model, int tag)
   : GEntity(model, tag), r1(nullptr), r2(nullptr), stl_from_mesh(false),
     va_geom_triangles(nullptr), va_geom_lines(nullptr), compoundSurface(nullptr)

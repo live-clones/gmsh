@@ -637,7 +637,9 @@ static void Mesh1D(GModel *m)
   if(m->getFields()->getNumBoundaryLayerFields()) nthreads = 1;
 
   for(auto it = m->firstEdge(); it != m->lastEdge(); ++it) {
-    // Extruded meshes are not yet fully thread-safe (not sure why!)
+    // (extruded meshes are not thread-safe: ExtrudeParams::Extrude changes the
+    // angle of the shared parameters and calls ProtudeXYZ, which resets a
+    // global list; copies read the meshes of their sources)
     if((*it)->meshAttributes.extrude &&
        (*it)->meshAttributes.extrude->mesh.ExtrudeMesh)
       nthreads = 1;
@@ -858,7 +860,7 @@ static void Mesh2D(GModel *m)
        CTX::instance()->mesh.packPatterns)
       nthreads = 1;
 
-    // Extruded meshes are not yet fully thread-safe (not sure why!)
+    // (extruded meshes are not thread-safe: see Mesh1D)
     if((*it)->meshAttributes.extrude &&
        (*it)->meshAttributes.extrude->mesh.ExtrudeMesh)
       nthreads = 1;

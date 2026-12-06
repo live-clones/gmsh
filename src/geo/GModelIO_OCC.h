@@ -236,9 +236,9 @@ private:
                               double y, double z, double dx, double dy,
                               double dz, double ax, double ay, double az,
                               double angle);
-  void _copyExtrudedAttributes(TopoDS_Edge edge, GEdge *ge);
-  void _copyExtrudedAttributes(TopoDS_Face face, GFace *gf);
-  void _copyExtrudedAttributes(TopoDS_Solid solid, GRegion *gr);
+  bool _copyExtrudedAttributes(TopoDS_Edge edge, GEdge *ge);
+  bool _copyExtrudedAttributes(TopoDS_Face face, GFace *gf);
+  bool _copyExtrudedAttributes(TopoDS_Solid solid, GRegion *gr);
 
   // bounding box
   bool _getBoundingBox(const TopoDS_Shape &s, double &xmin, double &ymin,

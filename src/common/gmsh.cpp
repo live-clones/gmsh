@@ -5380,12 +5380,7 @@ gmsh::model::mesh::setTransfiniteSurface(const int tag,
   }
   gf->meshAttributes.method = MESH_TRANSFINITE;
   gf->meshAttributes.transfiniteArrangement =
-    (arrangement == "Right")          ? 1 :
-    (arrangement == "Left")           ? -1 :
-    (arrangement == "AlternateRight") ? 2 :
-    (arrangement == "AlternateLeft")  ? -2 :
-    (arrangement == "Alternate")      ? 2 :
-                                        -1;
+    transfiniteSurfaceArrangement(arrangement);
   gf->meshAttributes.corners.clear();
   if(cornerTags.empty() || cornerTags.size() == 3 || cornerTags.size() == 4) {
     for(std::size_t j = 0; j < cornerTags.size(); j++) {
@@ -6839,12 +6834,7 @@ GMSH_API void gmsh::model::geo::mesh::setTransfiniteSurface(
   const std::vector<int> &cornerTags)
 {
   if(!_checkInit()) return;
-  int t = (arrangement == "Right")          ? 1 :
-          (arrangement == "Left")           ? -1 :
-          (arrangement == "AlternateRight") ? 2 :
-          (arrangement == "AlternateLeft")  ? -2 :
-          (arrangement == "Alternate")      ? 2 :
-                                              -1;
+  int t = transfiniteSurfaceArrangement(arrangement);
   if(!GModel::current()->getGEOInternals()->setTransfiniteSurface(tag, t,
                                                                   cornerTags))
     Msg::Warning("Unknown GEO surface %d", tag);

@@ -2862,7 +2862,10 @@ int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
     SetTranslationMatrix(matrix, T);
     List_Reset(ListOfTransformedPoints);
     ApplyTransformationToPoint(matrix, chapeau);
-    if(!ComparePosition(&pv, &chapeau)) return pv->Num;
+    if(!ComparePosition(&pv, &chapeau)) { // (the point does not move)
+      DeletePoint(chapeau->Num);
+      return pv->Num;
+    }
     c = CreateCurve(NEWCURVE(), MSH_SEGM_LINE, 1, nullptr, nullptr, -1, -1, 0.,
                     1., ok);
     c->Control_Points = List_Create(2, 1, sizeof(Vertex *));
@@ -2910,7 +2913,10 @@ int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
     SetTranslationMatrix(matrix, T);
     List_Reset(ListOfTransformedPoints);
     ApplyTransformationToPoint(matrix, chapeau);
-    if(!ComparePosition(&pv, &chapeau)) return pv->Num;
+    if(!ComparePosition(&pv, &chapeau)) { // (the point does not move)
+      DeletePoint(chapeau->Num);
+      return pv->Num;
+    }
     c = CreateCurve(NEWCURVE(), MSH_SEGM_CIRC, 1, nullptr, nullptr, -1, -1, 0.,
                     1., ok);
     c->Control_Points = List_Create(3, 1, sizeof(Vertex *));
@@ -3339,7 +3345,8 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
     revc->Extrude = new ExtrudeParams(COPIED_ENTITY);
     revc->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
     revc->Extrude->geo.Source = c2num;
-    if(e) c->Extrude->mesh = e->mesh;
+    // (no layers on the reversed curve: they would replace those of the curve,
+    // with a source of the wrong sign)
   }
 
   // FIXME: this is a really ugly hack for backward compatibility, so that we
@@ -3519,6 +3526,11 @@ void ExtrudeShapes(int type, List_T *list_in, double T0, double T1, double T2,
                    double A0, double A1, double A2, double X0, double X1,
                    double X2, double alpha, ExtrudeParams *e, List_T *list_out)
 {
+  // (circle arcs of the built-in kernel are smaller than Pi)
+  if(type == ROTATE && std::abs(alpha) > M_PI + 1e-12)
+    Msg::Error("Rotation angle %g larger than Pi in built-in kernel extrusion: "
+               "use several extrusions or the OpenCASCADE kernel",
+               alpha);
   // (the geometry is extruded without its mesh if the layers are wrong)
   if(e && type != BOUNDARY_LAYER && e->mesh.ExtrudeMesh &&
      !ExtrudeParams::checkLayers(e->mesh.NbElmLayer, e->mesh.hLayer, true))

@@ -3773,9 +3773,7 @@ Extrude :
     }
   | tExtrude VExpr '{' ListOfShapes
     {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.Holes.clear();
-      extr.mesh.ScaleLast = false;
+      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
     }
                        ExtrudeParameters '}'
     {
@@ -3797,9 +3795,7 @@ Extrude :
     }
   | tExtrude '{' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.Holes.clear();
-      extr.mesh.ScaleLast = false;
+      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
     }
                                                    ExtrudeParameters '}'
     {
@@ -3823,9 +3819,7 @@ Extrude :
     }
   | tExtrude '{' VExpr ',' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.Holes.clear();
-      extr.mesh.ScaleLast = false;
+      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
     }
                                                              ExtrudeParameters '}'
     {
@@ -3847,9 +3841,7 @@ Extrude :
     }
   | tExtrude '{' ListOfShapes
     {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.Holes.clear();
-      extr.mesh.ScaleLast = false;
+      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
     }
                        ExtrudeParameters '}' ExtrudeUsing
     {
@@ -4274,16 +4266,7 @@ TransfiniteArrangement :
     }
   | tSTRING
     {
-      if(!strcmp($1, "Right"))
-        $$ = 1;
-      else if(!strcmp($1, "Left"))
-	$$ = -1;
-      else if(!strcmp($1, "AlternateRight"))
-	$$ = 2;
-      else if(!strcmp($1, "AlternateLeft"))
-	$$ = -2;
-      else // "Alternate" -> "Alternate Right"
-	$$ = 2;
+      $$ = transfiniteSurfaceArrangement($1);
       Free($1);
     }
 ;

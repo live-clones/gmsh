@@ -338,7 +338,7 @@ int MeshTransfiniteSurface(GFace *gf)
   std::vector<MVertex *> corners;
   findTransfiniteCorners(gf, corners);
   if(corners.size() != 3 && corners.size() != 4) {
-    Msg::Error("Surface %d is transfinite but has %d corner%s", gf->tag(),
+    Msg::Error("Surface %d is transfinite but has %zu corner%s", gf->tag(),
                corners.size(), corners.size() > 1 ? "s" : "");
     return 0;
   }

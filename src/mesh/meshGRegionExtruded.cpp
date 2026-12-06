@@ -525,6 +525,24 @@ int SubdivideExtrudedMesh(GModel *m)
 
   if(regions.empty()) return 0;
 
+  // (the lateral quadrangles split here stay whole in a recombined neighbour)
+  for(GRegion *gr : regions) {
+    for(GFace *gf : gr->faces()) {
+      ExtrudeParams *fp = gf->meshAttributes.extrude;
+      if(!fp || !fp->mesh.ExtrudeMesh || fp->geo.Mode != EXTRUDED_ENTITY)
+        continue;
+      for(GRegion *nb : gf->regions()) {
+        ExtrudeParams *ep = nb->meshAttributes.extrude;
+        if(nb != gr && ep && ep->mesh.ExtrudeMesh &&
+           ep->geo.Mode == EXTRUDED_ENTITY && ep->mesh.Recombine)
+          Msg::Warning("Extruded volumes %d (not recombined) and %d "
+                       "(recombined) share surface %d: the mesh will not be "
+                       "conformal",
+                       gr->tag(), nb->tag(), gf->tag());
+      }
+    }
+  }
+
   Msg::Info("Subdividing extruded mesh");
 
   std::vector<extrudedNodes> nodes;

@@ -96,7 +96,8 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
       std::vector<MVertex *> extruded_vertices;
       MVertex *v = nodes[i];
       MEdgeVertex *mv = dynamic_cast<MEdgeVertex *>(v);
-      if(mv) mv->bl_data = new MVertexBoundaryLayerData();
+      // (a boundary layer node, for setBLData in meshRefine.cpp)
+      if(mv && !mv->bl_data) mv->bl_data = new MVertexBoundaryLayerData();
       for(int j = 0; j < ep->mesh.NbLayer; j++) {
         for(int k = 0; k < ep->mesh.NbElmLayer[j]; k++) {
           double x = v->x(), y = v->y(), z = v->z();
@@ -123,7 +124,6 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
           }
         }
       }
-      if(mv) mv->bl_data->addChildrenFamily(extruded_vertices);
     }
   }
 

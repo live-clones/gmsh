@@ -28,6 +28,12 @@ class ExtrudeParams;
 
 class GRegion;
 
+// The arrangement of the triangles of a transfinite surface
+// (meshAttributes.transfiniteArrangement) from its name: "Left" (-1),
+// "Right" (1), "AlternateRight" or "Alternate" (2), "AlternateLeft" (-2);
+// "Left", with a warning, if unknown
+int transfiniteSurfaceArrangement(const std::string &name);
+
 // A model face.
 class GFace : public GEntity {
 protected:
