@@ -420,6 +420,14 @@ public:
 
   // access characteristic length (mesh size) fields
   FieldManager *getFields() { return _fields; }
+  // exchange the mesh size fields with those given (to mesh a model with
+  // the fields of another one), returning those it had: the caller gives
+  // them back before the model is deleted
+  FieldManager *swapFields(FieldManager *fields)
+  {
+    std::swap(fields, _fields);
+    return fields;
+  }
 
   // get/set the model name
   void setName(const std::string &name) { _name = name; }

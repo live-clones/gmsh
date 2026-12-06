@@ -21,6 +21,7 @@ set(SRC
   DiscreteCADWindingPlugin.cpp
   DiscreteCADMeshBoolean.cpp
   DiscreteCADArrangement.cpp
+  DiscreteCADFluid.cpp
   DiscreteCADRecognition.cpp
   DiscreteCADScaffold.cpp
 )

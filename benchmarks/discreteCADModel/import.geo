@@ -2,8 +2,10 @@
 // where the normals of its triangles turn by more than 40 degrees, its curves
 // are along these edges, and its volume is the space they bound; its planes
 // and spheres are recognized (their nodes are within Geometry.DiscreteTolerance
-// times its size of them) and get the parameters of the primitives. It is then
-// drilled by a boolean difference.
+// times its size of them) and get the parameters of the primitives; the others
+// are not parametrized, their triangulations are their geometry, meshed by the
+// Frontal-Delaunay algorithm on the triangulation. It is then drilled by a
+// boolean difference.
 
 SetFactory("Discrete");
 
@@ -12,3 +14,4 @@ Cylinder(100) = {35, -50, -176, 0, 100, 0, 5};
 BooleanDifference{ Volume{v(0)}; Delete; }{ Volume{100}; Delete; }
 
 Mesh.MeshSizeMax = 3;
+Mesh.Algorithm = 12;

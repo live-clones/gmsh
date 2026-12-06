@@ -23,6 +23,7 @@
 #include <set>
 #include <thread>
 #include "DiscreteCADRecognition.h"
+#include "DiscreteCADEdgeTriangles.h"
 
 namespace {
   const double pi = 3.14159265358979323846;
@@ -1245,9 +1246,19 @@ void sheetAngles(const std::vector<std::array<double, 3> > &x,
   };
   // the angles between the triangles, and the edges of each triangle (the
   // other ones cannot be crossed)
-  std::map<std::pair<int, int>, std::size_t> edgeOf;
+  // (the edge of edges of each edge of the triangles, by its index in their
+  // table, edges.size() if none)
+  const DiscreteCADEdgeTriangles table(triangles);
+  std::vector<std::size_t> edgeOfIndex(table.size(), edges.size());
   for(std::size_t i = 0; i < edges.size(); i++) {
-    edgeOf[std::minmax(edges[i][0], edges[i][1])] = i;
+    const std::size_t j = table.index(std::minmax(edges[i][0], edges[i][1]));
+    if(j < table.size()) edgeOfIndex[j] = i;
+  }
+  auto edgeOf = [&](int a, int b) {
+    const std::size_t j = table.index(std::minmax(a, b));
+    return j < table.size() ? edgeOfIndex[j] : edges.size();
+  };
+  for(std::size_t i = 0; i < edges.size(); i++) {
     double n[2][3];
     if(unit(edges[i][2], n[0]) && unit(edges[i][3], n[1]))
       angles[i] = between(n[0], n[1]);
@@ -1294,13 +1305,10 @@ void sheetAngles(const std::vector<std::array<double, 3> > &x,
         for(int k = 0; k < 3; k++) ring.insert(triangles[u][k]);
         if(depth[u] == 3) continue;
         for(int k = 0; k < 3; k++) {
-          auto it = edgeOf.find(
-            std::minmax(triangles[u][k], triangles[u][(k + 1) % 3]));
-          if(it == edgeOf.end() || it->second == i ||
-             raw[it->second] > 1.1 * raw[i])
-            continue;
-          const int w = edges[it->second][2] == u ? edges[it->second][3] :
-                                                     edges[it->second][2];
+          const std::size_t o =
+            edgeOf(triangles[u][k], triangles[u][(k + 1) % 3]);
+          if(o == edges.size() || o == i || raw[o] > 1.1 * raw[i]) continue;
+          const int w = edges[o][2] == u ? edges[o][3] : edges[o][2];
           if(depth.insert({w, depth[u] + 1}).second) queue.push_back(w);
         }
       }

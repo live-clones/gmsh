@@ -18,14 +18,25 @@
 #include <cmath>
 #include <climits>
 #include <memory>
+#include <unordered_map>
+#include <unordered_set>
+#include <cstdint>
 #include <cstdio>
 #include "DiscreteCADModeler.h"
 #include "DiscreteCADHeal.h"
+#include "DiscreteCADEdgeTriangles.h"
 #include "DiscreteCADMeshBoolean.h"
 #include "DiscreteCADArrangement.h"
 #include "DiscreteCADRecognition.h"
 #include "DiscreteCADWinding.h"
+#include "DiscreteCADFluid.h"
+#include "MTetrahedron.h"
+#if defined(HAVE_MESH)
+#include "meshGRegion.h"
+#include "meshGRegionParallelDelaunay.h"
+#endif
 #include "GmshMessage.h"
+#include "robustPredicates.h"
 #include "Context.h"
 #include "GModel.h"
 #include "GModelIO_GEO.h"
@@ -40,6 +51,9 @@
 #include "MVertex.h"
 #include "MLine.h"
 #include "MTriangle.h"
+#include "MPoint.h"
+#include "meshGEdge.h"
+#include "meshGFace.h"
 #include "SPoint2.h"
 #include "SPoint3.h"
 #include "GEdgeLoop.h"
@@ -111,7 +125,9 @@ namespace {
     // an item: the triangles (dim 2), the edges (1) or the nodes (0) given
     // by their nodes, if there are some, with their values (1 if none)
     void add(const std::string &label, int dim, const std::vector<int> &nodes,
-             const std::vector<double> &values = std::vector<double>())
+             const std::vector<double> &values = std::vector<double>(),
+             const std::vector<std::array<double, 3> > &points =
+               std::vector<std::array<double, 3> >())
     {
       if(nodes.empty()) return;
       DiscreteCAD_Internals::ReportItem it;
@@ -120,6 +136,7 @@ namespace {
       it.nodes = nodes;
       it.values = values;
       it.values.resize(nodes.size() / (dim + 1), 1.);
+      it.points = points;
       items.push_back(it);
     }
   };
@@ -198,170 +215,6 @@ namespace {
     return text;
   }
 
-
-  // A triangulation cut open into a disk, the triangles of the copies of its
-  // nodes (and the node of each copy in nodeOfCopy): the corners of a node
-  // share a copy if they are connected across uncut edges of two triangles.
-  // The cut: the edges of two triangles that a spanning tree of the
-  // triangles, grown from the triangle farthest from the boundary, does not
-  // cross, without the branches ending inside the triangulation (it then
-  // joins its boundaries and goes around its handles: a cut graph); for a
-  // closed triangulation of genus 0, a path between two nodes far apart. The
-  // edges of one triangle or more than two are boundaries, never cut.
-  std::vector<std::array<int, 3> >
-  cutOpen(const std::vector<std::array<int, 3> > &t,
-          std::vector<int> &nodeOfCopy)
-  {
-    const std::size_t nt = t.size();
-    std::map<std::pair<int, int>, std::vector<std::size_t> > edges;
-    for(std::size_t i = 0; i < nt; i++)
-      for(int k = 0; k < 3; k++)
-        edges[std::minmax(t[i][k], t[i][(k + 1) % 3])].push_back(i);
-    // the triangles across the edges of two triangles, by their distance to
-    // the boundary
-    std::vector<std::vector<std::size_t> > across(nt);
-    std::vector<int> distance(nt, -1);
-    std::vector<std::size_t> queue;
-    for(auto &e : edges) {
-      if(e.second.size() == 2) {
-        across[e.second[0]].push_back(e.second[1]);
-        across[e.second[1]].push_back(e.second[0]);
-      }
-      else
-        for(std::size_t i : e.second)
-          if(distance[i] < 0) {
-            distance[i] = 0;
-            queue.push_back(i);
-          }
-    }
-    if(queue.empty()) {
-      distance[0] = 0;
-      queue.push_back(0);
-    }
-    for(std::size_t q = 0; q < queue.size(); q++)
-      for(std::size_t j : across[queue[q]])
-        if(distance[j] < 0) {
-          distance[j] = distance[queue[q]] + 1;
-          queue.push_back(j);
-        }
-    // (the spanning tree, of each connected piece)
-    std::set<std::pair<int, int> > crossed;
-    std::vector<char> reached(nt, 0);
-    std::vector<std::size_t> order(nt);
-    for(std::size_t i = 0; i < nt; i++) order[i] = i;
-    std::stable_sort(order.begin(), order.end(),
-                     [&](std::size_t a, std::size_t b) {
-                       return distance[a] > distance[b];
-                     });
-    auto sharedEdge = [&](std::size_t i, std::size_t j) -> std::pair<int, int> {
-      for(int k = 0; k < 3; k++) {
-        const int a = t[i][k], b = t[i][(k + 1) % 3];
-        for(int l = 0; l < 3; l++)
-          if(std::minmax(a, b) == std::minmax(t[j][l], t[j][(l + 1) % 3]))
-            return std::minmax(a, b);
-      }
-      return std::pair<int, int>(-1, -1);
-    };
-    for(std::size_t seed : order) {
-      if(reached[seed]) continue;
-      reached[seed] = 1;
-      std::vector<std::size_t> front = {seed};
-      for(std::size_t q = 0; q < front.size(); q++)
-        for(std::size_t j : across[front[q]])
-          if(!reached[j]) {
-            reached[j] = 1;
-            crossed.insert(sharedEdge(front[q], j));
-            front.push_back(j);
-          }
-    }
-    // the cut, its branches ending inside pruned
-    std::set<std::pair<int, int> > cut;
-    std::map<int, int> degree;
-    std::map<int, std::vector<std::pair<int, int> > > cutAt;
-    bool closed = true;
-    for(auto &e : edges) {
-      if(e.second.size() != 2) {
-        closed = false;
-        degree[e.first.first]++;
-        degree[e.first.second]++;
-      }
-      else if(!crossed.count(e.first)) {
-        cut.insert(e.first);
-        degree[e.first.first]++;
-        degree[e.first.second]++;
-        cutAt[e.first.first].push_back(e.first);
-        cutAt[e.first.second].push_back(e.first);
-      }
-    }
-    std::vector<int> leaves;
-    for(auto &d : degree)
-      if(d.second == 1) leaves.push_back(d.first);
-    while(!leaves.empty()) {
-      const int n = leaves.back();
-      leaves.pop_back();
-      if(degree[n] != 1) continue;
-      for(auto &e : cutAt[n]) {
-        if(!cut.erase(e)) continue;
-        const int m = e.first == n ? e.second : e.first;
-        degree[n]--;
-        if(--degree[m] == 1) leaves.push_back(m);
-        break;
-      }
-    }
-    if(closed && cut.empty()) {
-      // (a path between two nodes far apart: from the node farthest from a
-      // node to the one farthest from it)
-      std::map<int, std::vector<int> > neighbors;
-      for(auto &e : edges) {
-        neighbors[e.first.first].push_back(e.first.second);
-        neighbors[e.first.second].push_back(e.first.first);
-      }
-      auto farthest = [&](int from, std::map<int, int> &previous) {
-        previous.clear();
-        previous[from] = from;
-        std::vector<int> front = {from};
-        for(std::size_t q = 0; q < front.size(); q++)
-          for(int m : neighbors[front[q]])
-            if(!previous.count(m)) {
-              previous[m] = front[q];
-              front.push_back(m);
-            }
-        return front.back();
-      };
-      std::map<int, int> previous;
-      const int u = farthest(t[0][0], previous);
-      const int w = farthest(u, previous);
-      for(int n = w; n != u; n = previous[n])
-        cut.insert(std::minmax(n, previous[n]));
-    }
-    // the copies of the nodes
-    std::vector<std::size_t> parent(3 * nt);
-    for(std::size_t c = 0; c < 3 * nt; c++) parent[c] = c;
-    std::function<std::size_t(std::size_t)> find = [&](std::size_t c) {
-      while(parent[c] != c) c = parent[c] = parent[parent[c]];
-      return c;
-    };
-    auto corner = [&](std::size_t i, int n) {
-      int k = 0;
-      while(k < 2 && t[i][k] != n) k++;
-      return 3 * i + k;
-    };
-    for(auto &e : edges) {
-      if(e.second.size() != 2 || cut.count(e.first)) continue;
-      for(int n : {e.first.first, e.first.second})
-        parent[find(corner(e.second[0], n))] = find(corner(e.second[1], n));
-    }
-    std::map<std::size_t, int> copyOf;
-    nodeOfCopy.clear();
-    std::vector<std::array<int, 3> > copies(nt);
-    for(std::size_t i = 0; i < nt; i++)
-      for(int k = 0; k < 3; k++) {
-        auto it = copyOf.insert({find(3 * i + k), (int)nodeOfCopy.size()});
-        if(it.second) nodeOfCopy.push_back(t[i][k]);
-        copies[i][k] = it.first->second;
-      }
-    return copies;
-  }
 
   void normalize(double v[3])
   {
@@ -1467,6 +1320,19 @@ void DiscreteCAD_Internals::_removeOperand(const std::pair<int, int> &dimTag)
   }
   _surfaces.erase(dimTag.second);
   _removeUnused();
+}
+
+void DiscreteCAD_Internals::_removeRawVolumes(const std::vector<int> &surfaces)
+{
+  const std::set<int> bounding(surfaces.begin(), surfaces.end());
+  for(auto it = _volumes.begin(); it != _volumes.end();) {
+    bool bound = false;
+    if(it->second.raw) {
+      for(int t : it->second.surfaces) bound |= bounding.count(std::abs(t)) > 0;
+      for(int t : it->second.embeddedSurfaces) bound |= bounding.count(t) > 0;
+    }
+    it = bound ? _volumes.erase(it) : std::next(it);
+  }
 }
 
 void DiscreteCAD_Internals::_removeUnused()
@@ -2785,6 +2651,9 @@ bool DiscreteCAD_Internals::_detach(
   for(auto &s : _surfaces)
     if(!entities[2].count(s.first))
       for(auto &t : s.second.triangles) outside.insert(t.begin(), t.end());
+  for(auto &v : _volumes)
+    if(!entities[3].count(v.first))
+      for(auto &t : v.second.tetrahedra) outside.insert(t.begin(), t.end());
   std::map<int, int> copied;
   auto own = [&](int &n) {
     if(outside.count(n)) {
@@ -2802,6 +2671,9 @@ bool DiscreteCAD_Internals::_detach(
     for(int &n : _curves[c].nodes) own(n);
   for(int s : entities[2])
     for(auto &t : _surfaces[s].triangles)
+      for(int &n : t) own(n);
+  for(int v : entities[3])
+    for(auto &t : _volumes[v].tetrahedra)
       for(int &n : t) own(n);
   _changed = true;
   return true;
@@ -2899,6 +2771,9 @@ bool DiscreteCAD_Internals::affineTransform(
       _nodes[n][i] = A[i][0] * x[0] + A[i][1] * x[1] + A[i][2] * x[2] + b[i];
   }
   for(int t : entities[2]) transformSurface(_surfaces[t], A, b, s, det < 0.);
+  if(det < 0.)
+    for(int v : entities[3])
+      for(auto &t : _volumes[v].tetrahedra) std::swap(t[0], t[1]);
   return true;
 }
 
@@ -3051,11 +2926,7 @@ void DiscreteCAD_Internals::_addTopology(
   const std::size_t nt = triangles.size();
 
   // the surfaces: the triangles of the same label, connected
-  std::map<std::pair<int, int>, std::vector<std::size_t> > edgeTriangles;
-  for(std::size_t i = 0; i < nt; i++)
-    for(int k = 0; k < 3; k++)
-      edgeTriangles[std::minmax(triangles[i][k], triangles[i][(k + 1) % 3])]
-        .push_back(i);
+  const DiscreteCADEdgeTriangles edgeTriangles(triangles);
   std::vector<std::size_t> parent(nt);
   for(std::size_t i = 0; i < nt; i++) parent[i] = i;
   std::function<std::size_t(std::size_t)> find = [&](std::size_t i) {
@@ -3067,17 +2938,20 @@ void DiscreteCAD_Internals::_addTopology(
       parent[find(e.second[0])] = find(e.second[1]);
   std::map<std::size_t, int> surfaceOfRoot;
   surfaceOf.assign(nt, 0);
-  for(std::size_t i = 0; i < nt; i++) {
-    const std::size_t r = find(i);
-    auto it = surfaceOfRoot.find(r);
-    if(it == surfaceOfRoot.end()) {
-      int t = -1;
-      _assignTag(2, t);
-      _surfaces[t] = Surface();
-      it = surfaceOfRoot.insert({r, t}).first;
+  {
+    std::vector<int> surfaceOfIndex(nt, 0);
+    for(std::size_t i = 0; i < nt; i++) {
+      const std::size_t r = find(i);
+      if(!surfaceOfIndex[r]) {
+        int t = -1;
+        _assignTag(2, t);
+        _surfaces[t] = Surface();
+        surfaceOfIndex[r] = t;
+        surfaceOfRoot[r] = t;
+      }
+      surfaceOf[i] = surfaceOfIndex[r];
+      _surfaces[surfaceOf[i]].triangles.push_back(triangles[i]);
     }
-    surfaceOf[i] = it->second;
-    _surfaces[it->second].triangles.push_back(triangles[i]);
   }
 
   // the edges of the curves: between different surfaces, or where the
@@ -3113,7 +2987,7 @@ void DiscreteCAD_Internals::_addTopology(
   };
   std::vector<Link> links;
   for(auto &e : edgeTriangles) {
-    const std::vector<std::size_t> &t = e.second;
+    const auto &t = e.second;
     if(t.size() != 2 || surfaceOf[t[0]] != surfaceOf[t[1]] || !hasUV[t[0]])
       continue;
     if(!jumps(t[0], t[1], e.first.first, e.first.second))
@@ -3187,7 +3061,7 @@ void DiscreteCAD_Internals::_addTopology(
   std::map<std::pair<int, int>, std::vector<int> > around;
   std::map<int, std::vector<int> > neighbors;
   for(auto &e : edgeTriangles) {
-    const std::vector<std::size_t> &t = e.second;
+    const auto &t = e.second;
     Kind kind = FEATURE;
     if(t.size() == 2 && surfaceOf[t[0]] == surfaceOf[t[1]]) {
       if(jumps(t[0], t[1], e.first.first, e.first.second))
@@ -3208,9 +3082,10 @@ void DiscreteCAD_Internals::_addTopology(
   // the curves: chains of these edges between the nodes where more or less
   // than two of them meet, where their kind changes, where the surfaces along
   // them change (where a surface stops along a curve going on: the end of a
-  // sheet hanging from the inside of a surface, its free edge going on) or
-  // where they turn by more than curveAngle, closed chains split in two arcs
-  // at the nodes where they turn the most
+  // sheet hanging from the inside of a surface, its free edge going on),
+  // where a surface turns back around them or where they turn by more than
+  // curveAngle, closed chains split in two arcs at the nodes where they turn
+  // the most
   auto turn = [&](int p, int n, int q) {
     const std::array<double, 3> &a = _nodes[p], &x = _nodes[n],
                                 &b = _nodes[q];
@@ -3223,12 +3098,51 @@ void DiscreteCAD_Internals::_addTopology(
     if(uu == 0. || vv == 0.) return 0.;
     return std::acos(std::max(-1., std::min(1., uv / std::sqrt(uu * vv))));
   };
+  // (where a surface turns back around a node of a chain: a fan of its
+  // triangles around the node, connected across the edges that are on no
+  // curve, from one side of an edge of the chain to another side of the same
+  // edge, as where the sheets of a surface along a chain, more than one,
+  // change partners; the mesh of the surface turns back there, at a node of
+  // its curves)
+  std::vector<std::size_t> firstAt(_nodes.size() + 1, 0), trianglesAt(3 * nt);
+  for(auto &t : triangles)
+    for(int n : t) firstAt[n + 1]++;
+  for(std::size_t n = 0; n < _nodes.size(); n++) firstAt[n + 1] += firstAt[n];
+  {
+    std::vector<std::size_t> fill(firstAt.begin(), firstAt.end() - 1);
+    for(std::size_t i = 0; i < nt; i++)
+      for(int n : triangles[i]) trianglesAt[fill[n]++] = i;
+  }
+  auto turnsBack = [&](int n) {
+    const std::size_t m = firstAt[n + 1] - firstAt[n];
+    const std::size_t *at = &trianglesAt[firstAt[n]];
+    std::vector<std::size_t> up(m);
+    for(std::size_t j = 0; j < m; j++) up[j] = j;
+    auto root = [&](std::size_t j) {
+      while(up[j] != j) j = up[j] = up[up[j]];
+      return j;
+    };
+    std::map<int, std::vector<std::size_t> > by; // other node -> triangles
+    for(std::size_t j = 0; j < m; j++)
+      for(int x : triangles[at[j]])
+        if(x != n) by[x].push_back(j);
+    for(auto &b : by)
+      if(!special.count(std::minmax(n, b.first)))
+        for(std::size_t j : b.second) up[root(j)] = root(b.second[0]);
+    std::map<std::size_t, std::vector<int> > ends; // fan -> its curve edges
+    for(auto &b : by)
+      if(special.count(std::minmax(n, b.first)))
+        for(std::size_t j : b.second) ends[root(j)].push_back(b.first);
+    for(auto &e : ends)
+      if(e.second.size() == 2 && e.second[0] == e.second[1]) return true;
+    return false;
+  };
   auto corner = [&](int n) {
     const std::vector<int> &nb = neighbors[n];
     return nb.size() != 2 ||
            special[std::minmax(n, nb[0])] != special[std::minmax(n, nb[1])] ||
            around[std::minmax(n, nb[0])] != around[std::minmax(n, nb[1])] ||
-           turn(nb[0], n, nb[1]) > curveAngle;
+           turn(nb[0], n, nb[1]) > curveAngle || turnsBack(n);
   };
   std::map<int, int> vertexOf;
   auto vertex = [&](int n) {
@@ -3237,13 +3151,17 @@ void DiscreteCAD_Internals::_addTopology(
     return it->second;
   };
   std::set<std::pair<int, int> > visited;
-  std::map<std::pair<int, int>, int> curveOfEdge; // directed edge -> +-curve
+  // (directed edge -> +-curve)
+  std::unordered_map<std::uint64_t, int> curveOfEdge;
+  auto directed = [](int a, int b) {
+    return ((std::uint64_t)(std::uint32_t)a << 32) | (std::uint32_t)b;
+  };
   auto addChain = [&](const std::vector<int> &nodes) {
     const int c =
       _addCurve(vertex(nodes.front()), vertex(nodes.back()), nodes);
     for(std::size_t j = 0; j + 1 < nodes.size(); j++) {
-      curveOfEdge[{nodes[j], nodes[j + 1]}] = c;
-      curveOfEdge[{nodes[j + 1], nodes[j]}] = -c;
+      curveOfEdge[directed(nodes[j], nodes[j + 1])] = c;
+      curveOfEdge[directed(nodes[j + 1], nodes[j])] = -c;
     }
   };
   auto walk = [&](int a, int b) {
@@ -3316,14 +3234,15 @@ void DiscreteCAD_Internals::_addTopology(
     }
     return forward && backward;
   };
+  std::map<int, std::vector<std::size_t> > trianglesOfSurface;
+  for(std::size_t i = 0; i < nt; i++) trianglesOfSurface[surfaceOf[i]].push_back(i);
   for(auto &s : surfaceOfRoot) {
     Surface &sf = _surfaces[s.second];
     std::set<int> curves;
-    for(std::size_t i = 0; i < nt; i++) {
-      if(surfaceOf[i] != s.second) continue;
+    for(std::size_t i : trianglesOfSurface[s.second]) {
       for(int k = 0; k < 3; k++) {
         const int a = triangles[i][k], b = triangles[i][(k + 1) % 3];
-        auto it = curveOfEdge.find({a, b});
+        auto it = curveOfEdge.find(directed(a, b));
         if(it == curveOfEdge.end()) continue;
         const int c = std::abs(it->second);
         if(!curves.insert(c).second) continue;
@@ -3360,11 +3279,7 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
                               std::vector<std::vector<int> > *embedded) const
 {
   const std::size_t nt = triangles.size();
-  std::map<std::pair<int, int>, std::vector<std::size_t> > edgeTriangles;
-  for(std::size_t i = 0; i < nt; i++)
-    for(int k = 0; k < 3; k++)
-      edgeTriangles[std::minmax(triangles[i][k], triangles[i][(k + 1) % 3])]
-        .push_back(i);
+  const DiscreteCADEdgeTriangles edgeTriangles(triangles);
   // the connected pieces of the triangulation, and its shells: the sides of
   // the triangles (2 i behind triangle i, its normal pointing out of the cell
   // on that side, 2 i + 1 in front of it) facing the same cell, joined around
@@ -3381,9 +3296,10 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
       if(triangles[i][k] == a) return triangles[i][(k + 1) % 3] == b;
     return false;
   };
+  std::vector<std::size_t> t;
   for(auto &e : edgeTriangles) {
     const int a = e.first.first, b = e.first.second;
-    std::vector<std::size_t> t = e.second;
+    t.assign(e.second.begin(), e.second.end());
     if(t.size() > 2) {
       // around the edge, by increasing angle of their third node
       const std::array<double, 3> &pa = _nodes[a], &pb = _nodes[b];
@@ -3432,14 +3348,15 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
     double volume, oriented, lo[3], hi[3];
   };
   std::vector<Shell> shells;
-  std::map<std::size_t, std::size_t> shellOf;
+  std::vector<std::size_t> shellOf(2 * nt, 2 * nt);
   for(std::size_t s = 0; s < 2 * nt; s++) {
-    auto it = shellOf.insert({find(side, s), shells.size()}).first;
-    if(it->second == shells.size()) {
+    std::size_t &sh = shellOf[find(side, s)];
+    if(sh == 2 * nt) {
+      sh = shells.size();
       shells.push_back(Shell());
       shells.back().piece = find(piece, s / 2);
     }
-    shells[it->second].sides.push_back(s);
+    shells[sh].sides.push_back(s);
   }
   auto bounds = [&](std::size_t i) {
     return find(side, 2 * i) != find(side, 2 * i + 1);
@@ -3502,6 +3419,61 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
   // around them, if any
   std::map<std::size_t, std::size_t> around; // shell of negative volume -> cell
   std::map<std::size_t, std::size_t> outside; // piece -> its largest such shell
+  // (whether points are inside a cell: the parity of the crossings of the
+  // rays from them along +x with its triangles, exactly, a point on an edge
+  // moved by (0, e, e^2); all the points tested against a cell at once)
+  auto inside = [&](std::size_t c, const std::vector<std::array<double, 3> > &pts) {
+    std::vector<char> odd(pts.size(), 0);
+    std::vector<std::size_t> order(pts.size());
+    for(std::size_t q = 0; q < pts.size(); q++) order[q] = q;
+    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+      return pts[a][1] < pts[b][1];
+    });
+    std::vector<double> ys(order.size());
+    for(std::size_t j = 0; j < order.size(); j++) ys[j] = pts[order[j]][1];
+    for(std::size_t s : shells[c].sides) {
+      if(!bounds(s / 2)) continue;
+      const std::array<int, 3> &t = triangles[s / 2];
+      const double *A = _nodes[t[0]].data(), *B = _nodes[t[1]].data(),
+                   *C = _nodes[t[2]].data();
+      const double ylo = std::min(A[1], std::min(B[1], C[1])),
+                   yhi = std::max(A[1], std::max(B[1], C[1])),
+                   zlo = std::min(A[2], std::min(B[2], C[2])),
+                   zhi = std::max(A[2], std::max(B[2], C[2]));
+      auto from = std::lower_bound(ys.begin(), ys.end(), ylo);
+      auto to = std::upper_bound(ys.begin(), ys.end(), yhi);
+      if(from == to) continue;
+      double a2[2] = {A[1], A[2]}, b2[2] = {B[1], B[2]}, c2[2] = {C[1], C[2]};
+      const double o = robustPredicates::orient2d(a2, b2, c2);
+      if(o == 0.) continue;
+      const int so = o > 0. ? 1 : -1;
+      const double *v2[3] = {a2, b2, c2};
+      for(auto it = from; it != to; ++it) {
+        const std::size_t q = order[it - ys.begin()];
+        const double *P = pts[q].data();
+        if(P[2] < zlo || P[2] > zhi) continue;
+        double p2[2] = {P[1], P[2]};
+        bool in = true;
+        for(int l = 0; l < 3 && in; l++) {
+          const double *u = v2[l], *w = v2[(l + 1) % 3];
+          const double ol = robustPredicates::orient2d(u, w, p2);
+          int sl = ol > 0. ? 1 : ol < 0. ? -1 : 0;
+          if(!sl) {
+            sl = u[1] > w[1] ? 1 : u[1] < w[1] ? -1 : 0;
+            if(!sl) sl = w[0] > u[0] ? 1 : w[0] < u[0] ? -1 : 0;
+          }
+          if(sl != so) in = false;
+        }
+        if(!in) continue;
+        // (the plane of the triangle beyond the point along +x)
+        const double d = robustPredicates::orient3dDynamic(A, B, C, P);
+        if(d != 0. && (d > 0.) == (so > 0)) odd[q] ^= 1;
+      }
+    }
+    return odd;
+  };
+  std::vector<std::size_t> negative;
+  std::vector<std::array<double, 3> > pointOf;
   for(std::size_t n = 0; n < shells.size(); n++) {
     const Shell &sh = shells[n];
     if(sh.volume >= 0.) continue;
@@ -3511,20 +3483,36 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
     std::size_t i = 0;
     while(!bounds(sh.sides[i] / 2)) i++;
     const std::array<int, 3> &t = triangles[sh.sides[i] / 2];
-    double p[3];
+    std::array<double, 3> p;
     for(int k = 0; k < 3; k++)
       p[k] = (_nodes[t[0]][k] + _nodes[t[1]][k] + _nodes[t[2]][k]) / 3.;
-    double smallest = 1e300;
+    negative.push_back(n);
+    pointOf.push_back(p);
+  }
+  {
+    std::vector<double> smallest(negative.size(), 1e300);
     for(std::size_t c = 0; c < shells.size(); c++) {
       const Shell &cl = shells[c];
-      if(cl.volume <= 0. || cl.piece == sh.piece || cl.volume >= smallest)
-        continue;
-      bool in = true;
-      for(int k = 0; k < 3; k++)
-        if(p[k] < cl.lo[k] || p[k] > cl.hi[k]) in = false;
-      if(!in || winding(c, p) < 0.5) continue;
-      smallest = cl.volume;
-      around[n] = c;
+      if(cl.volume <= 0.) continue;
+      std::vector<std::size_t> which;
+      std::vector<std::array<double, 3> > pts;
+      for(std::size_t q = 0; q < negative.size(); q++) {
+        if(shells[negative[q]].piece == cl.piece || cl.volume >= smallest[q])
+          continue;
+        bool in = true;
+        for(int k = 0; k < 3; k++)
+          if(pointOf[q][k] < cl.lo[k] || pointOf[q][k] > cl.hi[k]) in = false;
+        if(!in) continue;
+        which.push_back(q);
+        pts.push_back(pointOf[q]);
+      }
+      if(which.empty()) continue;
+      const std::vector<char> odd = inside(c, pts);
+      for(std::size_t j = 0; j < which.size(); j++) {
+        if(!odd[j]) continue;
+        smallest[which[j]] = cl.volume;
+        around[negative[which[j]]] = c;
+      }
     }
   }
   // the cells of a piece are volumes if the space around it is in no cell,
@@ -3672,7 +3660,8 @@ bool DiscreteCAD_Internals::_mergeNodes(
 }
 
 bool DiscreteCAD_Internals::_cleanTriangles(
-  std::vector<std::array<int, 3> > &tri, std::vector<int> &piece)
+  std::vector<std::array<int, 3> > &tri, std::vector<int> &piece,
+  std::vector<char> *turned)
 {
   DiscreteCADHealReport r;
   std::vector<std::size_t> kept;
@@ -3688,9 +3677,10 @@ bool DiscreteCAD_Internals::_cleanTriangles(
     return false;
   }
   std::vector<std::vector<std::size_t> > components;
-  std::vector<char> closed, turned;
-  if(!orientAsNeighbors(tri, components, closed, turned))
+  std::vector<char> closed, turnedOver;
+  if(!orientAsNeighbors(tri, components, closed, turnedOver))
     Msg::Warning("Discrete CAD triangulation not orientable");
+  if(turned) turned->swap(turnedOver);
   return true;
 }
 
@@ -3700,16 +3690,13 @@ void DiscreteCAD_Internals::_patches(
   std::set<std::pair<int, int> > &barrier)
 {
   const std::size_t nt = tri.size();
-  std::map<std::pair<int, int>, std::vector<std::size_t> > edgeTriangles;
-  for(std::size_t i = 0; i < nt; i++)
-    for(int k = 0; k < 3; k++)
-      edgeTriangles[std::minmax(tri[i][k], tri[i][(k + 1) % 3])].push_back(i);
+  const DiscreteCADEdgeTriangles edgeTriangles(tri);
 
   // the surfaces: the triangles of the same piece connected across edges of
   // two triangles that are not sharp
   std::vector<std::size_t> parent(nt);
   for(std::size_t i = 0; i < nt; i++) parent[i] = i;
-  std::function<std::size_t(std::size_t)> find = [&](std::size_t i) {
+  auto find = [&](std::size_t i) {
     while(parent[i] != i) i = parent[i] = parent[parent[i]];
     return i;
   };
@@ -3720,17 +3707,33 @@ void DiscreteCAD_Internals::_patches(
   // edges, at the end of their chains or between two of them; curves, on the
   // boundary of the surfaces or embedded in them)
   std::vector<std::array<int, 4> > inner;
-  for(auto &e : edgeTriangles) {
-    if(e.second.size() != 2) continue;
-    const std::size_t i = e.second[0], j = e.second[1];
-    if(piece[i] != piece[j]) continue;
-    inner.push_back({{e.first.first, e.first.second, (int)i, (int)j}});
+  std::vector<std::size_t> innerIndex;
+  {
+    std::size_t index = 0;
+    for(auto &e : edgeTriangles) {
+      const std::size_t ei = index++;
+      if(e.second.size() != 2) continue;
+      const std::size_t i = e.second[0], j = e.second[1];
+      if(piece[i] != piece[j]) continue;
+      inner.push_back({{e.first.first, e.first.second, (int)i, (int)j}});
+      innerIndex.push_back(ei);
+    }
   }
+  // (flags of the edges of a set, by their index)
+  auto flags = [&](const std::set<std::pair<int, int> > &edges) {
+    std::vector<char> f(edgeTriangles.size(), 0);
+    for(auto &e : edges) {
+      const std::size_t i = edgeTriangles.index(e);
+      if(i < f.size()) f[i] = 1;
+    }
+    return f;
+  };
+  // (none if angle is at least pi: the pieces left whole)
   std::vector<double> sheet, raw;
-  sheetAngles(_nodes, tri, inner, angle / 2., sheet, raw);
+  if(angle < pi) sheetAngles(_nodes, tri, inner, angle / 2., sheet, raw);
   std::set<std::pair<int, int> > sharp;
   std::map<int, std::vector<std::size_t> > weakAt;
-  for(std::size_t k = 0; k < inner.size(); k++) {
+  for(std::size_t k = 0; k < inner.size() && angle < pi; k++) {
     const std::pair<int, int> edge(inner[k][0], inner[k][1]);
     if(raw[k] >= angle && sheet[k] >= angle / 2.)
       sharp.insert(edge);
@@ -3770,26 +3773,33 @@ void DiscreteCAD_Internals::_patches(
     }
   }
   if(!promoted.empty()) {
-    std::map<std::pair<int, int>, double> sheetOf;
+    std::vector<double> sheetOf(edgeTriangles.size(), 0.);
     for(std::size_t k = 0; k < inner.size(); k++)
-      sheetOf[std::make_pair(inner[k][0], inner[k][1])] = sheet[k];
+      sheetOf[innerIndex[k]] = sheet[k];
+    std::vector<char> isSharp = flags(sharp), isPromoted = flags(promoted);
     for(std::size_t i = 0; i < nt; i++) {
-      std::pair<int, int> weakest(-1, -1);
+      std::size_t weakest = edgeTriangles.size();
       bool closed = true;
       for(int k = 0; k < 3 && closed; k++) {
-        const std::pair<int, int> edge =
-          std::minmax(tri[i][k], tri[i][(k + 1) % 3]);
-        auto it = edgeTriangles.find(edge);
-        const bool boundary = it->second.size() != 2 ||
-                              piece[it->second[0]] != piece[it->second[1]];
-        if(!boundary && !sharp.count(edge)) closed = false;
-        if(promoted.count(edge) &&
-           (weakest.first < 0 || sheetOf[edge] < sheetOf[weakest]))
-          weakest = edge;
+        const std::size_t ei =
+          edgeTriangles.index(std::minmax(tri[i][k], tri[i][(k + 1) % 3]));
+        const DiscreteCADEdgeTriangles::Triangles t = edgeTriangles.at(ei);
+        const bool boundary = t.size() != 2 || piece[t[0]] != piece[t[1]];
+        if(!boundary && !isSharp[ei]) closed = false;
+        if(isPromoted[ei] &&
+           (weakest == edgeTriangles.size() || sheetOf[ei] < sheetOf[weakest]))
+          weakest = ei;
       }
-      if(closed && weakest.first >= 0) {
-        sharp.erase(weakest);
-        promoted.erase(weakest);
+      if(closed && weakest < edgeTriangles.size()) {
+        // (the edge of that index)
+        for(int k = 0; k < 3; k++) {
+          const std::pair<int, int> e =
+            std::minmax(tri[i][k], tri[i][(k + 1) % 3]);
+          if(edgeTriangles.index(e) != weakest) continue;
+          sharp.erase(e);
+          promoted.erase(e);
+        }
+        isSharp[weakest] = isPromoted[weakest] = 0;
       }
     }
   }
@@ -3830,8 +3840,11 @@ void DiscreteCAD_Internals::_patches(
       }
     }
   }
-  for(auto &e : inner)
-    if(!sharp.count(std::make_pair(e[0], e[1]))) parent[find(e[2])] = find(e[3]);
+  {
+    const std::vector<char> isSharp = flags(sharp);
+    for(std::size_t k = 0; k < inner.size(); k++)
+      if(!isSharp[innerIndex[k]]) parent[find(inner[k][2])] = find(inner[k][3]);
+  }
   label.assign(nt, 0);
   for(std::size_t i = 0; i < nt; i++) label[i] = (int)find(i);
   barrier = sharp;
@@ -3846,7 +3859,8 @@ bool DiscreteCAD_Internals::_build(
   double curveAngle, double tolerance, bool recognize,
   std::vector<std::pair<int, int> > &outDimTags, Fit *fit,
   const std::map<int, std::vector<std::array<std::array<double, 2>, 3> > >
-    *charts)
+    *charts,
+  const std::vector<std::array<int, 2> > *volumeOf)
 {
   const std::size_t nt = tri.size();
   const std::set<std::pair<int, int> > &sharp = barrier;
@@ -3855,10 +3869,7 @@ bool DiscreteCAD_Internals::_build(
   const std::vector<int> labelOf = charts ? label : std::vector<int>();
   std::map<int, std::size_t> countOf;
   for(int l : labelOf) countOf[l]++;
-  std::map<std::pair<int, int>, std::vector<std::size_t> > edgeTriangles;
-  for(std::size_t i = 0; i < nt; i++)
-    for(int k = 0; k < 3; k++)
-      edgeTriangles[std::minmax(tri[i][k], tri[i][(k + 1) % 3])].push_back(i);
+  const DiscreteCADEdgeTriangles edgeTriangles(tri);
   std::vector<std::size_t> parent(nt);
   std::function<std::size_t(std::size_t)> find = [&](std::size_t i) {
     while(parent[i] != i) i = parent[i] = parent[parent[i]];
@@ -4043,64 +4054,86 @@ bool DiscreteCAD_Internals::_build(
       if(!hasUV[i]) label[i] = (int)find(i);
   }
 
-  // the parameters of the other surfaces, those of charts for a label left
-  // whole, or else computed on their triangulations as createGeometry would,
-  // each one cut open into a disk along seams if it is not one (see cutOpen;
-  // the boolean operations then interpolate them)
-  {
-    TemporaryModel tmp;
+  // (the other surfaces are not parametrized: their triangulations are their
+  // geometry, see synchronize; the charts of classified surfaces left whole,
+  // if any, kept)
+  if(charts) {
     std::map<int, std::vector<std::size_t> > trianglesOf;
     for(std::size_t i = 0; i < nt; i++)
       if(!hasUV[i]) trianglesOf[label[i]].push_back(i);
-    int failed = 0;
     for(auto &tl : trianglesOf) {
-      if(charts) {
-        const int l = labelOf[tl.second[0]];
-        auto c = charts->find(l);
-        if(c != charts->end() && c->second.size() == tl.second.size() &&
-           countOf[l] == tl.second.size()) {
-          for(std::size_t j = 0; j < tl.second.size(); j++) {
-            uv[tl.second[j]] = c->second[j];
-            hasUV[tl.second[j]] = 1;
-          }
-          continue;
-        }
+      const int l = labelOf[tl.second[0]];
+      auto c = charts->find(l);
+      if(c == charts->end() || c->second.size() != tl.second.size() ||
+         countOf[l] != tl.second.size())
+        continue;
+      for(std::size_t j = 0; j < tl.second.size(); j++) {
+        uv[tl.second[j]] = c->second[j];
+        hasUV[tl.second[j]] = 1;
       }
-      std::vector<std::array<int, 3> > lt;
-      for(std::size_t i : tl.second) lt.push_back(tri[i]);
-      std::vector<int> nodeOfCopy;
-      const std::vector<std::array<int, 3> > copies = cutOpen(lt, nodeOfCopy);
-      std::vector<MVertex *> vertexOf(nodeOfCopy.size());
-      for(std::size_t c = 0; c < nodeOfCopy.size(); c++) {
-        const std::array<double, 3> &x = _nodes[nodeOfCopy[c]];
-        vertexOf[c] = new MVertex(x[0], x[1], x[2]);
-      }
-      std::vector<MTriangle *> ts;
-      for(auto &t : copies)
-        ts.push_back(
-          new MTriangle(vertexOf[t[0]], vertexOf[t[1]], vertexOf[t[2]]));
-      std::vector<MVertex *> nodes;
-      std::vector<SPoint2> nodesUV;
-      std::vector<SPoint3> nodesXYZ;
-      std::vector<int> corners;
-      if(computeParametrization(ts, nodes, nodesUV, nodesXYZ, corners)) {
-        for(std::size_t j = 0; j < tl.second.size(); j++) {
-          const std::size_t i = tl.second[j];
-          for(int k = 0; k < 3; k++) {
-            const SPoint2 &p = nodesUV[corners[3 * j + k]];
-            uv[i][k] = {{p.x(), p.y()}};
-          }
-          hasUV[i] = 1;
-        }
-      }
-      else
-        failed++;
-      for(MTriangle *t : ts) delete t;
-      for(MVertex *v : vertexOf) delete v;
     }
-    if(failed)
-      Msg::Warning("Discrete CAD triangulation: %d surface%s not parametrized",
-                   failed, failed == 1 ? "" : "s");
+  }
+
+  // (the surfaces closed on themselves, without any boundary, split in two
+  // along the boundary of half of their area grown across their edges from
+  // one of their triangles: the meshes of discrete surfaces start from their
+  // boundaries, see DiscreteCADScaffold; a surface is bounded where it has an
+  // odd number of triangles on an edge, one side of it ending there, not
+  // where it goes on with its two sides, touching other surfaces or itself)
+  {
+    std::map<int, std::vector<std::size_t> > trianglesOf;
+    int next = 0;
+    for(std::size_t i = 0; i < nt; i++) {
+      trianglesOf[label[i]].push_back(i);
+      next = std::max(next, label[i] + 1);
+    }
+    std::set<int> bounded;
+    std::map<int, int> on;
+    for(auto &e : edgeTriangles) {
+      if(e.second.size() == 2 && label[e.second[0]] == label[e.second[1]])
+        continue;
+      on.clear();
+      for(std::size_t i : e.second) on[label[i]]++;
+      for(auto &l : on)
+        if(l.second % 2) bounded.insert(l.first);
+    }
+    auto area = [&](std::size_t i) {
+      const std::array<double, 3> &a = _nodes[tri[i][0]], &b = _nodes[tri[i][1]],
+                                  &c = _nodes[tri[i][2]];
+      const double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const double v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      const double n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                           u[0] * v[1] - u[1] * v[0]};
+      return 0.5 * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    };
+    int split = 0;
+    for(auto &tl : trianglesOf) {
+      if(bounded.count(tl.first) || tl.second.size() < 2) continue;
+      double total = 0.;
+      for(std::size_t i : tl.second) total += area(i);
+      std::set<std::size_t> half;
+      std::vector<std::size_t> queue(1, tl.second[0]);
+      half.insert(tl.second[0]);
+      double grown = 0.;
+      for(std::size_t q = 0; q < queue.size() && grown < 0.5 * total; q++) {
+        const std::size_t i = queue[q];
+        grown += area(i);
+        label[i] = next;
+        for(int k = 0; k < 3; k++) {
+          auto e = edgeTriangles.find(std::minmax(tri[i][k], tri[i][(k + 1) % 3]));
+          if(e == edgeTriangles.end()) continue;
+          for(std::size_t j : e->second)
+            if(j != i && half.insert(j).second) queue.push_back(j);
+        }
+      }
+      next++;
+      split++;
+    }
+    if(split)
+      Msg::Info("Discrete CAD triangulation: %d surface%s closed on %s split "
+                "in two",
+                split, split == 1 ? "" : "s", split == 1 ? "itself" :
+                                                           "themselves");
   }
 
   // the surfaces, curves and vertices, and the volumes
@@ -4156,7 +4189,42 @@ bool DiscreteCAD_Internals::_build(
     sf.angle = angle;
     sf.curveAngle = curveAngle;
   }
-  std::vector<std::vector<std::vector<int> > > cells = _cells(tri, surfaceOf);
+  // (the volumes given: the surfaces of each one on the side of most of
+  // their triangles, those inside it apart)
+  std::vector<std::vector<std::vector<int> > > cells;
+  std::vector<std::vector<int> > insideOf;
+  if(volumeOf) {
+    int nv = 0;
+    for(auto &v : *volumeOf) nv = std::max(nv, v[0] + 1);
+    std::vector<std::map<int, std::array<std::size_t, 3> > > sides(nv);
+    for(std::size_t i = 0; i < nt; i++) {
+      const std::array<int, 2> &v = (*volumeOf)[i];
+      if(v[0] < 0) continue;
+      auto it = sides[v[0]].insert({surfaceOf[i], {{0, 0, 0}}}).first;
+      it->second[v[1] + 1]++;
+    }
+    int mixed = 0;
+    for(auto &vs : sides) {
+      std::vector<int> shell, inside;
+      for(auto &ss : vs) {
+        const std::array<std::size_t, 3> &c = ss.second;
+        if(c[1] >= c[0] && c[1] >= c[2])
+          inside.push_back(ss.first);
+        else
+          shell.push_back(c[2] >= c[0] ? ss.first : -ss.first);
+        mixed += (c[0] > 0) + (c[1] > 0) + (c[2] > 0) > 1;
+      }
+      if(shell.empty()) continue;
+      cells.push_back({shell});
+      insideOf.push_back(inside);
+    }
+    if(mixed)
+      Msg::Warning("Discrete CAD triangulation: %d surface%s not on one side "
+                   "of the volume given",
+                   mixed, mixed == 1 ? "" : "s");
+  }
+  else
+    cells = _cells(tri, surfaceOf);
   // (the apexes of the cones inside their surfaces)
   for(int a : apexes) {
     std::size_t i = 0;
@@ -4186,19 +4254,24 @@ bool DiscreteCAD_Internals::_build(
     for(auto &sm : sf.seams) std::swap(sm.second[0], sm.second[1]);
     for(int &c : sf.curves) c = -c;
   }
-  for(auto &cell : cells) {
+  std::set<int> inVolumes;
+  for(std::size_t c = 0; c < cells.size(); c++) {
     std::vector<int> shells;
-    for(auto &shell : cell)
+    for(auto &shell : cells[c])
       for(int s : shell) shells.push_back(signOf[std::abs(s)] > 0 ? s : -s);
     int t = -1;
     _assignTag(3, t);
     _volumes[t] = Volume();
     _volumes[t].surfaces = shells;
+    if(c < insideOf.size()) {
+      _volumes[t].embeddedSurfaces = insideOf[c];
+      inVolumes.insert(insideOf[c].begin(), insideOf[c].end());
+    }
     outDimTags.push_back({3, t});
   }
   std::set<int> surfaces(surfaceOf.begin(), surfaceOf.end());
   for(int s : surfaces)
-    if(!signOf.count(s)) outDimTags.push_back({2, s});
+    if(!signOf.count(s) && !inVolumes.count(s)) outDimTags.push_back({2, s});
   std::set<int> curves, embedded;
   for(int s : surfaces) {
     for(int c : _surfaces[s].curves) curves.insert(std::abs(c));
@@ -4261,10 +4334,17 @@ bool DiscreteCAD_Internals::addTriangulation(
                 outDimTags);
 }
 
+// (the name of the physical group of triangulations written intersected)
+static const char *intersectedMark = "Discrete CAD: intersected";
+
 bool DiscreteCAD_Internals::_readTriangulations(
   const std::string &fileName, std::vector<double> &coord,
-  std::vector<std::size_t> &triangles, std::vector<int> &pieces)
+  std::vector<std::size_t> &triangles, std::vector<int> &pieces,
+  bool *intersected, std::vector<int> *pieceIds, std::vector<int> *fileTags)
 {
+  if(intersected) *intersected = false;
+  if(pieceIds) pieceIds->clear();
+  if(fileTags) fileTags->clear();
   coord.clear();
   triangles.clear();
   pieces.clear();
@@ -4324,6 +4404,11 @@ bool DiscreteCAD_Internals::_readTriangulations(
     }
 #endif
 
+    if(intersected)
+      for(auto &n : model->getPhysicalNames())
+        if(n.first.first == 2 && n.second == intersectedMark)
+          *intersected = true;
+
     // the triangles of its surfaces, each surface a piece
     std::map<MVertex *, std::size_t> index;
     int count = 0;
@@ -4349,6 +4434,18 @@ bool DiscreteCAD_Internals::_readTriangulations(
           pieces.push_back(count);
         }
         continue;
+      }
+      if(fileTags) {
+        fileTags->resize(count + 1, -1);
+        (*fileTags)[count] = gf->tag();
+      }
+      if(pieceIds) {
+        // (its piece: its physical group other than the mark, minus 2)
+        int id = -1;
+        for(int p : gf->getPhysicalEntities())
+          if(p >= 2) id = p - 2;
+        pieceIds->resize(count + 1, -1);
+        (*pieceIds)[count] = id;
       }
       for(MTriangle *t : gf->triangles) {
         for(int k = 0; k < 3; k++) {
@@ -4403,7 +4500,11 @@ bool DiscreteCAD_Internals::importTriangulations(
   std::vector<std::size_t> triangles;
   std::vector<int> pieces;
   stepReport report{_reports, "Failed (see the messages)"};
-  if(!_readTriangulations(fileName, coord, triangles, pieces)) return false;
+  bool intersected = false;
+  std::vector<int> pieceIds, fileTags;
+  if(!_readTriangulations(fileName, coord, triangles, pieces, &intersected,
+                          &pieceIds, &fileTags))
+    return false;
   std::vector<std::array<int, 3> > tri;
   std::vector<int> piece;
   if(!_mergeNodes(coord, triangles, pieces, tri, piece)) return false;
@@ -4411,11 +4512,18 @@ bool DiscreteCAD_Internals::importTriangulations(
   for(std::size_t i = 0; i < tri.size(); i++)
     trianglesOf[piece[i]].push_back(tri[i]);
   for(auto &p : trianglesOf) {
+    // (an intersected file: the tags of its surfaces, their colors, if free)
     int t = -1;
+    if(intersected && p.first >= 0 && p.first < (int)fileTags.size() &&
+       fileTags[p.first] > 0 && !_exists(2, fileTags[p.first]))
+      t = fileTags[p.first];
     _assignTag(2, t);
     Surface &sf = _surfaces[t];
     sf.triangles = p.second;
     sf.raw = true;
+    sf.piece = intersected;
+    if(intersected && p.first >= 0 && p.first < (int)pieceIds.size())
+      sf.pieceId = pieceIds[p.first];
     outDimTags.push_back({2, t});
   }
   std::set<int> nodes;
@@ -4423,81 +4531,488 @@ bool DiscreteCAD_Internals::importTriangulations(
   report.text = plural(tri.size(), "triangle", "triangles") + " and " +
                 plural(nodes.size(), "node", "nodes") + " read, in " +
                 plural(trianglesOf.size(), "triangulation", "triangulations") +
-                " (the surfaces of the file)";
+                " (the surfaces of the file)" +
+                (intersected ? ", intersected (their crossings not looked "
+                               "for again)" :
+                               "");
   Msg::Info("Discrete CAD import: %s", report.text.c_str());
 
-  // their defects, and their pieces
+  // their defects (their crossings if they were not intersected), and their
+  // pieces
+  std::string text;
+  _diagnose(tri, !intersected, "import", text, report.items);
+  report.text += text;
+  _changed = true;
+  return true;
+}
+
+// the groups of things by their keys (a thing may have several keys), the
+// largest first, then by key
+template <class Key>
+static void groupsByKey(const std::vector<std::pair<Key, int> > &keyed,
+                        std::vector<std::vector<int> > &groups,
+                        std::vector<Key> &keys)
+{
+  std::map<Key, std::vector<int> > of;
+  for(auto &k : keyed) of[k.first].push_back(k.second);
+  std::vector<std::pair<Key, std::vector<int> > > g;
+  for(auto &o : of) {
+    std::vector<int> v = o.second;
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
+    g.push_back({o.first, v});
+  }
+  std::stable_sort(g.begin(), g.end(),
+                   [](const std::pair<Key, std::vector<int> > &a,
+                      const std::pair<Key, std::vector<int> > &b) {
+                     return a.second.size() > b.second.size();
+                   });
+  groups.clear();
+  keys.clear();
+  for(auto &p : g) {
+    keys.push_back(p.first);
+    groups.push_back(p.second);
+  }
+}
+
+// the sets of edges connected by their nodes (edges by their two nodes): the
+// set of each edge
+static std::vector<int> edgeSets(const std::vector<int> &nodes)
+{
+  std::unordered_map<int, int> parent;
+  auto find = [&](int x) {
+    auto it = parent.find(x);
+    if(it == parent.end()) {
+      parent[x] = x;
+      return x;
+    }
+    while(parent[x] != x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+  for(std::size_t e = 0; 2 * e + 1 < nodes.size(); e++) {
+    const int a = find(nodes[2 * e]), b = find(nodes[2 * e + 1]);
+    if(a != b) parent[std::max(a, b)] = std::min(a, b);
+  }
+  std::vector<int> set(nodes.size() / 2);
+  for(std::size_t e = 0; e < set.size(); e++) set[e] = find(nodes[2 * e]);
+  return set;
+}
+
+static std::string at(const std::array<double, 3> &x)
+{
+  char s[128];
+  snprintf(s, sizeof(s), "(%.6g, %.6g, %.6g)", x[0], x[1], x[2]);
+  return s;
+}
+
+static std::string number(double v)
+{
+  char s[64];
+  snprintf(s, sizeof(s), "%.3g", v);
+  return s;
+}
+
+void DiscreteCAD_Internals::_diagnose(
+  const std::vector<std::array<int, 3> > &tri, bool intersections,
+  const char *what, std::string &text, std::vector<ReportItem> &items)
+{
   DiscreteCADDefects d;
   findDefects(_nodes, tri, d);
-  auto ofTriangles = [&](const std::vector<std::size_t> &which) {
-    std::vector<int> n;
-    for(std::size_t i : which) n.insert(n.end(), tri[i].begin(), tri[i].end());
-    return n;
+  const std::vector<std::array<double, 3> > &x = _nodes;
+  auto add = [&](const std::string &name, const std::string &label, int dim,
+                 const std::vector<int> &nodes,
+                 const std::vector<double> &values,
+                 const std::vector<std::vector<int> > &groups,
+                 const std::vector<std::string> &groupLabels,
+                 const std::vector<std::array<double, 3> > &points) {
+    if(nodes.empty()) return;
+    ReportItem it;
+    it.name = name;
+    it.label = label;
+    it.dim = dim;
+    it.nodes = nodes;
+    it.values = values;
+    it.values.resize(nodes.size() / (dim + 1), 1.);
+    it.points = points;
+    it.groups = groups;
+    it.groupLabels = groupLabels;
+    items.push_back(it);
   };
-  auto ofEdges = [&](const std::vector<std::pair<int, int> > &which) {
+  const std::vector<std::array<double, 3> > none;
+  auto centroid = [&](const std::array<int, 3> &t) {
+    std::array<double, 3> c;
+    for(int k = 0; k < 3; k++)
+      c[k] = (x[t[0]][k] + x[t[1]][k] + x[t[2]][k]) / 3.;
+    return c;
+  };
+  auto length = [&](int a, int b) {
+    double l = 0.;
+    for(int k = 0; k < 3; k++) l += (x[a][k] - x[b][k]) * (x[a][k] - x[b][k]);
+    return std::sqrt(l);
+  };
+  auto pieceName = [](int p) { return std::to_string(p + 1); };
+
+  // (triangles, each one a group where it is)
+  auto eachTriangle = [&](const std::string &name, const std::string &label,
+                          const std::vector<std::size_t> &which) {
+    std::vector<int> n;
+    std::vector<std::vector<int> > g;
+    std::vector<std::string> l;
+    for(std::size_t k = 0; k < which.size(); k++) {
+      n.insert(n.end(), tri[which[k]].begin(), tri[which[k]].end());
+      g.push_back({(int)k});
+      l.push_back("at " + at(centroid(tri[which[k]])));
+    }
+    add(name, label, 2, n, {}, g, l, none);
+  };
+  eachTriangle("Degenerate triangles",
+               plural(d.degenerate.size(), "degenerate triangle",
+                      "degenerate triangles") +
+                 " (two nodes the same)",
+               d.degenerate);
+  eachTriangle("Duplicated triangles",
+               plural(d.duplicated.size(), "duplicated triangle",
+                      "duplicated triangles") +
+                 " (the nodes of another one)",
+               d.duplicated);
+  {
+    // (the needles by their smallest angle)
+    std::vector<std::pair<double, std::size_t> > angle;
+    for(std::size_t i : d.needles) {
+      const std::array<int, 3> &t = tri[i];
+      double smallest = 180.;
+      for(int c = 0; c < 3; c++) {
+        double u[3], v[3];
+        for(int k = 0; k < 3; k++) {
+          u[k] = x[t[(c + 1) % 3]][k] - x[t[c]][k];
+          v[k] = x[t[(c + 2) % 3]][k] - x[t[c]][k];
+        }
+        const double cr[3] = {u[1] * v[2] - u[2] * v[1],
+                              u[2] * v[0] - u[0] * v[2],
+                              u[0] * v[1] - u[1] * v[0]};
+        const double s = std::sqrt(cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]);
+        const double c2 = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+        smallest = std::min(smallest, std::atan2(s, c2) * 180. / pi);
+      }
+      angle.push_back({smallest, i});
+    }
+    std::sort(angle.begin(), angle.end());
+    std::vector<int> n;
+    std::vector<std::vector<int> > g;
+    std::vector<std::string> l;
+    for(std::size_t k = 0; k < angle.size(); k++) {
+      const std::array<int, 3> &t = tri[angle[k].second];
+      n.insert(n.end(), t.begin(), t.end());
+      g.push_back({(int)k});
+      l.push_back((angle[k].first > 0. ? "angle " + number(angle[k].first) +
+                                           " degree" :
+                                         std::string("no area")) +
+                  " at " + at(centroid(t)));
+    }
+    add("Needles",
+        plural(d.needles.size(), "needle", "needles") +
+          " (no area, or an angle smaller than a degree)",
+        2, n, {}, g, l, none);
+  }
+  // (edges, grouped by the sets they make)
+  auto edges = [&](const std::string &name, const std::string &label,
+                   const char *one, const char *many,
+                   const std::vector<std::pair<int, int> > &which) {
     std::vector<int> n;
     for(auto &e : which) {
       n.push_back(e.first);
       n.push_back(e.second);
     }
-    return n;
+    const std::vector<int> set = edgeSets(n);
+    std::vector<std::pair<int, int> > keyed;
+    for(std::size_t e = 0; e < set.size(); e++) keyed.push_back({set[e], (int)e});
+    std::vector<std::vector<int> > g;
+    std::vector<int> keys;
+    groupsByKey(keyed, g, keys);
+    std::vector<std::string> l;
+    for(auto &group : g) {
+      double sum = 0.;
+      for(int e : group) sum += length(which[e].first, which[e].second);
+      l.push_back(plural(group.size(), one, many) + ", length " + number(sum));
+    }
+    add(name, label, 1, n, {}, g, l, none);
   };
-  report.add(plural(d.degenerate.size(), "degenerate triangle",
-                    "degenerate triangles") + " (two nodes the same)",
-             2, ofTriangles(d.degenerate));
-  report.add(plural(d.duplicated.size(), "duplicated triangle",
-                    "duplicated triangles") + " (the nodes of another one)",
-             2, ofTriangles(d.duplicated));
-  report.add(plural(d.needles.size(), "needle", "needles") +
-               " (no area, or an angle smaller than a degree)",
-             2, ofTriangles(d.needles));
-  report.add(plural(d.free.size(), "free edge", "free edges") +
-               " (of one triangle: holes and gaps)",
-             1, ofEdges(d.free));
-  report.add(plural(d.nonManifold.size(), "non-manifold edge",
-                    "non-manifold edges") + " (of more than two triangles)",
-             1, ofEdges(d.nonManifold));
-  report.add(plural(d.misoriented.size(), "edge", "edges") +
-               " between triangles of opposite orientations",
-             1, ofEdges(d.misoriented));
-  report.add(plural(d.tJunctions.size(), "T-junction", "T-junctions") +
-               " (a node inside an edge of other triangles)",
-             0, d.tJunctions);
-  std::vector<int> closedNodes, openNodes;
-  std::vector<double> closedValues, openValues;
-  for(std::size_t i = 0; i < tri.size(); i++) {
-    const int p = d.piece[i];
-    if(p < 0) continue;
-    std::vector<int> &n = d.closed[p] ? closedNodes : openNodes;
-    n.insert(n.end(), tri[i].begin(), tri[i].end());
-    (d.closed[p] ? closedValues : openValues).push_back(scattered(p));
+  edges("Free edges",
+        plural(d.free.size(), "free edge", "free edges") +
+          " (of one triangle: holes and gaps)",
+        "free edge", "free edges", d.free);
+  edges("Non-manifold edges",
+        plural(d.nonManifold.size(), "non-manifold edge", "non-manifold edges") +
+          " (of more than two triangles)",
+        "non-manifold edge", "non-manifold edges", d.nonManifold);
+  edges("Misoriented edges",
+        plural(d.misoriented.size(), "edge", "edges") +
+          " between triangles of opposite orientations",
+        "edge", "edges", d.misoriented);
+  {
+    std::vector<std::vector<int> > g;
+    std::vector<std::string> l;
+    for(std::size_t k = 0; k < d.tJunctions.size(); k++) {
+      g.push_back({(int)k});
+      l.push_back("node at " + at(x[d.tJunctions[k]]));
+    }
+    add("T-junctions",
+        plural(d.tJunctions.size(), "T-junction", "T-junctions") +
+          " (a node inside an edge of other triangles)",
+        0, d.tJunctions, {}, g, l, none);
+  }
+
+  // the triangles meeting others elsewhere than at the vertices and along the
+  // edges they share: crossing them, touching them, overlapping them in the
+  // same plane
+  std::string intersectionsText;
+  if(intersections) {
+    Msg::Info("Discrete CAD %s: the triangles meeting others...", what);
+    const double wall = TimeOfDay();
+    std::vector<MeshIntersection> meet;
+    {
+      std::vector<int> local(_nodes.size(), -1);
+      std::vector<double> xyz;
+      std::vector<int> t3;
+      t3.reserve(3 * tri.size());
+      for(auto &t : tri)
+        for(int n : t) {
+          if(local[n] < 0) {
+            local[n] = (int)xyz.size() / 3;
+            xyz.insert(xyz.end(), _nodes[n].begin(), _nodes[n].end());
+          }
+          t3.push_back(local[n]);
+        }
+      std::string error;
+      if(!meshIntersections(xyz, t3, meet, error))
+        Msg::Warning("Discrete CAD %s: the triangles meeting others not all "
+                     "found (%s)",
+                     what, error.c_str());
+    }
+    // (the pair of pieces of each pair of triangles, the smallest first)
+    auto pieces = [&](const MeshIntersection &m) {
+      return std::make_pair(std::min(d.piece[m.t], d.piece[m.u]),
+                            std::max(d.piece[m.t], d.piece[m.u]));
+    };
+    auto pairName = [&](const std::pair<int, int> &p) {
+      return p.first == p.second ?
+               "piece " + pieceName(p.first) + " itself" :
+               "pieces " + pieceName(p.first) + " and " + pieceName(p.second);
+    };
+    std::size_t kinds[3] = {0, 0, 0};
+    for(const MeshIntersection &m : meet) kinds[m.kind]++;
+    // (the triangles of the pairs of a kind, each one once, grouped by the
+    // pieces of the pairs; those of the pieces crossing themselves only)
+    auto triangles = [&](const std::string &name, const std::string &label,
+                         int kind, bool itself, bool byPiece) {
+      std::vector<int> position(tri.size(), -1), n;
+      std::vector<double> v;
+      std::vector<std::pair<std::pair<int, int>, int> > keyed;
+      for(const MeshIntersection &m : meet) {
+        if(m.kind != kind) continue;
+        const std::pair<int, int> p = pieces(m);
+        if(itself && p.first != p.second) continue;
+        for(int t : {m.t, m.u}) {
+          if(position[t] < 0) {
+            position[t] = (int)v.size();
+            n.insert(n.end(), tri[t].begin(), tri[t].end());
+            v.push_back(byPiece ? scattered(d.piece[t]) : 1.);
+          }
+          keyed.push_back({p, position[t]});
+        }
+      }
+      std::vector<std::vector<int> > g;
+      std::vector<std::pair<int, int> > keys;
+      groupsByKey(keyed, g, keys);
+      std::vector<std::string> l;
+      for(std::size_t k = 0; k < g.size(); k++)
+        l.push_back(pairName(keys[k]) + ": " +
+                    plural(g[k].size(), "triangle", "triangles"));
+      add(name, plural(v.size(), "triangle", "triangles") + label, 2, n, v, g,
+          l, none);
+      return keys.size();
+    };
+    triangles("Crossing triangles",
+              " crossing others (" + plural(kinds[0], "pair", "pairs") +
+                "; the piece of each one its color)",
+              MeshIntersection::CROSSING, false, true);
+    // (the segments where triangles cross, each pair of pieces its color)
+    std::size_t betweenPairs = 0;
+    {
+      std::vector<std::array<double, 3> > points;
+      std::vector<int> n;
+      std::vector<double> v;
+      std::vector<std::pair<std::pair<int, int>, int> > keyed;
+      std::map<std::pair<int, int>, int> id;
+      for(const MeshIntersection &m : meet) {
+        if(m.kind != MeshIntersection::CROSSING) continue;
+        const std::pair<int, int> p = pieces(m);
+        const int i = id.insert({p, (int)id.size()}).first->second;
+        keyed.push_back({p, (int)v.size()});
+        n.push_back((int)points.size());
+        points.push_back(m.a);
+        n.push_back((int)points.size());
+        points.push_back(m.b);
+        v.push_back(scattered(i));
+      }
+      std::vector<std::vector<int> > g;
+      std::vector<std::pair<int, int> > keys;
+      groupsByKey(keyed, g, keys);
+      std::vector<std::string> l;
+      for(std::size_t k = 0; k < g.size(); k++) {
+        double sum = 0.;
+        for(int e : g[k]) {
+          double s2 = 0.;
+          for(int c = 0; c < 3; c++) {
+            const double dx = points[2 * e][c] - points[2 * e + 1][c];
+            s2 += dx * dx;
+          }
+          sum += std::sqrt(s2);
+        }
+        l.push_back(pairName(keys[k]) + ": " +
+                    plural(g[k].size(), "segment", "segments") + ", length " +
+                    number(sum));
+        if(keys[k].first != keys[k].second) betweenPairs++;
+      }
+      add("Crossing segments",
+          plural(v.size(), "segment", "segments") +
+            " where triangles cross (each pair of pieces its color)",
+          1, n, v, g, l, points);
+    }
+    const std::size_t itself =
+      triangles("Pieces crossing themselves",
+                " of pieces crossing themselves (crossing others of the "
+                "piece)",
+                MeshIntersection::CROSSING, true, true);
+    triangles("Touching triangles",
+              " touching others without crossing them (a vertex, an edge or "
+              "a segment on another one)",
+              MeshIntersection::TOUCHING, false, false);
+    triangles("Overlapping triangles", " overlapping others in the same plane",
+              MeshIntersection::OVERLAPPING, false, false);
+    intersectionsText =
+      plural(kinds[0], "pair", "pairs") + " of triangles crossing (" +
+      plural(betweenPairs, "pair", "pairs") +
+      " of pieces crossing each other, " +
+      plural(itself, "piece crossing itself", "pieces crossing themselves") +
+      "), " + std::to_string(kinds[1]) + " touching, " +
+      std::to_string(kinds[2]) + " overlapping in a plane";
+    Msg::Info("Discrete CAD %s: %s (Wall %gs)", what, intersectionsText.c_str(),
+              TimeOfDay() - wall);
+  }
+
+  // the pieces, closed and open: their triangles, area, volume and free edges
+  const int np = (int)d.closed.size();
+  std::vector<std::size_t> count(np, 0), freeCount(np, 0);
+  std::vector<double> area(np, 0.), volume(np, 0.);
+  {
+    std::set<std::pair<int, int> > freeEdges;
+    for(auto &e : d.free)
+      freeEdges.insert({std::min(e.first, e.second), std::max(e.first, e.second)});
+    for(std::size_t i = 0; i < tri.size(); i++) {
+      const int p = d.piece[i];
+      if(p < 0) continue;
+      const std::array<int, 3> &t = tri[i];
+      count[p]++;
+      const std::array<double, 3> &a = x[t[0]], &b = x[t[1]], &c = x[t[2]];
+      const double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const double v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      const double cr[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                            u[0] * v[1] - u[1] * v[0]};
+      area[p] += 0.5 * std::sqrt(cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]);
+      volume[p] += (a[0] * (b[1] * c[2] - b[2] * c[1]) +
+                    a[1] * (b[2] * c[0] - b[0] * c[2]) +
+                    a[2] * (b[0] * c[1] - b[1] * c[0])) /
+                   6.;
+      for(int k = 0; k < 3; k++)
+        if(freeEdges.count({std::min(t[k], t[(k + 1) % 3]),
+                            std::max(t[k], t[(k + 1) % 3])}))
+          freeCount[p]++;
+    }
   }
   int closed = 0;
   for(char c : d.closed) closed += c;
-  const int open = (int)d.closed.size() - closed;
-  report.add(plural(closed, "closed piece", "closed pieces") +
-               " (triangles connected by their edges, without free or "
-               "non-manifold edge)",
-             2, closedNodes, closedValues);
-  report.add(plural(open, "open piece", "open pieces"), 2, openNodes,
-             openValues);
+  const int open = np - closed;
+  for(int kind = 1; kind >= 0; kind--) {
+    std::vector<int> n;
+    std::vector<double> v;
+    std::vector<std::pair<int, int> > keyed;
+    for(std::size_t i = 0; i < tri.size(); i++) {
+      const int p = d.piece[i];
+      if(p < 0 || d.closed[p] != kind) continue;
+      keyed.push_back({p, (int)v.size()});
+      n.insert(n.end(), tri[i].begin(), tri[i].end());
+      v.push_back(scattered(p));
+    }
+    std::vector<std::vector<int> > g;
+    std::vector<int> keys;
+    groupsByKey(keyed, g, keys);
+    std::vector<std::string> l;
+    for(int p : keys)
+      l.push_back("piece " + pieceName(p) + ": " +
+                  plural(count[p], "triangle", "triangles") + ", area " +
+                  number(area[p]) +
+                  (kind ? ", volume " + number(volume[p]) :
+                          ", " + plural(freeCount[p], "free edge",
+                                        "free edges")));
+    if(kind)
+      add("Closed pieces",
+          plural(closed, "closed piece", "closed pieces") +
+            " (triangles connected by their edges, without free or "
+            "non-manifold edge)",
+          2, n, v, g, l, none);
+    else
+      add("Open pieces", plural(open, "open piece", "open pieces"), 2, n, v, g,
+          l, none);
+  }
+
   const std::string defects =
     plural(d.degenerate.size(), "degenerate", "degenerate") + ", " +
     plural(d.duplicated.size(), "duplicated triangle", "duplicated triangles") +
     ", " + plural(d.needles.size(), "needle", "needles") + "; " +
     plural(d.free.size(), "free edge", "free edges") + ", " +
     plural(d.nonManifold.size(), "non-manifold edge", "non-manifold edges") +
-    ", " +
-    plural(d.misoriented.size(), "edge", "edges") +
+    ", " + plural(d.misoriented.size(), "edge", "edges") +
     " between opposite orientations, " +
     plural(d.tJunctions.size(), "T-junction", "T-junctions");
-  const std::string piecesText = plural(d.closed.size(), "piece", "pieces") +
-                             ": " + std::to_string(closed) + " closed, " +
-                             std::to_string(open) + " open";
-  report.text += "\n" + defects + "\n" + piecesText;
-  Msg::Info("Discrete CAD import: %s", defects.c_str());
-  Msg::Info("Discrete CAD import: %s", piecesText.c_str());
-  _changed = true;
+  const std::string piecesText = plural(np, "piece", "pieces") + ": " +
+                                 std::to_string(closed) + " closed, " +
+                                 std::to_string(open) + " open";
+  text = "\n" + defects;
+  if(intersections) text += "\n" + intersectionsText;
+  text += "\n" + piecesText;
+  Msg::Info("Discrete CAD %s: %s", what, defects.c_str());
+  Msg::Info("Discrete CAD %s: %s", what, piecesText.c_str());
+}
+
+bool DiscreteCAD_Internals::diagnose(const std::vector<int> &surfaceTags,
+                                     bool intersections, Report &report)
+{
+  report = Report();
+  std::vector<int> tags = surfaceTags;
+  if(tags.empty())
+    for(auto &s : _surfaces) tags.push_back(s.first);
+  std::vector<std::array<int, 3> > tri;
+  for(int t : tags) {
+    auto it = _surfaces.find(t);
+    if(it == _surfaces.end()) {
+      Msg::Error("Discrete CAD inspect: unknown surface %d", t);
+      return false;
+    }
+    tri.insert(tri.end(), it->second.triangles.begin(),
+               it->second.triangles.end());
+  }
+  std::set<int> nodes;
+  for(auto &t : tri) nodes.insert(t.begin(), t.end());
+  report.text = plural(tri.size(), "triangle", "triangles") + " and " +
+                plural(nodes.size(), "node", "nodes") + " of " +
+                plural(tags.size(), "surface", "surfaces");
+  std::string text;
+  _diagnose(tri, intersections, "inspect", text, report.items);
+  report.text += text;
   return true;
 }
 
@@ -5054,6 +5569,3089 @@ bool DiscreteCAD_Internals::heal(const std::vector<int> &surfaceTags,
   return true;
 }
 
+// The faces of the box of a flow (its axes E, from b0 to b1 along them)
+// meshed to the size given on its corners, or to the mesh sizes where they
+// are smaller (the size fields given, Mesh.MeshSizeMax), by the
+// Frontal-Delaunay algorithm (they are planes), with the segments of each
+// face inside it (between nodes of x lying on it: where objects are cut by
+// it), each one an edge of its mesh: its points (its 8 corners first, corner
+// k at b1 along axis a if bit a of k is set, b0 otherwise), and the
+// triangles of each face, pointing out of the box, their nodes those of x
+// (from 0) then its points (from x.size())
+static bool meshBoxFaces(const double E[3][3], const double b0[3],
+                         const double b1[3], double size, FieldManager *fields,
+                         const std::vector<std::array<double, 3> > &x,
+                         const std::vector<std::vector<std::array<int, 2> > >
+                           &segments,
+                         std::vector<std::array<double, 3> > &points,
+                         std::vector<std::vector<std::array<int, 3> > > &faces)
+{
+  const int nx = (int)x.size();
+  static const int quads[6][4] = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4},
+                                  {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
+  points.clear();
+  faces.assign(6, std::vector<std::array<int, 3> >());
+  std::array<std::array<double, 3>, 8> corner;
+  for(int k = 0; k < 8; k++) {
+    const double s[3] = {k & 1 ? b1[0] : b0[0], k & 2 ? b1[1] : b0[1],
+                         k & 4 ? b1[2] : b0[2]};
+    for(int m = 0; m < 3; m++)
+      corner[k][m] = E[0][m] * s[0] + E[1][m] * s[1] + E[2][m] * s[2];
+    points.push_back(corner[k]);
+  }
+  TemporaryModel tmp;
+  GModel *model = tmp.model;
+  struct BorrowedFields {
+    GModel *model;
+    FieldManager *own;
+    ~BorrowedFields() { model->swapFields(own); }
+  } borrowed = {model, model->swapFields(fields)};
+  GEO_Internals *geo = model->getGEOInternals();
+  for(int k = 0; k < 8; k++) {
+    int tag = k + 1;
+    geo->addVertex(tag, corner[k][0], corner[k][1], corner[k][2],
+                   size > 0. ? size : MAX_LC);
+  }
+  std::map<std::pair<int, int>, int> lineOf;
+  for(int k = 0; k < 8; k++)
+    for(int bit : {1, 2, 4}) {
+      if(k & bit) continue;
+      int tag = -1;
+      geo->addLine(tag, k + 1, (k | bit) + 1);
+      lineOf[{k, k | bit}] = tag;
+    }
+  for(int f = 0; f < 6; f++) {
+    std::vector<int> loop;
+    for(int j = 0; j < 4; j++) {
+      const int a = quads[f][j], b = quads[f][(j + 1) % 4];
+      loop.push_back(a < b ? lineOf[{a, b}] : -lineOf[{b, a}]);
+    }
+    int wire = -1, surface = f + 1;
+    geo->addCurveLoop(wire, loop);
+    geo->addPlaneSurface(surface, {wire});
+  }
+  // (the segments: their nodes points of size their length, each one a line
+  // of one element)
+  std::map<int, int> pointOf; // node of x -> point
+  std::map<int, int> nodeOfPoint; // point -> node of x
+  std::map<int, double> lengthAt;
+  for(auto &fs : segments)
+    for(auto &e : fs) {
+      double l = 0.;
+      for(int m = 0; m < 3; m++)
+        l += (x[e[0]][m] - x[e[1]][m]) * (x[e[0]][m] - x[e[1]][m]);
+      l = std::sqrt(l);
+      for(int v : e) {
+        auto it = lengthAt.insert({v, l}).first;
+        it->second = std::min(it->second, l);
+      }
+    }
+  for(auto &la : lengthAt) {
+    int tag = -1;
+    geo->addVertex(tag, x[la.first][0], x[la.first][1], x[la.first][2],
+                   la.second > 0. ? la.second : MAX_LC);
+    pointOf[la.first] = tag;
+    nodeOfPoint[tag] = la.first;
+  }
+  std::vector<std::vector<int> > linesOf(6);
+  for(std::size_t f = 0; f < segments.size() && f < 6; f++)
+    for(auto &e : segments[f]) {
+      if(e[0] == e[1]) continue;
+      int tag = -1;
+      geo->addLine(tag, pointOf[e[0]], pointOf[e[1]]);
+      geo->setTransfiniteLine(tag, 2, 0, 1.);
+      linesOf[f].push_back(tag);
+    }
+  geo->synchronize(model);
+  for(int f = 0; f < 6; f++) {
+    GFace *gf = model->getFaceByTag(f + 1);
+    if(!gf) return false;
+    for(int tag : linesOf[f])
+      if(GEdge *ge = model->getEdgeByTag(tag)) gf->addEmbeddedEdge(ge);
+  }
+  // (the meshers called directly: GModel::mesh waits while a script is
+  // read)
+  const int algo = CTX::instance()->mesh.algo2d;
+  CTX::instance()->mesh.algo2d = ALGO_2D_FRONTAL;
+  for(GVertex *gv : model->getVertices())
+    if(gv->mesh_vertices.empty()) {
+      MVertex *v = new MVertex(gv->x(), gv->y(), gv->z(), gv);
+      gv->mesh_vertices.push_back(v);
+      gv->points.push_back(new MPoint(v));
+    }
+  for(GEdge *ge : model->getEdges()) meshGEdge()(ge);
+  for(GFace *gf : model->getFaces()) meshGFace()(gf);
+  CTX::instance()->mesh.algo2d = algo;
+  // (the points: the corners, then the others, each once; the nodes of x
+  // for those of the segments)
+  std::map<MVertex *, int> index;
+  for(int k = 0; k < 8; k++) {
+    GVertex *gv = model->getVertexByTag(k + 1);
+    if(!gv || gv->mesh_vertices.empty()) return false;
+    index[gv->mesh_vertices[0]] = nx + k;
+  }
+  for(auto &pn : nodeOfPoint) {
+    GVertex *gv = model->getVertexByTag(pn.first);
+    if(!gv || gv->mesh_vertices.empty()) return false;
+    index[gv->mesh_vertices[0]] = pn.second;
+  }
+  for(int f = 0; f < 6; f++) {
+    GFace *gf = model->getFaceByTag(f + 1);
+    if(!gf || gf->triangles.empty()) return false;
+    const std::array<double, 3> &p = corner[quads[f][0]],
+                                &q = corner[quads[f][1]],
+                                &r = corner[quads[f][2]];
+    double n[3];
+    for(int m = 0; m < 3; m++) {
+      const int m1 = (m + 1) % 3, m2 = (m + 2) % 3;
+      n[m] = (q[m1] - p[m1]) * (r[m2] - p[m2]) - (q[m2] - p[m2]) * (r[m1] - p[m1]);
+    }
+    auto at = [&](int i) -> const std::array<double, 3> & {
+      return i < nx ? x[i] : points[i - nx];
+    };
+    for(MTriangle *t : gf->triangles) {
+      std::array<int, 3> tri;
+      for(int j = 0; j < 3; j++) {
+        MVertex *v = t->getVertex(j);
+        auto it = index.insert({v, nx + (int)points.size()});
+        if(it.second) points.push_back({{v->x(), v->y(), v->z()}});
+        tri[j] = it.first->second;
+      }
+      // (pointing out of the box)
+      const std::array<double, 3> &a = at(tri[0]), &b = at(tri[1]),
+                                  &c = at(tri[2]);
+      double dot = 0.;
+      for(int m = 0; m < 3; m++) {
+        const int m1 = (m + 1) % 3, m2 = (m + 2) % 3;
+        dot += n[m] * ((b[m1] - a[m1]) * (c[m2] - a[m2]) -
+                       (b[m2] - a[m2]) * (c[m1] - a[m1]));
+      }
+      if(dot < 0.) std::swap(tri[1], tri[2]);
+      faces[f].push_back(tri);
+    }
+  }
+  return true;
+}
+
+// The fluid of a flow around triangles in a box by a tetrahedralization (as
+// Jacobson, Kavan and Sorkine-Hornung, 2013): the Delaunay tetrahedralization
+// of the nodes x of the triangles tri (oriented outwards: the winding number
+// windingAt gives is theirs) and of the corners of the box (its axes E, from
+// b0 to b1 along them), with as many triangles as the local edge removals
+// recover in it (not all: there are holes anyway), refined to the sizes of
+// the triangles near them; the tetrahedra where the winding number at their
+// centroid is below inside, reached from the box across the faces that are
+// no triangle: the fluid. Its boundary, pointing into
+// it, as meshFluid gives it: the points (x, the points of the box, its 8
+// corners first, its faces meshed to the mesh sizes if meshed, the nodes
+// added), the triangles, the input triangle of each one (tri then the 12 of
+// the box, two on each side) and its kind (0 a triangle, 1 the box, 2 a face of
+// tetrahedra, where a triangle is missing or across a hole, 4 a triangle
+// with the fluid on its two sides); the tetrahedra of the fluid (positive,
+// their nodes the points), its mesh: the triangles left out put back in it
+// (the tetrahedralization refined everywhere to the mesh sizes and optimized
+// if meshed, the faces of the box meshed to boxSize then, with the segments
+// of cutSegments (pairs of nodes of x0 on each face, where the objects are
+// cut by it) edges of their meshes, rather than near the triangles left out
+// only; the tetrahedra around the faces they replace made again)
+static bool tetrahedralFluid(
+  const std::vector<std::array<double, 3> > &x0,
+  const std::vector<std::array<int, 3> > &tri0, const double E[3][3],
+  const double b0[3], const double b1[3], double inside, bool meshed,
+  double boxSize,
+  const std::vector<std::vector<std::array<int, 2> > > &cutSegments,
+  const WindingAt &windingAt, std::vector<double> &oxyz,
+  std::vector<int> &otri, std::vector<int> &birth, std::vector<char> &kind,
+  std::vector<int> &vertexOf, std::vector<std::array<int, 4> > &fluidTet,
+  std::size_t &tets, std::size_t &fluidTets, double &volume,
+  std::string &error)
+{
+#if !defined(HAVE_MESH)
+  error = "no mesh module";
+  return false;
+#else
+  const double wall = TimeOfDay();
+  // the triangles meeting nowhere but at their nodes and along their edges,
+  // as a tetrahedralization needs them: cut where they meet again, as long
+  // as the rounding of the points where they meet makes them meet (a few
+  // times at most); the input triangle each one is in, the point of each
+  // input node
+  std::vector<std::array<double, 3> > x = x0;
+  std::vector<std::array<int, 3> > tri = tri0;
+  std::vector<int> parent(tri0.size());
+  for(std::size_t t = 0; t < parent.size(); t++) parent[t] = (int)t;
+  vertexOf.resize(x0.size());
+  for(std::size_t v = 0; v < x0.size(); v++) vertexOf[v] = (int)v;
+  for(int pass = 0; pass < 4; pass++) {
+    std::vector<double> xyz;
+    std::vector<int> t3;
+    for(auto &p : x) xyz.insert(xyz.end(), p.begin(), p.end());
+    for(auto &t : tri) t3.insert(t3.end(), t.begin(), t.end());
+    std::vector<MeshIntersection> cross;
+    if(!meshIntersections(xyz, t3, cross, error)) return false;
+    Msg::Info("Discrete CAD fluid domain: %lu pairs of triangles meeting "
+              "elsewhere than along their edges (pass %d, Wall %gs)",
+              cross.size(), pass + 1, TimeOfDay() - wall);
+    if(cross.empty()) break;
+    std::vector<double> oxyz2;
+    std::vector<int> otri2, birth2, vertexOf2;
+    if(!meshIntersect(xyz, t3, oxyz2, otri2, birth2, vertexOf2, error))
+      return false;
+    x.resize(oxyz2.size() / 3);
+    for(std::size_t i = 0; i < x.size(); i++)
+      x[i] = {oxyz2[3 * i], oxyz2[3 * i + 1], oxyz2[3 * i + 2]};
+    std::vector<int> parent2(birth2.size());
+    tri.resize(birth2.size());
+    for(std::size_t i = 0; i < birth2.size(); i++) {
+      tri[i] = {otri2[3 * i], otri2[3 * i + 1], otri2[3 * i + 2]};
+      parent2[i] = parent[birth2[i]];
+    }
+    parent.swap(parent2);
+    for(int &v : vertexOf) v = vertexOf2[v];
+  }
+  // the nodes at the same place one; the triangles without area (their
+  // three nodes on a line) removed, the triangles along their longest edge
+  // split at their middle node (so that no node is on an edge: a triangle
+  // without area is no facet, and removing it alone leaves its middle node
+  // on the edge of the triangle beside it)
+  {
+    std::map<std::array<double, 3>, int> at;
+    std::vector<int> same(x.size());
+    for(std::size_t v = 0; v < x.size(); v++)
+      same[v] = at.insert({x[v], (int)v}).first->second;
+    for(auto &t : tri)
+      for(int &v : t) v = same[v];
+    for(int &v : vertexOf) v = same[v];
+    auto flat = [&](const std::array<int, 3> &t) {
+      if(t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) return true;
+      const std::array<double, 3> &a = x[t[0]], &b = x[t[1]], &c = x[t[2]];
+      for(int k = 0; k < 3; k++) {
+        const int k1 = (k + 1) % 3, k2 = (k + 2) % 3;
+        if((b[k1] - a[k1]) * (c[k2] - a[k2]) - (b[k2] - a[k2]) * (c[k1] - a[k1]) !=
+           0.)
+          return false;
+      }
+      return true;
+    };
+    std::vector<char> gone(tri.size(), 0);
+    std::size_t removed = 0, split = 0;
+    // (the triangles along each edge, as the triangles are split)
+    auto key = [](int p, int q) {
+      return ((uint64_t)(uint32_t)std::min(p, q) << 32) |
+             (uint64_t)(uint32_t)std::max(p, q);
+    };
+    std::unordered_map<uint64_t, std::vector<int> > along;
+    auto addEdges = [&](int t) {
+      for(int k = 0; k < 3; k++)
+        along[key(tri[t][k], tri[t][(k + 1) % 3])].push_back(t);
+    };
+    auto removeEdges = [&](int t) {
+      for(int k = 0; k < 3; k++) {
+        auto it = along.find(key(tri[t][k], tri[t][(k + 1) % 3]));
+        if(it == along.end()) continue;
+        auto &l = it->second;
+        l.erase(std::remove(l.begin(), l.end(), t), l.end());
+      }
+    };
+    for(std::size_t t = 0; t < tri.size(); t++) addEdges((int)t);
+    std::vector<int> work;
+    for(std::size_t t = 0; t < tri.size(); t++)
+      if(flat(tri[t])) work.push_back((int)t);
+    while(!work.empty()) {
+      const int t = work.back();
+      work.pop_back();
+      if(gone[t] || !flat(tri[t])) continue;
+      gone[t] = 1;
+      removed++;
+      removeEdges(t);
+      const std::array<int, 3> u = tri[t];
+      if(u[0] == u[1] || u[1] == u[2] || u[2] == u[0]) continue;
+      // (its longest edge ab, its middle node m)
+      int a = 0;
+      double best = -1.;
+      for(int k = 0; k < 3; k++) {
+        const std::array<double, 3> &p = x[u[k]], &q = x[u[(k + 1) % 3]];
+        const double l = (q[0] - p[0]) * (q[0] - p[0]) +
+                         (q[1] - p[1]) * (q[1] - p[1]) +
+                         (q[2] - p[2]) * (q[2] - p[2]);
+        if(l > best) {
+          best = l;
+          a = k;
+        }
+      }
+      const int A = u[a], B = u[(a + 1) % 3], M = u[(a + 2) % 3];
+      auto it = along.find(key(A, B));
+      if(it == along.end()) continue;
+      const std::vector<int> beside = it->second;
+      for(int v : beside) {
+        if(gone[v]) continue;
+        // (the triangle pqr with its edge pq on ab: pmr and mqr)
+        const std::array<int, 3> w = tri[v];
+        int k = 0;
+        while(k < 3 && !((w[k] == A && w[(k + 1) % 3] == B) ||
+                         (w[k] == B && w[(k + 1) % 3] == A)))
+          k++;
+        if(k == 3) continue;
+        const int P = w[k], Q = w[(k + 1) % 3], R = w[(k + 2) % 3];
+        removeEdges(v);
+        tri[v] = {P, M, R};
+        addEdges(v);
+        tri.push_back({M, Q, R});
+        gone.push_back(0);
+        parent.push_back(parent[v]);
+        addEdges((int)tri.size() - 1);
+        split++;
+        if(flat(tri[v])) work.push_back(v);
+        if(flat(tri.back())) work.push_back((int)tri.size() - 1);
+      }
+    }
+    std::vector<std::array<int, 3> > kept;
+    std::vector<int> keptParent;
+    for(std::size_t t = 0; t < tri.size(); t++)
+      if(!gone[t] && !flat(tri[t])) {
+        kept.push_back(tri[t]);
+        keptParent.push_back(parent[t]);
+      }
+    tri.swap(kept);
+    parent.swap(keptParent);
+    Msg::Info("Discrete CAD fluid domain: %lu triangles without area removed, "
+              "%lu triangles beside them split",
+              removed, split);
+  }
+  const int nx = (int)x.size(), nt = (int)tri.size();
+  GModel *current = GModel::current();
+  TemporaryModel tmp;
+  GModel *model = tmp.model;
+  // (the mesh size fields of the current model, borrowed while the
+  // temporary one is meshed: those not naming entities of the model apply)
+  struct BorrowedFields {
+    GModel *model;
+    FieldManager *own;
+    ~BorrowedFields() { model->swapFields(own); }
+  } borrowed = {model, model->swapFields(current->getFields())};
+  // (the box: its 8 corners and 2 triangles on each face, or its faces
+  // meshed to the mesh sizes if meshed)
+  static const int quads[6][4] = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4},
+                                  {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
+  std::vector<std::array<double, 3> > boxPoints;
+  std::vector<std::vector<std::array<int, 3> > > boxFaces;
+  // (the segments where the objects are cut by the faces, on the nodes now)
+  std::vector<std::vector<std::array<int, 2> > > segments(6);
+  for(std::size_t f = 0; f < cutSegments.size() && f < 6; f++)
+    for(auto &e : cutSegments[f])
+      segments[f].push_back({{vertexOf[e[0]], vertexOf[e[1]]}});
+  if(!meshed || !meshBoxFaces(E, b0, b1, boxSize, current->getFields(), x,
+                              segments, boxPoints, boxFaces)) {
+    if(meshed) Msg::Warning("Discrete CAD fluid domain: the box not meshed");
+    boxPoints.clear();
+    boxFaces.assign(6, std::vector<std::array<int, 3> >());
+    for(int k = 0; k < 8; k++) {
+      const double s[3] = {k & 1 ? b1[0] : b0[0], k & 2 ? b1[1] : b0[1],
+                           k & 4 ? b1[2] : b0[2]};
+      std::array<double, 3> c;
+      for(int m = 0; m < 3; m++)
+        c[m] = E[0][m] * s[0] + E[1][m] * s[1] + E[2][m] * s[2];
+      boxPoints.push_back(c);
+    }
+    for(int f = 0; f < 6; f++) {
+      const int *q = quads[f];
+      boxFaces[f].push_back({{nx + q[0], nx + q[1], nx + q[2]}});
+      boxFaces[f].push_back({{nx + q[0], nx + q[2], nx + q[3]}});
+    }
+  }
+  const int nb = (int)boxPoints.size();
+  // the triangles (each once, none without area: a facet must have one)
+  discreteFace *objects = new discreteFace(model, 1);
+  model->add(objects);
+  std::vector<MVertex *> vertex(nx + nb, nullptr);
+  auto vertexAt = [&](int i, GEntity *on) {
+    if(!vertex[i]) {
+      const double *p = i < nx ? x[i].data() : boxPoints[i - nx].data();
+      vertex[i] = new MVertex(p[0], p[1], p[2], on);
+      on->addMeshVertex(vertex[i]);
+    }
+    return vertex[i];
+  };
+  std::map<std::array<int, 3>, int> triangleOf; // (sorted nodes)
+  for(int t = 0; t < nt; t++) {
+    const std::array<double, 3> &a = x[tri[t][0]], &b = x[tri[t][1]],
+                                &c = x[tri[t][2]];
+    double n[3];
+    for(int k = 0; k < 3; k++) {
+      const int k1 = (k + 1) % 3, k2 = (k + 2) % 3;
+      n[k] = (b[k1] - a[k1]) * (c[k2] - a[k2]) - (b[k2] - a[k2]) * (c[k1] - a[k1]);
+    }
+    if(!(n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > 0.)) continue;
+    std::array<int, 3> key = tri[t];
+    std::sort(key.begin(), key.end());
+    if(!triangleOf.insert({key, t}).second) continue;
+    objects->triangles.push_back(new MTriangle(vertexAt(tri[t][0], objects),
+                                               vertexAt(tri[t][1], objects),
+                                               vertexAt(tri[t][2], objects)));
+  }
+  // the box: its 6 faces, pointing out of it (their triangles numbered
+  // after those of the objects: nt + 2 f for those of face f)
+  std::vector<GFace *> faces;
+  for(int f = 0; f < 6; f++) {
+    discreteFace *df = new discreteFace(model, 2 + f);
+    model->add(df);
+    faces.push_back(df);
+    for(auto &t : boxFaces[f]) {
+      df->triangles.push_back(new MTriangle(
+        vertexAt(t[0], df), vertexAt(t[1], df), vertexAt(t[2], df)));
+      std::array<int, 3> key = {t[0], t[1], t[2]};
+      std::sort(key.begin(), key.end());
+      triangleOf[key] = nt + 2 * f;
+    }
+  }
+  discreteRegion *gr = new discreteRegion(model, 1, false);
+  model->add(gr);
+  gr->setBoundFaces(faces, std::vector<int>(6, 1));
+  gr->addEmbeddedFace(objects);
+  // the tetrahedralization (to classify space only: the folds of the
+  // triangles, two of them along an edge at a dihedral angle near 0, taken
+  // as they are, without the tolerance of the volume meshes)
+  {
+    const int algo = CTX::instance()->mesh.algo3d;
+    const double fold = CTX::instance()->mesh.angleToleranceFacetOverlap,
+                 near = CTX::instance()->mesh.toleranceInitialDelaunay;
+    CTX::instance()->mesh.algo3d = ALGO_3D_INITIAL_ONLY;
+    CTX::instance()->mesh.angleToleranceFacetOverlap = 0.;
+    // (the triangles a hair apart, at the rounding of the points where they
+    // were cut, apart: exact predicates only)
+    CTX::instance()->mesh.toleranceInitialDelaunay = 0.;
+    std::vector<GRegion *> regions(1, gr);
+    // (the parallel Delaunay: the triangles its edge removals do not
+    // recover left out, the tetrahedra refined to the sizes of the nodes
+    // near them, or everywhere to the mesh sizes if meshed)
+    meshGRegionParallelDelaunay(
+      regions, meshed ? ParallelDelaunayStages::PARTIAL_RECOVERY_MESHED :
+                        ParallelDelaunayStages::PARTIAL_RECOVERY_REFINED);
+    CTX::instance()->mesh.algo3d = algo;
+    CTX::instance()->mesh.angleToleranceFacetOverlap = fold;
+    CTX::instance()->mesh.toleranceInitialDelaunay = near;
+  }
+  tets = gr->tetrahedra.size();
+  if(!tets) {
+    error = "the tetrahedralization of the box failed";
+    return false;
+  }
+  // the points: the nodes, the corners, the nodes added (the index of each
+  // one in its vertex, which the tetrahedralization numbered its own way)
+  oxyz.clear();
+  for(int i = 0; i < nx; i++) oxyz.insert(oxyz.end(), x[i].begin(), x[i].end());
+  for(int i = nx; i < nx + nb; i++) {
+    MVertex *v = vertexAt(i, faces[0]);
+    oxyz.insert(oxyz.end(), {v->x(), v->y(), v->z()});
+  }
+  for(int i = 0; i < nx + nb; i++)
+    if(vertex[i]) vertex[i]->setIndex(i);
+  for(MVertex *v : gr->mesh_vertices) {
+    v->setIndex((long)(oxyz.size() / 3));
+    oxyz.insert(oxyz.end(), {v->x(), v->y(), v->z()});
+  }
+  const long np = (long)(oxyz.size() / 3);
+  std::vector<std::array<int, 4> > tet(tets);
+  for(std::size_t i = 0; i < tets; i++)
+    for(int k = 0; k < 4; k++) {
+      const long v = gr->tetrahedra[i]->getVertex(k)->getIndex();
+      if(v < 0 || v >= np) {
+        error = "a node of the tetrahedralization is not in the box";
+        return false;
+      }
+      tet[i][k] = (int)v;
+    }
+  // (the tetrahedra with their 4 nodes on a face of the box left out: flat,
+  // on the convex hull, where the perturbation of the coordinates during the
+  // tetrahedralization pushed some nodes of the faces inside it)
+  {
+    std::vector<std::uint8_t> onFaces(nx + nb, 0); // (bit f: on face f)
+    for(int f = 0; f < 6; f++)
+      for(auto &t : boxFaces[f])
+        for(int v : t) onFaces[v] |= (std::uint8_t)(1 << f);
+    std::size_t kept = 0, flat = 0;
+    for(std::size_t i = 0; i < tets; i++) {
+      std::uint8_t common = 0x3f;
+      for(int k = 0; k < 4 && common; k++) {
+        const int v = tet[i][k];
+        common &= v < nx + nb ? onFaces[v] : 0;
+      }
+      if(common) {
+        flat++;
+        continue;
+      }
+      tet[kept++] = tet[i];
+    }
+    tet.resize(kept);
+    tets = kept;
+    if(flat)
+      Msg::Info("Discrete CAD fluid domain: %lu flat tetrahedra on the faces "
+                "of the box left out",
+                flat);
+  }
+  // the faces of the tetrahedra (face k of tetrahedron i: 4 i + k, its nodes
+  // sideOf[k], pointing out of it if it is positive), the face of the
+  // tetrahedron beside each one (-1 on the box: the convex hull of the
+  // nodes) and the triangle it is (triangleOf: the triangles are not cut,
+  // the edge removals add no node; -1 if none), the faces sorted by their
+  // nodes as triangleOf is
+  static const int sideOf[4][3] = {{1, 2, 3}, {0, 3, 2}, {0, 1, 3}, {0, 2, 1}};
+  std::vector<int> beside(4 * tets, -1), triangle(4 * tets, -1);
+  std::vector<char> inMesh(nt, 0); // (the triangles faces of tetrahedra)
+  std::size_t recovered = 0, objectTriangles = 0;
+  {
+    std::vector<std::array<int, 4> > F(4 * tets);
+    for(std::size_t i = 0; i < tets; i++)
+      for(int k = 0; k < 4; k++) {
+        std::array<int, 4> &f = F[4 * i + k];
+        for(int m = 0; m < 3; m++) f[m] = tet[i][sideOf[k][m]];
+        std::sort(f.begin(), f.begin() + 3);
+        f[3] = (int)(4 * i + k);
+      }
+    std::sort(F.begin(), F.end());
+    auto t = triangleOf.begin();
+    auto same = [](const std::array<int, 4> &f, const std::array<int, 3> &g) {
+      return f[0] == g[0] && f[1] == g[1] && f[2] == g[2];
+    };
+    for(std::size_t j = 0; j < F.size();) {
+      std::size_t e = j + 1;
+      while(e < F.size() && F[e][0] == F[j][0] && F[e][1] == F[j][1] &&
+            F[e][2] == F[j][2])
+        e++;
+      if(e == j + 2) {
+        beside[F[j][3]] = F[j + 1][3];
+        beside[F[j + 1][3]] = F[j][3];
+      }
+      while(t != triangleOf.end() &&
+            std::lexicographical_compare(t->first.begin(), t->first.end(),
+                                         F[j].begin(), F[j].begin() + 3))
+        t++;
+      if(t != triangleOf.end() && same(F[j], t->first))
+        for(std::size_t m = j; m < e; m++) triangle[F[m][3]] = t->second;
+      j = e;
+    }
+    for(auto &c : triangleOf)
+      if(c.second < nt) objectTriangles++;
+    for(int c : triangle)
+      if(c >= 0 && c < nt) inMesh[c] = 1;
+    for(char c : inMesh) recovered += c;
+  }
+  Msg::Info("Discrete CAD fluid domain: %lu of %lu triangles in the "
+            "tetrahedralization (Wall %gs)",
+            recovered, objectTriangles, TimeOfDay() - wall);
+  // (whether the tetrahedra are positive as gmsh orients them: the most of
+  // them, as the restored nodes leave a few flat or inverted)
+  auto signedVolume = [&](std::size_t i) {
+    const double *p0 = &oxyz[3 * tet[i][0]], *p1 = &oxyz[3 * tet[i][1]],
+                 *p2 = &oxyz[3 * tet[i][2]], *p3 = &oxyz[3 * tet[i][3]];
+    double a[3], b[3], c[3];
+    for(int m = 0; m < 3; m++) {
+      a[m] = p1[m] - p0[m];
+      b[m] = p2[m] - p0[m];
+      c[m] = p3[m] - p0[m];
+    }
+    return (a[0] * (b[1] * c[2] - b[2] * c[1]) -
+            a[1] * (b[0] * c[2] - b[2] * c[0]) +
+            a[2] * (b[0] * c[1] - b[1] * c[0])) /
+           6.;
+  };
+  std::size_t positive = 0;
+  for(std::size_t i = 0; i < tets; i++)
+    if(signedVolume(i) > 0.) positive++;
+  const bool outwards = 2 * positive >= tets;
+  // the fluid: from the box, across the faces that are no triangle, to the
+  // tetrahedra where the winding number at their centroid is below inside;
+  // front after front, the winding number at the tetrahedra of each one
+  // (not those behind the triangles, inside the objects)
+  std::vector<char> fluid(tets, 0), reached(tets, 0);
+  std::vector<int> front;
+  for(std::size_t i = 0; i < tets; i++)
+    for(int k = 0; k < 4; k++)
+      if(beside[4 * i + k] < 0 && !reached[i]) {
+        reached[i] = 1;
+        front.push_back((int)i);
+      }
+  std::size_t evaluated = 0;
+  std::vector<std::array<double, 3> > q;
+  std::vector<double> w;
+  while(!front.empty()) {
+    q.resize(front.size());
+    for(std::size_t j = 0; j < front.size(); j++)
+      for(int m = 0; m < 3; m++) {
+        q[j][m] = 0.;
+        for(int k = 0; k < 4; k++)
+          q[j][m] += 0.25 * oxyz[3 * tet[front[j]][k] + m];
+      }
+    windingAt(q, w);
+    evaluated += front.size();
+    std::vector<int> next;
+    for(std::size_t j = 0; j < front.size(); j++) {
+      const int i = front[j];
+      if(!(w[j] < inside)) continue;
+      fluid[i] = 1;
+      for(int k = 0; k < 4; k++) {
+        const int r = beside[4 * i + k];
+        if(r < 0 || triangle[4 * i + k] >= 0 || reached[r >> 2]) continue;
+        reached[r >> 2] = 1;
+        next.push_back(r >> 2);
+      }
+    }
+    front.swap(next);
+  }
+  fluidTets = 0;
+  volume = 0.;
+  for(std::size_t i = 0; i < tets; i++)
+    if(fluid[i]) {
+      fluidTets++;
+      volume += std::fabs(signedVolume(i));
+    }
+  Msg::Info("Discrete CAD fluid domain: the winding number at the centroids "
+            "of %lu tetrahedra (Wall %gs)",
+            evaluated, TimeOfDay() - wall);
+  // its boundary, pointing into it: the faces of the fluid tetrahedra
+  // oriented as they are in them (not by the side of the face their fourth
+  // node is on, which a flat one has none), so that it is closed
+  otri.clear();
+  birth.clear();
+  kind.clear();
+  // (the tetrahedron of the fluid and the one beside of each face, -1 on
+  // the box)
+  std::vector<int> faceTet, faceOther;
+  const int nt0 = (int)tri0.size();
+  for(std::size_t i = 0; i < tets; i++) {
+    if(!fluid[i]) continue;
+    for(int k = 0; k < 4; k++) {
+      const int r = beside[4 * i + k], c = triangle[4 * i + k];
+      const int j = r < 0 ? -1 : r >> 2;
+      char kd;
+      if(j >= 0 && fluid[j]) {
+        // (a triangle with the fluid on its two sides, once)
+        if(c < 0 || c >= nt || j < (int)i) continue;
+        kd = 4;
+      }
+      else if(j < 0)
+        kd = 1;
+      else
+        kd = c >= 0 && c < nt ? 0 : 2;
+      std::array<int, 3> t = {tet[i][sideOf[k][0]], tet[i][sideOf[k][1]],
+                              tet[i][sideOf[k][2]]};
+      if(outwards) std::swap(t[1], t[2]);
+      otri.insert(otri.end(), t.begin(), t.end());
+      // (the input triangle, of tri0 then the 12 of the box: the first one
+      // of the side of the box the face is on, the nearest to its centroid)
+      if(kd == 1) {
+        int side = 0;
+        double nearest = 1e300;
+        for(int a = 0; a < 3; a++) {
+          double along = 0.;
+          for(int v : t)
+            for(int m = 0; m < 3; m++) along += E[a][m] * oxyz[3 * v + m] / 3.;
+          const double d0 = std::fabs(along - b0[a]),
+                       d1 = std::fabs(along - b1[a]);
+          if(d0 < nearest) {
+            nearest = d0;
+            side = 2 * a;
+          }
+          if(d1 < nearest) {
+            nearest = d1;
+            side = 2 * a + 1;
+          }
+        }
+        birth.push_back(nt0 + 2 * side);
+      }
+      else
+        birth.push_back(kd == 2 ? nt0 : parent[c]);
+      kind.push_back(kd);
+      faceTet.push_back((int)i);
+      faceOther.push_back(j);
+    }
+  }
+  // the triangles left out put back where they can, in the place of the
+  // faces of tetrahedra closing the hole they leave: a group of them (those
+  // connected across their edges, else one, else two beside each other),
+  // the faces closing the fluid within the edges around them (no other face
+  // on these, each one the edge of two of them only) having just these
+  // edges around (the faces with the nodes of the triangles, their
+  // diagonals swapped say, or with nodes added near them), turned as the
+  // faces are; the tetrahedra on the two sides of these faces made again with
+  // the triangles between them, else the triangles left out
+  std::size_t swapped = 0, swappedFaces = 0, remade = 0, notRemade = 0,
+              pointsAdded = 0;
+  {
+    auto edgeKey = [](int a, int b) {
+      return ((uint64_t)(uint32_t)std::min(a, b) << 32) |
+             (uint64_t)(uint32_t)std::max(a, b);
+    };
+    // (the tetrahedra positive; the faces closing the fluid by their nodes,
+    // to follow the tetrahedra on their two sides as they are made again,
+    // and the triangles with the fluid on their two sides, that stay)
+    if(!outwards)
+      for(auto &t : tet) std::swap(t[0], t[1]);
+    struct FaceHash {
+      std::size_t operator()(const std::array<int, 3> &f) const
+      {
+        uint64_t h = (uint32_t)f[0];
+        h = h * 0x9E3779B97F4A7C15ULL ^ (uint32_t)f[1];
+        h = h * 0x9E3779B97F4A7C15ULL ^ (uint32_t)f[2];
+        return (std::size_t)(h ^ (h >> 29));
+      }
+    };
+    auto sorted = [](int a, int b, int c) {
+      std::array<int, 3> f = {a, b, c};
+      std::sort(f.begin(), f.end());
+      return f;
+    };
+    std::unordered_map<std::array<int, 3>, int, FaceHash> closingFace;
+    std::unordered_set<std::array<int, 3>, FaceHash> twoSided;
+    for(std::size_t i = 0; i < kind.size(); i++) {
+      const std::array<int, 3> f =
+        sorted(otri[3 * i], otri[3 * i + 1], otri[3 * i + 2]);
+      if(kind[i] == 2) closingFace[f] = (int)i;
+      else if(kind[i] == 4) twoSided.insert(f);
+    }
+    // (the tetrahedra of each node: those of the tetrahedralization, then
+    // those made again, the tetrahedra gone or made again without it left
+    // out as they are met)
+    const int np0 = (int)(oxyz.size() / 3);
+    std::vector<int> firstOf(np0 + 1, 0), tetsOf(4 * tet.size());
+    for(auto &t : tet)
+      for(int v : t) firstOf[v + 1]++;
+    for(int v = 0; v < np0; v++) firstOf[v + 1] += firstOf[v];
+    {
+      std::vector<int> at(firstOf.begin(), firstOf.end() - 1);
+      for(std::size_t i = 0; i < tet.size(); i++)
+        for(int v : tet[i]) tetsOf[at[v]++] = (int)i;
+    }
+    std::unordered_map<int, std::vector<int> > moreOf;
+    auto around = [&](int v, std::set<int> &K) {
+      auto with = [&](int t) {
+        if(fluid[t] != 2 && (tet[t][0] == v || tet[t][1] == v ||
+                             tet[t][2] == v || tet[t][3] == v))
+          K.insert(t);
+      };
+      if(v < np0)
+        for(int j = firstOf[v]; j < firstOf[v + 1]; j++) with(tetsOf[j]);
+      auto m = moreOf.find(v);
+      if(m != moreOf.end())
+        for(int t : m->second) with(t);
+    };
+    // the tetrahedra on the two sides of the faces R made again with the
+    // triangles G between them (G turned as R, into the fluid): on each
+    // side, its tetrahedra around R (those of the faces of R; else also those
+    // around the edges inside R and around its nodes not in G, gone then;
+    // else also those around all the nodes of R and G), the boundary of
+    // these, R replaced by G, a cone from one of its nodes, else from the
+    // centroid of one of these tetrahedra or of its nodes, all of whose
+    // tetrahedra are positive. Both cones positive, they fill the place of
+    // the tetrahedra they replace, no more and nowhere twice (the winding
+    // numbers of their two boundaries, 0 or more, add up to that of the
+    // boundary of these tetrahedra, 1 inside)
+    auto remesh = [&](const std::vector<int> &R,
+                      const std::vector<std::array<int, 3> > &G) {
+      std::set<std::array<int, 3> > inR;
+      std::set<int> ofR, ofG;
+      std::map<std::pair<int, int>, int> edges;
+      std::vector<std::set<int> > near(1);
+      for(auto &g : G) ofG.insert(g.begin(), g.end());
+      for(int i : R) {
+        if(faceOther[i] < 0) return false;
+        inR.insert(sorted(otri[3 * i], otri[3 * i + 1], otri[3 * i + 2]));
+        near[0].insert(faceTet[i]);
+        near[0].insert(faceOther[i]);
+        for(int k = 0; k < 3; k++) {
+          const int a = otri[3 * i + k], b = otri[3 * i + (k + 1) % 3];
+          edges[std::minmax(a, b)]++;
+          ofR.insert(a);
+        }
+      }
+      auto level = [&](std::size_t l) -> const std::set<int> & {
+        while(near.size() <= l) {
+          std::set<int> wider = near.back();
+          if(near.size() == 1) {
+            for(int v : ofR)
+              if(!ofG.count(v)) around(v, wider);
+            for(auto &e : edges) {
+              if(e.second != 2) continue;
+              std::set<int> ofA;
+              around(e.first.first, ofA);
+              for(int t : ofA)
+                for(int v : tet[t])
+                  if(v == e.first.second) wider.insert(t);
+            }
+          }
+          else {
+            for(int v : ofR) around(v, wider);
+            for(int v : ofG) around(v, wider);
+          }
+          near.push_back(wider);
+        }
+        return near[l];
+      };
+      auto P = [&](int v) { return &oxyz[3 * v]; };
+      std::vector<int> K[2]; // (the tetrahedra not in the fluid, in it)
+      std::vector<std::array<int, 4> > made[2];
+      std::vector<double> inside;
+      for(int sd = 0; sd < 2; sd++) {
+        bool done = false;
+        for(std::size_t l = 0; l < 3 && !done; l++) {
+          std::vector<int> k;
+          for(int t : level(l))
+            if(fluid[t] == sd) k.push_back(t);
+          if(l && k.size() == K[sd].size()) continue; // (the same)
+          K[sd].swap(k);
+          std::map<std::array<int, 3>, std::vector<std::array<int, 3> > >
+            faces;
+          for(int t : K[sd])
+            for(int m = 0; m < 4; m++) {
+              const std::array<int, 3> f = {tet[t][sideOf[m][0]],
+                                            tet[t][sideOf[m][1]],
+                                            tet[t][sideOf[m][2]]};
+              faces[sorted(f[0], f[1], f[2])].push_back(f);
+            }
+          std::vector<std::array<int, 3> > S;
+          std::size_t inRtoo = 0;
+          bool ok = true;
+          for(auto &f : faces) {
+            // (between two of them: gone, unless a triangle)
+            if(f.second.size() > 2 ||
+               (f.second.size() == 2 && sd == 1 && twoSided.count(f.first))) {
+              ok = false;
+              break;
+            }
+            if(f.second.size() == 2) continue;
+            if(inR.count(f.first))
+              inRtoo++;
+            else
+              S.push_back(f.second[0]);
+          }
+          if(!ok || inRtoo != inR.size()) continue;
+          for(auto &g : G)
+            S.push_back(sd ? std::array<int, 3>{g[0], g[2], g[1]} : g);
+          std::map<std::pair<int, int>, int> along;
+          for(auto &f : S)
+            for(int m = 0; m < 3; m++) {
+              const int a = f[m], b = f[(m + 1) % 3];
+              along[std::minmax(a, b)] += a < b ? 1 : -1;
+            }
+          for(auto &e : along)
+            if(e.second) ok = false;
+          if(!ok) continue;
+          // (each face pointing out, the apex inside: below it)
+          auto cone = [&](const double *p, int v) {
+            for(auto &f : S) {
+              if(f[0] == v || f[1] == v || f[2] == v) continue;
+              if(!(robustPredicates::orient3dDynamic(P(f[0]), P(f[1]),
+                                                     P(f[2]), p) > 0.))
+                return false;
+            }
+            return true;
+          };
+          std::set<int> nodes;
+          for(auto &f : S) nodes.insert(f.begin(), f.end());
+          int apex = -1;
+          for(int v : nodes)
+            if(cone(P(v), v)) {
+              apex = v;
+              break;
+            }
+          if(apex < 0) {
+            std::vector<std::array<double, 3> > points;
+            for(int t : K[sd]) {
+              std::array<double, 3> c = {0., 0., 0.};
+              for(int v : tet[t])
+                for(int m = 0; m < 3; m++) c[m] += 0.25 * oxyz[3 * v + m];
+              points.push_back(c);
+            }
+            std::array<double, 3> c = {0., 0., 0.};
+            for(int v : nodes)
+              for(int m = 0; m < 3; m++) c[m] += oxyz[3 * v + m] / nodes.size();
+            points.push_back(c);
+            for(auto &q : points)
+              if(cone(q.data(), -1)) {
+                apex = (int)((oxyz.size() + inside.size()) / 3);
+                inside.insert(inside.end(), q.begin(), q.end());
+                break;
+              }
+          }
+          if(apex < 0) continue;
+          for(auto &f : S)
+            if(f[0] != apex && f[1] != apex && f[2] != apex)
+              made[sd].push_back({f[0], f[2], f[1], apex});
+          done = true;
+        }
+        if(!done) return false;
+      }
+      // (in the place of the tetrahedra, as many more as needed; the faces
+      // closing the fluid elsewhere following them)
+      oxyz.insert(oxyz.end(), inside.begin(), inside.end());
+      pointsAdded += inside.size() / 3;
+      for(int sd = 0; sd < 2; sd++) {
+        std::size_t k = 0;
+        for(auto &t : made[sd]) {
+          int id;
+          if(k < K[sd].size())
+            id = K[sd][k++];
+          else {
+            id = (int)tet.size();
+            tet.push_back(t);
+            fluid.push_back(0);
+          }
+          tet[id] = t;
+          fluid[id] = (char)sd;
+          for(int v : t) moreOf[v].push_back(id);
+          for(int m = 0; m < 4; m++) {
+            auto c = closingFace.find(
+              sorted(t[sideOf[m][0]], t[sideOf[m][1]], t[sideOf[m][2]]));
+            if(c != closingFace.end()) (sd ? faceTet : faceOther)[c->second] = id;
+          }
+        }
+        for(; k < K[sd].size(); k++) fluid[K[sd][k]] = 2; // (gone)
+      }
+      remade++;
+      return true;
+    };
+    // (the faces of the boundary of the fluid by their edges: of the
+    // triangles, the box, those closing; not those with the fluid on their
+    // two sides)
+    std::unordered_map<uint64_t, std::vector<int> > facesOfEdge;
+    for(std::size_t i = 0; i < kind.size(); i++)
+      if(kind[i] <= 2)
+        for(int k = 0; k < 3; k++)
+          facesOfEdge[edgeKey(otri[3 * i + k], otri[3 * i + (k + 1) % 3])]
+            .push_back((int)i);
+    // (the triangles left out, in groups across their edges)
+    std::vector<int> left;
+    for(auto &c : triangleOf)
+      if(c.second < nt && !inMesh[c.second]) left.push_back(c.second);
+    std::unordered_map<uint64_t, std::vector<int> > leftOfEdge;
+    for(int t : left)
+      for(int k = 0; k < 3; k++)
+        leftOfEdge[edgeKey(tri[t][k], tri[t][(k + 1) % 3])].push_back(t);
+    std::vector<char> gone(kind.size(), 0);
+    std::vector<std::array<int, 3> > put;
+    std::vector<int> putTriangle;
+    std::unordered_set<int> isPut;
+    auto replace = [&](const std::vector<int> &G) {
+      // (the edges around G, the others between two of its triangles)
+      std::unordered_map<uint64_t, int> uses;
+      for(int t : G)
+        for(int k = 0; k < 3; k++)
+          uses[edgeKey(tri[t][k], tri[t][(k + 1) % 3])]++;
+      std::unordered_set<uint64_t> around;
+      for(auto &u : uses) {
+        if(u.second > 2) return false;
+        if(u.second == 1) around.insert(u.first);
+      }
+      // (the faces closing within them, from one along an edge around)
+      const std::size_t most = 64 * G.size() + 64;
+      for(int t : G)
+        for(int k = 0; k < 3; k++) {
+          const uint64_t e0 = edgeKey(tri[t][k], tri[t][(k + 1) % 3]);
+          if(!around.count(e0)) continue;
+          auto f0 = facesOfEdge.find(e0);
+          if(f0 == facesOfEdge.end()) return false; // (not an edge there)
+          for(int start : f0->second) {
+            if(kind[start] != 2 || gone[start]) continue;
+            std::vector<int> R(1, start), stack(1, start);
+            std::unordered_set<int> inR(R.begin(), R.end());
+            bool ok = true;
+            while(!stack.empty() && ok) {
+              const int i = stack.back();
+              stack.pop_back();
+              for(int m = 0; m < 3 && ok; m++) {
+                const uint64_t e =
+                  edgeKey(otri[3 * i + m], otri[3 * i + (m + 1) % 3]);
+                if(around.count(e)) continue;
+                auto &l = facesOfEdge[e];
+                if(l.size() != 2) {
+                  ok = false;
+                  break;
+                }
+                const int j = l[0] == i ? l[1] : l[0];
+                if(inR.count(j)) continue;
+                if(kind[j] != 2 || gone[j] || R.size() >= most) {
+                  ok = false;
+                  break;
+                }
+                inR.insert(j);
+                R.push_back(j);
+                stack.push_back(j);
+              }
+            }
+            if(!ok) continue;
+            // (just the edges around G around R, each one once; the
+            // direction of each one in R)
+            std::unordered_map<uint64_t, std::pair<int, int> > rim;
+            for(int i : R)
+              for(int m = 0; m < 3; m++) {
+                const int a = otri[3 * i + m], b = otri[3 * i + (m + 1) % 3];
+                auto &r = rim[edgeKey(a, b)];
+                r.first++;
+                r.second = a;
+              }
+            std::size_t once = 0;
+            for(auto &r : rim)
+              if(r.second.first == 1) {
+                if(!around.count(r.first)) {
+                  ok = false;
+                  break;
+                }
+                once++;
+              }
+            if(!ok || once != around.size()) continue;
+            // (G turned as R along the edges around, and as itself)
+            std::unordered_map<int, int> sign;
+            std::vector<int> st;
+            for(int u : G)
+              for(int m = 0; m < 3; m++) {
+                const int a = tri[u][m], b = tri[u][(m + 1) % 3];
+                const uint64_t e = edgeKey(a, b);
+                if(!around.count(e)) continue;
+                const int sg = rim[e].second == a ? 1 : -1;
+                auto in = sign.insert({u, sg});
+                if(!in.second && in.first->second != sg) ok = false;
+                if(in.second) st.push_back(u);
+              }
+            std::unordered_set<int> inG(G.begin(), G.end());
+            while(!st.empty() && ok) {
+              const int u = st.back();
+              st.pop_back();
+              for(int m = 0; m < 3; m++) {
+                const int a = tri[u][m], b = tri[u][(m + 1) % 3];
+                for(int v : leftOfEdge[edgeKey(a, b)]) {
+                  if(v == u || !inG.count(v)) continue;
+                  int ka = 0;
+                  while(tri[v][ka] != a) ka++;
+                  const int sg = tri[v][(ka + 1) % 3] == b ? -sign[u] : sign[u];
+                  auto in = sign.insert({v, sg});
+                  if(!in.second && in.first->second != sg) ok = false;
+                  if(in.second) st.push_back(v);
+                }
+              }
+            }
+            if(!ok || sign.size() != G.size()) continue;
+            std::vector<std::array<int, 3> > turned;
+            std::vector<int> of;
+            for(auto &sg : sign) {
+              std::array<int, 3> tt = tri[sg.first];
+              if(sg.second < 0) std::swap(tt[1], tt[2]);
+              turned.push_back(tt);
+              of.push_back(sg.first);
+            }
+            if(!remesh(R, turned)) {
+              notRemade++;
+              continue;
+            }
+            for(int i : R) gone[i] = 1;
+            for(std::size_t j = 0; j < turned.size(); j++) {
+              put.push_back(turned[j]);
+              putTriangle.push_back(of[j]);
+              isPut.insert(of[j]);
+            }
+            swapped += G.size();
+            swappedFaces += R.size();
+            return true;
+          }
+        }
+      return false;
+    };
+    std::unordered_set<int> grouped;
+    for(int t0 : left) {
+      if(grouped.count(t0)) continue;
+      std::vector<int> G(1, t0), stack(1, t0);
+      grouped.insert(t0);
+      while(!stack.empty()) {
+        const int t = stack.back();
+        stack.pop_back();
+        for(int k = 0; k < 3; k++)
+          for(int u : leftOfEdge[edgeKey(tri[t][k], tri[t][(k + 1) % 3])])
+            if(grouped.insert(u).second) {
+              G.push_back(u);
+              stack.push_back(u);
+            }
+      }
+      if(replace(G) || G.size() == 1) continue;
+      for(int t : G)
+        if(!isPut.count(t)) replace({t});
+      for(int t : G) {
+        if(isPut.count(t)) continue;
+        for(int k = 0; k < 3 && !isPut.count(t); k++)
+          for(int u : leftOfEdge[edgeKey(tri[t][k], tri[t][(k + 1) % 3])])
+            if(u != t && !isPut.count(u) && !isPut.count(t)) replace({t, u});
+      }
+    }
+    if(swapped) {
+      std::vector<int> otri2, birth2;
+      std::vector<char> kind2;
+      for(std::size_t i = 0; i < kind.size(); i++) {
+        if(gone[i]) continue;
+        otri2.insert(otri2.end(), &otri[3 * i], &otri[3 * i] + 3);
+        birth2.push_back(birth[i]);
+        kind2.push_back(kind[i]);
+      }
+      for(std::size_t j = 0; j < put.size(); j++) {
+        otri2.insert(otri2.end(), put[j].begin(), put[j].end());
+        birth2.push_back(parent[putTriangle[j]]);
+        kind2.push_back(0);
+      }
+      otri.swap(otri2);
+      birth.swap(birth2);
+      kind.swap(kind2);
+    }
+  }
+  // the tetrahedra of the fluid
+  fluidTet.clear();
+  fluidTets = 0;
+  volume = 0.;
+  std::size_t live = 0;
+  for(std::size_t i = 0; i < tet.size(); i++) {
+    if(fluid[i] != 2) live++;
+    if(fluid[i] != 1) continue;
+    fluidTet.push_back(tet[i]);
+    fluidTets++;
+    volume += std::fabs(signedVolume(i));
+  }
+  tets = live;
+  Msg::Info("Discrete CAD fluid domain: %lu triangles left out put back in "
+            "the place of the %lu faces of tetrahedra closing the fluid "
+            "within their edges, the tetrahedra around them made again (%lu "
+            "times, %lu points added; %lu times not, the triangles left out) "
+            "(Wall %gs)",
+            swapped, swappedFaces, remade, pointsAdded, notRemade,
+            TimeOfDay() - wall);
+  return true;
+#endif
+}
+
+// the box of a flow oriented around the nodes xyz (x, y, z of each): from
+// the parameters p at first, the direction of the flow (a vector), the up
+// direction (a vector, made normal to it), the times the size of the nodes
+// (the largest side of their box along these directions and the third one,
+// flow x up) it is larger than their box upstream, in the wake, on the sides,
+// above and below; its axes E (flow, up, flow x up, right-handed), its
+// extents along them from b0 to b1, those of the nodes from l to h, their size
+static bool orientedFlowBox(const std::vector<double> &p, std::size_t first,
+                            const std::vector<double> &xyz, double E[3][3],
+                            double b0[3], double b1[3], double l[3],
+                            double h[3], double &size, const char *what)
+{
+  if(p.size() < first + 10) {
+    Msg::Error("Discrete CAD %s: the flow, up and the sizes of the box "
+               "upstream, in the wake, on the sides, above and below expected",
+               what);
+    return false;
+  }
+  double f[3] = {p[first], p[first + 1], p[first + 2]};
+  double u[3] = {p[first + 3], p[first + 4], p[first + 5]};
+  const double nf = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+  for(int k = 0; k < 3; k++) f[k] = nf > 0. ? f[k] / nf : 0.;
+  const double fu = f[0] * u[0] + f[1] * u[1] + f[2] * u[2];
+  for(int k = 0; k < 3; k++) u[k] -= fu * f[k];
+  const double nu = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+  if(!(nf > 0.) || !(nu > 1e-6 * nf)) {
+    Msg::Error("Discrete CAD %s: the flow and the up directions of the box "
+               "are not two directions",
+               what);
+    return false;
+  }
+  const double upstream = p[first + 6], wake = p[first + 7],
+               side = p[first + 8], height = p[first + 9];
+  if(!(upstream >= 0. && wake >= 0. && side >= 0. && height >= 0.)) {
+    Msg::Error("Discrete CAD %s: negative sizes of the box of the flow", what);
+    return false;
+  }
+  for(int k = 0; k < 3; k++) {
+    E[0][k] = f[k];
+    E[1][k] = u[k] / nu;
+  }
+  E[2][0] = E[0][1] * E[1][2] - E[0][2] * E[1][1];
+  E[2][1] = E[0][2] * E[1][0] - E[0][0] * E[1][2];
+  E[2][2] = E[0][0] * E[1][1] - E[0][1] * E[1][0];
+  for(int a = 0; a < 3; a++) {
+    l[a] = 1e300;
+    h[a] = -1e300;
+  }
+  for(std::size_t i = 0; i + 2 < xyz.size(); i += 3)
+    for(int a = 0; a < 3; a++) {
+      const double s =
+        E[a][0] * xyz[i] + E[a][1] * xyz[i + 1] + E[a][2] * xyz[i + 2];
+      l[a] = std::min(l[a], s);
+      h[a] = std::max(h[a], s);
+    }
+  size = std::max(h[0] - l[0], std::max(h[1] - l[1], h[2] - l[2]));
+  b0[0] = l[0] - upstream * size;
+  b1[0] = h[0] + wake * size;
+  b0[1] = l[1] - height * size;
+  b1[1] = h[1] + height * size;
+  b0[2] = l[2] - side * size;
+  b1[2] = h[2] + side * size;
+  Msg::Info("Discrete CAD %s: the flow along (%g, %g, %g), up (%g, %g, %g), "
+            "their size %g: %g upstream, %g in the wake, %g on the sides, %g "
+            "above and below",
+            what, E[0][0], E[0][1], E[0][2], E[1][0], E[1][1], E[1][2], size,
+            upstream * size, wake * size, side * size, height * size);
+  return true;
+}
+
+bool DiscreteCAD_Internals::filter(const std::vector<int> &surfaceTags,
+                                   const std::string &name,
+                                   const std::vector<double> &parameters,
+                                   std::vector<std::pair<int, int> > &outDimTags)
+{
+  outDimTags.clear();
+  if(name != "Keep the outside" && name != "Fluid domain" &&
+     name != "Intersect" && name != "Classify" && name != "Clip") {
+    Msg::Error("Discrete CAD filter: unknown filter '%s'", name.c_str());
+    return false;
+  }
+  stepReport report{_reports, "Failed (see the messages)"};
+  std::vector<int> raw;
+  if(!rawSurfaces(_surfaces, surfaceTags, "filter", raw)) return false;
+  if(raw.empty()) {
+    Msg::Error("Discrete CAD filter: no triangulation as read");
+    return false;
+  }
+  // (the raw volumes they bound removed: the filter makes them again)
+  _removeRawVolumes(raw);
+  if(name == "Clip") {
+    // the raw surfaces cut by planes (four parameters each, a, b, c, d: the
+    // part where a x + b y + c z >= d kept, the planes in turn): the
+    // triangles crossing a plane cut along it (a node where an edge crosses
+    // it, the same for the triangles of the edge, exactly on it when it is
+    // normal to an axis), those behind it (or in it) removed, the nodes
+    // within a ten-billionth of the size of the triangulations of it taken
+    // as on it; the surfaces left empty removed
+    if(parameters.size() < 4 || parameters.size() % 4) {
+      Msg::Error("Discrete CAD clip: planes (a, b, c, d) expected");
+      return false;
+    }
+    double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+    for(int t : raw)
+      for(auto &u : _surfaces[t].triangles)
+        for(int n : u)
+          for(int k = 0; k < 3; k++) {
+            lo[k] = std::min(lo[k], _nodes[n][k]);
+            hi[k] = std::max(hi[k], _nodes[n][k]);
+          }
+    const double diag = std::sqrt((hi[0] - lo[0]) * (hi[0] - lo[0]) +
+                                  (hi[1] - lo[1]) * (hi[1] - lo[1]) +
+                                  (hi[2] - lo[2]) * (hi[2] - lo[2]));
+    const double tol = 1e-10 * diag;
+    std::size_t cut = 0, removed = 0, added = 0;
+    for(std::size_t q = 0; q + 3 < parameters.size(); q += 4) {
+      double n[3] = {parameters[q], parameters[q + 1], parameters[q + 2]};
+      double d = parameters[q + 3];
+      const double ln = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+      if(!(ln > 0.)) {
+        Msg::Error("Discrete CAD clip: a plane without a normal");
+        return false;
+      }
+      for(int k = 0; k < 3; k++) n[k] /= ln;
+      d /= ln;
+      // (normal to an axis: the nodes made on it exactly on it)
+      int axis = -1;
+      for(int k = 0; k < 3; k++)
+        if(std::fabs(n[k]) == 1.) axis = k;
+      std::unordered_map<int, double> sideOf;
+      auto side = [&](int v) {
+        auto it = sideOf.find(v);
+        if(it != sideOf.end()) return it->second;
+        double s = -d;
+        for(int k = 0; k < 3; k++) s += n[k] * _nodes[v][k];
+        if(std::fabs(s) <= tol) s = 0.;
+        sideOf[v] = s;
+        return s;
+      };
+      std::map<std::pair<int, int>, int> cutOf;
+      auto cutNode = [&](int a, int b) {
+        const std::pair<int, int> e = std::minmax(a, b);
+        auto it = cutOf.find(e);
+        if(it != cutOf.end()) return it->second;
+        const double sa = side(e.first), sb = side(e.second);
+        const double t = sa / (sa - sb);
+        std::array<double, 3> p;
+        for(int k = 0; k < 3; k++)
+          p[k] = _nodes[e.first][k] +
+                 t * (_nodes[e.second][k] - _nodes[e.first][k]);
+        if(axis >= 0) p[axis] = d / n[axis];
+        const int v = _addNode(p[0], p[1], p[2]);
+        sideOf[v] = 0.;
+        cutOf[e] = v;
+        added++;
+        return v;
+      };
+      for(int t : raw) {
+        std::vector<std::array<int, 3> > kept;
+        for(auto &u : _surfaces[t].triangles) {
+          const double s[3] = {side(u[0]), side(u[1]), side(u[2])};
+          if(s[0] >= 0. && s[1] >= 0. && s[2] >= 0.) {
+            if(s[0] > 0. || s[1] > 0. || s[2] > 0.) kept.push_back(u);
+            else removed++; // (in the plane)
+            continue;
+          }
+          if(s[0] <= 0. && s[1] <= 0. && s[2] <= 0.) {
+            removed++;
+            continue;
+          }
+          // (the polygon of its part in front of the plane, a fan)
+          std::vector<int> poly;
+          for(int k = 0; k < 3; k++) {
+            const int a = u[k], b = u[(k + 1) % 3];
+            const double sa = s[k], sb = s[(k + 1) % 3];
+            if(sa >= 0.) poly.push_back(a);
+            if((sa > 0. && sb < 0.) || (sa < 0. && sb > 0.))
+              poly.push_back(cutNode(a, b));
+          }
+          for(std::size_t k = 1; k + 1 < poly.size(); k++)
+            kept.push_back({poly[0], poly[k], poly[k + 1]});
+          cut++;
+        }
+        _surfaces[t].triangles.swap(kept);
+      }
+    }
+    std::vector<int> nodes;
+    std::vector<double> values;
+    std::size_t left = 0;
+    for(int t : raw) {
+      if(_surfaces[t].triangles.empty()) {
+        _surfaces.erase(t);
+        continue;
+      }
+      left++;
+      outDimTags.push_back({2, t});
+      for(auto &u : _surfaces[t].triangles) {
+        nodes.insert(nodes.end(), u.begin(), u.end());
+        values.push_back(scattered(t));
+      }
+    }
+    report.text = plural(cut, "triangle", "triangles") + " cut by " +
+                  plural(parameters.size() / 4, "plane", "planes") + " (" +
+                  plural(added, "node", "nodes") + " added), " +
+                  plural(removed, "triangle", "triangles") + " behind them "
+                  "removed; " + plural(left, "surface", "surfaces") + " left";
+    report.add(plural(left, "surface", "surfaces") + " (each its color)", 2,
+               nodes, values);
+    Msg::Info("Discrete CAD clip: %s", report.text.c_str());
+    _changed = true;
+    return true;
+  }
+  if(name == "Classify") {
+    // the raw surfaces split into their patches as "ClassifySurfaces" makes
+    // them (the triangles connected across edges of two triangles that are
+    // not sharp, the parameter the angle, 80 degrees by default), left raw
+    // (no curve, no volume): the colors that the surfaces made from them
+    // keep (see "Intersect", "Fluid domain")
+    const double angle = parameters.size() > 0 && parameters[0] > 0. ?
+                           parameters[0] :
+                           80. * M_PI / 180.;
+    std::vector<std::array<int, 3> > tri;
+    std::vector<int> piece, label;
+    for(std::size_t p = 0; p < raw.size(); p++)
+      for(auto &t : _surfaces[raw[p]].triangles) {
+        tri.push_back(t);
+        piece.push_back((int)p);
+      }
+    std::set<std::pair<int, int> > barrier;
+    _patches(tri, piece, angle, label, barrier);
+    std::map<int, std::vector<std::array<int, 3> > > of;
+    std::map<int, int> fromOf; // (the surface each patch is in)
+    for(std::size_t i = 0; i < tri.size(); i++) {
+      of[label[i]].push_back(tri[i]);
+      fromOf[label[i]] = raw[piece[i]];
+    }
+    std::map<int, Surface> from;
+    for(int t : raw) {
+      from[t] = _surfaces[t];
+      _surfaces.erase(t);
+    }
+    std::vector<int> nodes;
+    std::vector<double> values;
+    for(auto &o : of) {
+      int tag = -1;
+      _assignTag(2, tag);
+      Surface &sf = _surfaces[tag];
+      const Surface &parent = from[fromOf[o.first]];
+      sf.triangles = o.second;
+      sf.raw = true;
+      sf.piece = parent.piece;
+      sf.pieceId = parent.piece && parent.pieceId < 0 ? fromOf[o.first] :
+                                                        parent.pieceId;
+      outDimTags.push_back({2, tag});
+      for(auto &t : o.second) {
+        nodes.insert(nodes.end(), t.begin(), t.end());
+        values.push_back(scattered(tag));
+      }
+    }
+    report.text = plural(raw.size(), "triangulation", "triangulations") +
+                  " split into " + plural(of.size(), "surface", "surfaces") +
+                  " where they turn by more than " +
+                  std::to_string((int)std::lround(angle * 180. / M_PI)) +
+                  " degrees, left as triangulations";
+    report.add(plural(of.size(), "surface", "surfaces") + " (each its color)",
+               2, nodes, values);
+    Msg::Info("Discrete CAD classify: %s", report.text.c_str());
+    _changed = true;
+    return true;
+  }
+  if(name == "Intersect") {
+    const double wall = TimeOfDay();
+    std::vector<std::array<int, 3> > tri;
+    std::vector<int> colorOf; // (the surface of each triangle: its color)
+    for(int t : raw)
+      for(auto &u : _surfaces[t].triangles) {
+        tri.push_back(u);
+        colorOf.push_back(t);
+      }
+    // the gaps closed first: the nodes of the free edges closer than the
+    // tolerance (the parameter: the gaps between the parts meant to touch;
+    // by default a millionth of the size of the triangulations, the parts a
+    // hair apart) merged, or inserted into the free edge they are on (see
+    // zipFreeEdges), so that the pieces they close are one
+    double size = 0.;
+    {
+      double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+      for(auto &u : tri)
+        for(int n : u)
+          for(int k = 0; k < 3; k++) {
+            lo[k] = std::min(lo[k], _nodes[n][k]);
+            hi[k] = std::max(hi[k], _nodes[n][k]);
+          }
+      for(int k = 0; k < 3; k++) size = std::max(size, hi[k] - lo[k]);
+    }
+    const double gaps = parameters.size() > 0 && parameters[0] > 0. ?
+                          parameters[0] :
+                          1e-6 * size;
+    DiscreteCADZipReport zipped;
+    {
+      std::vector<std::size_t> origin;
+      zipFreeEdges(_nodes, tri, gaps, zipped, &origin);
+      std::vector<int> c(tri.size());
+      for(std::size_t i = 0; i < tri.size(); i++) c[i] = colorOf[origin[i]];
+      colorOf.swap(c);
+    }
+    Msg::Info("Discrete CAD intersect: the gaps closed within %g: %lu nodes "
+              "merged, %lu inserted into free edges; %lu free edges, %lu "
+              "left (Wall %gs)",
+              gaps, zipped.merged.size(), zipped.inserted.size(),
+              zipped.freeBefore, zipped.freeAfter, TimeOfDay() - wall);
+    // the pieces (the triangles connected by their edges of two), each one
+    // oriented as its first triangle and made a surface for each of its
+    // colors (the surfaces given): its parts, once cut where they meet the
+    // others, keep its orientation and its colors, and are one piece (whose
+    // sides are seen together, see "Fluid domain")
+    std::vector<std::vector<std::size_t> > components;
+    std::vector<char> closed, turned;
+    if(!orientAsNeighbors(tri, components, closed, turned))
+      Msg::Warning("Discrete CAD intersect: pieces not orientable");
+    std::vector<int> surfaceOf(tri.size(), 0);
+    for(std::size_t c = 0; c < components.size(); c++)
+      for(std::size_t t : components[c]) surfaceOf[t] = (int)c;
+    std::vector<int> local(_nodes.size(), -1), nodeOf, t3;
+    std::vector<double> xyz;
+    for(auto &u : tri)
+      for(int n : u) {
+        if(local[n] < 0) {
+          local[n] = (int)nodeOf.size();
+          nodeOf.push_back(n);
+          xyz.insert(xyz.end(), _nodes[n].begin(), _nodes[n].end());
+        }
+        t3.push_back(local[n]);
+      }
+    Msg::Info("Discrete CAD intersect: %lu triangles...", tri.size());
+    std::vector<double> oxyz;
+    std::vector<int> otri, birth, vertexOf;
+    std::string error;
+    if(!meshIntersect(xyz, t3, oxyz, otri, birth, vertexOf, error)) {
+      Msg::Error("Discrete CAD intersect: %s", error.c_str());
+      return false;
+    }
+    // (the nodes of its points: those of the input nodes, new ones for the
+    // others)
+    std::vector<int> node(oxyz.size() / 3, -1);
+    for(std::size_t v = 0; v < nodeOf.size(); v++)
+      if(vertexOf[v] >= 0 && node[vertexOf[v]] < 0)
+        node[vertexOf[v]] = nodeOf[v];
+    std::size_t added = 0;
+    auto nodeAt = [&](int p) {
+      if(node[p] < 0) {
+        node[p] = (int)_nodes.size();
+        _nodes.push_back({{oxyz[3 * p], oxyz[3 * p + 1], oxyz[3 * p + 2]}});
+        added++;
+      }
+      return node[p];
+    };
+    std::map<std::pair<int, int>, std::vector<std::array<int, 3> > > made;
+    std::vector<int> cut(tri.size(), 0);
+    for(std::size_t i = 0; i < birth.size(); i++) {
+      made[{surfaceOf[birth[i]], colorOf[birth[i]]}].push_back(
+        {{nodeAt(otri[3 * i]), nodeAt(otri[3 * i + 1]),
+          nodeAt(otri[3 * i + 2])}});
+      cut[birth[i]]++;
+    }
+    // (the triangles without area, as they were: only their topology counts)
+    std::size_t flat = 0, split = 0;
+    for(std::size_t t = 0; t < tri.size(); t++) {
+      if(!cut[t]) {
+        made[{surfaceOf[t], colorOf[t]}].push_back(tri[t]);
+        flat++;
+      }
+      else if(cut[t] > 1)
+        split++;
+    }
+    for(int t : raw) _surfaces.erase(t);
+    std::size_t total = 0;
+    std::map<int, int> pieceIdOf; // (the first surface of each piece)
+    std::set<int> reused;
+    for(auto &m : made) {
+      // (the tag of its color, if it is the first surface of it: its color)
+      int tag = m.first.second > 0 && !_exists(2, m.first.second) &&
+                    reused.insert(m.first.second).second ?
+                  m.first.second :
+                  -1;
+      _assignTag(2, tag);
+      Surface &sf = _surfaces[tag];
+      sf.triangles = m.second;
+      sf.raw = true;
+      sf.piece = true;
+      sf.pieceId = pieceIdOf.insert({m.first.first, tag}).first->second;
+      outDimTags.push_back({2, tag});
+      total += m.second.size();
+    }
+    char gapsText[256];
+    snprintf(gapsText, sizeof(gapsText),
+             "the gaps closed within %g (%lu nodes merged, %lu inserted: %lu "
+             "free edges, %lu left); ",
+             gaps, zipped.merged.size(), zipped.inserted.size(),
+             zipped.freeBefore, zipped.freeAfter);
+    report.text = std::string(gapsText) +
+                  plural(components.size(), "piece", "pieces") +
+                  " oriented as their neighbors, a surface for each of "
+                  "their colors (" +
+                  plural(made.size(), "surface", "surfaces") + "); " +
+                  plural(tri.size(), "triangle", "triangles") +
+                  " cut where they meet into " +
+                  plural(total, "triangle", "triangles") + " (" +
+                  plural(split, "triangle", "triangles") + " cut, " +
+                  plural(added, "point", "points") + " added); " +
+                  plural(flat, "triangle", "triangles") +
+                  " without area kept as they were";
+    Msg::Info("Discrete CAD intersect: %s (Wall %gs)", report.text.c_str(),
+              TimeOfDay() - wall);
+    _changed = true;
+    return true;
+  }
+  if(name == "Fluid domain") {
+    // the parameters: the box of the flow (see orientedFlowBox), the sheets
+    // kept in the flow or not (not by default), the size of the octree cells
+    // closing the holes (a hundredth of the size of the objects by default)
+    const char *what = "fluid domain";
+    const bool keepSheets = parameters.size() > 10 && parameters[10] != 0.;
+    double closing = parameters.size() > 11 ? parameters[11] : 0.;
+    // (the winding number above which space is inside the objects: 1/2, or
+    // lower to close larger holes)
+    double inside = parameters.size() > 12 && parameters[12] > 0. ?
+                      std::min(0.99, std::max(0.01, parameters[12])) :
+                      0.5;
+    // (the fluid by a tetrahedralization of the box with as many triangles
+    // as it recovers, 0, or by the arrangement of the triangles with the
+    // faces of an octree around their holes, 1)
+    const int method = parameters.size() > 13 ? (int)parameters[13] : 0;
+    // (method 0: the fluid meshed, its tetrahedra refined everywhere to the
+    // mesh sizes, or near the triangles left out only)
+    const bool meshed = parameters.size() > 14 && parameters[14] != 0.;
+    const double wall = TimeOfDay();
+    // the triangles (the degenerate and duplicated ones left out), their
+    // nodes numbered from 0
+    std::vector<std::array<int, 3> > tri;
+    std::vector<int> surfaceOf;
+    for(int t : raw)
+      for(auto &u : _surfaces[t].triangles) {
+        tri.push_back(u);
+        surfaceOf.push_back(t);
+      }
+    const std::size_t given = tri.size();
+    DiscreteCADHealReport bad;
+    {
+      std::vector<std::size_t> kept;
+      removeBadTriangles(tri, bad, &kept);
+      std::vector<int> s(kept.size());
+      for(std::size_t j = 0; j < kept.size(); j++) s[j] = surfaceOf[kept[j]];
+      surfaceOf.swap(s);
+    }
+    std::vector<int> local(_nodes.size(), -1), nodeOf;
+    std::vector<std::array<double, 3> > x;
+    for(auto &u : tri)
+      for(int &n : u) {
+        if(local[n] < 0) {
+          local[n] = (int)nodeOf.size();
+          nodeOf.push_back(n);
+          x.push_back(_nodes[n]);
+        }
+        n = local[n];
+      }
+    // the pieces oriented as their neighbors, then turned over where their
+    // back is seen more than their front from far away; the sheets (both
+    // sides seen). The surfaces that are pieces (cut where they meet others:
+    // see "Intersect"), one piece each, their parts together
+    std::vector<std::vector<std::size_t> > components;
+    std::vector<int> part(tri.size(), -1);
+    {
+      std::vector<char> closed, turned;
+      if(!orientAsNeighbors(tri, components, closed, turned))
+        Msg::Warning("Discrete CAD %s: pieces not orientable", what);
+      for(std::size_t c = 0; c < components.size(); c++)
+        for(std::size_t t : components[c]) part[t] = (int)c;
+      // (a piece: its surfaces, those of its colors)
+      std::map<std::pair<int, int>, int> pieceOfSurface;
+      std::vector<std::vector<std::size_t> > merged;
+      for(auto &c : components) {
+        const int sf = surfaceOf[c[0]];
+        if(!_surfaces[sf].piece) {
+          merged.push_back(c);
+          continue;
+        }
+        const std::pair<int, int> key =
+          _surfaces[sf].pieceId >= 0 ? std::make_pair(1, _surfaces[sf].pieceId) :
+                                       std::make_pair(0, sf);
+        auto it = pieceOfSurface.insert({key, (int)merged.size()});
+        if(it.second) merged.push_back(std::vector<std::size_t>());
+        auto &m = merged[it.first->second];
+        m.insert(m.end(), c.begin(), c.end());
+      }
+      components.swap(merged);
+    }
+    const int pieces = (int)components.size();
+    std::vector<int> piece(tri.size(), -1);
+    for(int c = 0; c < pieces; c++)
+      for(std::size_t t : components[c]) piece[t] = c;
+    // the box (its faces on the ground, at the level given along up, and on
+    // the plane of symmetry, at the place given along the third axis, the
+    // side behind it left out, if given: the objects cut there by "Clip")
+    std::vector<double> xyz;
+    for(auto &p : x) xyz.insert(xyz.end(), p.begin(), p.end());
+    double E[3][3], b0[3], b1[3], l[3], h[3], size;
+    if(!orientedFlowBox(parameters, 0, xyz, E, b0, b1, l, h, size, what))
+      return false;
+    _hasFlowFrame = true;
+    for(int a = 0; a < 3; a++) {
+      for(int k = 0; k < 3; k++) _flowAxes[a][k] = E[a][k];
+      _flowLo[a] = l[a];
+      _flowHi[a] = h[a];
+    }
+    // (the faces of the box on planes cutting the objects: 2 the ground, 4
+    // the plane of symmetry)
+    std::vector<int> cutFaces;
+    if(parameters.size() > 17 && parameters[16] != 0.) {
+      b0[1] = parameters[17];
+      cutFaces.push_back(2);
+    }
+    if(parameters.size() > 19 && parameters[18] != 0.) {
+      b0[2] = parameters[19];
+      cutFaces.push_back(4);
+    }
+    if(!cutFaces.empty())
+      Msg::Info("Discrete CAD %s: the box from (%g, %g, %g) to (%g, %g, %g) "
+                "along its axes, on %s",
+                what, b0[0], b0[1], b0[2], b1[0], b1[1], b1[2],
+                cutFaces.size() == 2 ? "the ground and the plane of symmetry" :
+                cutFaces[0] == 2     ? "the ground" :
+                                       "the plane of symmetry");
+    // (what stops the rays telling what is seen from far away on these
+    // faces: on the plane of symmetry a wall, two triangles far beyond the
+    // box, nothing being seen through the cut of the objects; on the ground
+    // the caps of the loops of free edges there only, the cuts of the
+    // wheels, the space between the objects and the ground being outside)
+    std::vector<std::array<double, 3> > xw = x;
+    std::vector<std::array<int, 3> > walls;
+    if(std::find(cutFaces.begin(), cutFaces.end(), 2) != cutFaces.end()) {
+      const double tol = 1e-9 * size;
+      auto onGround = [&](int v) {
+        const double s =
+          E[1][0] * x[v][0] + E[1][1] * x[v][1] + E[1][2] * x[v][2];
+        return std::fabs(s - b0[1]) <= tol;
+      };
+      std::vector<std::array<int, 3> > added;
+      std::vector<std::size_t> beside;
+      int closedLoops = 0, leftLoops = 0;
+      fillHoles(x, tri, added, beside, closedLoops, leftLoops);
+      for(auto &t : added)
+        if(onGround(t[0]) && onGround(t[1]) && onGround(t[2]))
+          walls.push_back(t);
+    }
+    for(int f : cutFaces) {
+      if(f == 2) continue;
+      const int a = f / 2, u = (a + 1) % 3, v = (a + 2) % 3;
+      const double c = b0[a], du = 10. * (b1[u] - b0[u]),
+                   dv = 10. * (b1[v] - b0[v]);
+      const int first = (int)xw.size();
+      for(int k = 0; k < 4; k++) {
+        double s[3];
+        s[a] = c;
+        s[u] = k & 1 ? b1[u] + du : b0[u] - du;
+        s[v] = k & 2 ? b1[v] + dv : b0[v] - dv;
+        std::array<double, 3> p;
+        for(int m = 0; m < 3; m++)
+          p[m] = E[0][m] * s[0] + E[1][m] * s[1] + E[2][m] * s[2];
+        xw.push_back(p);
+      }
+      walls.push_back({first, first + 1, first + 3});
+      walls.push_back({first, first + 3, first + 2});
+    }
+    std::vector<char> side;
+    if(walls.empty())
+      visibleSides(x, tri, piece, pieces, side, &part);
+    else {
+      // (the walls a piece of their own, which none of the others is)
+      std::vector<std::array<int, 3> > tw = tri;
+      std::vector<int> pw = piece, partw = part;
+      for(auto &w : walls) {
+        tw.push_back(w);
+        pw.push_back(pieces);
+        partw.push_back(-1);
+      }
+      visibleSides(xw, tw, pw, pieces + 1, side, &partw);
+      side.resize(pieces);
+    }
+    std::size_t nf = 0, nt = 0, ns = 0, nh = 0;
+    for(int c = 0; c < pieces; c++) {
+      nf += side[c] == 'f';
+      nt += side[c] == 't';
+      ns += side[c] == 's';
+      nh += side[c] == 'h';
+      if(side[c] == 't')
+        for(std::size_t t : components[c]) std::swap(tri[t][1], tri[t][2]);
+    }
+    Msg::Info("Discrete CAD %s: %d pieces: %lu seen from the front, %lu "
+              "turned over (seen from the back), %lu sheets (seen from both "
+              "sides), %lu hidden (Wall %gs)",
+              what, pieces, nf, nt, ns, nh, TimeOfDay() - wall);
+    // the objects (the pieces seen from far away on one side), whose
+    // winding number gives the fluid; the sheets, and the pieces hidden
+    // (inside the objects: they do not bound the flow, and their orientation
+    // is not known)
+    // (method 0: the sheets with the objects, their triangles seen from
+    // both sides the sheets, see below: a piece seen from both sides as a
+    // whole may be one whose orientation is not known)
+    std::vector<int> objects, sheets, hidden;
+    for(std::size_t t = 0; t < tri.size(); t++)
+      (side[piece[t]] == 's' && method == 1 ? sheets :
+       side[piece[t]] == 'h'                ? hidden :
+                                              objects)
+        .push_back((int)t);
+    std::vector<std::array<int, 3> > objectTri;
+    for(int t : objects) objectTri.push_back(tri[t]);
+    // (method 0: how each triangle of the objects is seen from far away, as
+    // seenTriangles tells it, 4 more once known)
+    std::vector<char> triSeen(tri.size(), 0);
+    // the holes of the objects closed: each loop of their free edges
+    // triangulated (the least area, without new nodes: see fillHoles), the
+    // cap kept if it separates the inside of the objects from their outside
+    // (their winding number at a radius of the cap on its two sides above
+    // inside on one side only: not the edge of a panel with the outside all
+    // around), turned to have the inside behind it; the caps kept close the
+    // objects, in their winding number
+    std::vector<std::array<int, 3> > caps;
+    std::size_t loops = 0, capsKept = 0;
+    if(method == 1) {
+      std::vector<std::array<int, 3> > added;
+      std::vector<std::size_t> beside;
+      int closedLoops = 0, leftLoops = 0;
+      fillHoles(x, objectTri, added, beside, closedLoops, leftLoops);
+      std::map<std::size_t, std::vector<int> > capOf;
+      for(std::size_t i = 0; i < added.size(); i++)
+        capOf[beside[i]].push_back((int)i);
+      loops = capOf.size();
+      std::vector<std::array<double, 3> > q;
+      for(auto &c : capOf) {
+        double g[3] = {0., 0., 0.}, N[3] = {0., 0., 0.}, A = 0.;
+        for(int i : c.second) {
+          const std::array<double, 3> &a = x[added[i][0]], &b = x[added[i][1]],
+                                      &d = x[added[i][2]];
+          double n[3];
+          for(int k = 0; k < 3; k++) {
+            const int k1 = (k + 1) % 3, k2 = (k + 2) % 3;
+            n[k] = (b[k1] - a[k1]) * (d[k2] - a[k2]) -
+                   (b[k2] - a[k2]) * (d[k1] - a[k1]);
+          }
+          const double ar =
+            0.5 * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+          for(int k = 0; k < 3; k++) {
+            g[k] += ar * (a[k] + b[k] + d[k]) / 3.;
+            N[k] += 0.5 * n[k];
+          }
+          A += ar;
+        }
+        const double ln = std::sqrt(N[0] * N[0] + N[1] * N[1] + N[2] * N[2]);
+        const double r = std::sqrt(A / M_PI);
+        std::array<double, 3> behind, front;
+        for(int k = 0; k < 3; k++) {
+          const double c0 = A > 0. ? g[k] / A : x[added[c.second[0]][0]][k];
+          const double nk = ln > 0. ? N[k] / ln : 0.;
+          behind[k] = c0 - r * nk;
+          front[k] = c0 + r * nk;
+        }
+        q.push_back(behind);
+        q.push_back(front);
+      }
+      std::vector<double> w;
+      if(!q.empty()) {
+        DiscreteCADWinding open(x, objectTri);
+        open.evaluate(q, w);
+      }
+      std::size_t j = 0;
+      for(auto &c : capOf) {
+        const bool behind = w[2 * j] >= inside, front = w[2 * j + 1] >= inside;
+        j++;
+        if(behind == front) continue;
+        capsKept++;
+        for(int i : c.second) {
+          std::array<int, 3> t = added[i];
+          if(front) std::swap(t[1], t[2]);
+          caps.push_back(t);
+        }
+      }
+    }
+    Msg::Info("Discrete CAD %s: %lu holes (loops of free edges), %lu closed "
+              "(the caps between the inside and the outside: %lu triangles) "
+              "(Wall %gs)",
+              what, loops, capsKept, caps.size(), TimeOfDay() - wall);
+    std::vector<std::array<int, 3> > closedTri = objectTri;
+    closedTri.insert(closedTri.end(), caps.begin(), caps.end());
+    DiscreteCADWinding winding(x, closedTri);
+    WindingAt windingAt = [&](const std::vector<std::array<double, 3> > &q,
+                              std::vector<double> &w) {
+      winding.evaluate(q, w);
+    };
+    if(!(closing > 0.)) closing = size / 100.;
+    // the octree around the holes of the objects: its cells divided where
+    // the free edges of the objects are (points along them every half cell)
+    // and where the winding number is not near a whole number
+    std::vector<std::array<double, 3> > freePoints;
+    {
+      const DiscreteCADEdgeTriangles edges(closedTri);
+      for(auto &e : edges) {
+        if(e.second.size() != 1) continue;
+        const std::array<double, 3> &p = x[e.first.first],
+                                    &q = x[e.first.second];
+        const double len = std::sqrt((q[0] - p[0]) * (q[0] - p[0]) +
+                                     (q[1] - p[1]) * (q[1] - p[1]) +
+                                     (q[2] - p[2]) * (q[2] - p[2]));
+        const int n = std::max(1, (int)std::ceil(2. * len / closing));
+        for(int i = 0; i < n; i++) {
+          const double s = (double)i / n;
+          freePoints.push_back({p[0] + s * (q[0] - p[0]),
+                                p[1] + s * (q[1] - p[1]),
+                                p[2] + s * (q[2] - p[2])});
+        }
+      }
+    }
+    std::vector<std::array<double, 3> > cutX;
+    std::vector<std::array<int, 3> > cutTri;
+    if(method == 1)
+      octreeCuts(E, b0, b1, closing, freePoints, x, closedTri, inside,
+                 windingAt, cutX, cutTri);
+    Msg::Info("Discrete CAD %s: %lu points on the free edges of the objects, "
+              "%lu triangles of the octree around them (cells of %g) (Wall "
+              "%gs)",
+              what, freePoints.size(), cutTri.size(), closing,
+              TimeOfDay() - wall);
+    // the arrangement: the objects (0), the box (1), the octree (2), the
+    // sheets kept (3)
+    std::vector<int> t3, label, from; // (from: the triangle of tri, or -1)
+    for(int t : objects) {
+      t3.insert(t3.end(), tri[t].begin(), tri[t].end());
+      label.push_back(0);
+      from.push_back(t);
+    }
+    const int corner = (int)x.size(), firstBox = (int)label.size();
+    for(int c = 0; c < 8; c++) {
+      const double s[3] = {c & 1 ? b1[0] : b0[0], c & 2 ? b1[1] : b0[1],
+                           c & 4 ? b1[2] : b0[2]};
+      for(int k = 0; k < 3; k++)
+        xyz.push_back(E[0][k] * s[0] + E[1][k] * s[1] + E[2][k] * s[2]);
+    }
+    static const int quads[6][4] = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4},
+                                    {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
+    for(auto &q : quads) {
+      t3.insert(t3.end(), {corner + q[0], corner + q[1], corner + q[2]});
+      t3.insert(t3.end(), {corner + q[0], corner + q[2], corner + q[3]});
+      label.insert(label.end(), {1, 1});
+      from.insert(from.end(), {-1, -1});
+    }
+    const int firstCut = (int)label.size(), cutNode = (int)xyz.size() / 3;
+    for(auto &p : cutX) xyz.insert(xyz.end(), p.begin(), p.end());
+    for(auto &t : cutTri) {
+      t3.insert(t3.end(), {cutNode + t[0], cutNode + t[1], cutNode + t[2]});
+      label.push_back(2);
+      from.push_back(-1);
+    }
+    const int firstSheet = (int)label.size();
+    if(keepSheets)
+      for(int t : sheets) {
+        t3.insert(t3.end(), tri[t].begin(), tri[t].end());
+        label.push_back(3);
+        from.push_back(t);
+      }
+    // (the caps closing the holes: walls, of the winding number)
+    for(auto &t : caps) {
+      t3.insert(t3.end(), t.begin(), t.end());
+      label.push_back(4);
+      from.push_back(-1);
+    }
+    Msg::Info("Discrete CAD %s: the fluid around %lu triangles in a box...",
+              what, objects.size());
+    std::vector<double> oxyz;
+    std::vector<int> otri, birth, vertexOf, cutInto;
+    std::vector<char> kind;
+    std::vector<std::array<int, 4> > fluidTet;
+    std::size_t cells = 0, fluidCells = 0, pockets = 0, merged = 0;
+    double volume = 0.;
+    std::string error;
+    if(method == 1) {
+      if(!meshFluid(xyz, t3, label, CTX::instance()->geom.toleranceBoolean,
+                    inside, windingAt, oxyz, otri, birth, kind, vertexOf,
+                    cutInto, cells, fluidCells, pockets, merged, volume,
+                    error)) {
+        Msg::Error("Discrete CAD %s: %s", what, error.c_str());
+        return false;
+      }
+    }
+    else {
+      // the triangles seen from far away only (on one side at least,
+      // triangle by triangle: not those inside the objects, nor behind
+      // others, the glass of a cabin say), their winding number (with the
+      // caps of the holes) the one that tells the fluid
+      std::vector<std::array<int, 3> > outer;
+      std::vector<int> outerOf; // (the input triangle of each one, in t3)
+      std::vector<char> seen;
+      if(walls.empty())
+        seenTriangles(x, objectTri, seen);
+      else {
+        std::vector<std::array<int, 3> > tw = objectTri;
+        tw.insert(tw.end(), walls.begin(), walls.end());
+        seenTriangles(xw, tw, seen);
+        seen.resize(objectTri.size());
+      }
+      const std::size_t n = objectTri.size();
+      std::size_t turnedOver = 0, twoSided = 0;
+      std::vector<std::array<int, 3> > sheetTri; // (seen from both sides)
+      std::vector<int> sheetOf;
+      for(std::size_t t = 0; t < n; t++) {
+        triSeen[objects[t]] = (char)(4 | seen[t]);
+        if(!seen[t]) continue;
+        if(seen[t] == 3) {
+          // (a sheet: kept or not, never in the winding number)
+          twoSided++;
+          if(keepSheets) {
+            sheetTri.push_back(objectTri[t]);
+            sheetOf.push_back((int)t);
+          }
+          continue;
+        }
+        outer.push_back(objectTri[t]);
+        outerOf.push_back((int)t);
+        // (seen from its back only: its piece turned the wrong way there,
+        // the outside on its back)
+        if(seen[t] == 2) {
+          std::swap(outer.back()[1], outer.back()[2]);
+          turnedOver++;
+        }
+      }
+      Msg::Info("Discrete CAD %s: %lu of %lu triangles seen from far away on "
+                "one side (%lu from their back only, turned over), %lu from "
+                "both sides (sheets, %s), %lu hidden behind others left out "
+                "(Wall %gs)",
+                what, outer.size(), n, turnedOver, twoSided,
+                keepSheets ? "kept" : "left out",
+                n - outer.size() - twoSided, TimeOfDay() - wall);
+      // (the free edges of the triangles seen on the faces of the box
+      // cutting the objects: the segments where they are cut, edges of the
+      // meshes of these faces; in the winding number, the objects closed on
+      // the ground by caps (the least area, see fillHoles) on their loops of
+      // free edges there (the wheels cut a hair above their bottom), and on
+      // the plane of symmetry by their image in it, as a mirror)
+      std::vector<std::vector<std::array<int, 2> > > cutSegments(6);
+      std::vector<std::array<int, 3> > cutCaps;
+      std::vector<std::array<double, 3> > xg = x;
+      if(!cutFaces.empty()) {
+        const double tol = 1e-9 * size;
+        auto onFace = [&](int v, int f) {
+          const int a = f / 2;
+          const double s =
+            E[a][0] * x[v][0] + E[a][1] * x[v][1] + E[a][2] * x[v][2];
+          return std::fabs(s - (f % 2 ? b1[a] : b0[a])) <= tol;
+        };
+        const DiscreteCADEdgeTriangles edges(outer);
+        std::size_t segments = 0;
+        for(auto &e : edges) {
+          if(e.second.size() != 1) continue;
+          for(int f : cutFaces)
+            if(onFace(e.first.first, f) && onFace(e.first.second, f)) {
+              cutSegments[f].push_back({{e.first.first, e.first.second}});
+              segments++;
+            }
+        }
+        const bool ground =
+          std::find(cutFaces.begin(), cutFaces.end(), 2) != cutFaces.end();
+        const bool symmetry =
+          std::find(cutFaces.begin(), cutFaces.end(), 4) != cutFaces.end();
+        if(ground) {
+          std::vector<std::array<int, 3> > added;
+          std::vector<std::size_t> beside;
+          int closedLoops = 0, leftLoops = 0;
+          fillHoles(x, outer, added, beside, closedLoops, leftLoops);
+          for(auto &t : added)
+            if(onFace(t[0], 2) && onFace(t[1], 2) && onFace(t[2], 2))
+              cutCaps.push_back(t);
+        }
+        std::size_t images = 0;
+        if(symmetry) {
+          // (the image of the triangles seen and of the caps, turned over)
+          std::vector<std::array<int, 3> > of = outer;
+          of.insert(of.end(), cutCaps.begin(), cutCaps.end());
+          const int first = (int)xg.size();
+          for(auto &p : x) {
+            const double s2 = E[2][0] * p[0] + E[2][1] * p[1] + E[2][2] * p[2];
+            std::array<double, 3> q = p;
+            for(int k = 0; k < 3; k++) q[k] += 2. * (b0[2] - s2) * E[2][k];
+            xg.push_back(q);
+          }
+          for(auto &t : of) {
+            cutCaps.push_back({first + t[0], first + t[2], first + t[1]});
+            images++;
+          }
+        }
+        Msg::Info("Discrete CAD %s: the objects cut by the box along %lu "
+                  "segments, closed there in their winding number by %lu "
+                  "triangles of caps on the ground and their image (%lu "
+                  "triangles) in the plane of symmetry",
+                  what, segments, cutCaps.size() - images, images);
+      }
+      std::vector<std::array<int, 3> > seenTri = outer;
+      seenTri.insert(seenTri.end(), caps.begin(), caps.end());
+      seenTri.insert(seenTri.end(), cutCaps.begin(), cutCaps.end());
+      // (the sheets kept: in the tetrahedralization, not in the winding
+      // number: walls with the fluid on their two sides)
+      const int firstKeptSheet = (int)outer.size();
+      outer.insert(outer.end(), sheetTri.begin(), sheetTri.end());
+      outerOf.insert(outerOf.end(), sheetOf.begin(), sheetOf.end());
+      DiscreteCADWinding seenWinding(xg, seenTri);
+      WindingAt seenWindingAt = [&](const std::vector<std::array<double, 3> > &q,
+                                    std::vector<double> &w) {
+        seenWinding.evaluate(q, w);
+      };
+      // (the size on the box: a twentieth of its largest side by default)
+      double boxSize = parameters.size() > 15 ? parameters[15] : 0.;
+      if(!(boxSize > 0.))
+        boxSize = std::max(b1[0] - b0[0], std::max(b1[1] - b0[1],
+                                                   b1[2] - b0[2])) /
+                  20.;
+      if(!tetrahedralFluid(x, outer, E, b0, b1, inside, meshed, boxSize,
+                           cutSegments, seenWindingAt, oxyz, otri,
+                           birth, kind, vertexOf, fluidTet, cells, fluidCells,
+                           volume, error)) {
+        Msg::Error("Discrete CAD %s: %s", what, error.c_str());
+        return false;
+      }
+      // (back to the input triangles, then the box; the sheets kept with
+      // the fluid on their two sides, as they are)
+      const int no = (int)outer.size();
+      for(std::size_t i = 0; i < birth.size(); i++) {
+        const int b = birth[i];
+        if(b < no && b >= firstKeptSheet && kind[i] == 4) kind[i] = 3;
+        birth[i] = b < no ? outerOf[b] : firstBox + (b - no);
+      }
+      cutInto.assign(label.size(), 1);
+      Msg::Info("Discrete CAD %s: %lu tetrahedra of the box and the "
+                "triangles (Wall %gs)",
+                what, cells, TimeOfDay() - wall);
+    }
+    // the triangles of the objects whole on the boundary of the fluid (all
+    // their pieces there, the same way) made whole again, but with the
+    // points on their edges that the triangles left cut need (around the
+    // faces closing the holes: a fan around their middle then); those with
+    // such a point inside them left cut: the objects cut by the octree only
+    // around the holes
+    const int inputs = (int)label.size();
+    std::vector<char> whole(inputs, 0);
+    std::vector<int> start(inputs + 1, 0), facesOfInput;
+    // (for the triangles made whole, the points kept on each edge, by their
+    // place along it)
+    std::unordered_map<int, std::array<std::vector<std::pair<double, int> >, 3> >
+      onEdges;
+    {
+      std::vector<int> out(inputs, 0), same(inputs, 0);
+      for(std::size_t i = 0; i < birth.size(); i++) {
+        if(kind[i] != 0) continue;
+        const int b = birth[i];
+        out[b]++;
+        start[b + 1]++;
+        // (the orientation of the piece against its triangle)
+        const double *p = &oxyz[3 * otri[3 * i]], *q = &oxyz[3 * otri[3 * i + 1]],
+                     *r = &oxyz[3 * otri[3 * i + 2]];
+        const double *a = &xyz[3 * t3[3 * b]], *c = &xyz[3 * t3[3 * b + 1]],
+                     *d = &xyz[3 * t3[3 * b + 2]];
+        double dot = 0.;
+        for(int k = 0; k < 3; k++) {
+          const int k1 = (k + 1) % 3, k2 = (k + 2) % 3;
+          dot += ((q[k1] - p[k1]) * (r[k2] - p[k2]) -
+                  (q[k2] - p[k2]) * (r[k1] - p[k1])) *
+                 ((c[k1] - a[k1]) * (d[k2] - a[k2]) -
+                  (c[k2] - a[k2]) * (d[k1] - a[k1]));
+        }
+        if(dot > 0.) same[b]++;
+      }
+      for(int b = 0; b < inputs; b++) start[b + 1] += start[b];
+      facesOfInput.resize(start[inputs]);
+      std::vector<int> fill(start.begin(), start.end() - 1);
+      for(std::size_t i = 0; i < birth.size(); i++)
+        if(kind[i] == 0) facesOfInput[fill[birth[i]]++] = (int)i;
+      for(int b = 0; b < firstBox; b++)
+        whole[b] = cutInto[b] > 1 && out[b] == cutInto[b] &&
+                   (same[b] == out[b] || same[b] == 0);
+      // (the points the triangles left cut use; those inside a triangle to
+      // make whole leave it cut, until none does)
+      std::vector<char> needed(oxyz.size() / 3, 0);
+      for(bool changed = true; changed;) {
+        changed = false;
+        std::fill(needed.begin(), needed.end(), 0);
+        for(std::size_t i = 0; i < birth.size(); i++)
+          if(kind[i] != 4 && !(kind[i] == 0 && whole[birth[i]]))
+            for(int k = 0; k < 3; k++) needed[otri[3 * i + k]] = 1;
+        onEdges.clear();
+        for(int b = 0; b < firstBox; b++) {
+          if(!whole[b]) continue;
+          int c[3];
+          const double *X[3];
+          for(int k = 0; k < 3; k++) {
+            c[k] = vertexOf[t3[3 * b + k]];
+            X[k] = &xyz[3 * t3[3 * b + k]];
+          }
+          std::set<int> seen;
+          for(int j = start[b]; j < start[b + 1] && whole[b]; j++)
+            for(int k = 0; k < 3 && whole[b]; k++) {
+              const int p = otri[3 * facesOfInput[j] + k];
+              if(p == c[0] || p == c[1] || p == c[2] || !needed[p] ||
+                 !seen.insert(p).second)
+                continue;
+              // (on which edge, and where along it)
+              const double *P = &oxyz[3 * p];
+              int edge = -1;
+              double along = 0.;
+              for(int e = 0; e < 3 && edge < 0; e++) {
+                const double *A = X[e], *B = X[(e + 1) % 3];
+                double ab[3], ap[3], l2 = 0., t = 0.;
+                for(int m = 0; m < 3; m++) {
+                  ab[m] = B[m] - A[m];
+                  ap[m] = P[m] - A[m];
+                  l2 += ab[m] * ab[m];
+                  t += ab[m] * ap[m];
+                }
+                if(!(l2 > 0.)) continue;
+                t /= l2;
+                double d2 = 0.;
+                for(int m = 0; m < 3; m++)
+                  d2 += (ap[m] - t * ab[m]) * (ap[m] - t * ab[m]);
+                if(t > 0. && t < 1. && d2 <= 1e-18 * l2) {
+                  edge = e;
+                  along = t;
+                }
+              }
+              if(edge < 0) {
+                whole[b] = 0;
+                changed = true;
+              }
+              else
+                onEdges[b][edge].push_back({along, p});
+            }
+          if(!whole[b]) onEdges.erase(b);
+        }
+      }
+    }
+    std::size_t madeWhole = 0;
+    // (the nodes of its points: those of the input nodes, new ones for the
+    // others)
+    std::vector<int> node(oxyz.size() / 3, -1);
+    for(std::size_t v = 0; v < nodeOf.size(); v++)
+      if(vertexOf[v] >= 0 && node[vertexOf[v]] < 0)
+        node[vertexOf[v]] = nodeOf[v];
+    auto nodeAt = [&](int p) {
+      if(node[p] < 0) {
+        node[p] = (int)_nodes.size();
+        _nodes.push_back({{oxyz[3 * p], oxyz[3 * p + 1], oxyz[3 * p + 2]}});
+      }
+      return node[p];
+    };
+    // the surfaces made: one for each piece of the objects, each face of the
+    // box, the faces closing the holes, each sheet kept
+    std::map<std::pair<int, int>, std::vector<std::array<int, 3> > > made;
+    std::vector<int> twoNodes, keptInput(tri.size(), 0);
+    std::size_t count[5] = {0, 0, 0, 0, 0};
+    for(int b = 0; b < firstBox; b++) {
+      if(!whole[b]) continue;
+      // (as its pieces: the same way as it, or the other way; its corners and
+      // the points kept on its edges, around it)
+      const int i0 = facesOfInput[start[b]];
+      const double *p = &oxyz[3 * otri[3 * i0]], *q = &oxyz[3 * otri[3 * i0 + 1]],
+                   *r = &oxyz[3 * otri[3 * i0 + 2]];
+      const double *a = &xyz[3 * t3[3 * b]], *c = &xyz[3 * t3[3 * b + 1]],
+                   *d = &xyz[3 * t3[3 * b + 2]];
+      double dot = 0.;
+      for(int k = 0; k < 3; k++) {
+        const int k1 = (k + 1) % 3, k2 = (k + 2) % 3;
+        dot += ((q[k1] - p[k1]) * (r[k2] - p[k2]) -
+                (q[k2] - p[k2]) * (r[k1] - p[k1])) *
+               ((c[k1] - a[k1]) * (d[k2] - a[k2]) -
+                (c[k2] - a[k2]) * (d[k1] - a[k1]));
+      }
+      std::vector<int> around;
+      auto it = onEdges.find(b);
+      for(int e = 0; e < 3; e++) {
+        around.push_back(nodeOf[t3[3 * b + e]]);
+        if(it == onEdges.end()) continue;
+        auto pts = it->second[e];
+        std::sort(pts.begin(), pts.end());
+        for(auto &pt : pts) around.push_back(nodeAt(pt.second));
+      }
+      std::vector<std::array<int, 3> > fan;
+      if(around.size() == 3)
+        fan.push_back({{around[0], around[1], around[2]}});
+      else {
+        // (a fan around its middle)
+        const int g = (int)_nodes.size();
+        _nodes.push_back({{(a[0] + c[0] + d[0]) / 3., (a[1] + c[1] + d[1]) / 3.,
+                           (a[2] + c[2] + d[2]) / 3.}});
+        for(std::size_t j = 0; j < around.size(); j++)
+          fan.push_back({{g, around[j], around[(j + 1) % around.size()]}});
+      }
+      for(auto &t : fan) {
+        if(dot < 0.) std::swap(t[1], t[2]);
+        made[{0, surfaceOf[from[b]]}].push_back(t);
+        count[0]++;
+      }
+      keptInput[from[b]] = 1;
+      madeWhole++;
+    }
+    for(std::size_t i = 0; i < birth.size(); i++) {
+      if(kind[i] == 0 && whole[birth[i]]) continue;
+      const std::array<int, 3> t = {{nodeAt(otri[3 * i]),
+                                     nodeAt(otri[3 * i + 1]),
+                                     nodeAt(otri[3 * i + 2])}};
+      const int b = birth[i], k = kind[i];
+      count[k]++;
+      if(k == 4) {
+        twoNodes.insert(twoNodes.end(), t.begin(), t.end());
+        continue;
+      }
+      if(from[b] >= 0) keptInput[from[b]] = 1;
+      std::pair<int, int> key;
+      if(k == 0 || k == 3)
+        key = {k, surfaceOf[from[b]]};
+      else if(k == 1)
+        key = {1, (b - firstBox) / 2};
+      else
+        key = {2, 0};
+      made[key].push_back(t);
+    }
+    // the faces closing the holes prolong the surfaces of the objects (their
+    // colors) around them: each one in the surface most of its neighbors
+    // across its edges are in, wave after wave from those of the objects;
+    // those reaching none closing on their own. Shown apart all the same
+    std::vector<int> holeNodes;
+    {
+      auto f = made.find({2, 0});
+      if(f != made.end()) {
+        std::vector<std::array<int, 3> > closing;
+        closing.swap(f->second);
+        made.erase(f);
+        for(auto &t : closing) holeNodes.insert(holeNodes.end(), t.begin(), t.end());
+        auto edgeKey = [](int a, int b) {
+          return ((uint64_t)(uint32_t)std::min(a, b) << 32) |
+                 (uint64_t)(uint32_t)std::max(a, b);
+        };
+        // (the colors along each edge: of the objects, then of the faces
+        // closing as they get one)
+        std::unordered_map<uint64_t, std::vector<int> > colorsOf;
+        for(auto &m : made)
+          if(m.first.first == 0)
+            for(auto &t : m.second)
+              for(int k = 0; k < 3; k++)
+                colorsOf[edgeKey(t[k], t[(k + 1) % 3])].push_back(m.first.second);
+        std::vector<int> color(closing.size(), INT_MIN);
+        bool more = true;
+        while(more) {
+          more = false;
+          std::vector<std::pair<std::size_t, int> > wave;
+          for(std::size_t i = 0; i < closing.size(); i++) {
+            if(color[i] != INT_MIN) continue;
+            std::map<int, int> votes;
+            for(int k = 0; k < 3; k++) {
+              auto it = colorsOf.find(
+                edgeKey(closing[i][k], closing[i][(k + 1) % 3]));
+              if(it == colorsOf.end()) continue;
+              for(int c : it->second) votes[c]++;
+            }
+            if(votes.empty()) continue;
+            int best = votes.begin()->first, most = 0;
+            for(auto &v : votes)
+              if(v.second > most) {
+                most = v.second;
+                best = v.first;
+              }
+            wave.push_back({i, best});
+          }
+          for(auto &w : wave) {
+            color[w.first] = w.second;
+            const std::array<int, 3> &t = closing[w.first];
+            for(int k = 0; k < 3; k++)
+              colorsOf[edgeKey(t[k], t[(k + 1) % 3])].push_back(w.second);
+            more = true;
+          }
+        }
+        for(std::size_t i = 0; i < closing.size(); i++)
+          made[color[i] != INT_MIN ? std::make_pair(0, color[i]) :
+                                     std::make_pair(2, 0)]
+            .push_back(closing[i]);
+      }
+    }
+    // (whether its boundary is closed: each edge as many times each way, the
+    // sheets kept apart; the edges of more than two triangles where the
+    // fluid touches itself)
+    std::size_t freeEdges = 0, oddEdges = 0, manyEdges = 0;
+    {
+      std::unordered_map<uint64_t, std::array<int, 2> > uses;
+      for(auto &m : made) {
+        if(m.first.first == 3) continue;
+        for(auto &t : m.second)
+          for(int k = 0; k < 3; k++) {
+            const int a = t[k], b = t[(k + 1) % 3];
+            auto &u = uses[((uint64_t)std::min(a, b) << 32) |
+                           (uint64_t)std::max(a, b)];
+            u[a < b ? 0 : 1]++;
+          }
+      }
+      for(auto &e : uses) {
+        const int n = e.second[0] + e.second[1];
+        if(n == 1) freeEdges++;
+        if(e.second[0] != e.second[1]) oddEdges++;
+        if(n > 2) manyEdges++;
+      }
+    }
+    for(int t : raw) _surfaces.erase(t);
+    std::vector<int> objectNodes, boxNodes, sheetNodes;
+    std::vector<double> objectValues, boxValues;
+    std::size_t surfaces = 0;
+    std::vector<std::pair<int, int> > madeTags; // (their kind, their tag)
+    for(auto &m : made) {
+      // (the surfaces of the objects with the tags of those they come from:
+      // their colors)
+      int tag = (m.first.first == 0 || m.first.first == 3) &&
+                    m.first.second > 0 && !_exists(2, m.first.second) ?
+                  m.first.second :
+                  -1;
+      _assignTag(2, tag);
+      Surface &sf = _surfaces[tag];
+      sf.triangles = m.second;
+      sf.raw = true;
+      outDimTags.push_back({2, tag});
+      madeTags.push_back({m.first.first, tag});
+      for(auto &t : m.second) {
+        if(m.first.first == 2) continue; // (in holeNodes already)
+        std::vector<int> &n = m.first.first == 0 ? objectNodes :
+                              m.first.first == 1 ? boxNodes :
+                                                   sheetNodes;
+        n.insert(n.end(), t.begin(), t.end());
+        if(m.first.first == 0) objectValues.push_back(scattered(tag));
+        if(m.first.first == 1) boxValues.push_back(scattered(tag));
+      }
+      surfaces++;
+    }
+    // (the tetrahedra of the fluid: a raw volume bounded by these surfaces,
+    // used reversed as they point into it, the sheets kept inside it)
+    int fluidVolume = 0;
+    if(!fluidTet.empty()) {
+      _assignTag(3, fluidVolume);
+      Volume &vol = _volumes[fluidVolume];
+      vol.raw = true;
+      for(auto &mt : madeTags) {
+        if(mt.first == 3)
+          vol.embeddedSurfaces.push_back(mt.second);
+        else
+          vol.surfaces.push_back(-mt.second);
+      }
+      vol.tetrahedra.reserve(fluidTet.size());
+      for(auto &t : fluidTet)
+        vol.tetrahedra.push_back(
+          {nodeAt(t[0]), nodeAt(t[1]), nodeAt(t[2]), nodeAt(t[3])});
+      outDimTags.push_back({3, fluidVolume});
+    }
+    std::vector<int> removedNodes, droppedSheets, hiddenNodes;
+    std::size_t kept = 0;
+    for(std::size_t t = 0; t < tri.size(); t++) {
+      if(keptInput[t]) {
+        kept++;
+        continue;
+      }
+      std::vector<int> &n =
+        (side[piece[t]] == 's' && !keepSheets) ? droppedSheets :
+        side[piece[t]] == 'h'                  ? hiddenNodes :
+                                                 removedNodes;
+      for(int v : tri[t]) n.push_back(nodeOf[v]);
+    }
+    char text[512];
+    if(method == 1)
+      snprintf(text, sizeof(text),
+               "the fluid in the box: %g (%lu cells of %lu, %lu pockets "
+               "inside the objects left out, inside above %g%s)",
+               volume, fluidCells, cells, pockets, inside,
+               merged ? ", the thinnest cells part of their neighbors" : "");
+    else
+      snprintf(text, sizeof(text),
+               "the fluid in the box: %g (%lu tetrahedra of %lu, inside "
+               "above %g), its mesh volume %d",
+               volume, fluidCells, cells, inside, fluidVolume);
+    report.text =
+      std::string(text) + "\n" + plural(count[0], "triangle", "triangles") +
+      " of the objects bounding it, from " + std::to_string(kept) + " of " +
+      std::to_string(given) + "; " + plural(count[1], "triangle", "triangles") +
+      " of the box; " + plural(count[2], "triangle", "triangles") +
+      " closing the holes of the objects (" +
+      (method == 1 ? "cells of the octree of " + std::to_string(closing) :
+                     std::string("faces of tetrahedra, where triangles are "
+                                 "missing or across the holes")) +
+      ")\n" + std::to_string(pieces) +
+      " pieces: " + std::to_string(nf) + " seen from the front, " +
+      std::to_string(nt) + " turned over, " + std::to_string(ns) +
+      " sheets (" + (keepSheets ? "kept in the flow" : "left out") + "), " +
+      std::to_string(loops) + " holes, " + std::to_string(capsKept) +
+      " closed by caps, " +
+      std::to_string(nh) + " hidden (inside them, left out)\n" +
+      (oddEdges ? "its boundary NOT closed: " +
+                    plural(freeEdges, "free edge", "free edges") + ", " +
+                    plural(oddEdges, "edge", "edges") +
+                    " not used as many times each way" :
+                  std::string("its boundary closed (each edge used as many "
+                              "times each way)")) +
+      (manyEdges ? ", " + plural(manyEdges, "edge", "edges") +
+                     " of more than two triangles (the fluid touching itself)" :
+                   std::string()) +
+      (count[4] ? "\n" + plural(count[4], "triangle", "triangles") +
+                    " of the objects with the fluid on their two sides left "
+                    "out" :
+                  std::string());
+    report.add(plural(count[0], "triangle", "triangles") +
+                 " of the objects bounding the fluid (each surface its color)",
+               2, objectNodes, objectValues);
+    {
+      // (how the triangles of the objects were seen from far away: 0 their
+      // front, 1/3 their back, 2/3 both, 1 neither)
+      std::vector<int> n;
+      std::vector<double> v;
+      for(std::size_t t = 0; t < tri.size(); t++) {
+        for(int k : tri[t]) n.push_back(nodeOf[k]);
+        char c = side[piece[t]];
+        // (method 0, triangle by triangle: hidden behind others, or turned
+        // over when seen from its back only)
+        if(triSeen[t] & 4) {
+          const char s = triSeen[t] & 3;
+          if(!s)
+            c = 'h';
+          else if(s == 3)
+            c = 's';
+          else if(s == 2)
+            c = c == 't' ? 'f' : 't';
+          else if(c == 's')
+            c = 'f';
+        }
+        v.push_back(c == 'f' ? 0. : c == 't' ? 1. / 3. : c == 's' ? 2. / 3. : 1.);
+      }
+      report.add(plural(tri.size(), "triangle", "triangles") +
+                   " of the objects as seen from far away (their front, "
+                   "their back, both, neither)",
+                 2, n, v);
+    }
+    report.add(plural(count[1], "triangle", "triangles") +
+                 " of the box (each face its color)",
+               2, boxNodes, boxValues);
+    report.add(plural(count[2], "triangle", "triangles") +
+                 " closing the holes of the objects",
+               2, holeNodes);
+    if(keepSheets)
+      report.add(plural(count[3], "triangle", "triangles") +
+                   " of the sheets kept in the flow",
+                 2, sheetNodes);
+    else
+      report.add(plural(droppedSheets.size() / 3, "triangle", "triangles") +
+                   " of the sheets, left out",
+                 2, droppedSheets);
+    report.add(plural(count[4], "triangle", "triangles") +
+                 " of the objects with the fluid on their two sides, left "
+                 "out",
+               2, twoNodes);
+    report.add(plural(hiddenNodes.size() / 3, "triangle", "triangles") +
+                 " of the pieces hidden inside the objects, left out",
+               2, hiddenNodes);
+    report.add(plural(removedNodes.size() / 3, "triangle", "triangles") +
+                 " of the objects not bounding the fluid, removed",
+               2, removedNodes);
+    Msg::Info("Discrete CAD %s: %s", what, text);
+    Msg::Info("Discrete CAD %s: %lu triangles of the objects cut by the octree "
+              "made whole again", what, madeWhole);
+    Msg::Info("Discrete CAD %s: its boundary %s (%lu free edges, %lu edges not "
+              "used as many times each way, %lu of more than two triangles)",
+              what, oddEdges ? "NOT closed" : "closed", freeEdges, oddEdges,
+              manyEdges);
+    Msg::Info("Discrete CAD %s: %lu triangles of the objects bounding it, %lu "
+              "closing their holes, in %lu surfaces with those of the box "
+              "(Wall %gs)",
+              what, count[0], count[2], surfaces, TimeOfDay() - wall);
+    (void)firstCut;
+    (void)firstSheet;
+    _changed = true;
+    return true;
+  }
+  const bool keepBox = parameters.size() > 0 ? parameters[0] != 0. : true;
+  const int split = parameters.size() > 1 ? (int)parameters[1] : 2;
+  const double wall = TimeOfDay();
+
+  // the triangles, their surface and their piece, their nodes numbered from 0
+  std::vector<std::array<int, 3> > tri;
+  std::vector<int> surfaceOf;
+  for(int t : raw)
+    for(auto &u : _surfaces[t].triangles) {
+      tri.push_back(u);
+      surfaceOf.push_back(t);
+    }
+  DiscreteCADDefects d;
+  findDefects(_nodes, tri, d);
+  std::vector<int> local(_nodes.size(), -1), nodeOf;
+  std::vector<double> xyz;
+  std::vector<int> t3, label;
+  double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
+  for(auto &u : tri) {
+    for(int n : u) {
+      if(local[n] < 0) {
+        local[n] = (int)nodeOf.size();
+        nodeOf.push_back(n);
+        for(int k = 0; k < 3; k++) {
+          xyz.push_back(_nodes[n][k]);
+          lo[k] = std::min(lo[k], _nodes[n][k]);
+          hi[k] = std::max(hi[k], _nodes[n][k]);
+        }
+      }
+      t3.push_back(local[n]);
+    }
+    label.push_back(0);
+  }
+  // the box, its 12 triangles pointing out of it (2 for each face: xmin,
+  // xmax, ymin, ymax, zmin, zmax, along the axes of the box, the rows of E:
+  // those of the coordinates, or of the flow)
+  double b0[3], b1[3], size = 0.;
+  double E[3][3] = {{1., 0., 0.}, {0., 1., 0.}, {0., 0., 1.}};
+  for(int k = 0; k < 3; k++) size = std::max(size, hi[k] - lo[k]);
+  _hasFlowFrame = false;
+  if(parameters.size() >= 12) {
+    double l[3], h[3];
+    if(!orientedFlowBox(parameters, 2, xyz, E, b0, b1, l, h, size, "filter"))
+      return false;
+    _hasFlowFrame = true;
+    for(int a = 0; a < 3; a++) {
+      for(int k = 0; k < 3; k++) _flowAxes[a][k] = E[a][k];
+      _flowLo[a] = l[a];
+      _flowHi[a] = h[a];
+    }
+  }
+  else if(parameters.size() >= 8)
+    for(int k = 0; k < 3; k++) {
+      b0[k] = parameters[2 + k];
+      b1[k] = parameters[5 + k];
+    }
+  else if(parameters.size() >= 6) {
+    // (the box of a flow: their bounding box larger by so many times their
+    // size upstream, in the wake and on the sides)
+    const int flow = (int)parameters[2];
+    const int a = std::abs(flow) - 1;
+    const double up = parameters[3], wake = parameters[4],
+                 side = parameters[5];
+    if(flow != parameters[2] || a < 0 || a > 2) {
+      Msg::Error("Discrete CAD filter: the flow is along 1, 2 or 3 (x, y or "
+                 "z), negative against the axis, not %g", parameters[2]);
+      return false;
+    }
+    if(!(up >= 0. && wake >= 0. && side >= 0.)) {
+      Msg::Error("Discrete CAD filter: negative sizes of the box of the flow");
+      return false;
+    }
+    for(int k = 0; k < 3; k++) {
+      b0[k] = lo[k] - side * size;
+      b1[k] = hi[k] + side * size;
+    }
+    b0[a] = lo[a] - (flow > 0 ? up : wake) * size;
+    b1[a] = hi[a] + (flow > 0 ? wake : up) * size;
+    Msg::Info("Discrete CAD filter: the flow along %s%c, their size %g: %g "
+              "upstream, %g in the wake, %g on the sides",
+              flow > 0 ? "+" : "-", "xyz"[a], size, up * size, wake * size,
+              side * size);
+  }
+  else
+    for(int k = 0; k < 3; k++) {
+      b0[k] = lo[k] - 0.1 * size;
+      b1[k] = hi[k] + 0.1 * size;
+    }
+  for(int k = 0; k < 3; k++)
+    if(!(b0[k] < b1[k])) {
+      Msg::Error("Discrete CAD filter: empty box");
+      return false;
+    }
+  const int corner = (int)nodeOf.size(), ngeom = (int)tri.size();
+  for(int c = 0; c < 8; c++) {
+    const double s[3] = {c & 1 ? b1[0] : b0[0], c & 2 ? b1[1] : b0[1],
+                         c & 4 ? b1[2] : b0[2]};
+    for(int k = 0; k < 3; k++)
+      xyz.push_back(E[0][k] * s[0] + E[1][k] * s[1] + E[2][k] * s[2]);
+  }
+  static const int quads[6][4] = {{0, 4, 6, 2}, {1, 3, 7, 5}, {0, 1, 5, 4},
+                                  {2, 6, 7, 3}, {0, 2, 3, 1}, {4, 5, 7, 6}};
+  for(auto &q : quads) {
+    t3.insert(t3.end(), {corner + q[0], corner + q[1], corner + q[2]});
+    t3.insert(t3.end(), {corner + q[0], corner + q[2], corner + q[3]});
+    label.push_back(1);
+    label.push_back(1);
+  }
+
+  // the outside
+  Msg::Info("Discrete CAD filter: the outside of %lu triangles in a box...",
+            tri.size());
+  std::vector<double> oxyz;
+  std::vector<int> otri, birth, vertexOf;
+  std::vector<char> twoSided;
+  std::size_t cells = 0, merged = 0;
+  double volume = 0.;
+  std::string error;
+  if(!meshExterior(xyz, t3, label, CTX::instance()->geom.toleranceBoolean,
+                   oxyz, otri, birth, twoSided, vertexOf, cells, merged,
+                   volume, error)) {
+    Msg::Error("Discrete CAD filter: %s", error.c_str());
+    return false;
+  }
+  // (the nodes of its points: those of the input vertices, new ones for the
+  // others)
+  std::vector<int> node(oxyz.size() / 3, -1);
+  for(std::size_t v = 0; v < nodeOf.size(); v++)
+    if(vertexOf[v] >= 0 && node[vertexOf[v]] < 0) node[vertexOf[v]] = nodeOf[v];
+  auto nodeAt = [&](int p) {
+    if(node[p] < 0) {
+      node[p] = (int)_nodes.size();
+      _nodes.push_back({{oxyz[3 * p], oxyz[3 * p + 1], oxyz[3 * p + 2]}});
+    }
+    return node[p];
+  };
+  // (the surface each triangle goes to: one for all, one for each surface or
+  // piece of the input, one for each face of the box)
+  std::map<std::pair<int, int>, std::vector<std::array<int, 3> > > made;
+  std::vector<int> twoNodes, keptInput(ngeom, 0);
+  std::size_t onBox = 0, two = 0;
+  for(std::size_t i = 0; i < birth.size(); i++) {
+    const std::array<int, 3> t = {
+      {nodeAt(otri[3 * i]), nodeAt(otri[3 * i + 1]), nodeAt(otri[3 * i + 2])}};
+    const int b = birth[i];
+    if(twoSided[i]) {
+      twoNodes.insert(twoNodes.end(), t.begin(), t.end());
+      two++;
+      continue;
+    }
+    std::pair<int, int> key;
+    if(b >= ngeom) {
+      onBox++;
+      if(!keepBox) continue;
+      key = {1, (b - ngeom) / 2};
+    }
+    else {
+      keptInput[b] = 1;
+      key = {0, split == 0 ? 0 :
+                split == 1 ? surfaceOf[b] :
+                             (d.piece[b] >= 0 ? d.piece[b] : -1 - b)};
+    }
+    made[key].push_back(t);
+  }
+  // the new raw surfaces, replacing the old ones
+  std::vector<int> removedNodes;
+  for(int i = 0; i < ngeom; i++)
+    if(!keptInput[i])
+      removedNodes.insert(removedNodes.end(), tri[i].begin(), tri[i].end());
+  for(int t : raw) _surfaces.erase(t);
+  std::vector<int> keptNodes, boxNodes;
+  std::vector<double> keptValues, boxValues;
+  std::size_t surfaces = 0;
+  for(auto &m : made) {
+    int tag = -1;
+    _assignTag(2, tag);
+    Surface &sf = _surfaces[tag];
+    sf.triangles = m.second;
+    sf.raw = true;
+    outDimTags.push_back({2, tag});
+    std::vector<int> &n = m.first.first ? boxNodes : keptNodes;
+    std::vector<double> &v = m.first.first ? boxValues : keptValues;
+    for(auto &t : m.second) {
+      n.insert(n.end(), t.begin(), t.end());
+      v.push_back(scattered(tag));
+    }
+    if(!m.first.first) surfaces++;
+  }
+  double box = 1.;
+  for(int k = 0; k < 3; k++) box *= b1[k] - b0[k];
+  char text[512];
+  snprintf(text, sizeof(text),
+           "the outside in the box (%g, %g, %g) - (%g, %g, %g): %g, %g "
+           "inside (%lu cells of space%s)",
+           b0[0], b0[1], b0[2], b1[0], b1[1], b1[2], volume, box - volume,
+           cells, merged ? ", the thinnest part of their neighbors" : "");
+  std::size_t kept = 0;
+  for(char k : keptInput) kept += k;
+  report.text =
+    std::string(text) + "\n" +
+    plural(birth.size() - onBox - two, "triangle", "triangles") +
+    " bounding it (cut where they cross), in " +
+    plural(surfaces, "surface", "surfaces") + ", from " +
+    plural(kept, "triangle", "triangles") + " of " + std::to_string(ngeom) +
+    "; " + plural(onBox, "triangle", "triangles") + " of the box" +
+    (keepBox ? "" : " left out") + "\n" +
+    plural(two, "triangle", "triangles") +
+    " with the outside on their two sides left out (sheets in it, or pieces "
+    "it gets into through holes or gaps)";
+  report.add(plural(birth.size() - onBox - two, "triangle", "triangles") +
+               " bounding the outside (each surface its color)",
+             2, keptNodes, keptValues);
+  if(keepBox)
+    report.add(plural(onBox, "triangle", "triangles") +
+                 " of the box (each face its color)",
+               2, boxNodes, boxValues);
+  report.add(plural(two, "triangle", "triangles") +
+               " with the outside on their two sides (sheets, or pieces it "
+               "gets into through holes or gaps), left out",
+             2, twoNodes);
+  report.add(plural(ngeom - kept, "triangle", "triangles") +
+               " of the input not on the outside, removed",
+             2, removedNodes);
+  Msg::Info("Discrete CAD filter: %s", text);
+  Msg::Info("Discrete CAD filter: %lu triangles bounding it in %lu surfaces, "
+            "%lu with the outside on their two sides left out (Wall %gs)",
+            birth.size() - onBox - two, surfaces, two, TimeOfDay() - wall);
+  _changed = true;
+  return true;
+}
+
+bool DiscreteCAD_Internals::gaps(const std::vector<int> &surfaceTags,
+                                 std::map<int, int> &histogram)
+{
+  histogram.clear();
+  std::vector<int> raw;
+  if(!rawSurfaces(_surfaces, surfaceTags, "gaps", raw)) return false;
+  std::vector<std::array<int, 3> > tri;
+  for(int t : raw)
+    for(auto &u : _surfaces[t].triangles) tri.push_back(u);
+  zipTolerance(_nodes, tri, nullptr, &histogram);
+  return !histogram.empty();
+}
+
+bool DiscreteCAD_Internals::seenFromOutside(
+  const std::vector<int> &surfaceTags,
+  std::vector<std::array<int, 3> > &triangles, std::vector<char> &kind)
+{
+  triangles.clear();
+  kind.clear();
+  std::vector<int> raw;
+  if(!rawSurfaces(_surfaces, surfaceTags, "seen", raw)) return false;
+  std::vector<int> surfaceOf;
+  for(int t : raw)
+    for(auto &u : _surfaces[t].triangles) {
+      triangles.push_back(u);
+      surfaceOf.push_back(t);
+    }
+  // (their nodes numbered from 0, the pieces as "Fluid domain" takes them)
+  std::vector<int> local(_nodes.size(), -1);
+  std::vector<std::array<double, 3> > x;
+  std::vector<std::array<int, 3> > tri = triangles;
+  for(auto &u : tri)
+    for(int &n : u) {
+      if(local[n] < 0) {
+        local[n] = (int)x.size();
+        x.push_back(_nodes[n]);
+      }
+      n = local[n];
+    }
+  std::vector<std::vector<std::size_t> > components;
+  std::vector<char> closed, turned;
+  orientAsNeighbors(tri, components, closed, turned);
+  std::map<std::pair<int, int>, int> pieceOfSurface;
+  std::vector<int> piece(tri.size(), -1);
+  int pieces = 0;
+  for(auto &c : components) {
+    const int sf = surfaceOf[c[0]];
+    int p = pieces;
+    if(_surfaces[sf].piece) {
+      const std::pair<int, int> key =
+        _surfaces[sf].pieceId >= 0 ? std::make_pair(1, _surfaces[sf].pieceId) :
+                                     std::make_pair(0, sf);
+      auto it = pieceOfSurface.insert({key, pieces});
+      p = it.first->second;
+      if(it.second) pieces++;
+    }
+    else
+      pieces++;
+    for(std::size_t t : c) piece[t] = p;
+  }
+  std::vector<int> part(tri.size(), -1);
+  for(std::size_t c = 0; c < components.size(); c++)
+    for(std::size_t t : components[c]) part[t] = (int)c;
+  std::vector<char> side;
+  visibleSides(x, tri, piece, pieces, side, &part);
+  kind.resize(tri.size());
+  for(std::size_t t = 0; t < tri.size(); t++) kind[t] = side[piece[t]];
+  // then triangle by triangle, as the fluid domain takes them (the pieces
+  // seen on one side, turned as they are seen): hidden behind others, or
+  // turned over when seen from their back only
+  std::vector<std::size_t> objects;
+  std::vector<std::array<int, 3> > objectTri;
+  for(std::size_t t = 0; t < tri.size(); t++) {
+    if(kind[t] == 'h') continue;
+    objects.push_back(t);
+    objectTri.push_back(tri[t]);
+    if(kind[t] == 't') std::swap(objectTri.back()[1], objectTri.back()[2]);
+  }
+  std::vector<char> seen;
+  seenTriangles(x, objectTri, seen);
+  for(std::size_t i = 0; i < objects.size(); i++) {
+    char &c = kind[objects[i]];
+    if(!seen[i])
+      c = 'h';
+    else if(seen[i] == 3)
+      c = 's';
+    else if(seen[i] == 2)
+      c = c == 't' ? 'f' : 't';
+    else if(c == 's')
+      c = 'f';
+  }
+  return true;
+}
+
+bool DiscreteCAD_Internals::writeTriangulations(
+  const std::string &fileName, const std::vector<int> &surfaceTags,
+  bool intersected)
+{
+  std::vector<int> raw;
+  if(!rawSurfaces(_surfaces, surfaceTags, "write", raw)) return false;
+  int status = 0;
+  {
+    // (a temporary model: a discrete surface for each raw surface, each node
+    // on the first one it is in)
+    TemporaryModel tmp;
+    GModel *model = tmp.model;
+    std::vector<MVertex *> vertex(_nodes.size(), nullptr);
+    if(intersected) model->setPhysicalName(intersectedMark, 2, 1);
+    for(int t : raw) {
+      discreteFace *df = new discreteFace(model, t);
+      model->add(df);
+      if(intersected) {
+        df->addPhysicalEntity(1);
+        // (its piece, a physical group of its own: 2 + the piece)
+        if(_surfaces[t].pieceId >= 0)
+          df->addPhysicalEntity(2 + _surfaces[t].pieceId);
+      }
+      for(auto &u : _surfaces[t].triangles) {
+        MVertex *v[3];
+        for(int k = 0; k < 3; k++) {
+          if(!vertex[u[k]]) {
+            const std::array<double, 3> &x = _nodes[u[k]];
+            vertex[u[k]] = new MVertex(x[0], x[1], x[2], df);
+            df->mesh_vertices.push_back(vertex[u[k]]);
+          }
+          v[k] = vertex[u[k]];
+        }
+        df->triangles.push_back(new MTriangle(v[0], v[1], v[2]));
+      }
+    }
+    std::string ext = SplitFileName(fileName)[2];
+    std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+    if(ext == ".msh")
+      status = model->writeMSH(fileName, 4.1, true, true);
+    else if(ext == ".stl")
+      status = model->writeSTL(fileName, true, true);
+    else
+      Msg::Error("Discrete CAD write: unknown format of '%s'",
+                 fileName.c_str());
+  }
+  if(status)
+    Msg::Info("Discrete CAD write: %lu surfaces written in '%s'", raw.size(),
+              fileName.c_str());
+  return status != 0;
+}
+
+bool DiscreteCAD_Internals::principalBox(const std::vector<int> &surfaceTags,
+                                         double axes[3][3], double lo[3],
+                                         double hi[3],
+                                         std::size_t *triangles) const
+{
+  std::vector<int> tags = surfaceTags;
+  if(tags.empty())
+    for(auto &s : _surfaces)
+      if(s.second.raw) tags.push_back(s.first);
+  // the moments of the triangles (area, first and second, about the origin:
+  // a triangle of area A and corners p, q, r has A (pp + qq + rr + ss) / 12,
+  // s = p + q + r, as second moment)
+  double area = 0., m1[3] = {0., 0., 0.}, m2[3][3] = {{0.}};
+  std::size_t n = 0;
+  std::vector<char> used(_nodes.size(), 0);
+  for(int t : tags) {
+    auto it = _surfaces.find(t);
+    if(it == _surfaces.end()) continue;
+    for(auto &tr : it->second.triangles) {
+      const std::array<double, 3> &p = _nodes[tr[0]], &q = _nodes[tr[1]],
+                                  &r = _nodes[tr[2]];
+      const double u[3] = {q[0] - p[0], q[1] - p[1], q[2] - p[2]};
+      const double v[3] = {r[0] - p[0], r[1] - p[1], r[2] - p[2]};
+      const double c[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                           u[0] * v[1] - u[1] * v[0]};
+      const double A =
+        0.5 * std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+      const double s[3] = {p[0] + q[0] + r[0], p[1] + q[1] + r[1],
+                           p[2] + q[2] + r[2]};
+      area += A;
+      for(int a = 0; a < 3; a++) {
+        m1[a] += A * s[a] / 3.;
+        for(int b = 0; b < 3; b++)
+          m2[a][b] += A / 12. *
+                      (p[a] * p[b] + q[a] * q[b] + r[a] * r[b] + s[a] * s[b]);
+      }
+      for(int k = 0; k < 3; k++) used[tr[k]] = 1;
+      n++;
+    }
+  }
+  if(triangles) *triangles = n;
+  if(!n) return false;
+  // the covariance, its eigenvectors by Jacobi rotations (the columns of V)
+  double C[3][3], V[3][3] = {{1., 0., 0.}, {0., 1., 0.}, {0., 0., 1.}};
+  for(int a = 0; a < 3; a++)
+    for(int b = 0; b < 3; b++)
+      C[a][b] = area > 0. ? m2[a][b] / area - m1[a] * m1[b] / (area * area) :
+                            (a == b);
+  for(int sweep = 0; sweep < 50; sweep++) {
+    const double off = C[0][1] * C[0][1] + C[0][2] * C[0][2] +
+                       C[1][2] * C[1][2];
+    const double diag = C[0][0] * C[0][0] + C[1][1] * C[1][1] +
+                        C[2][2] * C[2][2];
+    if(!(off > 1e-30 * diag)) break;
+    for(int p = 0; p < 2; p++)
+      for(int q = p + 1; q < 3; q++) {
+        if(C[p][q] == 0.) continue;
+        const double theta = (C[q][q] - C[p][p]) / (2. * C[p][q]);
+        const double t = (theta >= 0. ? 1. : -1.) /
+                         (std::fabs(theta) + std::sqrt(theta * theta + 1.));
+        const double c = 1. / std::sqrt(t * t + 1.), s = t * c;
+        for(int k = 0; k < 3; k++) { // C = J^T C J
+          const double ckp = C[k][p], ckq = C[k][q];
+          C[k][p] = c * ckp - s * ckq;
+          C[k][q] = s * ckp + c * ckq;
+        }
+        for(int k = 0; k < 3; k++) {
+          const double cpk = C[p][k], cqk = C[q][k];
+          C[p][k] = c * cpk - s * cqk;
+          C[q][k] = s * cpk + c * cqk;
+        }
+        for(int k = 0; k < 3; k++) {
+          const double vkp = V[k][p], vkq = V[k][q];
+          V[k][p] = c * vkp - s * vkq;
+          V[k][q] = s * vkp + c * vkq;
+        }
+      }
+  }
+  // (the extents of the nodes along a direction)
+  auto extent = [&](const double d[3], double &l, double &h) {
+    l = 1e300;
+    h = -1e300;
+    for(std::size_t i = 0; i < _nodes.size(); i++) {
+      if(!used[i]) continue;
+      const double s =
+        d[0] * _nodes[i][0] + d[1] * _nodes[i][1] + d[2] * _nodes[i][2];
+      l = std::min(l, s);
+      h = std::max(h, s);
+    }
+  };
+  // the axes by decreasing extent, each one made a coordinate axis within 2
+  // degrees (the next ones made normal to it), the third one the cross
+  // product of the first two
+  int order[3] = {0, 1, 2};
+  double width[3];
+  for(int a = 0; a < 3; a++) {
+    const double d[3] = {V[0][a], V[1][a], V[2][a]};
+    double l, h;
+    extent(d, l, h);
+    width[a] = h - l;
+  }
+  std::sort(order, order + 3,
+            [&](int a, int b) { return width[a] > width[b]; });
+  const double near = std::cos(2. * M_PI / 180.);
+  for(int i = 0; i < 2; i++) {
+    double d[3] = {V[0][order[i]], V[1][order[i]], V[2][order[i]]};
+    for(int j = 0; j < i; j++) {
+      const double dj = d[0] * axes[j][0] + d[1] * axes[j][1] +
+                        d[2] * axes[j][2];
+      for(int k = 0; k < 3; k++) d[k] -= dj * axes[j][k];
+    }
+    double nd = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    for(int k = 0; k < 3; k++) d[k] /= nd;
+    // (made a coordinate axis within 2 degrees, pointing along it, if it
+    // stays normal to the first one; the others pointing to their larger
+    // coordinate)
+    int big = 0;
+    for(int k = 1; k < 3; k++)
+      if(std::fabs(d[k]) > std::fabs(d[big])) big = k;
+    if(std::fabs(d[big]) > near && (i == 0 || axes[0][big] == 0.)) {
+      for(int k = 0; k < 3; k++) d[k] = (k == big) ? 1. : 0.;
+    }
+    else if(d[big] < 0.)
+      for(int k = 0; k < 3; k++) d[k] = -d[k];
+    for(int k = 0; k < 3; k++) axes[i][k] = d[k];
+  }
+  axes[2][0] = axes[0][1] * axes[1][2] - axes[0][2] * axes[1][1];
+  axes[2][1] = axes[0][2] * axes[1][0] - axes[0][0] * axes[1][2];
+  axes[2][2] = axes[0][0] * axes[1][1] - axes[0][1] * axes[1][0];
+  for(int a = 0; a < 3; a++) extent(axes[a], lo[a], hi[a]);
+  // the coordinate axes instead, by decreasing extent, if their box is not
+  // larger (the parts of an object drawn along them tilt its principal axes
+  // by a few degrees: a car by 2 degrees, its floor no longer horizontal)
+  double clo[3], chi[3], cw[3];
+  for(int k = 0; k < 3; k++) {
+    const double e[3] = {k == 0 ? 1. : 0., k == 1 ? 1. : 0., k == 2 ? 1. : 0.};
+    extent(e, clo[k], chi[k]);
+    cw[k] = chi[k] - clo[k];
+  }
+  const double volume = (hi[0] - lo[0]) * (hi[1] - lo[1]) * (hi[2] - lo[2]);
+  if(cw[0] * cw[1] * cw[2] <= volume * (1. + 1e-9)) {
+    int c[3] = {0, 1, 2};
+    std::sort(c, c + 3, [&](int a, int b) { return cw[a] > cw[b]; });
+    for(int i = 0; i < 2; i++)
+      for(int k = 0; k < 3; k++) axes[i][k] = (k == c[i]) ? 1. : 0.;
+    axes[2][0] = axes[0][1] * axes[1][2] - axes[0][2] * axes[1][1];
+    axes[2][1] = axes[0][2] * axes[1][0] - axes[0][0] * axes[1][2];
+    axes[2][2] = axes[0][0] * axes[1][1] - axes[0][1] * axes[1][0];
+    for(int a = 0; a < 3; a++) extent(axes[a], lo[a], hi[a]);
+  }
+  return true;
+}
+
+bool DiscreteCAD_Internals::flowFrame(double axes[3][3], double lo[3],
+                                      double hi[3]) const
+{
+  if(!_hasFlowFrame) return false;
+  for(int a = 0; a < 3; a++) {
+    for(int k = 0; k < 3; k++) axes[a][k] = _flowAxes[a][k];
+    lo[a] = _flowLo[a];
+    hi[a] = _flowHi[a];
+  }
+  return true;
+}
+
 bool DiscreteCAD_Internals::classify(
   const std::vector<int> &surfaceTags, double angle, double curveAngle,
   std::vector<std::pair<int, int> > &outDimTags)
@@ -5069,11 +8667,42 @@ bool DiscreteCAD_Internals::classify(
       tri.push_back(t);
       piece.push_back((int)p);
     }
-  if(!_cleanTriangles(tri, piece)) return false;
+  // (the raw volumes bounded by these surfaces only: the volume each one
+  // bounds and on which side, 1 behind its triangles, -1 in front, 0 inside)
+  std::vector<std::array<int, 2> > rawVolumeOf(raw.size(), {{-1, 0}});
+  int givenVolumes = 0;
+  {
+    std::map<int, int> indexOf;
+    for(std::size_t p = 0; p < raw.size(); p++) indexOf[raw[p]] = (int)p;
+    for(auto &v : _volumes) {
+      if(!v.second.raw) continue;
+      bool all = true;
+      for(int t : v.second.surfaces) all &= indexOf.count(std::abs(t)) > 0;
+      for(int t : v.second.embeddedSurfaces) all &= indexOf.count(t) > 0;
+      if(!all) continue;
+      for(int t : v.second.surfaces)
+        rawVolumeOf[indexOf[std::abs(t)]] = {{givenVolumes, t > 0 ? 1 : -1}};
+      for(int t : v.second.embeddedSurfaces)
+        rawVolumeOf[indexOf[t]] = {{givenVolumes, 0}};
+      givenVolumes++;
+    }
+  }
+  std::vector<char> turned;
+  if(!_cleanTriangles(tri, piece, &turned)) return false;
+  std::vector<std::array<int, 2> > volumeOf;
+  if(givenVolumes) {
+    volumeOf.resize(tri.size());
+    for(std::size_t i = 0; i < tri.size(); i++) {
+      volumeOf[i] = rawVolumeOf[piece[i]];
+      if(i < turned.size() && turned[i]) volumeOf[i][1] = -volumeOf[i][1];
+    }
+  }
+  _removeRawVolumes(raw);
   for(int s : raw) _surfaces.erase(s);
   std::set<std::pair<int, int> > barrier;
   _patches(tri, piece, angle, label, barrier);
-  if(!_build(tri, label, barrier, angle, curveAngle, 0., false, outDimTags))
+  if(!_build(tri, label, barrier, angle, curveAngle, 0., false, outDimTags,
+             nullptr, nullptr, givenVolumes ? &volumeOf : nullptr))
     return false;
   report.text = _built;
   std::vector<int> volumeNodes, freeNodes;
@@ -5514,15 +9143,10 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
     }
     gf->setNativeType(GEntity::DiscreteCADModel);
     model->add(gf);
-    // without parameters, the parametrization is computed from the mesh
-    if(it.second.uv.empty())
-      for(auto &t : it.second.triangles)
-        gf->triangles.push_back(
-          new MTriangle(node(t[0], gf), node(t[1], gf), node(t[2], gf)));
     created.push_back(gf);
   }
   for(auto &it : _volumes) {
-    if(taken(3, it.first)) continue;
+    if(it.second.raw || taken(3, it.first)) continue;
     discreteRegion *gr = new discreteRegion(model, it.first, false);
     std::vector<int> tags, signs;
     for(int s : it.second.surfaces) {
@@ -5556,7 +9180,23 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
     if(e->dim() != 2) continue;
     discreteFace *gf = static_cast<discreteFace *>(e);
     const Surface &sf = _surfaces[e->tag()];
-    if(sf.uv.empty()) continue;
+    if(sf.uv.empty()) {
+      // (without parameters: its triangulation alone, no parametrization)
+      std::map<int, int> local;
+      std::vector<SPoint3> xyz;
+      std::vector<int> triangles;
+      for(auto &t : sf.triangles)
+        for(int n : t) {
+          auto l = local.insert({n, (int)xyz.size()});
+          if(l.second) {
+            const std::array<double, 3> &x = position(n);
+            xyz.push_back(SPoint3(x[0], x[1], x[2]));
+          }
+          triangles.push_back(l.first->second);
+        }
+      gf->setTriangulation(xyz, triangles);
+      continue;
+    }
     std::map<std::pair<int, std::array<double, 2> >, int> local;
     std::vector<SPoint2> uv;
     std::vector<SPoint3> xyz;
@@ -5719,16 +9359,25 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
   model->resetMaxVertexNumber(maxVertex);
   model->resetMaxElementNumber(maxElement);
   // the raw surfaces: their triangulations, as meshes without geometry
+  // (those bounding a raw volume with the nodes of its tetrahedra: one mesh)
+  std::set<int> ofRawVolume;
+  for(auto &it : _volumes)
+    if(it.second.raw) {
+      for(int s : it.second.surfaces) ofRawVolume.insert(std::abs(s));
+      for(int s : it.second.embeddedSurfaces) ofRawVolume.insert(s);
+    }
+  std::vector<MVertex *> shared(_nodes.size(), nullptr);
   for(auto &it : _surfaces) {
     if(!it.second.raw || taken(2, it.first)) continue;
     discreteFace *gf = new discreteFace(model, it.first, false);
     gf->setNativeType(GEntity::DiscreteCADModel);
     model->add(gf);
+    const bool share = ofRawVolume.count(it.first) > 0;
     std::map<int, MVertex *> vertexOf;
     for(auto &t : it.second.triangles) {
       MVertex *v[3];
       for(int k = 0; k < 3; k++) {
-        MVertex *&mv = vertexOf[t[k]];
+        MVertex *&mv = share ? shared[t[k]] : vertexOf[t[k]];
         if(!mv) {
           const std::array<double, 3> &x = _nodes[t[k]];
           mv = new MVertex(x[0], x[1], x[2], gf);
@@ -5739,6 +9388,38 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
       gf->triangles.push_back(new MTriangle(v[0], v[1], v[2]));
     }
     _synchronized.push_back({2, it.first});
+  }
+  // the raw volumes: their tetrahedra, as meshes without geometry
+  for(auto &it : _volumes) {
+    if(!it.second.raw || taken(3, it.first)) continue;
+    discreteRegion *gr = new discreteRegion(model, it.first, false);
+    std::vector<int> tags, signs;
+    for(int s : it.second.surfaces) {
+      tags.push_back(std::abs(s));
+      signs.push_back(s > 0 ? 1 : -1);
+    }
+    gr->setBoundFaces(tags, signs);
+    for(int s : it.second.embeddedSurfaces) {
+      GFace *gf = model->getFaceByTag(s);
+      if(gf) gr->addEmbeddedFace(gf);
+    }
+    gr->setNativeType(GEntity::DiscreteCADModel);
+    model->add(gr);
+    gr->tetrahedra.reserve(it.second.tetrahedra.size());
+    for(auto &t : it.second.tetrahedra) {
+      MVertex *v[4];
+      for(int k = 0; k < 4; k++) {
+        MVertex *&mv = shared[t[k]];
+        if(!mv) {
+          const std::array<double, 3> &x = _nodes[t[k]];
+          mv = new MVertex(x[0], x[1], x[2], gr);
+          gr->mesh_vertices.push_back(mv);
+        }
+        v[k] = mv;
+      }
+      gr->tetrahedra.push_back(new MTetrahedron(v[0], v[1], v[2], v[3]));
+    }
+    _synchronized.push_back({3, it.first});
   }
   _changed = false;
   // the bounding box of the model (and its characteristic length), as the

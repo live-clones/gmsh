@@ -129,6 +129,7 @@ void DiscreteShapeFromFile(const char *fileName, double angle,
 void DiscreteClassify(List_T *list, double angle, double curveAngle,
                       List_T *shapes);
 void DiscreteRecognize(List_T *list, double tolerance);
+void DiscreteFilter(List_T *list, const char *name, List_T *parameters);
 void addPeriodicEdge(int, int, const std::vector<double>&);
 void addPeriodicFace(int, int, const std::map<int, int>&);
 void addPeriodicFace(int, int, const std::vector<double>&);
@@ -219,7 +220,7 @@ struct doubleXstring{
 %token tRotate tTranslate tSymmetry tDilate tExtrude tAffine tClosest
 %token tBooleanUnion tBooleanIntersection tBooleanDifference tBooleanSection
 %token tBooleanFragments tThickSolid
-%token tRecombine tSmoother tSplit tDelete tCoherence tHealShapes tRecognizeShapes
+%token tRecombine tSmoother tSplit tDelete tCoherence tHealShapes tRecognizeShapes tFilterShapes
 %token tIntersect tMeshAlgorithm tReverseMesh tMeshSize tMeshSizeFromBoundary
 %token tLayers tScaleLast tHole tAlias tAliasWithOptions tCopyOptions
 %token tQuadTriAddVerts tQuadTriNoNewVerts
@@ -5146,6 +5147,20 @@ Coherence :
       DiscreteRecognize($3, $6);
       List_Delete($3);
     }
+  | tFilterShapes '{' ListOfShapes '}' '{' StringExprVar '}' tEND
+    {
+      DiscreteFilter($3, $6, nullptr);
+      List_Delete($3);
+      Free($6);
+    }
+  | tFilterShapes '{' ListOfShapes '}' '{' StringExprVar ','
+      RecursiveListOfDouble '}' tEND
+    {
+      DiscreteFilter($3, $6, $8);
+      List_Delete($3);
+      Free($6);
+      List_Delete($8);
+    }
   | tHealShapes tEND
     {
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()) {
@@ -7173,6 +7188,33 @@ void DiscreteRecognize(List_T *list, double tolerance)
   }
 #endif
   yymsg(0, "RecognizeShapes only available with Discrete geometry kernel");
+}
+
+void DiscreteFilter(List_T *list, const char *name, List_T *parameters)
+{
+#if defined(HAVE_DISCRETECAD)
+  if(gmsh_yyfactory == "Discrete" &&
+     GModel::current()->getDiscreteCADInternals()) {
+    std::vector<std::pair<int, int> > in, out;
+    ListOfShapes2VectorOfPairs(list, in);
+    std::vector<int> surfaces;
+    for(auto &p : in) {
+      if(p.first == 2) surfaces.push_back(p.second);
+      else yymsg(0, "FilterShapes only filters surfaces");
+    }
+    std::vector<double> values;
+    for(int i = 0; parameters && i < List_Nbr(parameters); i++) {
+      double v;
+      List_Read(parameters, i, &v);
+      values.push_back(v);
+    }
+    if(!GModel::current()->getDiscreteCADInternals()->filter
+       (surfaces, name, values, out))
+      yymsg(0, "Could not filter shapes");
+    return;
+  }
+#endif
+  yymsg(0, "FilterShapes only available with Discrete geometry kernel");
 }
 
 void yyerror(const char *s)

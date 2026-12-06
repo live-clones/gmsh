@@ -209,6 +209,7 @@ GetStringValue          return tGetStringValue;
 GetValue                return tGetValue;
 GmshExecutableName      return tGmshExecutableName;
 
+FilterShapes            return tFilterShapes;
 HealShapes              return tHealShapes;
 Hide                    return tHide;
 Hole                    return tHole;

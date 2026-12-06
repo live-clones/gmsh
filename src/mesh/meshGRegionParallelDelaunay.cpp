@@ -4045,6 +4045,193 @@ namespace {
     if(exceptions) sd->failed = true;
   }
 
+  // The sizes near the triangles a partial recovery left out, where the
+  // tets must be small for the space around them to be classified: the mean
+  // length of the edges of the nearest one, growing by half the distance
+  // away from it (min over the triangles of size + distance / 2: a branch
+  // and bound search in a bounding volume hierarchy of the triangles); the
+  // mesh is not refined elsewhere (the recovered triangles bound the tets)
+  class LeftOutSizes {
+    static constexpr double gradation = 0.5;
+    struct Node {
+      double lo[3], hi[3], h; // the box of its triangles, their smallest size
+      std::uint32_t first, count; // its triangles in _order (a leaf: count)
+      std::uint32_t left, right;
+    };
+    std::vector<std::array<double, 9> > _x;
+    std::vector<double> _h;
+    std::vector<std::uint32_t> _order;
+    std::vector<Node> _nodes;
+    int _nthreads;
+    static double sq(const double *a, const double *b)
+    {
+      return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) +
+             (a[2] - b[2]) * (a[2] - b[2]);
+    }
+    // the squared distance from p to triangle abc (Ericson, Real-time
+    // collision detection, 5.1.5)
+    static double triangleDistance(const double *p, const double *a,
+                                   const double *b, const double *c)
+    {
+      double ab[3], ac[3], ap[3], bp[3], cp[3];
+      for(int k = 0; k < 3; k++) {
+        ab[k] = b[k] - a[k];
+        ac[k] = c[k] - a[k];
+        ap[k] = p[k] - a[k];
+        bp[k] = p[k] - b[k];
+        cp[k] = p[k] - c[k];
+      }
+      auto dot = [](const double *u, const double *v) {
+        return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+      };
+      auto at = [&](const double *o, const double *d, double t) {
+        const double q[3] = {o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]};
+        return sq(p, q);
+      };
+      const double d1 = dot(ab, ap), d2 = dot(ac, ap);
+      if(d1 <= 0. && d2 <= 0.) return dot(ap, ap);
+      const double d3 = dot(ab, bp), d4 = dot(ac, bp);
+      if(d3 >= 0. && d4 <= d3) return dot(bp, bp);
+      const double vc = d1 * d4 - d3 * d2;
+      if(vc <= 0. && d1 >= 0. && d3 <= 0.) return at(a, ab, d1 / (d1 - d3));
+      const double d5 = dot(ab, cp), d6 = dot(ac, cp);
+      if(d6 >= 0. && d5 <= d6) return dot(cp, cp);
+      const double vb = d5 * d2 - d1 * d6;
+      if(vb <= 0. && d2 >= 0. && d6 <= 0.) return at(a, ac, d2 / (d2 - d6));
+      const double va = d3 * d6 - d5 * d4;
+      if(va <= 0. && d4 - d3 >= 0. && d5 - d6 >= 0.) {
+        const double bc[3] = {c[0] - b[0], c[1] - b[1], c[2] - b[2]};
+        return at(b, bc, (d4 - d3) / ((d4 - d3) + (d5 - d6)));
+      }
+      const double sum = va + vb + vc;
+      if(!(sum > 0.)) // (no area)
+        return std::min(dot(ap, ap), std::min(dot(bp, bp), dot(cp, cp)));
+      const double v = vb / sum, w = vc / sum;
+      const double q[3] = {a[0] + v * ab[0] + w * ac[0],
+                           a[1] + v * ab[1] + w * ac[1],
+                           a[2] + v * ab[2] + w * ac[2]};
+      return sq(p, q);
+    }
+    static double boxDistance(const Node &n, const double *p)
+    {
+      double d = 0.;
+      for(int k = 0; k < 3; k++) {
+        const double e = std::max(0., std::max(n.lo[k] - p[k], p[k] - n.hi[k]));
+        d += e * e;
+      }
+      return d;
+    }
+    std::uint32_t build(std::uint32_t first, std::uint32_t count)
+    {
+      Node n;
+      double clo[3] = {DBL_MAX, DBL_MAX, DBL_MAX},
+             chi[3] = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
+      n.h = DBL_MAX;
+      for(int k = 0; k < 3; k++) {
+        n.lo[k] = DBL_MAX;
+        n.hi[k] = -DBL_MAX;
+      }
+      auto centroid = [&](std::uint32_t t, int k) {
+        return (_x[t][k] + _x[t][3 + k] + _x[t][6 + k]) / 3.;
+      };
+      for(std::uint32_t i = first; i < first + count; i++) {
+        const std::uint32_t t = _order[i];
+        n.h = std::min(n.h, _h[t]);
+        for(int k = 0; k < 3; k++) {
+          for(int v = 0; v < 3; v++) {
+            n.lo[k] = std::min(n.lo[k], _x[t][3 * v + k]);
+            n.hi[k] = std::max(n.hi[k], _x[t][3 * v + k]);
+          }
+          clo[k] = std::min(clo[k], centroid(t, k));
+          chi[k] = std::max(chi[k], centroid(t, k));
+        }
+      }
+      const std::uint32_t id = (std::uint32_t)_nodes.size();
+      _nodes.push_back(n);
+      if(count <= 8) {
+        _nodes[id].first = first;
+        _nodes[id].count = count;
+        return id;
+      }
+      int axis = 0;
+      for(int k = 1; k < 3; k++)
+        if(chi[k] - clo[k] > chi[axis] - clo[axis]) axis = k;
+      const std::uint32_t mid = first + count / 2;
+      std::nth_element(_order.begin() + first, _order.begin() + mid,
+                       _order.begin() + first + count,
+                       [&](std::uint32_t a, std::uint32_t b) {
+                         return centroid(a, axis) < centroid(b, axis);
+                       });
+      const std::uint32_t left = build(first, mid - first);
+      const std::uint32_t right = build(mid, first + count - mid);
+      _nodes[id].count = 0;
+      _nodes[id].left = left;
+      _nodes[id].right = right;
+      return id;
+    }
+
+  public:
+    LeftOutSizes(const pdel3d::Mesh &m, const std::vector<pdel3d::vIdx> &triNode,
+                 const std::vector<pdel3d::tRef> &tri2tet, double factor,
+                 int nthreads)
+      : _nthreads(std::max(1, nthreads))
+    {
+      for(std::size_t i = 0; i < tri2tet.size(); i++) {
+        if(tri2tet[i] != pdel3d::NO_ADJ) continue;
+        std::array<double, 9> x;
+        for(int v = 0; v < 3; v++)
+          for(int k = 0; k < 3; k++)
+            x[3 * v + k] = m.xyz[4 * triNode[3 * i + v] + k];
+        const double h = std::sqrt(sq(&x[0], &x[3])) +
+                         std::sqrt(sq(&x[3], &x[6])) +
+                         std::sqrt(sq(&x[6], &x[0]));
+        _x.push_back(x);
+        _h.push_back(h / (3. * factor));
+      }
+      if(_x.empty()) return;
+      _order.resize(_x.size());
+      std::iota(_order.begin(), _order.end(), 0);
+      build(0, (std::uint32_t)_x.size());
+    }
+    bool empty() const { return _x.empty(); }
+    double size(const double *p) const
+    {
+      double best = DBL_MAX;
+      std::uint32_t stack[128];
+      int top = 0;
+      stack[top++] = 0;
+      while(top) {
+        const Node &n = _nodes[stack[--top]];
+        if(n.h + gradation * std::sqrt(boxDistance(n, p)) >= best) continue;
+        if(n.count) {
+          for(std::uint32_t i = n.first; i < n.first + n.count; i++) {
+            const std::uint32_t t = _order[i];
+            const double s =
+              _h[t] + gradation * std::sqrt(triangleDistance(
+                                    p, &_x[t][0], &_x[t][3], &_x[t][6]));
+            best = std::min(best, s);
+          }
+          continue;
+        }
+        // (the nearer child searched first)
+        const Node &l = _nodes[n.left], &r = _nodes[n.right];
+        const bool leftFirst = l.h + gradation * std::sqrt(boxDistance(l, p)) <=
+                               r.h + gradation * std::sqrt(boxDistance(r, p));
+        stack[top++] = leftFirst ? n.right : n.left;
+        stack[top++] = leftFirst ? n.left : n.right;
+      }
+      return best;
+    }
+    static void callback(double *xyzs, const std::uint32_t *color,
+                         std::size_t n, void *data)
+    {
+      const LeftOutSizes *s = (const LeftOutSizes *)data;
+#pragma omp parallel for schedule(dynamic, 256) num_threads(s->_nthreads)
+      for(std::size_t i = 0; i < n; i++)
+        if(color[i] == 0) xyzs[4 * i + 3] = s->size(&xyzs[4 * i]);
+    }
+  };
+
   // boundary recovery with TetGen (meshGRegionBoundaryRecovery) exactly as
   // del3d does it, from a Delaunay tetrahedralization of the surface vertices
   // in a bounding box: with the hull of the current tetrahedralization on the
@@ -4397,33 +4584,69 @@ namespace {
       }
       return false;
     };
-    // the star of x and the tets crossed by the segment (x, y)
+    // the tet t meets the segment (x, y) (not through x or y)
+    auto meetsSegment = [&](tIdx t, vIdx x, vIdx y) {
+      const vIdx *n = &m.node[4 * t];
+      for(unsigned f = 0; f < 4; f++) {
+        const vIdx u = n[facetNode0(f)], v = n[facetNode1(f)],
+                   w = n[facetNode2(f)];
+        if(x == u || x == v || x == w || y == u || y == v || y == w) continue;
+        if(meets(&m.xyz[4 * x], &m.xyz[4 * y], &m.xyz[4 * u], &m.xyz[4 * v],
+                 &m.xyz[4 * w]))
+          return true;
+      }
+      return false;
+    };
+    // the tets of the item being grown, whether an earlier item put them in
+    // the cavity or not (the items sharing nodes share their stars): each
+    // item grows from all of its own tets
+    std::vector<std::uint32_t> grownBy(m.ntet, 0);
+    std::uint32_t item = 0;
+    std::vector<tIdx> grown;
+    auto grow = [&](tIdx t) {
+      if(t == NO_TET || m.isDeleted(t) || m.isGhost(t) || grownBy[t] == item)
+        return;
+      grownBy[t] = item;
+      grown.push_back(t);
+      add(t);
+    };
+    // the star of x and the tets crossed by the segment (x, y) (the walk
+    // stops where the segment goes through an edge or a node: the growth
+    // goes on from there)
     auto crossedTets = [&](vIdx x, vIdx y) {
       R.star(x, R.scratch);
-      for(auto t : R.scratch) add(t);
+      for(auto t : R.scratch) grow(t);
       R.walkSegment(x, y, R.scratch, 1000,
-                    [&](tIdx t, unsigned f) { add(m.neigh[4 * t + f] >> 2); });
+                    [&](tIdx t, unsigned f) { grow(m.neigh[4 * t + f] >> 2); });
+    };
+    // grow the item through the neighbors of its tets that meet it
+    auto growThrough = [&](auto meetsItem) {
+      for(std::size_t j = 0; j < grown.size(); j++) {
+        for(unsigned f = 0; f < 4; f++) {
+          const tIdx nb = m.neigh[4 * grown[j] + f] >> 2;
+          if(nb == NO_TET || m.isGhost(nb) || grownBy[nb] == item) continue;
+          if(meetsItem(nb)) grow(nb);
+        }
+      }
     };
     for(auto i : missingTri) {
       const vIdx *tri = &s.triNode[3 * i];
       const double *a = &m.xyz[4 * tri[0]], *b = &m.xyz[4 * tri[1]],
                    *c = &m.xyz[4 * tri[2]];
-      const std::size_t first = cavity.size();
+      item++;
+      grown.clear();
       for(int k = 0; k < 3; k++) crossedTets(tri[k], tri[(k + 1) % 3]);
       // grow through the tets intersecting the triangle
-      for(std::size_t j = first; j < cavity.size(); j++) {
-        for(unsigned f = 0; f < 4; f++) {
-          const tIdx nb = m.neigh[4 * cavity[j] + f] >> 2;
-          if(m.isGhost(nb) || inCavity[nb]) continue;
-          if(intersects(nb, a, b, c, tri)) add(nb);
-        }
-      }
+      growThrough([&](tIdx t) { return intersects(t, a, b, c, tri); });
     }
     for(auto i : missingLine) {
       const vIdx x = s.lineNode[2 * i], y = s.lineNode[2 * i + 1];
+      item++;
+      grown.clear();
       R.star(y, R.scratch);
-      for(auto t : R.scratch) add(t);
+      for(auto t : R.scratch) grow(t);
       crossedTets(x, y);
+      growThrough([&](tIdx t) { return meetsSegment(t, x, y); });
     }
     const std::size_t sizeIntersecting = cavity.size();
     // two layers around: room for the flips of the recovery, which must not
@@ -4959,8 +5182,15 @@ namespace {
 
 } // namespace
 
-static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
+static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
+                       ParallelDelaunayStages stages)
 {
+  const bool partial =
+    stages == ParallelDelaunayStages::PARTIAL_RECOVERY_REFINED ||
+    stages == ParallelDelaunayStages::PARTIAL_RECOVERY_MESHED;
+  // (refined near the triangles left out only, not optimized)
+  const bool nearLeftOut =
+    stages == ParallelDelaunayStages::PARTIAL_RECOVERY_REFINED;
   const double t0 = TimeOfDay();
   const int nthreads = numThreads3D();
   const int verbosity = Msg::GetVerbosity() > 5 ? 2 : 1;
@@ -5051,13 +5281,17 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
       missingLines =
         pdel3d::lineToTetMap(m, s.lineNode, lineInTriangle, line2tet);
     };
-    bool local = 2 * missing < ntri;
+    bool local = partial || 2 * missing < ntri;
     if(local) {
       pdel3d::recoverLocally(m, s.triNode, s.lineNode, lineInTriangle,
                              tri2tet, line2tet, nthreads, verbosity);
       if(Msg::GetVerbosity() > 5) m.verify(false);
       remap();
-      if(missing || missingLines) {
+      if(partial && (missing || missingLines))
+        Msg::Info("Partial boundary recovery: %zu triangle(s) and %zu line(s) "
+                  "left out",
+                  missing, missingLines);
+      else if(missing || missingLines) {
         local = recoverWithLocalTetGen(m, s, regions, tri2tet, line2tet,
                                        lineInTriangle, nthreads);
         if(local) {
@@ -5080,7 +5314,7 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
       }
       remap();
     }
-    if(missing || missingLines) {
+    if(!partial && (missing || missingLines)) {
       Msg::Error(
         "%zu triangle(s) and %zu line(s) still missing after boundary recovery",
         missing, missingLines);
@@ -5089,16 +5323,55 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
   }
   pdel3d::constrainFacets(m, tri2tet);
   pdel3d::constrainEdges(m, line2tet);
-  if(!pdel3d::colorVolumes(m, tri2tet, s.triColor, s.volumes, s.siblings,
-                           s.embedded, nthreads))
+  if(partial) {
+    // the missing triangles leave the volumes open: all the tets of the
+    // convex hull in the first one
+    m.color.resize(m.tetCapacity());
+#pragma omp parallel for schedule(static) num_threads(std::max(1, nthreads))
+    for(std::size_t t = 0; t < m.ntet; t++)
+      m.color[t] = m.isDeleted((pdel3d::tIdx)t) || m.isGhost((pdel3d::tIdx)t) ?
+                     pdel3d::Mesh::COLOR_OUT :
+                     0;
+  }
+  else if(!pdel3d::colorVolumes(m, tri2tet, s.triColor, s.volumes, s.siblings,
+                                s.embedded, nthreads))
     return 1;
   if(Msg::GetVerbosity() > 5) m.verify(!recovered);
   const double t2 = TimeOfDay();
   Msg::Info("Done recovering the boundary (Wall %gs)", t2 - t1);
+  if(stages == ParallelDelaunayStages::RECOVERY) {
+    const std::size_t numTets = exportMesh(m, s, regions, nthreads);
+    Msg::Info("Done exporting %zu tets (Wall %gs)", numTets, TimeOfDay() - t2);
+    perturbation.restore();
+    return 0;
+  }
 
   // refinement
   const std::size_t numFixed = m.numVertices();
-  {
+  if(nearLeftOut) {
+    // only near the triangles left out
+    LeftOutSizes sizes(m, s.triNode, tri2tet, sizeFactor, nthreads);
+    if(!sizes.empty()) {
+      // (the nodes too: a tet is only refined when it is too large for the
+      // sizes of its nodes, which are those of the surface mesh, huge at the
+      // far corners)
+      const std::size_t nv = m.numVertices();
+#pragma omp parallel for schedule(dynamic, 256) num_threads(std::max(1, nthreads))
+      for(std::size_t v = 0; v < nv; v++)
+        m.xyz[4 * v + 3] = sizes.size(&m.xyz[4 * v]);
+      pdel3d::RefineOptions opt;
+      opt.numThreads = nthreads;
+      opt.numVolumes = 1;
+      opt.sizeMin = CTX::instance()->mesh.lcMin;
+      opt.sizeMax = CTX::instance()->mesh.lcMax;
+      opt.sizeFactor = sizeFactor;
+      opt.sizeCallback = LeftOutSizes::callback;
+      opt.sizeData = &sizes;
+      opt.verbosity = verbosity;
+      pdel3d::refine(m, opt);
+    }
+  }
+  else {
     pdel3d::RefineOptions opt;
     opt.numThreads = nthreads;
     opt.numVolumes = (std::uint32_t)regions.size();
@@ -5118,6 +5391,12 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
   double t3 = TimeOfDay();
   Msg::Info("Done refining (Wall %gs)", t3 - t2);
   if(Msg::GetVerbosity() > 5) m.verify(false);
+  if(nearLeftOut) {
+    const std::size_t numTets = exportMesh(m, s, regions, nthreads);
+    Msg::Info("Done exporting %zu tets (Wall %gs)", numTets, TimeOfDay() - t3);
+    perturbation.restore();
+    return 0;
+  }
   if(CTX::instance()->mesh.optimize > 0 &&
      CTX::instance()->mesh.optimizeThreshold > 0.) {
     Msg::Info("Optimizing mesh...");
@@ -5149,11 +5428,12 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr)
   return 0;
 }
 
-int meshGRegionParallelDelaunay(std::vector<GRegion *> &regions)
+int meshGRegionParallelDelaunay(std::vector<GRegion *> &regions,
+                                ParallelDelaunayStages stages)
 {
   if(regions.empty()) return 0;
   splitQuadRecovery sqr(CTX::instance()->mesh.optimizePyramids >= -2);
-  const int ret = meshRegions(regions, sqr);
+  const int ret = meshRegions(regions, sqr, stages);
   // the pyramid apexes only go to the volumes on success
   if(ret)
     for(auto &q : sqr.getQuad()) delete q.second;

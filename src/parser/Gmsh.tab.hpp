@@ -210,86 +210,87 @@
      tCoherence = 426,
      tHealShapes = 427,
      tRecognizeShapes = 428,
-     tIntersect = 429,
-     tMeshAlgorithm = 430,
-     tReverseMesh = 431,
-     tMeshSize = 432,
-     tMeshSizeFromBoundary = 433,
-     tLayers = 434,
-     tScaleLast = 435,
-     tHole = 436,
-     tAlias = 437,
-     tAliasWithOptions = 438,
-     tCopyOptions = 439,
-     tQuadTriAddVerts = 440,
-     tQuadTriNoNewVerts = 441,
-     tRecombLaterals = 442,
-     tTransfQuadTri = 443,
-     tText2D = 444,
-     tText3D = 445,
-     tInterpolationScheme = 446,
-     tTime = 447,
-     tCombine = 448,
-     tBSpline = 449,
-     tBezier = 450,
-     tNurbs = 451,
-     tNurbsOrder = 452,
-     tNurbsKnots = 453,
-     tColor = 454,
-     tColorTable = 455,
-     tFor = 456,
-     tIn = 457,
-     tEndFor = 458,
-     tIf = 459,
-     tElseIf = 460,
-     tElse = 461,
-     tEndIf = 462,
-     tExit = 463,
-     tAbort = 464,
-     tField = 465,
-     tReturn = 466,
-     tCall = 467,
-     tSlide = 468,
-     tMacro = 469,
-     tShow = 470,
-     tHide = 471,
-     tGetValue = 472,
-     tGetStringValue = 473,
-     tGetEnv = 474,
-     tGetString = 475,
-     tGetNumber = 476,
-     tUnique = 477,
-     tSetMaxTag = 478,
-     tHomology = 479,
-     tCohomology = 480,
-     tBetti = 481,
-     tExists = 482,
-     tFileExists = 483,
-     tGetForced = 484,
-     tGetForcedStr = 485,
-     tGMSH_MAJOR_VERSION = 486,
-     tGMSH_MINOR_VERSION = 487,
-     tGMSH_PATCH_VERSION = 488,
-     tGmshExecutableName = 489,
-     tSetPartition = 490,
-     tNameToString = 491,
-     tStringToName = 492,
-     tUnsplitWindow = 493,
-     tAFFECTDIVIDE = 494,
-     tAFFECTTIMES = 495,
-     tAFFECTMINUS = 496,
-     tAFFECTPLUS = 497,
-     tOR = 498,
-     tAND = 499,
-     tNOTEQUAL = 500,
-     tEQUAL = 501,
-     tGREATERGREATER = 502,
-     tLESSLESS = 503,
-     tGREATEROREQUAL = 504,
-     tLESSOREQUAL = 505,
-     UNARYPREC = 506,
-     tMINUSMINUS = 507,
-     tPLUSPLUS = 508
+     tFilterShapes = 429,
+     tIntersect = 430,
+     tMeshAlgorithm = 431,
+     tReverseMesh = 432,
+     tMeshSize = 433,
+     tMeshSizeFromBoundary = 434,
+     tLayers = 435,
+     tScaleLast = 436,
+     tHole = 437,
+     tAlias = 438,
+     tAliasWithOptions = 439,
+     tCopyOptions = 440,
+     tQuadTriAddVerts = 441,
+     tQuadTriNoNewVerts = 442,
+     tRecombLaterals = 443,
+     tTransfQuadTri = 444,
+     tText2D = 445,
+     tText3D = 446,
+     tInterpolationScheme = 447,
+     tTime = 448,
+     tCombine = 449,
+     tBSpline = 450,
+     tBezier = 451,
+     tNurbs = 452,
+     tNurbsOrder = 453,
+     tNurbsKnots = 454,
+     tColor = 455,
+     tColorTable = 456,
+     tFor = 457,
+     tIn = 458,
+     tEndFor = 459,
+     tIf = 460,
+     tElseIf = 461,
+     tElse = 462,
+     tEndIf = 463,
+     tExit = 464,
+     tAbort = 465,
+     tField = 466,
+     tReturn = 467,
+     tCall = 468,
+     tSlide = 469,
+     tMacro = 470,
+     tShow = 471,
+     tHide = 472,
+     tGetValue = 473,
+     tGetStringValue = 474,
+     tGetEnv = 475,
+     tGetString = 476,
+     tGetNumber = 477,
+     tUnique = 478,
+     tSetMaxTag = 479,
+     tHomology = 480,
+     tCohomology = 481,
+     tBetti = 482,
+     tExists = 483,
+     tFileExists = 484,
+     tGetForced = 485,
+     tGetForcedStr = 486,
+     tGMSH_MAJOR_VERSION = 487,
+     tGMSH_MINOR_VERSION = 488,
+     tGMSH_PATCH_VERSION = 489,
+     tGmshExecutableName = 490,
+     tSetPartition = 491,
+     tNameToString = 492,
+     tStringToName = 493,
+     tUnsplitWindow = 494,
+     tAFFECTDIVIDE = 495,
+     tAFFECTTIMES = 496,
+     tAFFECTMINUS = 497,
+     tAFFECTPLUS = 498,
+     tOR = 499,
+     tAND = 500,
+     tNOTEQUAL = 501,
+     tEQUAL = 502,
+     tGREATERGREATER = 503,
+     tLESSLESS = 504,
+     tGREATEROREQUAL = 505,
+     tLESSOREQUAL = 506,
+     UNARYPREC = 507,
+     tMINUSMINUS = 508,
+     tPLUSPLUS = 509
    };
 #endif
 /* Tokens.  */
@@ -464,93 +465,94 @@
 #define tCoherence 426
 #define tHealShapes 427
 #define tRecognizeShapes 428
-#define tIntersect 429
-#define tMeshAlgorithm 430
-#define tReverseMesh 431
-#define tMeshSize 432
-#define tMeshSizeFromBoundary 433
-#define tLayers 434
-#define tScaleLast 435
-#define tHole 436
-#define tAlias 437
-#define tAliasWithOptions 438
-#define tCopyOptions 439
-#define tQuadTriAddVerts 440
-#define tQuadTriNoNewVerts 441
-#define tRecombLaterals 442
-#define tTransfQuadTri 443
-#define tText2D 444
-#define tText3D 445
-#define tInterpolationScheme 446
-#define tTime 447
-#define tCombine 448
-#define tBSpline 449
-#define tBezier 450
-#define tNurbs 451
-#define tNurbsOrder 452
-#define tNurbsKnots 453
-#define tColor 454
-#define tColorTable 455
-#define tFor 456
-#define tIn 457
-#define tEndFor 458
-#define tIf 459
-#define tElseIf 460
-#define tElse 461
-#define tEndIf 462
-#define tExit 463
-#define tAbort 464
-#define tField 465
-#define tReturn 466
-#define tCall 467
-#define tSlide 468
-#define tMacro 469
-#define tShow 470
-#define tHide 471
-#define tGetValue 472
-#define tGetStringValue 473
-#define tGetEnv 474
-#define tGetString 475
-#define tGetNumber 476
-#define tUnique 477
-#define tSetMaxTag 478
-#define tHomology 479
-#define tCohomology 480
-#define tBetti 481
-#define tExists 482
-#define tFileExists 483
-#define tGetForced 484
-#define tGetForcedStr 485
-#define tGMSH_MAJOR_VERSION 486
-#define tGMSH_MINOR_VERSION 487
-#define tGMSH_PATCH_VERSION 488
-#define tGmshExecutableName 489
-#define tSetPartition 490
-#define tNameToString 491
-#define tStringToName 492
-#define tUnsplitWindow 493
-#define tAFFECTDIVIDE 494
-#define tAFFECTTIMES 495
-#define tAFFECTMINUS 496
-#define tAFFECTPLUS 497
-#define tOR 498
-#define tAND 499
-#define tNOTEQUAL 500
-#define tEQUAL 501
-#define tGREATERGREATER 502
-#define tLESSLESS 503
-#define tGREATEROREQUAL 504
-#define tLESSOREQUAL 505
-#define UNARYPREC 506
-#define tMINUSMINUS 507
-#define tPLUSPLUS 508
+#define tFilterShapes 429
+#define tIntersect 430
+#define tMeshAlgorithm 431
+#define tReverseMesh 432
+#define tMeshSize 433
+#define tMeshSizeFromBoundary 434
+#define tLayers 435
+#define tScaleLast 436
+#define tHole 437
+#define tAlias 438
+#define tAliasWithOptions 439
+#define tCopyOptions 440
+#define tQuadTriAddVerts 441
+#define tQuadTriNoNewVerts 442
+#define tRecombLaterals 443
+#define tTransfQuadTri 444
+#define tText2D 445
+#define tText3D 446
+#define tInterpolationScheme 447
+#define tTime 448
+#define tCombine 449
+#define tBSpline 450
+#define tBezier 451
+#define tNurbs 452
+#define tNurbsOrder 453
+#define tNurbsKnots 454
+#define tColor 455
+#define tColorTable 456
+#define tFor 457
+#define tIn 458
+#define tEndFor 459
+#define tIf 460
+#define tElseIf 461
+#define tElse 462
+#define tEndIf 463
+#define tExit 464
+#define tAbort 465
+#define tField 466
+#define tReturn 467
+#define tCall 468
+#define tSlide 469
+#define tMacro 470
+#define tShow 471
+#define tHide 472
+#define tGetValue 473
+#define tGetStringValue 474
+#define tGetEnv 475
+#define tGetString 476
+#define tGetNumber 477
+#define tUnique 478
+#define tSetMaxTag 479
+#define tHomology 480
+#define tCohomology 481
+#define tBetti 482
+#define tExists 483
+#define tFileExists 484
+#define tGetForced 485
+#define tGetForcedStr 486
+#define tGMSH_MAJOR_VERSION 487
+#define tGMSH_MINOR_VERSION 488
+#define tGMSH_PATCH_VERSION 489
+#define tGmshExecutableName 490
+#define tSetPartition 491
+#define tNameToString 492
+#define tStringToName 493
+#define tUnsplitWindow 494
+#define tAFFECTDIVIDE 495
+#define tAFFECTTIMES 496
+#define tAFFECTMINUS 497
+#define tAFFECTPLUS 498
+#define tOR 499
+#define tAND 500
+#define tNOTEQUAL 501
+#define tEQUAL 502
+#define tGREATERGREATER 503
+#define tLESSLESS 504
+#define tGREATEROREQUAL 505
+#define tLESSOREQUAL 506
+#define UNARYPREC 507
+#define tMINUSMINUS 508
+#define tPLUSPLUS 509
 
 
 
 
 #if ! defined YYSTYPE && ! defined YYSTYPE_IS_DECLARED
 typedef union YYSTYPE
-#line 179 "Gmsh.y"
+#line 180 "Gmsh.y"
 {
   char *c;
   int i;
@@ -562,7 +564,7 @@ typedef union YYSTYPE
   struct TwoChar c2;
 }
 /* Line 1529 of yacc.c.  */
-#line 566 "Gmsh.tab.hpp"
+#line 568 "Gmsh.tab.hpp"
 	YYSTYPE;
 # define yystype YYSTYPE /* obsolescent; will be withdrawn */
 # define YYSTYPE_IS_DECLARED 1

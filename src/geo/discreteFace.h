@@ -109,6 +109,10 @@ public:
   void setParametrization(const std::vector<SPoint2> &uv,
                           const std::vector<SPoint3> &xyz,
                           const std::vector<int> &triangles);
+  // the geometry as a triangulation only, without parametrization (meshed by
+  // the Frontal-Delaunay algorithm on the triangulation, Mesh.Algorithm = 12)
+  void setTriangulation(const std::vector<SPoint3> &xyz,
+                        const std::vector<int> &triangles);
   virtual bool haveParametrization() { return !_param.empty(); }
   // the exact geometry of the surface, if it is analytic (see _exactPoint):
   // its points, derivatives, normals and curvatures are then computed from

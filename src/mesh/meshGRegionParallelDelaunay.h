@@ -626,6 +626,29 @@ void delaunayMeshIn3DParallel(std::vector<MVertex *> &v,
 // mesh the volumes of a group of connected regions with the parallel mesher;
 // returns 0 on success, 2 if the input is not supported (the caller may fall
 // back to another algorithm), 1 on error
-int meshGRegionParallelDelaunay(std::vector<GRegion *> &regions);
+enum class ParallelDelaunayStages {
+  // the boundary recovery, the refinement and the optimization
+  ALL,
+  // the tetrahedralization of the surfaces with their boundary recovered,
+  // neither refined nor optimized, as Mesh.Algorithm3D "Initial mesh only"
+  // makes it
+  RECOVERY,
+  // the boundary recovered as far as the local edge removals go (the
+  // triangles they leave missing are left out: neither the cavities nor the
+  // global recovery are tried), the tetrahedra of the convex hull of the
+  // nodes all in regions[0] (the volumes are not told apart), refined near
+  // the triangles left out only (to the length of their edges, growing by
+  // half the distance away from them), not optimized: space around triangles
+  // that need not bound volumes, to classify
+  PARTIAL_RECOVERY_REFINED,
+  // the boundary recovered as PARTIAL_RECOVERY_REFINED recovers it, the
+  // tetrahedra of the convex hull of the nodes all in regions[0], refined
+  // everywhere to the mesh sizes (as ALL) and optimized: the mesh of the
+  // space around triangles that need not bound volumes, to be classified
+  PARTIAL_RECOVERY_MESHED
+};
+int meshGRegionParallelDelaunay(
+  std::vector<GRegion *> &regions,
+  ParallelDelaunayStages stages = ParallelDelaunayStages::ALL);
 
 #endif

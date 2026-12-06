@@ -66,25 +66,46 @@ public:
     std::vector<int> embeddedCurves;
     DiscreteCADAnalyticMap analytic;
     bool raw = false;
+    // a raw surface that is (part of) one piece: the parts of a piece of
+    // triangles cut where they meet others (see filter "Intersect"),
+    // oriented as it; the piece, if the surfaces of a piece are its colors
+    // (the patches of "Classify"), the same for all of them (-1: the
+    // surface alone)
+    bool piece = false;
+    int pieceId = -1;
     bool classified = false;
     double angle = 0., curveAngle = 0.;
   };
   // a closed shell of surfaces, a negative tag for a surface used reversed,
   // and the surfaces inside it (the volume on their two sides: a surface of
-  // a boolean operation with a surface inside a volume, not splitting it)
+  // a boolean operation with a surface inside a volume, not splitting it); a
+  // raw volume is a mesh without geometry, its tetrahedra (the nodes of the
+  // modeler, positively oriented) bounded by raw surfaces, those of the fluid
+  // (see filter "Fluid domain")
   struct Volume {
     std::vector<int> surfaces;
     std::vector<int> embeddedSurfaces;
+    std::vector<std::array<int, 4> > tetrahedra;
+    bool raw = false;
   };
   // what a step of the import of triangulations did: a few lines, and the
   // things it found or changed, to be shown (points, lines or triangles, by
   // the nodes of the modeler, dim + 1 for each one, with a value for each
-  // one: a piece, a volume, a surface)
+  // one: a piece, a volume, a surface; by points of its own instead if points
+  // is not empty, the nodes their indices in it); for the diagnostics, the
+  // name of the item (the same whatever the numbers in its label), and the
+  // groups of its things to be gone through one by one (a defect, a loop of
+  // free edges, the triangles of two pieces crossing each other...: the
+  // indices of their things), the largest first, what each one is
   struct ReportItem {
     std::string label;
     int dim;
     std::vector<int> nodes;
     std::vector<double> values;
+    std::vector<std::array<double, 3> > points;
+    std::string name;
+    std::vector<std::vector<int> > groups;
+    std::vector<std::string> groupLabels;
   };
   // how the zipping of the cracks by heal goes as its tolerance grows (of
   // all the pieces together: heal keeps its events for the pieces it closes,
@@ -144,6 +165,10 @@ private:
   std::map<int, Surface> _surfaces;
   std::map<int, Volume> _volumes;
   int _maxTag[4];
+  // the box of a flow oriented of the last "Keep the outside" filter (see
+  // flowFrame())
+  bool _hasFlowFrame = false;
+  double _flowAxes[3][3], _flowLo[3], _flowHi[3];
   // entities added since the last synchronize
   bool _changed;
   // the entities copied into the model by the last synchronize
@@ -209,6 +234,9 @@ private:
   bool _detach(const std::vector<std::pair<int, int> > &dimTags, bool all,
                std::set<int> entities[4], std::map<int, int> copyOf[4],
                std::set<int> &nodes);
+  // remove the raw volumes bounded by some of the surfaces (their tetrahedra
+  // stand on their triangles)
+  void _removeRawVolumes(const std::vector<int> &surfaces);
   // remove the curves and vertices that no surface uses
   void _removeUnused();
   std::vector<std::array<int, 3> > _fillEllipse(const Frame &f, double rx,
@@ -253,13 +281,16 @@ private:
                    std::vector<int> &piece);
   // the degenerate triangles and the copies removed, the others oriented as
   // their neighbors across the edges of two triangles, as heal does (see
-  // removeBadTriangles and orientAsNeighbors)
+  // removeBadTriangles and orientAsNeighbors), whether each one was turned
+  // over in turned if not null
   bool _cleanTriangles(std::vector<std::array<int, 3> > &tri,
-                       std::vector<int> &piece);
+                       std::vector<int> &piece,
+                       std::vector<char> *turned = nullptr);
   // the patches of a triangulation (the label of each triangle): the
   // triangles of the same piece connected across edges of two triangles that
-  // are not sharp (see addTriangulation), and the edges between them in
-  // barrier (the sharp ones, and those between two pieces)
+  // are not sharp (see addTriangulation; none if angle is at least pi), and
+  // the edges between them in barrier (the sharp ones, and those between two
+  // pieces)
   void _patches(const std::vector<std::array<int, 3> > &tri,
                 const std::vector<int> &piece, double angle,
                 std::vector<int> &label,
@@ -272,8 +303,11 @@ private:
   // (all of them if not recognize, then classified surfaces) split into
   // pieces that a map can parametrize (the parameters of the triangles of a
   // label in charts, in their order, kept if they are left as one surface),
-  // their topology (see _addTopology), its volumes (see _cells). The volumes
-  // and the surfaces bounding none in outDimTags.
+  // their topology (see _addTopology), its volumes (see _cells; or, if
+  // volumeOf, those given: for each triangle the volume it bounds, from 0, -1
+  // for none, and its side, 1 behind it (the triangle pointing out of it), -1
+  // in front of it, 0 on its two sides (inside it)). The volumes and the
+  // surfaces bounding none in outDimTags.
   bool _build(std::vector<std::array<int, 3> > &tri, std::vector<int> &label,
               const std::set<std::pair<int, int> > &barrier, double angle,
               double curveAngle, double tolerance, bool recognize,
@@ -281,13 +315,25 @@ private:
               Fit *fit = nullptr,
               const std::map<int, std::vector<std::array<std::array<double, 2>,
                                                          3> > > *charts =
-                nullptr);
+                nullptr,
+              const std::vector<std::array<int, 2> > *volumeOf = nullptr);
   // the triangles of the surfaces of a mesh file, each surface a piece (see
-  // importShapes)
+  // importShapes); whether they were written intersected (see
+  // writeTriangulations) in intersected, and then the piece of each surface
+  // (-1 if not written) in pieceIds; the tag of each surface in the file in
+  // fileTags
   bool _readTriangulations(const std::string &fileName,
                            std::vector<double> &coord,
                            std::vector<std::size_t> &triangles,
-                           std::vector<int> &pieces);
+                           std::vector<int> &pieces,
+                           bool *intersected = nullptr,
+                           std::vector<int> *pieceIds = nullptr,
+                           std::vector<int> *fileTags = nullptr);
+  // the defects of triangles (see diagnose), what (import, inspect) saying it
+  // in the messages: their lines of text, and their items
+  void _diagnose(const std::vector<std::array<int, 3> > &tri,
+                 bool intersections, const char *what, std::string &text,
+                 std::vector<ReportItem> &items);
   // the fillets of a volume along the curves of radiusOf (see fillet)
   bool _filletVolume(int volume, const std::map<int, double> &radiusOf,
                      bool removeVolume,
@@ -431,6 +477,14 @@ public:
   // curves (their nodes at the same coordinates merged), in outDimTags
   bool importTriangulations(const std::string &fileName,
                             std::vector<std::pair<int, int> > &outDimTags);
+  // the defects of the triangles of the surfaces surfaceTags (all of them if
+  // empty), all together, as they are now, in report (not one of the reports
+  // of the steps): degenerate, duplicated triangles and needles; free,
+  // non-manifold and misoriented edges, T-junctions; if intersections, the
+  // triangles crossing, touching or overlapping others; the closed and the
+  // open pieces
+  bool diagnose(const std::vector<int> &surfaceTags, bool intersections,
+                Report &report);
   // the raw surfaces surfaceTags (all of them if empty) healed together:
   // their degenerate triangles and their copies removed, their triangles
   // oriented, the open pieces bounding volumes found by the winding number
@@ -439,12 +493,106 @@ public:
   // into the free edges they are on; the tolerance proposed by zipTolerance
   // if it is not positive), the others left as they are
   bool heal(const std::vector<int> &surfaceTags, double tolerance);
+  // the filters of the raw surfaces surfaceTags (all of them if empty), by
+  // name, with their parameters: "Keep the outside": the triangles bounding
+  // the outside of the triangulations within a box (parameters: keep the
+  // faces of the box or not, the surfaces made: 0 one, 1 one for each surface,
+  // 2 one for each piece of the surfaces; then optionally the box, xmin, ymin,
+  // zmin, xmax, ymax, zmax, or the box of a flow: its direction (1, 2, 3
+  // along x, y, z, negative against the axis) and the times their size (the
+  // largest side of their bounding box) their bounding box is made larger
+  // upstream, in the wake and on the sides, or the box of a flow oriented:
+  // the direction of the flow (a vector), the up direction (a vector, made
+  // normal to it), and the times their size (the largest side of their box
+  // along these directions and the third one, flow x up) it is made larger
+  // upstream, in the wake, on the two sides and above and below; by default
+  // their bounding box 10% larger on each side); "Intersect": the triangles
+  // cut where they meet (crossing, touching, overlapping), exactly (see
+  // meshIntersect), those of each raw surface a new raw surface (the
+  // triangles without area as they were); "Clip": the triangles cut by
+  // planes (four parameters each, a, b, c, d: the part where a x + b y + c z
+  // >= d kept, the planes in turn; the nodes made on a plane normal to an
+  // axis exactly on it), the triangles behind them removed, the surfaces left
+  // empty removed (to cut the objects by the ground or a plane of symmetry
+  // of the box of "Fluid domain"); "Fluid domain": the surfaces
+  // bounding the fluid of a flow around them in a box (the parameters of its
+  // box as those of the box of a flow oriented above, then the sheets kept
+  // or not, the size of the octree cells closing the holes, the winding
+  // number above which space is inside, the method: 0 a tetrahedralization
+  // of the box, its tetrahedra in the fluid kept as a raw volume bounded by
+  // these surfaces, 1 the arrangement of the triangles with an octree; see
+  // meshFluid; then, for the method 0, the fluid meshed or not: 1 its
+  // tetrahedra refined everywhere to the mesh sizes and optimized (the mesh
+  // of the fluid), 0 refined near the triangles left out only; the size of
+  // the mesh of the faces of the box when the fluid is meshed, a twentieth of
+  // its largest side by default, the mesh sizes where they are smaller; then
+  // the ground or not (1, 0) and its level along up, the box below it left
+  // out, and the plane of symmetry or not (1, 0) and its place along the
+  // third axis (flow x up), the box behind it left out: the faces of the box
+  // there cut the objects, which "Clip" cuts there first; their cuts are
+  // edges of the meshes of these faces, closed by them in the winding
+  // number, and nothing is seen through them). The raw volumes bounded by the
+  // surfaces filtered are removed.
+  // For "Keep the outside": the
+  // outside is the space inside the box outside all the triangulations
+  // (their pieces, open or closed, crossing or touching each other, cut where
+  // they cross: see meshExterior; the cells thinner than
+  // Geometry.ToleranceBoolean part of their neighbors), its triangles made new
+  // raw surfaces (pointing into it) replacing them, in outDimTags
+  bool filter(const std::vector<int> &surfaceTags, const std::string &name,
+              const std::vector<double> &parameters,
+              std::vector<std::pair<int, int> > &outDimTags);
+  // the raw surfaces surfaceTags (all of them if empty) written in a mesh file
+  // (by its extension: .msh written binary, .stl), one discrete surface each,
+  // of the same tag: read again by importTriangulations without computing
+  // anything (the triangles as they are); marked intersected if they are (cut
+  // where they meet: see filter "Intersect"), so that importTriangulations
+  // does not look for their crossings again (in a .msh: a physical group of
+  // all of them, named "Discrete CAD: intersected")
+  bool writeTriangulations(const std::string &fileName,
+                           const std::vector<int> &surfaceTags = {},
+                           bool intersected = false);
+  // the gaps between the parts of the raw surfaces surfaceTags (all of them
+  // if empty): the distances from the nodes of their free edges to the
+  // nearest free edge not touching them, the number of nodes by half decade
+  // b (from 10^(b/2) to 10^((b+1)/2)), as zipTolerance gives them; false if
+  // there is no free edge
+  bool gaps(const std::vector<int> &surfaceTags,
+            std::map<int, int> &histogram);
+  // how the triangles of the raw surfaces surfaceTags (all of them if empty)
+  // are seen from far away, as "Fluid domain" takes them (see visibleSides,
+  // then seenTriangles): each one (its nodes) and its kind, 'f' seen (kept
+  // as it is), 't' seen from its back only (kept, turned over), 's' seen
+  // from both sides (a sheet), 'h' neither (hidden inside or behind the
+  // others)
+  bool seenFromOutside(const std::vector<int> &surfaceTags,
+                       std::vector<std::array<int, 3> > &triangles,
+                       std::vector<char> &kind);
+  // the principal box of the raw surfaces surfaceTags (all of them if
+  // empty): its axes (the rows of axes, orthonormal and right-handed), those
+  // of the covariance of their triangles weighted by their areas, by
+  // decreasing extent, each one made a coordinate axis when it is within 2
+  // degrees of one, or the coordinate axes if their box is not larger, and
+  // the extents of their nodes along them; their number of triangles in
+  // triangles if not null; false without triangles
+  bool principalBox(const std::vector<int> &surfaceTags, double axes[3][3],
+                    double lo[3], double hi[3],
+                    std::size_t *triangles = nullptr) const;
+  // the box of a flow oriented of the last "Keep the outside" filter, if it
+  // had one: its axes (flow, up, flow x up) and the extents of the
+  // triangulations along them (before the box was made larger)
+  bool flowFrame(double axes[3][3], double lo[3], double hi[3]) const;
   // the raw surfaces surfaceTags (all of them if empty) replaced by their
   // faces, split where the normals turn by more than angle (each raw surface
-  // a piece, see _patches), their curves (split where they turn by more than
-  // curveAngle) and the volumes they bound, the faces parametrized as they
-  // are (classified surfaces, see recognize). The volumes and the surfaces
-  // bounding none in outDimTags
+  // a piece, see _patches; not split if angle is at least pi: the surfaces
+  // made are those given, their colors), their curves (split where they
+  // turn by more than curveAngle) and the volumes they bound, the faces
+  // parametrized as they are (classified surfaces, see recognize). The raw
+  // volumes bounded by them only (as the fluid of filter "Fluid domain")
+  // made volumes bounded by the surfaces made from theirs, on the same side
+  // (their tetrahedra dropped), the volumes then those only; the other raw
+  // volumes they bound removed. The volumes and the surfaces bounding none in
+  // outDimTags
   bool classify(const std::vector<int> &surfaceTags, double angle,
                 double curveAngle,
                 std::vector<std::pair<int, int> > &outDimTags);

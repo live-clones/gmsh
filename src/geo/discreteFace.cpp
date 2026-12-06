@@ -400,7 +400,13 @@ bool discreteFace::containsParam(const SPoint2 &pt)
 
 SBoundingBox3d discreteFace::bounds(bool fast)
 {
-  if(_param.empty()) return GFace::bounds(fast);
+  if(_param.empty()) {
+    // (the triangulation alone, see setTriangulation)
+    if(stl_vertices_xyz.empty()) return GFace::bounds(fast);
+    SBoundingBox3d bb;
+    for(auto &p : stl_vertices_xyz) bb += p;
+    return bb;
+  }
   return _param.bbox;
 }
 
@@ -709,6 +715,18 @@ void discreteFace::setParametrization(const std::vector<SPoint2> &uv,
   _createGeometryFromSTL(false);
 }
 
+void discreteFace::setTriangulation(const std::vector<SPoint3> &xyz,
+                                    const std::vector<int> &triangles)
+{
+  stl_vertices_uv.clear();
+  stl_vertices_xyz = xyz;
+  stl_triangles = triangles;
+  stl_curvatures.clear();
+  stl_from_mesh = false;
+  _param.clear();
+  _computeSTLNormals();
+}
+
 void discreteFace::_computeSTLNormals()
 {
   stl_normals.clear();
@@ -806,7 +824,9 @@ void discreteFace::_createGeometryFromSTL(bool planar)
 
 void discreteFace::mesh(bool verbose)
 {
-  if(_param.empty()) return;
+  // (a mesh without geometry is kept as it is; a triangulation without
+  // parametrization, see setTriangulation, is meshed)
+  if(_param.empty() && stl_triangles.empty()) return;
   GFace::mesh(verbose);
 }
 

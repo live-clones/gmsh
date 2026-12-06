@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <set>
 #include <numeric>
 #include <unordered_map>
 #include <unordered_set>
@@ -325,6 +326,57 @@ namespace {
                  std::vector<std::array<int, 2> > &sides,
                  std::size_t &merged);
 
+    // the triangles bounding the outside of the inputs labeled 0 inside the
+    // closed inputs labeled 1 (see meshExterior)
+    bool exterior(double thickness, std::vector<double> &oxyz,
+                  std::vector<int> &otri, std::vector<int> &birth,
+                  std::vector<char> &twoSided, std::vector<int> &vertexOf,
+                  std::size_t &cells, std::size_t &merged, double &volume);
+
+    // the triangles of the arrangement, each in its input triangle (see
+    // meshIntersect)
+    void faces(std::vector<double> &oxyz, std::vector<int> &otri,
+               std::vector<int> &birth, std::vector<int> &vertexOf) const
+    {
+      oxyz.resize(3 * _points.size());
+      for(std::size_t p = 0; p < _points.size(); p++)
+        for(int k = 0; k < 3; k++) oxyz[3 * p + k] = _points[p].x[k];
+      otri.clear();
+      birth.clear();
+      for(const Face &f : _faces) {
+        otri.insert(otri.end(), {f.v[0], f.v[1], f.v[2]});
+        birth.push_back(_birth[f.t]);
+      }
+      vertexOf = _vertexOf;
+    }
+
+    // the triangles bounding the fluid around the inputs labeled 0 in the
+    // box labeled 1 (see meshFluid)
+    bool fluid(double thickness, double inside, const WindingAt &windingAt,
+               std::vector<double> &oxyz, std::vector<int> &otri,
+               std::vector<int> &birth, std::vector<char> &kind,
+               std::vector<int> &vertexOf, std::vector<int> &pieces,
+               std::size_t &ncells,
+               std::size_t &nfluid, std::size_t &pockets, std::size_t &merged,
+               double &volume);
+
+    // the pairs of triangles meeting (see meshIntersections)
+    bool intersections(const std::vector<double> &xyz,
+                       const std::vector<int> &tri,
+                       std::vector<MeshIntersection> &out)
+    {
+      _setup(xyz, tri, std::vector<int>(tri.size() / 3, 0));
+      _found = &out;
+      if(error.empty()) _intersectAll();
+      _found = nullptr;
+      for(MeshIntersection &m : out) {
+        m.t = _birth[m.t];
+        m.u = _birth[m.u];
+        if(m.t > m.u) std::swap(m.t, m.u);
+      }
+      return error.empty();
+    }
+
   private:
     enum { VERTEX, LPI3, LPI2, TPI, BARY };
     // a point: an input vertex d[0], the point of the line through the input
@@ -381,6 +433,32 @@ namespace {
     BoxTree _tree;
     // the triangles of the arrangement
     std::vector<Face> _faces;
+    // the pairs of triangles meeting, when they are asked for
+    std::vector<MeshIntersection> *_found = nullptr;
+    // the input vertex each one is (those at the same place one)
+    std::vector<int> _vertexOf;
+    // the triangles of the arrangement at the same place: one, its vertices,
+    // the triangle it is in, one of another label at the same place (-1 if
+    // none), the inputs in its multiplicity
+    struct Unique {
+      int v[3], t, other;
+      Winding m;
+    };
+    // the cells of space between the triangles: the unique triangles, the one
+    // of each triangle, whether it is turned over relative to it; the cell of
+    // each side of the unique triangles (2 u behind, 2 u + 1 in front), the
+    // sides of each cell (cells from start[c] to start[c + 1]); the triangles
+    // of the arrangement in each input triangle (from facesStart[t] to
+    // facesStart[t + 1] in facesOf)
+    struct Cells {
+      std::vector<Unique> unique;
+      std::vector<int> uniqueOf;
+      std::vector<char> turnedOf;
+      std::vector<int> cellOf, cells, start, facesStart, facesOf;
+    };
+    bool _cells(Cells &C);
+    void _thin(double thickness, Cells &C, std::vector<int> &into,
+               std::size_t &merged);
 
     const double *X(int v) const { return &_x[3 * v]; }
 
@@ -663,7 +741,8 @@ namespace {
         return false;
       };
       std::sort(order.begin(), order.end(), less);
-      std::vector<int> id(n, -1);
+      std::vector<int> &id = _vertexOf;
+      id.assign(n, -1);
       for(int i = 0; i < n; i++) {
         const int v = order[i];
         if(i && !less(order[i - 1], v))
@@ -975,6 +1054,47 @@ namespace {
       return !separated(t, u) && !separated(u, t);
     }
 
+    // the pair of triangles t and u meeting at the points p[0..n-1] (when the
+    // pairs are asked for): if they meet elsewhere than at the vertices they
+    // share, from the two points farthest apart
+    void _meet(int t, int u, int kind, const int *p, int n)
+    {
+      if(!_found) return;
+      const int *a = &_tri[3 * t], *b = &_tri[3 * u];
+      auto shared = [&](int w) {
+        return w < _nv && (w == a[0] || w == a[1] || w == a[2]) &&
+               (w == b[0] || w == b[1] || w == b[2]);
+      };
+      bool elsewhere = kind == MeshIntersection::OVERLAPPING;
+      for(int i = 0; i < n && !elsewhere; i++)
+        if(!shared(p[i])) elsewhere = true;
+      if(!elsewhere) return;
+      MeshIntersection m;
+      m.t = t;
+      m.u = u;
+      m.kind = kind;
+      int i0 = 0, i1 = 0;
+      double best = -1.;
+      for(int i = 0; i < n; i++)
+        for(int j = i + 1; j < n; j++) {
+          double d = 0.;
+          for(int k = 0; k < 3; k++) {
+            const double x = _points[p[i]].x[k] - _points[p[j]].x[k];
+            d += x * x;
+          }
+          if(d > best) {
+            best = d;
+            i0 = i;
+            i1 = j;
+          }
+        }
+      for(int k = 0; k < 3; k++) {
+        m.a[k] = n ? _points[p[i0]].x[k] : 0.;
+        m.b[k] = n ? _points[p[i1]].x[k] : 0.;
+      }
+      _found->push_back(m);
+    }
+
     void _pair(int t, int u)
     {
       const int *a = &_tri[3 * t], *b = &_tri[3 * u];
@@ -1008,6 +1128,7 @@ namespace {
           _intersectCoplanar(_triEdges[3 * t + i], u, out);
           _intersectCoplanar(_triEdges[3 * u + i], t, out);
         }
+        _meet(t, u, MeshIntersection::OVERLAPPING, out, 0);
         return;
       }
       int da[3], db[3];
@@ -1023,12 +1144,20 @@ namespace {
         return;
       if(!da[0] && !da[1] && !da[2]) {
         // in the same plane: the points on the edges of each one
-        int out[2];
+        int points[12], n = 0;
         for(int i = 0; i < 3; i++) {
-          _intersectCoplanar(_triEdges[3 * t + i], u, out);
-          _intersectCoplanar(_triEdges[3 * u + i], t, out);
+          n += _intersectCoplanar(_triEdges[3 * t + i], u, points + n);
+          n += _intersectCoplanar(_triEdges[3 * u + i], t, points + n);
         }
-        if(_overlap(t, u)) _unite(t, u);
+        if(_overlap(t, u)) {
+          _unite(t, u);
+          _meet(t, u, MeshIntersection::OVERLAPPING, points, 0);
+        }
+        else if(_found) {
+          std::sort(points, points + n);
+          n = (int)(std::unique(points, points + n) - points);
+          _meet(t, u, MeshIntersection::TOUCHING, points, n);
+        }
         return;
       }
       int points[12], n = 0;
@@ -1045,6 +1174,18 @@ namespace {
       if(n == 2) {
         _segments[t].push_back({points[0], points[1], u});
         _segments[u].push_back({points[0], points[1], t});
+      }
+      if(_found && n) {
+        // (crossing: each one strictly on both sides of the plane of the
+        // other one, along a segment)
+        auto across = [](const int *s) {
+          return (s[0] > 0 || s[1] > 0 || s[2] > 0) &&
+                 (s[0] < 0 || s[1] < 0 || s[2] < 0);
+        };
+        _meet(t, u,
+              n == 2 && across(da) && across(db) ? MeshIntersection::CROSSING :
+                                                   MeshIntersection::TOUCHING,
+              points, n);
       }
     }
 
@@ -1835,6 +1976,40 @@ namespace {
     // the winding numbers of the inputs at the point p, by the triangles
     // crossed by the ray from p along -k (p moved by (0, e, e^2) on the axes
     // k + 1, k + 2 when it hits edges)
+    // the triangles crossed by the ray from p along -k, counted (as _ray
+    // does) by the key of each input triangle
+    void _crossings(int p, int k, const std::vector<int> &key,
+                    std::map<int, int> &count) const
+    {
+      const int i = (k + 1) % 3, j = (k + 2) % 3;
+      const Point &P = _points[p];
+      std::array<double, 6> box;
+      box[k] = -1e300;
+      box[3 + k] = P.x[k] + P.e[k];
+      box[i] = P.x[i] - P.e[i];
+      box[3 + i] = P.x[i] + P.e[i];
+      box[j] = P.x[j] - P.e[j];
+      box[3 + j] = P.x[j] + P.e[j];
+      count.clear();
+      _tree.query(box, [&](int u) {
+        const int *v = &_tri[3 * u];
+        const int o = orient2d(X(v[0]), X(v[1]), X(v[2]), k);
+        if(!o) return;
+        const int s = _side(u, p);
+        if(-s * o <= 0) return;
+        for(int l = 0; l < 3; l++) {
+          const int a = v[l], b = v[(l + 1) % 3];
+          int ol = _orient2d(a, b, p, k);
+          if(!ol) {
+            ol = sign(X(a)[j] - X(b)[j]);
+            if(!ol) ol = sign(X(b)[i] - X(a)[i]);
+          }
+          if(ol != o) return;
+        }
+        count[key[u]] -= o;
+      });
+    }
+
     Winding _ray(int p, int k) const
     {
       const int i = (k + 1) % 3, j = (k + 2) % 3;
@@ -1871,13 +2046,14 @@ namespace {
     }
   };
 
-  bool Arrangement::winding(double thickness, std::vector<double> &oxyz,
-                            std::vector<int> &otri, std::vector<int> &birth,
-                            std::vector<std::vector<int> > &sets,
-                            std::vector<std::array<int, 2> > &sides,
-                            std::size_t &merged)
+  // the cells of space between the triangles of the arrangement (see Cells)
+  bool Arrangement::_cells(Cells &C)
   {
-    merged = 0;
+    std::vector<Unique> &unique = C.unique;
+    std::vector<int> &uniqueOf = C.uniqueOf;
+    std::vector<char> &turnedOf = C.turnedOf;
+    std::vector<int> &cellOf = C.cellOf, &cells = C.cells, &start = C.start,
+                     &facesStart = C.facesStart, &facesOf = C.facesOf;
     // the triangles at the same place: one, the inputs in its multiplicity
     // (as oriented as the first one, or turned over)
     const int nf = (int)_faces.size();
@@ -1889,13 +2065,9 @@ namespace {
       keys[f] = {v[0], v[1], v[2], f};
     }
     std::sort(keys.begin(), keys.end());
-    struct Unique {
-      int v[3], t;
-      Winding m;
-    };
-    std::vector<Unique> unique;
-    std::vector<int> uniqueOf(nf);
-    std::vector<char> turnedOf(nf);
+    unique.clear();
+    uniqueOf.assign(nf, 0);
+    turnedOf.assign(nf, 0);
     for(int i = 0; i < nf;) {
       int j = i;
       while(j < nf && keys[j][0] == keys[i][0] && keys[j][1] == keys[i][1] &&
@@ -1905,9 +2077,11 @@ namespace {
       Unique U;
       for(int l = 0; l < 3; l++) U.v[l] = r.v[l];
       U.t = r.t;
+      U.other = -1;
       std::map<int, int> m;
       for(int l = i; l < j; l++) {
         const Face &f = _faces[keys[l][3]];
+        if(U.other < 0 && _label[f.t] != _label[r.t]) U.other = f.t;
         int o = 0;
         while(f.v[o] != r.v[0]) o++;
         const bool turned = f.v[(o + 1) % 3] != r.v[1];
@@ -2092,8 +2266,9 @@ namespace {
       i = j;
     }
     // the cells (classes of sides), the sides in them
-    std::vector<int> cellOf(2 * nu), cells;
-    std::vector<int> start;
+    cellOf.assign(2 * nu, 0);
+    cells.clear();
+    start.clear();
     {
       std::unordered_map<int, int> index;
       for(int x = 0; x < 2 * nu; x++) {
@@ -2109,15 +2284,106 @@ namespace {
       std::vector<int> fill(start.begin(), start.end() - 1);
       for(int x = 0; x < 2 * nu; x++) cells[fill[cellOf[x]]++] = x;
     }
-    const int nc = (int)start.size() - 1;
     // the triangles of the arrangement in each input triangle
-    std::vector<int> facesStart(_nt + 1, 0), facesOf(nf);
+    facesStart.assign(_nt + 1, 0);
+    facesOf.assign(nf, 0);
     for(int f = 0; f < nf; f++) facesStart[_faces[f].t + 1]++;
     for(int t = 0; t < _nt; t++) facesStart[t + 1] += facesStart[t];
     {
       std::vector<int> fill(facesStart.begin(), facesStart.end() - 1);
       for(int f = 0; f < nf; f++) facesOf[fill[_faces[f].t]++] = f;
     }
+    return true;
+  }
+
+  // the thin cells, each one in the cell into it is part of (see winding)
+  void Arrangement::_thin(double thickness, Cells &C, std::vector<int> &into,
+                          std::size_t &merged)
+  {
+    std::vector<Unique> &unique = C.unique;
+    std::vector<int> &cellOf = C.cellOf, &cells = C.cells, &start = C.start;
+    const int nu = (int)unique.size(), nc = (int)start.size() - 1;
+    // the thin cells: their volume and area (from the triangles around them,
+    // relative to one of their points), those of their neighbors; each one
+    // (by increasing volume) in the neighbor it shares most of its area with
+    into.resize(nc);
+    std::iota(into.begin(), into.end(), 0);
+    auto finalCell = [&](int c) {
+      while(into[c] != c) c = into[c] = into[into[c]];
+      return c;
+    };
+    if(thickness > 0.) {
+      std::vector<int> origin(nc, -1);
+      std::vector<double> volume(nc, 0.), area(nc, 0.), faceArea(nu, 0.);
+      auto X3 = [&](int p) { return _points[p].x; };
+      for(int u = 0; u < nu; u++) {
+        const double *a = X3(unique[u].v[0]), *b = X3(unique[u].v[1]),
+                     *c = X3(unique[u].v[2]);
+        double e1[3], e2[3];
+        for(int k = 0; k < 3; k++) {
+          e1[k] = b[k] - a[k];
+          e2[k] = c[k] - a[k];
+        }
+        const double n[3] = {e1[1] * e2[2] - e1[2] * e2[1],
+                             e1[2] * e2[0] - e1[0] * e2[2],
+                             e1[0] * e2[1] - e1[1] * e2[0]};
+        faceArea[u] = 0.5 * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        for(int side = 0; side < 2; side++) {
+          const int cell = cellOf[2 * u + side];
+          if(cell == cellOf[2 * u + 1 - side]) continue;
+          if(origin[cell] < 0) origin[cell] = unique[u].v[0];
+          const double *o = X3(origin[cell]);
+          double p[3][3];
+          for(int k = 0; k < 3; k++) {
+            p[0][k] = a[k] - o[k];
+            p[1][k] = b[k] - o[k];
+            p[2][k] = c[k] - o[k];
+          }
+          // (the triangle points out of the cell behind it)
+          const double det = p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) -
+                             p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) +
+                             p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
+          volume[cell] += (side ? -det : det) / 6.;
+          area[cell] += faceArea[u];
+        }
+      }
+      std::vector<int> thin;
+      for(int c = 0; c < nc; c++)
+        if(volume[c] > 0. && 2. * volume[c] < thickness * area[c])
+          thin.push_back(c);
+      std::sort(thin.begin(), thin.end(),
+                [&](int a, int b) { return volume[a] < volume[b]; });
+      for(int c : thin) {
+        std::map<int, double> shared;
+        for(int l = start[c]; l < start[c + 1]; l++) {
+          const int x = cells[l], d = finalCell(cellOf[x ^ 1]);
+          if(d != c) shared[d] += faceArea[x / 2];
+        }
+        int target = -1;
+        for(auto &d : shared)
+          if(target < 0 || d.second > shared[target]) target = d.first;
+        if(target < 0) continue;
+        into[c] = target;
+        merged++;
+      }
+    }
+  }
+
+  bool Arrangement::winding(double thickness, std::vector<double> &oxyz,
+                            std::vector<int> &otri, std::vector<int> &birth,
+                            std::vector<std::vector<int> > &sets,
+                            std::vector<std::array<int, 2> > &sides,
+                            std::size_t &merged)
+  {
+    merged = 0;
+    Cells C;
+    if(!_cells(C)) return false;
+    std::vector<Unique> &unique = C.unique;
+    std::vector<int> &uniqueOf = C.uniqueOf;
+    std::vector<char> &turnedOf = C.turnedOf;
+    std::vector<int> &cellOf = C.cellOf, &cells = C.cells, &start = C.start,
+                     &facesStart = C.facesStart, &facesOf = C.facesOf;
+    const int nu = (int)unique.size(), nc = (int)start.size() - 1;
     // the winding numbers in each cell: in one of each set of cells next to
     // each other by a ray from a point inside a triangle, the others across
     // the triangles
@@ -2193,70 +2459,12 @@ namespace {
         }
       }
     }
-    // the thin cells: their volume and area (from the triangles around them,
-    // relative to one of their points), those of their neighbors; each one
-    // (by increasing volume) in the neighbor it shares most of its area with
-    std::vector<int> into(nc);
-    std::iota(into.begin(), into.end(), 0);
+    std::vector<int> into;
+    _thin(thickness, C, into, merged);
     auto finalCell = [&](int c) {
       while(into[c] != c) c = into[c] = into[into[c]];
       return c;
     };
-    if(thickness > 0.) {
-      std::vector<int> origin(nc, -1);
-      std::vector<double> volume(nc, 0.), area(nc, 0.), faceArea(nu, 0.);
-      auto X3 = [&](int p) { return _points[p].x; };
-      for(int u = 0; u < nu; u++) {
-        const double *a = X3(unique[u].v[0]), *b = X3(unique[u].v[1]),
-                     *c = X3(unique[u].v[2]);
-        double e1[3], e2[3];
-        for(int k = 0; k < 3; k++) {
-          e1[k] = b[k] - a[k];
-          e2[k] = c[k] - a[k];
-        }
-        const double n[3] = {e1[1] * e2[2] - e1[2] * e2[1],
-                             e1[2] * e2[0] - e1[0] * e2[2],
-                             e1[0] * e2[1] - e1[1] * e2[0]};
-        faceArea[u] = 0.5 * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-        for(int side = 0; side < 2; side++) {
-          const int cell = cellOf[2 * u + side];
-          if(cell == cellOf[2 * u + 1 - side]) continue;
-          if(origin[cell] < 0) origin[cell] = unique[u].v[0];
-          const double *o = X3(origin[cell]);
-          double p[3][3];
-          for(int k = 0; k < 3; k++) {
-            p[0][k] = a[k] - o[k];
-            p[1][k] = b[k] - o[k];
-            p[2][k] = c[k] - o[k];
-          }
-          // (the triangle points out of the cell behind it)
-          const double det = p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) -
-                             p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) +
-                             p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0]);
-          volume[cell] += (side ? -det : det) / 6.;
-          area[cell] += faceArea[u];
-        }
-      }
-      std::vector<int> thin;
-      for(int c = 0; c < nc; c++)
-        if(volume[c] > 0. && 2. * volume[c] < thickness * area[c])
-          thin.push_back(c);
-      std::sort(thin.begin(), thin.end(),
-                [&](int a, int b) { return volume[a] < volume[b]; });
-      for(int c : thin) {
-        std::map<int, double> shared;
-        for(int l = start[c]; l < start[c + 1]; l++) {
-          const int x = cells[l], d = finalCell(cellOf[x ^ 1]);
-          if(d != c) shared[d] += faceArea[x / 2];
-        }
-        int target = -1;
-        for(auto &d : shared)
-          if(target < 0 || d.second > shared[target]) target = d.first;
-        if(target < 0) continue;
-        into[c] = target;
-        merged++;
-      }
-    }
     // the inputs inside the cells on both sides of the triangles
     sets.assign(1, std::vector<int>());
     std::map<std::vector<int>, int> setIndex;
@@ -2286,6 +2494,491 @@ namespace {
     return true;
   }
 
+  bool Arrangement::exterior(double thickness, std::vector<double> &oxyz,
+                             std::vector<int> &otri, std::vector<int> &birth,
+                             std::vector<char> &twoSided,
+                             std::vector<int> &vertexOf, std::size_t &ncells,
+                             std::size_t &merged, double &volume)
+  {
+    merged = 0;
+    volume = 0.;
+    Cells C;
+    if(!_cells(C)) return false;
+    std::vector<Unique> &unique = C.unique;
+    std::vector<int> &cellOf = C.cellOf;
+    const int nu = (int)unique.size(), nc = (int)C.start.size() - 1;
+    ncells = nc;
+    std::vector<int> into;
+    _thin(thickness, C, into, merged);
+    auto finalCell = [&](int c) {
+      while(into[c] != c) c = into[c] = into[into[c]];
+      return c;
+    };
+    auto area = [&](int u) {
+      const double *a = _points[unique[u].v[0]].x, *b = _points[unique[u].v[1]].x,
+                   *c = _points[unique[u].v[2]].x;
+      const double e1[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const double e2[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      const double n[3] = {e1[1] * e2[2] - e1[2] * e2[1],
+                           e1[2] * e2[0] - e1[0] * e2[2],
+                           e1[0] * e2[1] - e1[1] * e2[0]};
+      return 0.5 * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    };
+    // the components of the arrangement (its triangles connected by their
+    // edges), each one with its own cells
+    std::vector<int> comp(nu);
+    std::iota(comp.begin(), comp.end(), 0);
+    auto root = [&](int x) {
+      while(comp[x] != x) x = comp[x] = comp[comp[x]];
+      return x;
+    };
+    {
+      std::vector<std::array<int, 3> > edges;
+      edges.reserve(3 * nu);
+      for(int u = 0; u < nu; u++)
+        for(int l = 0; l < 3; l++) {
+          const int a = unique[u].v[l], b = unique[u].v[(l + 1) % 3];
+          edges.push_back({std::min(a, b), std::max(a, b), u});
+        }
+      std::sort(edges.begin(), edges.end());
+      for(std::size_t e = 1; e < edges.size(); e++)
+        if(edges[e][0] == edges[e - 1][0] && edges[e][1] == edges[e - 1][1]) {
+          const int x = root(edges[e][2]), y = root(edges[e - 1][2]);
+          if(x != y) comp[std::max(x, y)] = std::min(x, y);
+        }
+      for(int u = 0; u < nu; u++) comp[u] = root(u);
+    }
+    std::vector<int> compOfCell(nc, -1);
+    for(int x = 0; x < 2 * nu; x++) compOfCell[cellOf[x]] = comp[x / 2];
+    // (the volume of each cell, from its sides: negative for the cell of a
+    // component around it)
+    std::vector<double> cellVolume(nc, 0.);
+    for(int u = 0; u < nu; u++) {
+      const double *a = _points[unique[u].v[0]].x,
+                   *b = _points[unique[u].v[1]].x,
+                   *c = _points[unique[u].v[2]].x;
+      const double det = a[0] * (b[1] * c[2] - b[2] * c[1]) +
+                         a[1] * (b[2] * c[0] - b[0] * c[2]) +
+                         a[2] * (b[0] * c[1] - b[1] * c[0]);
+      // (the triangle points out of the cell behind it)
+      cellVolume[cellOf[2 * u]] += det / 6.;
+      cellVolume[cellOf[2 * u + 1]] -= det / 6.;
+    }
+    // the outside: in the component of the closed inputs labeled 1, the cell
+    // touching their inside (oriented outwards: behind them, as many times as
+    // they are there) on the largest area
+    std::map<int, double> contact;
+    std::set<int> outerComps;
+    for(int u = 0; u < nu; u++)
+      for(auto &l : unique[u].m) {
+        if(l.first != 1 || !l.second) continue;
+        contact[finalCell(cellOf[2 * u + (l.second > 0 ? 0 : 1)])] += area(u);
+        outerComps.insert(comp[u]);
+      }
+    int outside = -1;
+    for(auto &c : contact)
+      if(outside < 0 || c.second > contact[outside]) outside = c.first;
+    if(outside < 0) {
+      error = "no closed input around the others";
+      return false;
+    }
+    std::vector<char> air(nc, 0);
+    for(int c = 0; c < nc; c++)
+      if(finalCell(c) == outside) air[c] = 1;
+    // the other components in it: inside the inputs labeled 1 and outside the
+    // other components, by rays from a point of each one along the three axes
+    // (exact crossings, two out of three), their cell around them then part
+    // of the outside
+    {
+      // (the key of each input triangle: its component, -2 for those labeled
+      // 1)
+      std::vector<int> key(_nt, -1);
+      for(int t = 0; t < _nt; t++)
+        if(C.facesStart[t] < C.facesStart[t + 1])
+          key[t] =
+            _label[t] == 1 ? -2 : comp[C.uniqueOf[C.facesOf[C.facesStart[t]]]];
+      // (the cell around each component: that of smallest volume; a triangle
+      // of each one)
+      std::map<int, int> around, first;
+      for(int c = 0; c < nc; c++) {
+        auto it = around.find(compOfCell[c]);
+        if(it == around.end() || cellVolume[c] < cellVolume[it->second])
+          around[compOfCell[c]] = c;
+      }
+      for(int u = 0; u < nu; u++) first.insert({comp[u], u});
+      const int weights[][3] = {{1, 1, 1}, {1, 1, 2}, {1, 2, 1}, {2, 1, 1},
+                                {1, 2, 3}, {3, 2, 1}, {2, 3, 1}, {1, 3, 2},
+                                {3, 1, 2}, {2, 1, 3}, {1, 1, 5}, {1, 5, 1},
+                                {5, 1, 1}, {2, 3, 7}, {7, 3, 2}, {3, 7, 2}};
+      std::set<int> outer;
+      outer.insert(outside);
+      for(auto &a : around) {
+        const int K = a.first;
+        if(outerComps.count(K)) continue;
+        const int t = unique[first[K]].t, k0 = _axis[t], o = _orientation[t];
+        int votes = 0;
+        bool found = false;
+        for(auto &wt : weights) {
+          Point P;
+          P.type = BARY;
+          P.d[0] = t;
+          P.d[1] = wt[0];
+          P.d[2] = wt[1];
+          P.d[3] = wt[2];
+          P.d[4] = 0;
+          std::array<Expansion, 4> h;
+          if(!_round(P, h)) continue;
+          const int p = (int)_points.size();
+          _points.push_back(P);
+          _exact[p] = h;
+          for(int l = C.facesStart[t]; l < C.facesStart[t + 1] && !found;
+              l++) {
+            const Face &f = _faces[C.facesOf[l]];
+            bool inside = true;
+            for(int i = 0; i < 3 && inside; i++)
+              if(o * _orient2d(f.v[i], f.v[(i + 1) % 3], p, k0) <= 0)
+                inside = false;
+            if(inside) found = true;
+          }
+          if(found)
+            for(int k = 0; k < 3; k++) {
+              std::map<int, int> count;
+              _crossings(p, k, key, count);
+              bool inBox = false, alone = true;
+              for(auto &c : count) {
+                if(!c.second) continue;
+                if(c.first == -2)
+                  inBox = true;
+                else if(c.first != K)
+                  alone = false;
+              }
+              if(inBox && alone) votes++;
+            }
+          _exact.erase(p);
+          _points.pop_back();
+          if(found) break;
+        }
+        if(!found) {
+          error = "could not find a point inside a triangle";
+          return false;
+        }
+        if(votes >= 2) outer.insert(finalCell(a.second));
+      }
+      for(int c = 0; c < nc; c++)
+        if(outer.count(finalCell(c))) air[c] = 1;
+    }
+    // its triangles, pointing into it (a triangle of an input labeled 0 if
+    // there is one at the same place)
+    oxyz.resize(3 * _points.size());
+    for(std::size_t p = 0; p < _points.size(); p++)
+      for(int k = 0; k < 3; k++) oxyz[3 * p + k] = _points[p].x[k];
+    otri.clear();
+    birth.clear();
+    twoSided.clear();
+    for(int u = 0; u < nu; u++) {
+      const bool behind = air[cellOf[2 * u]], front = air[cellOf[2 * u + 1]];
+      if(!behind && !front) continue;
+      twoSided.push_back(behind && front);
+      const int *v = unique[u].v;
+      if(front) {
+        otri.push_back(v[0]);
+        otri.push_back(v[1]);
+        otri.push_back(v[2]);
+      }
+      else {
+        otri.push_back(v[0]);
+        otri.push_back(v[2]);
+        otri.push_back(v[1]);
+      }
+      const int t = _label[unique[u].t] == 1 && unique[u].other >= 0 ?
+                      unique[u].other :
+                      unique[u].t;
+      birth.push_back(_birth[t]);
+      if(twoSided.back()) continue;
+      // (the volume of the outside: its triangles point into it)
+      const double *a = &oxyz[3 * otri[otri.size() - 3]],
+                   *b = &oxyz[3 * otri[otri.size() - 2]],
+                   *c = &oxyz[3 * otri[otri.size() - 1]];
+      volume -= (a[0] * (b[1] * c[2] - b[2] * c[1]) +
+                 a[1] * (b[2] * c[0] - b[0] * c[2]) +
+                 a[2] * (b[0] * c[1] - b[1] * c[0])) /
+                6.;
+    }
+    vertexOf = _vertexOf;
+    return true;
+  }
+
+  bool Arrangement::fluid(double thickness, double inside,
+                          const WindingAt &windingAt,
+                          std::vector<double> &oxyz, std::vector<int> &otri,
+                          std::vector<int> &birth, std::vector<char> &kind,
+                          std::vector<int> &vertexOf, std::vector<int> &pieces,
+                          std::size_t &ncells,
+                          std::size_t &nfluid, std::size_t &pockets,
+                          std::size_t &merged, double &volume)
+  {
+    merged = 0;
+    nfluid = pockets = 0;
+    volume = 0.;
+    Cells C;
+    if(!_cells(C)) return false;
+    std::vector<Unique> &unique = C.unique;
+    std::vector<int> &cellOf = C.cellOf;
+    const int nu = (int)unique.size(), nc = (int)C.start.size() - 1;
+    ncells = nc;
+    // (the triangles of the arrangement in each input triangle)
+    {
+      int inputs = 0;
+      for(int t = 0; t < _nt; t++) inputs = std::max(inputs, _birth[t] + 1);
+      pieces.assign(std::max(inputs, (int)pieces.size()), 0);
+      for(int t = 0; t < _nt; t++)
+        pieces[_birth[t]] += C.facesStart[t + 1] - C.facesStart[t];
+    }
+    std::vector<int> into;
+    _thin(thickness, C, into, merged);
+    auto finalCell = [&](int c) {
+      while(into[c] != c) c = into[c] = into[into[c]];
+      return c;
+    };
+    // (the normal of a unique triangle, its length twice its area)
+    auto normal = [&](int u, double n[3]) {
+      const double *a = _points[unique[u].v[0]].x,
+                   *b = _points[unique[u].v[1]].x,
+                   *c = _points[unique[u].v[2]].x;
+      const double e1[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const double e2[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      n[0] = e1[1] * e2[2] - e1[2] * e2[1];
+      n[1] = e1[2] * e2[0] - e1[0] * e2[2];
+      n[2] = e1[0] * e2[1] - e1[1] * e2[0];
+      return std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    };
+    // the components of the arrangement (its triangles connected by their
+    // edges), each one with its own cells
+    std::vector<int> comp(nu);
+    std::iota(comp.begin(), comp.end(), 0);
+    auto root = [&](int x) {
+      while(comp[x] != x) x = comp[x] = comp[comp[x]];
+      return x;
+    };
+    {
+      std::vector<std::array<int, 3> > edges;
+      edges.reserve(3 * nu);
+      for(int u = 0; u < nu; u++)
+        for(int l = 0; l < 3; l++) {
+          const int a = unique[u].v[l], b = unique[u].v[(l + 1) % 3];
+          edges.push_back({std::min(a, b), std::max(a, b), u});
+        }
+      std::sort(edges.begin(), edges.end());
+      for(std::size_t e = 1; e < edges.size(); e++)
+        if(edges[e][0] == edges[e - 1][0] && edges[e][1] == edges[e - 1][1]) {
+          const int x = root(edges[e][2]), y = root(edges[e - 1][2]);
+          if(x != y) comp[std::max(x, y)] = std::min(x, y);
+        }
+      for(int u = 0; u < nu; u++) comp[u] = root(u);
+    }
+    // the volume and the area of each cell (the volume negative for the cell
+    // around a component), its side of largest area
+    std::vector<double> cellVolume(nc, 0.), cellArea(nc, 0.), best(nc, -1.);
+    std::vector<int> bestSide(nc, -1), compOfCell(nc, -1);
+    for(int u = 0; u < nu; u++) {
+      const double *a = _points[unique[u].v[0]].x,
+                   *b = _points[unique[u].v[1]].x,
+                   *c = _points[unique[u].v[2]].x;
+      const double det = a[0] * (b[1] * c[2] - b[2] * c[1]) +
+                         a[1] * (b[2] * c[0] - b[0] * c[2]) +
+                         a[2] * (b[0] * c[1] - b[1] * c[0]);
+      double n[3];
+      const double area = 0.5 * normal(u, n);
+      for(int s = 0; s < 2; s++) {
+        const int c0 = finalCell(cellOf[2 * u + s]);
+        // (the triangle points out of the cell behind it)
+        cellVolume[c0] += (s ? -det : det) / 6.;
+        cellArea[c0] += area;
+        if(area > best[c0]) {
+          best[c0] = area;
+          bestSide[c0] = 2 * u + s;
+        }
+        compOfCell[c0] = comp[u];
+      }
+    }
+    // a point in each cell, near the middle of its largest side, at a
+    // quarter of its thickness (twice its volume over its area) at most
+    std::vector<int> cellsWithPoints;
+    std::vector<std::array<double, 3> > q;
+    for(int c = 0; c < nc; c++) {
+      if(finalCell(c) != c || bestSide[c] < 0) continue;
+      const int u = bestSide[c] / 2, s = bestSide[c] % 2;
+      double n[3];
+      const double len = normal(u, n);
+      if(!(len > 0.)) continue;
+      const double *a = _points[unique[u].v[0]].x,
+                   *b = _points[unique[u].v[1]].x,
+                   *d = _points[unique[u].v[2]].x;
+      const double thick =
+        cellArea[c] > 0. ? 2. * std::fabs(cellVolume[c]) / cellArea[c] : 0.;
+      double eps = 0.25 * std::sqrt(0.5 * len);
+      if(thick > 0.) eps = std::min(eps, 0.25 * thick);
+      const double sign = (s ? 1. : -1.) * eps / len;
+      std::array<double, 3> p;
+      for(int k = 0; k < 3; k++)
+        p[k] = (a[k] + b[k] + d[k]) / 3. + sign * n[k];
+      q.push_back(p);
+      cellsWithPoints.push_back(c);
+    }
+    // the winding numbers of the objects there, and of the box (exactly: the
+    // solid angles of its triangles, as Van Oosterom and Strackee, 1983)
+    std::vector<double> w;
+    windingAt(q, w);
+    if(w.size() != q.size()) {
+      error = "no winding numbers";
+      return false;
+    }
+    std::vector<int> boxTri;
+    for(int t = 0; t < _nt; t++)
+      if(_label[t] == 1) boxTri.push_back(t);
+    std::vector<char> candidate(nc, 0);
+    for(std::size_t i = 0; i < q.size(); i++) {
+      double omega = 0.;
+      for(int t : boxTri) {
+        double r[3][3], l[3];
+        for(int k = 0; k < 3; k++) {
+          const double *x = X(_tri[3 * t + k]);
+          for(int j = 0; j < 3; j++) r[k][j] = x[j] - q[i][j];
+          l[k] = std::sqrt(r[k][0] * r[k][0] + r[k][1] * r[k][1] +
+                           r[k][2] * r[k][2]);
+        }
+        const double num =
+          r[0][0] * (r[1][1] * r[2][2] - r[1][2] * r[2][1]) -
+          r[0][1] * (r[1][0] * r[2][2] - r[1][2] * r[2][0]) +
+          r[0][2] * (r[1][0] * r[2][1] - r[1][1] * r[2][0]);
+        auto dt = [&](int i1, int j1) {
+          return r[i1][0] * r[j1][0] + r[i1][1] * r[j1][1] +
+                 r[i1][2] * r[j1][2];
+        };
+        const double den = l[0] * l[1] * l[2] + dt(0, 1) * l[2] +
+                           dt(1, 2) * l[0] + dt(2, 0) * l[1];
+        omega += 2. * std::atan2(num, den);
+      }
+      const bool inBox = omega / (4. * 3.14159265358979323846) > 0.5;
+      candidate[cellsWithPoints[i]] = inBox && w[i] < inside;
+    }
+    // the fluid: reached from the cell inside the box on the largest area,
+    // and from the cells around the components, across the triangles
+    // between candidates
+    std::vector<char> air(nc, 0);
+    std::vector<int> stack;
+    {
+      std::map<int, double> contact;
+      for(int u = 0; u < nu; u++)
+        for(auto &l : unique[u].m) {
+          if(l.first != 1 || !l.second) continue;
+          double n[3];
+          contact[finalCell(cellOf[2 * u + (l.second > 0 ? 0 : 1)])] +=
+            0.5 * normal(u, n);
+        }
+      int outside = -1;
+      for(auto &c : contact)
+        if(candidate[c.first] &&
+           (outside < 0 || c.second > contact[outside]))
+          outside = c.first;
+      if(outside < 0) {
+        error = "no fluid touching the inside of the box";
+        return false;
+      }
+      stack.push_back(outside);
+      std::map<int, int> around;
+      for(int c = 0; c < nc; c++) {
+        if(finalCell(c) != c || compOfCell[c] < 0) continue;
+        auto it = around.find(compOfCell[c]);
+        if(it == around.end() || cellVolume[c] < cellVolume[it->second])
+          around[compOfCell[c]] = c;
+      }
+      for(auto &a : around)
+        if(candidate[a.second]) stack.push_back(a.second);
+    }
+    // (across the cuts only: never through the objects, the box or the
+    // sheets, the fluid on both sides of a sheet reached around it)
+    std::vector<std::vector<int> > next(nc);
+    for(int u = 0; u < nu; u++) {
+      const int a = finalCell(cellOf[2 * u]), b = finalCell(cellOf[2 * u + 1]);
+      bool cut = true;
+      for(auto &l : unique[u].m)
+        if(l.second && l.first != 2) cut = false;
+      if(a != b && cut && candidate[a] && candidate[b]) {
+        next[a].push_back(b);
+        next[b].push_back(a);
+      }
+    }
+    for(int c : stack) air[c] = 1;
+    while(!stack.empty()) {
+      const int c = stack.back();
+      stack.pop_back();
+      for(int d : next[c])
+        if(!air[d]) {
+          air[d] = 1;
+          stack.push_back(d);
+        }
+    }
+    for(int c = 0; c < nc; c++) {
+      if(finalCell(c) != c) continue;
+      if(air[c]) {
+        nfluid++;
+        volume += cellVolume[c];
+      }
+      else if(candidate[c])
+        pockets++;
+    }
+    // its triangles, pointing into it, and their kind
+    oxyz.resize(3 * _points.size());
+    for(std::size_t p = 0; p < _points.size(); p++)
+      for(int k = 0; k < 3; k++) oxyz[3 * p + k] = _points[p].x[k];
+    otri.clear();
+    birth.clear();
+    kind.clear();
+    for(int u = 0; u < nu; u++) {
+      const bool behind = air[finalCell(cellOf[2 * u])],
+                 front = air[finalCell(cellOf[2 * u + 1])];
+      if(!behind && !front) continue;
+      bool object = false, box = false, sheet = false;
+      int t0 = -1;
+      for(auto &l : unique[u].m) {
+        if(!l.second) continue;
+        if(l.first == 0) object = true;
+        if(l.first == 1) box = true;
+        if(l.first == 3) sheet = true;
+      }
+      // (the input triangle: one of the objects if there is one)
+      const int t = unique[u].t, o = unique[u].other;
+      t0 = (_label[t] == 0 || o < 0 || _label[o] != 0) ? t : o;
+      char k;
+      if(behind && front) {
+        if(object)
+          k = 4;
+        else if(sheet)
+          k = 3;
+        else
+          continue; // (a cut or a box face inside the fluid)
+      }
+      else
+        k = object ? 0 : box ? 1 : sheet ? 3 : 2;
+      const int *v = unique[u].v;
+      if(front) {
+        otri.push_back(v[0]);
+        otri.push_back(v[1]);
+        otri.push_back(v[2]);
+      }
+      else {
+        otri.push_back(v[0]);
+        otri.push_back(v[2]);
+        otri.push_back(v[1]);
+      }
+      birth.push_back(_birth[t0]);
+      kind.push_back(k);
+    }
+    vertexOf = _vertexOf;
+    return true;
+  }
+
 } // namespace
 
 bool haveMeshArrangement() { return true; }
@@ -2307,6 +3000,80 @@ bool meshArrangement(const std::vector<double> &xyz,
   Arrangement a;
   if(!a.compute(xyz, tri, label) ||
      !a.winding(thickness, oxyz, otri, birth, sets, sides, merged)) {
+    error = a.error;
+    return false;
+  }
+  return true;
+}
+
+bool meshIntersections(const std::vector<double> &xyz,
+                       const std::vector<int> &tri,
+                       std::vector<MeshIntersection> &out, std::string &error)
+{
+  out.clear();
+  Arrangement a;
+  if(!a.intersections(xyz, tri, out)) {
+    error = a.error;
+    return false;
+  }
+  return true;
+}
+
+bool meshIntersect(const std::vector<double> &xyz, const std::vector<int> &tri,
+                   std::vector<double> &oxyz, std::vector<int> &otri,
+                   std::vector<int> &birth, std::vector<int> &vertexOf,
+                   std::string &error)
+{
+  Arrangement a;
+  if(!a.compute(xyz, tri, std::vector<int>(tri.size() / 3, 0))) {
+    error = a.error;
+    return false;
+  }
+  a.faces(oxyz, otri, birth, vertexOf);
+  return true;
+}
+
+bool meshFluid(const std::vector<double> &xyz, const std::vector<int> &tri,
+               const std::vector<int> &label, double thickness, double inside,
+               const WindingAt &windingAt, std::vector<double> &oxyz,
+               std::vector<int> &otri, std::vector<int> &birth,
+               std::vector<char> &kind, std::vector<int> &vertexOf,
+               std::vector<int> &pieces, std::size_t &cells,
+               std::size_t &fluid, std::size_t &pockets, std::size_t &merged,
+               double &volume, std::string &error)
+{
+  for(int l : label)
+    if(l < 0 || l > 4) {
+      error = "a label not 0, 1, 2, 3 or 4";
+      return false;
+    }
+  pieces.assign(tri.size() / 3, 0);
+  Arrangement a;
+  if(!a.compute(xyz, tri, label) ||
+     !a.fluid(thickness, inside, windingAt, oxyz, otri, birth, kind, vertexOf,
+              pieces, cells, fluid, pockets, merged, volume)) {
+    error = a.error;
+    return false;
+  }
+  return true;
+}
+
+bool meshExterior(const std::vector<double> &xyz, const std::vector<int> &tri,
+                  const std::vector<int> &label, double thickness,
+                  std::vector<double> &oxyz, std::vector<int> &otri,
+                  std::vector<int> &birth, std::vector<char> &twoSided,
+                  std::vector<int> &vertexOf, std::size_t &cells,
+                  std::size_t &merged, double &volume, std::string &error)
+{
+  for(int l : label)
+    if(l < 0 || l > 1) {
+      error = "a label neither 0 nor 1";
+      return false;
+    }
+  Arrangement a;
+  if(!a.compute(xyz, tri, label) ||
+     !a.exterior(thickness, oxyz, otri, birth, twoSided, vertexOf, cells,
+                 merged, volume)) {
     error = a.error;
     return false;
   }

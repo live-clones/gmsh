@@ -228,6 +228,8 @@ private:
   std::vector<P3> _x, _n; // nodes, normals
   std::vector<double> _s1, _sB; // sizes at the nodes
   std::vector<T3> _ft, _fnb; // triangles, neighbors
+  // the edges of more than two triangles, their number of triangles
+  std::map<std::pair<int, int>, int> _fMulti;
   std::vector<std::array<SPoint2, 3> > _fuv; // parameters of the corners
   bool _param = false;
   std::vector<int> _fMark;
@@ -271,6 +273,7 @@ private:
   const std::vector<int> *polyline(GEdge *ge);
   std::map<GEdge *, std::vector<int> > _polylines;
   bool cutSeams();
+  bool splitFans();
   long checkF() const;
   std::string checkM() const;
   void dump(const std::string &what) const;
@@ -375,19 +378,28 @@ bool Scaffold::buildBackground()
       c[k] = _param ? uv[tri[i + k]] : SPoint2(0., 0.);
     _fuv.push_back(c);
   }
+  // (an edge of more than two triangles, where the surface touches itself
+  // along a curve, the air on its two sides: no neighbors across it, F cut
+  // there as along its embedded curves, see cutSeams)
   const long long N = (long long)_x.size();
-  std::unordered_map<long long, int> edges;
+  std::unordered_map<long long, int> edges, count;
   for(std::size_t t = 0; t < _ft.size(); t++)
-    for(int k = 0; k < 3; k++)
-      if(!edges.insert({_ft[t][k] * N + _ft[t][(k + 1) % 3], (int)t}).second) {
-        Msg::Error("Triangulation of surface %d not manifold or not "
-                   "consistently oriented",
-                   _gf->tag());
-        return false;
-      }
+    for(int k = 0; k < 3; k++) {
+      const long long e = _ft[t][k] * N + _ft[t][(k + 1) % 3];
+      edges[e] = (int)t;
+      count[e]++;
+    }
+  _fMulti.clear();
+  for(auto &c : count) {
+    if(c.second < 2) continue;
+    const int a = (int)(c.first / N), b = (int)(c.first % N);
+    auto r = count.find(b * N + a);
+    _fMulti[std::minmax(a, b)] = c.second + (r == count.end() ? 0 : r->second);
+  }
   _fnb.assign(_ft.size(), {-1, -1, -1});
   for(std::size_t t = 0; t < _ft.size(); t++)
     for(int k = 0; k < 3; k++) {
+      if(_fMulti.count(std::minmax(_ft[t][k], _ft[t][(k + 1) % 3]))) continue;
       auto it = edges.find(_ft[t][(k + 1) % 3] * N + _ft[t][k]);
       if(it != edges.end()) _fnb[t][k] = it->second;
     }
@@ -527,12 +539,12 @@ const std::vector<int> *Scaffold::polyline(GEdge *ge)
 // free end of an embedded curve, around which the boundary turns)
 bool Scaffold::cutSeams()
 {
-  if(_seams.empty()) return true;
-  std::set<std::pair<int, int> > cut;
-  for(GEdge *ge : _seams) {
-    // (the nodes of F of its polyline; for the other curves, or the points
-    // of the polyline that are no node of F, the nearest nodes of F of its
-    // points)
+  if(_seams.empty() && _fMulti.empty()) return splitFans();
+  // the edges of F along a curve: between the nodes of F of its polyline;
+  // for the other curves, or the points of the polyline that are no node of
+  // F, the nearest nodes of F of its points
+  auto edgesOf = [&](GEdge *ge, std::vector<std::pair<int, int> > &out) {
+    out.clear();
     std::vector<int> nodes;
     if(const std::vector<int> *p = polyline(ge)) nodes = *p;
     const int N = nodes.empty() ? (int)std::lround(ge->parBounds(0).high()) + 1 :
@@ -557,11 +569,50 @@ bool Scaffold::cutSeams()
           }
         }
       }
-      if(prev >= 0 && n != prev) cut.insert(std::minmax(prev, n));
+      if(prev >= 0 && n != prev) out.push_back(std::minmax(prev, n));
       prev = n;
     }
+  };
+  std::set<std::pair<int, int> > cut;
+  std::vector<std::pair<int, int> > e;
+  for(GEdge *ge : _seams) {
+    edgesOf(ge, e);
+    cut.insert(e.begin(), e.end());
   }
-  std::size_t marked = 0;
+  // the curves along which the surface touches itself (more than two of its
+  // triangles on them): F cut there too, their segments as many times on the
+  // boundary of M as F has triangles on them (twice for the seams and the
+  // embedded curves, once for the others, counted in collectBoundary)
+  if(!_fMulti.empty()) {
+    std::vector<GEdge *> curves = _gf->edges();
+    for(GEdge *ge : _gf->getEmbeddedEdges()) curves.push_back(ge);
+    std::set<GEdge *> seen;
+    for(GEdge *ge : curves) {
+      if(!seen.insert(ge).second || ge->isMeshDegenerated()) continue;
+      edgesOf(ge, e);
+      int uses = 0;
+      for(auto &x : e) {
+        auto it = _fMulti.find(x);
+        if(it == _fMulti.end()) continue;
+        uses = std::max(uses, it->second);
+        cut.insert(x);
+      }
+      const int counted = _seams.count(ge) ? 2 : 1;
+      if(uses <= counted) continue;
+      std::size_t segments = 0;
+      for(MLine *l : ge->lines) segments += l->getVertex(0) != l->getVertex(1);
+      _seamSegments += (uses - counted) * segments;
+    }
+    for(auto &x : _fMulti)
+      if(!cut.count(x.first)) {
+        Msg::Error("Triangulation of surface %d not manifold (an edge of "
+                   "more than two of its triangles on none of its curves)",
+                   _gf->tag());
+        return false;
+      }
+  }
+  std::size_t marked = 0, multi = 0;
+  for(auto &x : cut) multi += _fMulti.count(x);
   for(std::size_t t = 0; t < _ft.size(); t++)
     for(int k = 0; k < 3; k++)
       if(_fnb[t][k] >= 0 &&
@@ -569,13 +620,22 @@ bool Scaffold::cutSeams()
         _fnb[t][k] = -1;
         marked++;
       }
-  if(marked != 2 * cut.size()) {
+  if(marked != 2 * (cut.size() - multi)) {
     Msg::Error("Surface %d: %lu edges of its seams, %lu inside its "
                "triangulation",
-               _gf->tag(), cut.size(), marked / 2);
+               _gf->tag(), cut.size() - multi, marked / 2);
     return false;
   }
-  // each node, one per fan of its triangles between boundary edges
+  return splitFans();
+}
+
+// each node of F, one per fan of its triangles between boundary edges: the
+// copies along the cuts, and those of the nodes where the surface touches
+// itself (two fans of its triangles around one node, a pinch), each fan a
+// node, the copies of the same node of F as given (the same node of the 1D
+// mesh there, see initialMesh)
+bool Scaffold::splitFans()
+{
   std::vector<std::vector<std::pair<int, int> > > corners(_x.size());
   for(std::size_t t = 0; t < _ft.size(); t++)
     for(int k = 0; k < 3; k++) corners[_ft[t][k]].push_back({(int)t, k});
@@ -1089,6 +1149,16 @@ bool Scaffold::removeNode(int s, bool force)
   _why = "no star";
   if(!star(s, q, out, tris, boundary)) return false;
   const int m = (int)q.size();
+  // (a new boundary edge between two nodes of the 1D mesh is one of its
+  // segments, or the boundary of M would never be the 1D mesh: two copies
+  // of a node of a curve on several sides of F, around the end of a cut)
+  _why = "new boundary edge not a segment of the 1D mesh";
+  if(boundary && m >= 2) {
+    const MVertex *a = _v[q[m - 1]].mv, *b = _v[q[0]].mv;
+    if(a && b && !_segmentNodes.count(std::minmax(
+                   const_cast<MVertex *>(a), const_cast<MVertex *>(b))))
+      return false;
+  }
   if(boundary && m == 2 && out[0] >= 0) {
     // a single triangle: its third edge becomes a boundary edge
     killTri(tris[0]);
@@ -1437,16 +1507,22 @@ bool Scaffold::initialMesh()
                  _bv[i]->onWhat()->tag(), best);
       return false;
     }
-    // (snapped to the nearest nodes of F only: the copies of a node cut along
-    // a seam are at the same place, but two nodes of F a hair apart are not,
-    // and the farther one is then removed as the other nodes of F)
+    // (snapped to the nearest node of F only and its copies, cut along a seam
+    // at the same place; two nodes of F a hair apart are not, the farther one
+    // is then removed as the other nodes of F)
     const double snap = 0.01 * _bSize[i] + 1e-9 * diag;
     double nearest = 1e300;
+    int nearestNode = -1;
     for(int j : js) {
       if(d[j] > best + 1e-9 * diag) continue;
       const int t = be[j].first, k = be[j].second;
-      for(int a : {_ft[t][k], _ft[t][(k + 1) % 3]})
-        nearest = std::min(nearest, norm(sub(_x[a], p)));
+      for(int a : {_ft[t][k], _ft[t][(k + 1) % 3]}) {
+        const double da = norm(sub(_x[a], p));
+        if(da < nearest) {
+          nearest = da;
+          nearestNode = a;
+        }
+      }
     }
     for(int j : js) {
       if(d[j] > best + 1e-9 * diag) continue;
@@ -1457,8 +1533,8 @@ bool Scaffold::initialMesh()
         edges.push_back((int)j);
         continue;
       }
-      if(da <= snap && da <= nearest + 1e-9 * diag) nodes.insert(a);
-      if(db <= snap && db <= nearest + 1e-9 * diag) nodes.insert(b);
+      if(da <= snap && _x[a] == _x[nearestNode]) nodes.insert(a);
+      if(db <= snap && _x[b] == _x[nearestNode]) nodes.insert(b);
     }
     for(int node : nodes) { // a node of F
       if(!_v[node].scaffold) {
@@ -2369,10 +2445,22 @@ void Scaffold::transfer()
     v.mv = new MFaceVertex(v.x[0], v.x[1], v.x[2], _gf, uv.x(), uv.y());
     _gf->mesh_vertices.push_back(v.mv);
   }
-  for(const Tri &t : _t)
-    if(t.alive)
-      _gf->triangles.push_back(
-        new MTriangle(_v[t.v[0]].mv, _v[t.v[1]].mv, _v[t.v[2]].mv));
+  // (a triangle on a node removed has none: a defect of the mesher, left
+  // out)
+  long removed = 0;
+  for(const Tri &t : _t) {
+    if(!t.alive) continue;
+    if(!_v[t.v[0]].mv || !_v[t.v[1]].mv || !_v[t.v[2]].mv) {
+      removed++;
+      continue;
+    }
+    _gf->triangles.push_back(
+      new MTriangle(_v[t.v[0]].mv, _v[t.v[1]].mv, _v[t.v[2]].mv));
+  }
+  if(removed)
+    Msg::Error("Surface %d: %ld triangles on nodes removed from its mesh, "
+               "left out",
+               _gf->tag(), removed);
   if(scaffold)
     Msg::Warning("Surface %d: %ld nodes of its triangulation left in its mesh",
                  _gf->tag(), scaffold);

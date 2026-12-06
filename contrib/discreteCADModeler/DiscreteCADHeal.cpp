@@ -27,6 +27,7 @@
 #include <thread>
 #include <unordered_map>
 #include "DiscreteCADHeal.h"
+#include "DiscreteCADEdgeTriangles.h"
 #include "DiscreteCADWinding.h"
 
 bool isDegenerate(const std::array<int, 3> &t)
@@ -39,22 +40,36 @@ void removeBadTriangles(std::vector<std::array<int, 3> > &triangles,
                         std::vector<std::size_t> *kept)
 {
   if(kept) kept->clear();
-  std::set<std::array<int, 3> > seen;
-  std::size_t j = 0;
-  for(std::size_t i = 0; i < triangles.size(); i++) {
-    const std::array<int, 3> &t = triangles[i];
-    if(isDegenerate(t)) {
-      report.degenerate++;
-      continue;
+  // (the copies: the triangles along the edge of their first two nodes with
+  // their third node too, before them)
+  std::vector<std::size_t> good;
+  std::vector<std::array<int, 3> > g;
+  for(std::size_t i = 0; i < triangles.size(); i++)
+    if(!isDegenerate(triangles[i])) {
+      good.push_back(i);
+      g.push_back(triangles[i]);
     }
-    std::array<int, 3> key = t;
-    std::sort(key.begin(), key.end());
-    if(!seen.insert(key).second) {
+  std::vector<char> copy(g.size(), 0);
+  {
+    const DiscreteCADEdgeTriangles edges(g);
+    for(std::size_t i = 0; i < g.size(); i++)
+      for(std::size_t o : edges[std::minmax(g[i][0], g[i][1])]) {
+        if(o >= i) break;
+        if(g[o][0] == g[i][2] || g[o][1] == g[i][2] || g[o][2] == g[i][2]) {
+          copy[i] = 1;
+          break;
+        }
+      }
+  }
+  report.degenerate += (int)(triangles.size() - g.size());
+  std::size_t j = 0;
+  for(std::size_t i = 0; i < g.size(); i++) {
+    if(copy[i]) {
       report.duplicated++;
       continue;
     }
-    if(kept) kept->push_back(i);
-    triangles[j++] = t;
+    if(kept) kept->push_back(good[i]);
+    triangles[j++] = g[i];
   }
   triangles.resize(j);
 }
@@ -64,10 +79,7 @@ bool orientAsNeighbors(std::vector<std::array<int, 3> > &triangles,
                        std::vector<char> &closed, std::vector<char> &turned)
 {
   const std::size_t nt = triangles.size();
-  std::map<std::pair<int, int>, std::vector<std::size_t> > edges;
-  for(std::size_t i = 0; i < nt; i++)
-    for(int k = 0; k < 3; k++)
-      edges[std::minmax(triangles[i][k], triangles[i][(k + 1) % 3])].push_back(i);
+  const DiscreteCADEdgeTriangles edges(triangles);
   auto forwards = [&](std::size_t i, int a, int b) {
     for(int k = 0; k < 3; k++)
       if(triangles[i][k] == a && triangles[i][(k + 1) % 3] == b) return true;
@@ -88,7 +100,7 @@ bool orientAsNeighbors(std::vector<std::array<int, 3> > &triangles,
       stack.pop_back();
       for(int k = 0; k < 3; k++) {
         const int a = triangles[i][k], b = triangles[i][(k + 1) % 3];
-        const std::vector<std::size_t> &l = edges[std::minmax(a, b)];
+        const DiscreteCADEdgeTriangles::Triangles l = edges[std::minmax(a, b)];
         if(l.size() != 2) continue;
         const std::size_t j = l[0] == i ? l[1] : l[0];
         if(component[j] >= 0) {

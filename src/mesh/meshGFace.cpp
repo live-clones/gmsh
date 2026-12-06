@@ -2462,6 +2462,14 @@ void meshGFace::operator()(GFace *gf, bool print)
     gf->meshStatistics.status = GFace::FAILED;
 #endif
   }
+  else if(gf->geomType() == GEntity::DiscreteSurface &&
+          !gf->haveParametrization() && !gf->stl_triangles.empty()) {
+    Msg::Error("Surface %d is a triangulation without parametrization: mesh "
+               "it with Mesh.Algorithm = 12 (Frontal-Delaunay on the "
+               "triangulation)",
+               gf->tag());
+    gf->meshStatistics.status = GFace::FAILED;
+  }
   else if(periodic) {
     // the generators turn debug output on themselves, from
     // CTX::instance()->debugSurface
