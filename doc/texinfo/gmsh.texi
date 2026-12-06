@@ -4016,8 +4016,6 @@ extruded and has the following syntax:
   Layers @{ @var{expression} @} |
   Layers @{ @{ @var{expression-list} @}, @{ @var{expression-list} @} @} |
   Recombine < @var{expression} >; @dots{}
-  QuadTriNoNewVerts <RecombLaterals>; |
-  QuadTriAddVerts <RecombLaterals>; ...
 @end group
 @end example
 
@@ -4049,59 +4047,12 @@ them; but structured meshes are not modified to conform to each other: a
 volume extruded with @code{Recombine} (giving prisms or hexahedra) next to a
 volume extruded without it (giving tetrahedra) leads to a non-conforming mesh
 on their common surfaces, without any warning. To obtain a conforming mesh,
-add @code{QuadTriNoNewVerts} or @code{QuadTriAddVerts} to the extrusion with
-@code{Recombine} (not to the other one).
-
-@code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} connect
-structured, extruded volumes containing quadrangle-faced elements to
-structured or unstructured tetrahedral volumes, by subdividing into
-triangles any quadrangles on boundary surfaces shared with tetrahedral
-volumes. (They have no effect for 1D or 2D extrusions.)
-@code{QuadTriNoNewVerts} subdivides any of the region's quad-faced 3D
-elements that touch these boundary triangles into pyramids, prisms, or
-tetrahedra as necessary, all without adding new
-nodes. @code{QuadTriAddVerts} works in a similar way, but subdivides 3D
-elements touching the boundary triangles by adding a new node inside
-each element at the node-based centroid. Either method results in a
-structured extrusion with an outer layer of subdivided elements that
-interface the inner, unmodified elements to the triangle-meshed region
-boundaries.
-
-In some rare cases, due to certain lateral boundary conditions, it may
-not be possible to make a valid element subdivision with
-@code{QuadTriNoNewVerts} without adding additional nodes. In this
-case, an internal node is created at the node-based centroid of the
-element. The element is then divided using that node. When an internal
-node is created with @code{QuadTriNoNewVerts}, the user is alerted by
-a warning message sent for each instance; however, the mesh will still
-be valid and conformal.
-
-Both @code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} can be used
-with the optional @code{RecombLaterals} keyword. By default, the QuadTri
-algorithms will mesh any free laterals as triangles, if
-possible. @code{RecombLaterals} forces any free laterals to remain as
-quadrangles, if possible. Lateral surfaces between two QuadTri regions
-will always be meshed as quadrangles.
-
-Note that the QuadTri algorithms will handle all potential meshing
-conflicts along the lateral surfaces of the extrusion.  In other words,
-QuadTri will not subdivide a lateral that must remain as quadrangles,
-nor will it leave a lateral as quadrangles if it @emph{must} be divided.
-The user should therefore feel free to mix different types of
-neighboring regions with a QuadTri meshed region; the mesh should work.
-However, be aware that the top surface of the QuadTri extrusion will
-always be meshed as triangles, unless it is extruded back onto the
-original source in a toroidal loop (a case which also works with
-QuadTri).
-
-@code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} may be used
-interchangeably, but @code{QuadTriAddVerts} often gives better element
-quality.
-
-If the user wishes to interface a structured extrusion to a tetrahedral
-volume without modifying the original structured mesh, the user may
-create dedicated interface volumes around the structured geometry and
-apply a QuadTri algorithm to those volumes only.
+extrude both volumes with @code{Recombine}, or both without it; or mesh the
+tetrahedral volume with the 3D mesh algorithm instead of extruding it: its
+tetrahedra are then connected to the quadrangles of the extruded volume by
+pyramids. (The @code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} options,
+which subdivided the extruded elements at the interface instead, were removed
+in Gmsh 5: they are ignored, with a warning.)
 
 @item Extrude @{ @{ @var{expression-list} @}, @{ @var{expression-list} @}, @var{expression} @} @{ @var{extrude-list} @var{layers} @}
 Extrude both the geometry and the mesh using a rotation
@@ -4275,13 +4226,6 @@ expressions give the angle (in radians, 2.35 by default) above which a
 corner disqualifies a surface, and whether the transfinite surfaces are
 recombined (1, the default) or not (0). See also
 @code{gmsh/model/mesh/setTransfiniteAutomatic} in the API. @value{SYNC}
-
-@item TransfQuadTri @{ @var{expression-list} @} ;
-Apply the transfinite QuadTri algorithm on the @var{expression-list}
-list of volumes.  A transfinite volume with any combination of
-recombined and un-recombined transfinite boundary surfaces is valid when
-meshed with @code{TransfQuadTri}. When applied to non-Transfinite
-volumes, TransfQuadTri has no effect on those volumes. @value{SYNC}
 
 @end ftable
 

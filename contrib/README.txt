@@ -30,7 +30,6 @@ their own respective license:
   later
 * OctreeSizeField: Gmsh License
 * QuadMeshingTools: Gmsh License
-* QuadTri: Gmsh License
 * stb: MIT License or public domain (stb_truetype)
 * tinyobjloader: MIT License
 * tinyxml2: Zlib License

@@ -262,12 +262,4 @@
 #define MESH_TRANSFINITE  1
 #define MESH_UNSTRUCTURED 2
 
-// QuadTri options (structured/unstructured coupling with pyramids)
-#define NO_QUADTRI                0
-#define QUADTRI_ADDVERTS_1        1
-#define QUADTRI_ADDVERTS_1_RECOMB 2
-#define QUADTRI_NOVERTS_1         3
-#define QUADTRI_NOVERTS_1_RECOMB  4
-#define TRANSFINITE_QUADTRI_1     5
-
 #endif

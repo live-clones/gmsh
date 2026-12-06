@@ -191,6 +191,18 @@ static void syncCAD(bool geo = true)
     m->getGEOInternals()->synchronize(m);
 }
 
+// the QuadTri structured/unstructured coupling was removed in Gmsh 5: the
+// default 3D mesh algorithm makes the interface conformal with pyramids
+static void quadTriIgnored()
+{
+  static bool done = false;
+  if(done) return;
+  done = true;
+  yymsg(1, "QuadTriAddVerts, QuadTriNoNewVerts and TransfQuadTri are ignored "
+        "since Gmsh 5: structured and unstructured volumes are connected by "
+        "pyramids");
+}
+
 // the center of the sphere of a built-in surface filling: {-2, center} for
 // "In Sphere", or a single point (as "In Sphere" was parsed before)
 static int surfaceSphereCenter(List_T *constraints)
@@ -3762,7 +3774,7 @@ Extrude :
   | tExtrude VExpr '{' ListOfShapes
     {
       extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
+      extr.mesh.Holes.clear();
       extr.mesh.ScaleLast = false;
     }
                        ExtrudeParameters '}'
@@ -3786,7 +3798,7 @@ Extrude :
   | tExtrude '{' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
       extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
+      extr.mesh.Holes.clear();
       extr.mesh.ScaleLast = false;
     }
                                                    ExtrudeParameters '}'
@@ -3812,7 +3824,7 @@ Extrude :
   | tExtrude '{' VExpr ',' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
       extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
+      extr.mesh.Holes.clear();
       extr.mesh.ScaleLast = false;
     }
                                                              ExtrudeParameters '}'
@@ -3836,7 +3848,7 @@ Extrude :
   | tExtrude '{' ListOfShapes
     {
       extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
+      extr.mesh.Holes.clear();
       extr.mesh.ScaleLast = false;
     }
                        ExtrudeParameters '}' ExtrudeUsing
@@ -4088,21 +4100,13 @@ ExtrudeParameter :
     {
       extr.mesh.Recombine = $2 ? true : false;
     }
-  | tQuadTriAddVerts tEND
+  | QuadTriKeyword tEND
     {
-      extr.mesh.QuadToTri = QUADTRI_ADDVERTS_1;
+      quadTriIgnored();
     }
-  | tQuadTriAddVerts tRecombLaterals tEND
+  | QuadTriKeyword tRecombLaterals tEND
     {
-      extr.mesh.QuadToTri = QUADTRI_ADDVERTS_1_RECOMB;
-    }
-  | tQuadTriNoNewVerts tEND
-    {
-      extr.mesh.QuadToTri = QUADTRI_NOVERTS_1;
-    }
-  | tQuadTriNoNewVerts tRecombLaterals tEND
-    {
-      extr.mesh.QuadToTri = QUADTRI_NOVERTS_1_RECOMB;
+      quadTriIgnored();
     }
   | tHole '(' FExpr ')' tAFFECT ListOfDouble tUsing FExpr tEND
     {
@@ -4288,6 +4292,11 @@ TransfiniteArrangement :
       Free($1);
     }
 ;
+
+QuadTriKeyword :
+    tQuadTriAddVerts
+  | tQuadTriNoNewVerts
+  ;
 
 TransfiniteCorners :
    {
@@ -4511,26 +4520,8 @@ Constraints :
     }
   | tTransfQuadTri ListOfDoubleOrAll tEND
     {
-      // transfinite constraints are stored in GEO internals in addition to
-      // GModel, as they can be copied around during GEO operations
-      syncCAD(false);
-      if(!$2){
-        GModel::current()->getGEOInternals()->setTransfiniteVolumeQuadTri(0);
-        for(GModel::riter it = GModel::current()->firstRegion();
-            it != GModel::current()->lastRegion(); it++)
-          (*it)->meshAttributes.QuadTri = TRANSFINITE_QUADTRI_1;
-      }
-      else{
-        for(int i = 0; i < List_Nbr($2); i++){
-          double d;
-          List_Read($2, i, &d);
-          int tag = (int)d;
-          GModel::current()->getGEOInternals()->setTransfiniteVolumeQuadTri(tag);
-          GRegion *gr = GModel::current()->getRegionByTag(tag);
-          if(gr) gr->meshAttributes.QuadTri = TRANSFINITE_QUADTRI_1;
-        }
-        List_Delete($2);
-      }
+      quadTriIgnored();
+      if($2) List_Delete($2);
     }
   | tSetTag GeoEntity '(' FExpr ',' FExpr ')' tEND
     {

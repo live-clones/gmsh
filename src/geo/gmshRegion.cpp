@@ -52,7 +52,6 @@ void gmshRegion::resetMeshAttributes()
 {
   meshAttributes.recombine3D = _v->Recombine3D;
   meshAttributes.method = _v->Method;
-  meshAttributes.QuadTri = _v->QuadTri;
   meshAttributes.extrude = _v->Extrude;
   if(meshAttributes.method == MESH_TRANSFINITE) {
     meshAttributes.corners.clear();

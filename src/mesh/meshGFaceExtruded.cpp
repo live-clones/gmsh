@@ -15,9 +15,6 @@
 #include "Context.h"
 #include "GmshMessage.h"
 
-#if defined(HAVE_QUADTRI)
-#include "QuadTriExtruded2D.h"
-#endif
 
 static void addTriangle(MVertex *v1, MVertex *v2, MVertex *v3, GFace *to)
 {
@@ -32,8 +29,8 @@ static void addQuadrangle(MVertex *v1, MVertex *v2, MVertex *v3, MVertex *v4,
 
 static void
 createQuaTri(std::vector<MVertex *> &v, GFace *to,
-             std::set<std::pair<MVertex *, MVertex *> > *constrainedEdges,
-             MLine *source, int tri_quad_flag)
+             std::set<std::pair<MVertex *, MVertex *>> *constrainedEdges,
+             MLine *source)
 {
   ExtrudeParams *ep = to->meshAttributes.extrude;
   if(v[0] == v[1] || v[1] == v[3])
@@ -43,7 +40,7 @@ createQuaTri(std::vector<MVertex *> &v, GFace *to,
   else if(v[0] == v[3] || v[1] == v[2])
     Msg::Error("Incoherent extruded quadrangle in surface %d", to->tag());
   else {
-    if((ep->mesh.Recombine && tri_quad_flag != 2) || tri_quad_flag == 1) {
+    if(ep->mesh.Recombine) {
       if(!constrainedEdges)
         addQuadrangle(v[0], v[1], v[3], v[2], to);
       else {
@@ -130,22 +127,6 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
     }
   }
 
-  int tri_quad_flag = 0;
-
-#if defined(HAVE_QUADTRI)
-  // figure out whether to recombine this surface or not in the event of
-  // quadToTri region neighbors (if QuadToTri, tri_quad_flag is an int flag that
-  // lets createQuadTri() override the surface's intrinsic ep->mesh.Recombine
-  // flag.  tri_quad_flag values: 0 = no override, 1 = mesh with quads, 2 = mesh
-  // with triangles.)
-  bool detectQuadToTriLateral = false;
-  bool quadToTri_valid =
-    IsValidQuadToTriLateral(to, &tri_quad_flag, &detectQuadToTriLateral);
-  if(detectQuadToTriLateral && !quadToTri_valid)
-    Msg::Error("Mesh of QuadToTri lateral surface %d likely has errors",
-               to->tag());
-#endif
-
   // create elements (note that it would be faster to access the *interior*
   // nodes by direct indexing, but it's just simpler to query everything by
   // position)
@@ -172,8 +153,7 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
           }
           verts.push_back(tmp);
         }
-        createQuaTri(verts, to, constrainedEdges, from->lines[i],
-                     tri_quad_flag);
+        createQuaTri(verts, to, constrainedEdges, from->lines[i]);
       }
     }
   }
@@ -212,36 +192,6 @@ static void copyMesh(GFace *from, GFace *to, MVertexRTree &pos)
     }
   }
 
-#if defined(HAVE_QUADTRI)
-  // if performing QuadToTri mesh, cannot simply copy the mesh from the source.
-  // The vertices and triangles can be copied directly though.  First, of
-  // course, do some checks and make sure this is a valid QuadToTri top surface
-  // before engaging in QuadToTri meshing.
-  int quadToTri = NO_QUADTRI;
-  bool detectQuadToTriTop = false;
-  int quadToTri_valid =
-    IsValidQuadToTriTop(to, &quadToTri, &detectQuadToTriTop);
-  bool is_toroidal = quadToTri_valid >= 2 ? true : false;
-  bool is_noaddverts = quadToTri_valid == 3 ? true : false;
-  if(detectQuadToTriTop && !quadToTri_valid && !is_toroidal) {
-    Msg::Error("Mesh of QuadToTri top surface %d likely has errors", to->tag());
-  }
-
-  // if this is toroidal No New Vertices QuadToTri, then replace the root
-  // dependency face's boundary quads with triangles for better meshing.
-  if(is_toroidal && is_noaddverts) {
-    GFace *root = findRootSourceFaceForFace(from);
-    if(root == from) {
-      ReplaceBndQuadsInFace(root);
-      Msg::Warning(
-        "To facilitate QuadToTri interface on surface %d, source "
-        "surface %d was re-meshed with all triangles on boundary. "
-        "To avoid this, use QuadTriAddVerts instead of QuadTriNoNewVerts",
-        to->tag(), root->tag());
-    }
-  }
-#endif
-
   // create triangle elements
   for(std::size_t i = 0; i < from->triangles.size(); i++) {
     std::vector<MVertex *> verts;
@@ -262,17 +212,7 @@ static void copyMesh(GFace *from, GFace *to, MVertexRTree &pos)
     addTriangle(verts[0], verts[1], verts[2], to);
   }
 
-#if defined(HAVE_QUADTRI)
-  // Add triangles for divided quads for QuadTri. If quadtotri and not part of a
-  // toroidal extrusion, mesh the top surface accordingly
-  if(detectQuadToTriTop && !is_toroidal) {
-    if(!MeshQuadToTriTopSurface(from, to, pos))
-      Msg::Error("Mesh of QuadToTri top surface %d failed", to->tag());
-    return;
-  }
-#endif
-
-  // create quadrangle elements if NOT QuadToTri and NOT toroidal
+  // create quadrangle elements
   for(std::size_t i = 0; i < from->quadrangles.size(); i++) {
     std::vector<MVertex *> verts;
     for(int j = 0; j < 4; j++) {

@@ -156,7 +156,6 @@ void GRegion::resetMeshAttributes()
   meshAttributes.recombine3D = 0;
   meshAttributes.method = MESH_UNSTRUCTURED;
   meshAttributes.extrude = nullptr;
-  meshAttributes.QuadTri = NO_QUADTRI;
   meshAttributes.meshSize = MAX_LC;
   meshAttributes.outwardOrientation = false;
 }
@@ -438,9 +437,6 @@ void GRegion::writeGEO(FILE *fp)
       fprintf(fp, "}");
     }
     fprintf(fp, ";\n");
-
-    if(meshAttributes.QuadTri != NO_QUADTRI)
-      fprintf(fp, "TransfQuadTri {%d};\n", tag());
   }
 }
 

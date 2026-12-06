@@ -151,8 +151,6 @@ public:
     ExtrudeParams *extrude;
     // corners of the transfinite interpolation
     std::vector<GVertex *> corners;
-    // structured/unstructured coupling using pyramids
-    int QuadTri;
     // global mesh size constraint for the volume
     double meshSize;
     // orient the meshes of the bounding surfaces outwards

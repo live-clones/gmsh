@@ -22,9 +22,6 @@
 #include "MVertexRTree.h"
 #include "Hash.h"
 
-#if defined(HAVE_QUADTRI)
-#include "QuadTriExtruded3D.h"
-#endif
 
 static void addTetrahedron(MVertex *v1, MVertex *v2, MVertex *v3, MVertex *v4,
                            GRegion *to)
@@ -227,13 +224,6 @@ static void extrudeMesh(GFace *from, GRegion *to, MVertexRTree &pos)
       }
     }
   }
-
-#if defined(HAVE_QUADTRI)
-  if(ep && ep->mesh.ExtrudeMesh && ep->mesh.QuadToTri && ep->mesh.Recombine) {
-    meshQuadToTriRegion(to, pos);
-    return;
-  }
-#endif
 
   // create elements (note that it would be faster to access the *interior*
   // nodes by direct indexing, but it's just simpler to query everything by
@@ -520,12 +510,8 @@ static void phase3(GRegion *gr, extrudedNodes &pos,
 
 int SubdivideExtrudedMesh(GModel *m)
 {
-  // get all non-recombined extruded regions and vertices; also, create a vector
-  // of quadToTri regions that have NOT been meshed yet
+  // get all non-recombined extruded regions and vertices
   std::vector<GRegion *> regions;
-#if defined(HAVE_QUADTRI)
-  std::vector<GRegion *> regions_quadToTri;
-#endif
 
   MVertexRTree pos(CTX::instance()->geom.tolerance * CTX::instance()->lc);
   for(auto it = m->firstRegion(); it != m->lastRegion(); it++) {
@@ -535,14 +521,6 @@ int SubdivideExtrudedMesh(GModel *m)
       regions.push_back(*it);
       insertAllVertices(*it, pos);
     }
-#if defined(HAVE_QUADTRI)
-    // create vector of valid quadToTri regions...not all will necessarily be
-    // meshed here.
-    if(ep && ep->mesh.ExtrudeMesh && ep->geo.Mode == EXTRUDED_ENTITY &&
-       ep->mesh.Recombine && ep->mesh.QuadToTri) {
-      regions_quadToTri.push_back(*it);
-    }
-#endif
   }
 
   if(regions.empty()) return 0;
@@ -643,22 +621,6 @@ int SubdivideExtrudedMesh(GModel *m)
     }
   }
 
-#if defined(HAVE_QUADTRI)
-  // now mesh the QuadToTri regions. Everything can be done locally for each
-  // quadToTri region, but still use edge set from above just to make sure
-  // laterals get remeshed properly ( QuadToTriEdgeGenerator detects if the
-  // neighbor has been meshed or if a lateral surface should remain static for
-  // any other reason).  If this function detects allNonGlobalSharedLaterals, it
-  // won't mesh the region (should already be done in ExtrudeMesh).
-  for(std::size_t i = 0; i < regions_quadToTri.size(); i++) {
-    GRegion *gr = regions_quadToTri[i];
-    MVertexRTree pos_local(CTX::instance()->geom.tolerance *
-                           CTX::instance()->lc);
-    insertAllVertices(gr, pos_local);
-    meshQuadToTriRegionAfterGlobalSubdivide(gr, &edges, pos_local);
-  }
-#endif
-
   // carve holes if any (TODO: update extrusion information)
   for(std::size_t i = 0; i < regions.size(); i++) {
     GRegion *gr = regions[i];
@@ -668,17 +630,6 @@ int SubdivideExtrudedMesh(GModel *m)
         carveHole(gr, it->first, it->second.first, it->second.second);
     }
   }
-
-#if defined(HAVE_QUADTRI)
-  for(std::size_t i = 0; i < regions_quadToTri.size(); i++) {
-    GRegion *gr = regions_quadToTri[i];
-    ExtrudeParams *ep = gr->meshAttributes.extrude;
-    if(ep->mesh.Holes.size()) {
-      for(auto it = ep->mesh.Holes.begin(); it != ep->mesh.Holes.end(); it++)
-        carveHole(gr, it->first, it->second.first, it->second.second);
-    }
-  }
-#endif
 
   return 1;
 }

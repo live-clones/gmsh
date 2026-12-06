@@ -637,7 +637,6 @@ Volume *CreateVolume(int Num, int Typ)
     3, std::max(GModel::current()->getGEOInternals()->getMaxTag(3), Num));
   pV->Typ = Typ;
   pV->Method = MESH_UNSTRUCTURED;
-  pV->QuadTri = NO_QUADTRI;
   pV->TrsfPoints = List_Create(6, 6, sizeof(Vertex *));
   pV->Surfaces = List_Create(1, 2, sizeof(Surface *));
   pV->SurfacesOrientations = List_Create(1, 2, sizeof(int));
@@ -941,7 +940,6 @@ static void CopyVolume(Volume *v, Volume *vv)
   vv->Typ = v->Typ;
   if(CTX::instance()->geom.copyMeshingMethod) {
     vv->Method = v->Method;
-    vv->QuadTri = v->QuadTri;
     vv->Recombine3D = v->Recombine3D;
     if(List_Nbr(v->TrsfPoints))
       Msg::Warning(

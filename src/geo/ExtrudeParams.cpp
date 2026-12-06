@@ -23,7 +23,6 @@ ExtrudeParams::ExtrudeParams(int ModeEx)
   geo.Source = -1;
   mesh.ExtrudeMesh = false;
   mesh.Recombine = false;
-  mesh.QuadToTri = NO_QUADTRI;
   // determines if a layer is scaled by source grid size (1) or not (0)...only
   // meant for boundary layers
   mesh.ScaleLast = false;

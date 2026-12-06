@@ -1341,24 +1341,6 @@ bool GEO_Internals::setTransfiniteVolume(int tag,
   return found;
 }
 
-void GEO_Internals::setTransfiniteVolumeQuadTri(int tag)
-{
-  if(!tag) {
-    List_T *tmp = Tree2List(Volumes);
-    for(int i = 0; i < List_Nbr(tmp); i++) {
-      Volume *v;
-      List_Read(tmp, i, &v);
-      v->QuadTri = TRANSFINITE_QUADTRI_1;
-    }
-    List_Delete(tmp);
-  }
-  else {
-    Volume *v = FindVolume(tag);
-    if(v) v->QuadTri = TRANSFINITE_QUADTRI_1;
-  }
-  _changed = true;
-}
-
 void GEO_Internals::setRecombine(int dim, int tag, double angle)
 {
   if(dim == 2) {

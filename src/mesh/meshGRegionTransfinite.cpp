@@ -24,10 +24,6 @@
 #include "MPrism.h"
 #include "Context.h"
 
-#if defined(HAVE_QUADTRI)
-#include "QuadTriTransfinite3D.h"
-#endif
-
 /*
   Transfinite volume meshes
 
@@ -518,55 +514,12 @@ int MeshTransfiniteVolume(GRegion *gr)
     }
   }
 
-#if defined(HAVE_QUADTRI)
-  // for QuadTri, get external boundary diagonals for element subdivision
-  // purposes
-  std::set<std::pair<MVertex *, MVertex *> > boundary_diags;
-  if(gr->meshAttributes.QuadTri) {
-    if(!getTransfiniteBoundaryDiags(gr, &boundary_diags)) {
-      Msg::Error("Could not get surface diagonals during transfinite meshing "
-                 "of volume %d", gr->tag());
-      return 0;
-    }
-  }
-#endif
-
   // create elements
 
   if(faces.size() == 6) {
     for(int i = 0; i < N_i - 1; i++) {
       for(int j = 0; j < N_j - 1; j++) {
         for(int k = 0; k < N_k - 1; k++) {
-#if defined(HAVE_QUADTRI)
-          if(gr->meshAttributes.QuadTri) {
-            std::vector<MVertex *> verts;
-            verts.resize(8);
-            verts[0] = tab[i][j][k];
-            verts[1] = tab[i + 1][j][k];
-            verts[2] = tab[i + 1][j + 1][k];
-            verts[3] = tab[i][j + 1][k];
-            verts[4] = tab[i][j][k + 1];
-            verts[5] = tab[i + 1][j][k + 1];
-            verts[6] = tab[i + 1][j + 1][k + 1];
-            verts[7] = tab[i][j + 1][k + 1];
-            if((!orientedFaces[3].recombined() && i == 0) ||
-               (!orientedFaces[1].recombined() && i == N_i - 2) ||
-               (!orientedFaces[0].recombined() && j == 0) ||
-               (!orientedFaces[2].recombined() && j == N_j - 2) ||
-               (!orientedFaces[4].recombined() && k == 0) ||
-               (!orientedFaces[5].recombined() && k == N_k - 2)) {
-              // make subdivided element
-              meshTransfElemWithInternalVertex(gr, verts, &boundary_diags);
-            }
-            // if not adjacent to unrecombined edge
-            else
-              gr->hexahedra.push_back(
-                new MHexahedron(verts[0], verts[1], verts[2], verts[3],
-                                verts[4], verts[5], verts[6], verts[7]));
-            // continue, skipping the rest which is for non-divided elements
-            continue;
-          }
-#endif
           if(orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
              orientedFaces[2].recombined() && orientedFaces[3].recombined() &&
              orientedFaces[4].recombined() && orientedFaces[5].recombined()) {
@@ -643,30 +596,6 @@ int MeshTransfiniteVolume(GRegion *gr)
     if(standard_algo) {
       for(int j = 0; j < N_j - 1; j++) {
         for(int k = 0; k < N_k - 1; k++) {
-#if defined(HAVE_QUADTRI)
-          if(gr->meshAttributes.QuadTri) {
-            std::vector<MVertex *> verts;
-            verts.resize(6);
-            verts[0] = tab[0][j][k];
-            verts[1] = tab[1][j][k];
-            verts[2] = tab[1][j + 1][k];
-            verts[3] = tab[0][j][k + 1];
-            verts[4] = tab[1][j][k + 1];
-            verts[5] = tab[1][j + 1][k + 1];
-            if((!orientedFaces[0].recombined() && j == 0) ||
-               (!orientedFaces[2].recombined() && j == N_j - 2) ||
-               (!orientedFaces[4].recombined() && k == 0) ||
-               (!orientedFaces[5].recombined() && k == N_k - 2)) {
-              // make subdivided element
-              meshTransfElemWithInternalVertex(gr, verts, &boundary_diags);
-            }
-            else
-              gr->prisms.push_back(new MPrism(verts[0], verts[1], verts[2],
-                                              verts[3], verts[4], verts[5]));
-            // continue, skipping the rest which is for non-divided elements
-            continue;
-          }
-#endif
           if((orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
               orientedFaces[2].recombined() && orientedFaces[4].recombined() &&
               orientedFaces[5].recombined()) ||
@@ -701,34 +630,6 @@ int MeshTransfiniteVolume(GRegion *gr)
       for(int i = 1; i < N_i - 1; i++) {
         for(int j = 0; j < N_j - 1; j++) {
           for(int k = 0; k < N_k - 1; k++) {
-#if defined(HAVE_QUADTRI)
-            if(gr->meshAttributes.QuadTri) {
-              std::vector<MVertex *> verts;
-              verts.resize(8);
-              verts[0] = tab[i][j][k];
-              verts[1] = tab[i + 1][j][k];
-              verts[2] = tab[i + 1][j + 1][k];
-              verts[3] = tab[i][j + 1][k];
-              verts[4] = tab[i][j][k + 1];
-              verts[5] = tab[i + 1][j][k + 1];
-              verts[6] = tab[i + 1][j + 1][k + 1];
-              verts[7] = tab[i][j + 1][k + 1];
-              if((!orientedFaces[1].recombined() && i == N_i - 2) ||
-                 (!orientedFaces[0].recombined() && j == 0) ||
-                 (!orientedFaces[2].recombined() && j == N_j - 2) ||
-                 (!orientedFaces[4].recombined() && k == 0) ||
-                 (!orientedFaces[5].recombined() && k == N_k - 2)) {
-                // make subdivided element
-                meshTransfElemWithInternalVertex(gr, verts, &boundary_diags);
-              }
-              else
-                gr->hexahedra.push_back(
-                  new MHexahedron(verts[0], verts[1], verts[2], verts[3],
-                                  verts[4], verts[5], verts[6], verts[7]));
-              // continue, skipping the rest which is for non-divided elements
-              continue;
-            }
-#endif
             if(orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
                orientedFaces[2].recombined() && orientedFaces[4].recombined() &&
                orientedFaces[5].recombined()) {

@@ -35,6 +35,9 @@ automatic extruded meshes for the volumes that are sweeps of one of their
 surfaces, whatever the motion, neighbours possibly in different directions
 (mesh/setExtrudedAutomatic, Extrude { Volume{...}; ... }, -autoextrude); new
 Transfinite { ... }; command for automatic transfinite constraints in scripts;
+removed the QuadTri structured/unstructured volume coupling (QuadTriAddVerts,
+QuadTriNoNewVerts and TransfQuadTri are now ignored, with a warning), since the
+3D mesh algorithm connects tetrahedra to structured volumes with pyramids;
 improved export of views on several meshes (one file per mesh, plus a
 name.ext.geo script to read them back); the Extend mesh size field is now
 applied per entity and takes an element growth rate as input; rewritten

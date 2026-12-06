@@ -143,7 +143,6 @@ public:
   int Typ;
   int Method;
   int Recombine3D;
-  int QuadTri;
   ExtrudeParams *Extrude;
   List_T *TrsfPoints;
   List_T *Surfaces;
