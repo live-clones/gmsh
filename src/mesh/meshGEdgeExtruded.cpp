@@ -66,72 +66,6 @@ static void addSweptCopy(GEdge *to, std::vector<SPoint3> &p)
       new MEdgeVertex(p[i].x(), p[i].y(), p[i].z(), to, u[i]));
 }
 
-static void copyMesh(GEdge *from, GEdge *to)
-{
-  ExtrudeParams *ep = to->meshAttributes.extrude;
-
-  int direction = (ep->geo.Source > 0) ? 1 : -1;
-  if(ep->geo.Type == SWEEP && from->getBeginVertex() &&
-     !from->getBeginVertex()->mesh_vertices.empty()) {
-    // the copy goes the way the start of its source is taken to
-    MVertex *v = from->getBeginVertex()->mesh_vertices[0];
-    double x = v->x(), y = v->y(), z = v->z();
-    ep->Extrude(ep->mesh.NbLayer - 1, ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1],
-                x, y, z);
-    SPoint3 p(x, y, z);
-    direction = (p.distance(to->getBeginVertex()->xyz()) <=
-                 p.distance(to->getEndVertex()->xyz())) ?
-                  1 :
-                  -1;
-  }
-
-  Range<double> u_bounds = from->parBounds(0);
-  double u_min = u_bounds.low();
-  double u_max = u_bounds.high();
-
-#if 0
-  // old version, which directly uses nodes; this can lead to unexpected results
-  // if the nodes in from->mesh_vertices.size() are not sorted, which can happen
-  // e.g. if createTopology() has been called
-  for(std::size_t i = 0; i < from->mesh_vertices.size(); i++) {
-    int index = (direction < 0) ? (from->mesh_vertices.size() - 1 - i) : i;
-    MVertex *v = from->mesh_vertices[index];
-    double x = v->x(), y = v->y(), z = v->z();
-    ep->Extrude(ep->mesh.NbLayer - 1, ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1],
-                x, y, z);
-    double u;
-    v->getParameter(0, u);
-    double newu = (direction > 0) ? u : (u_max - u + u_min);
-    MEdgeVertex *newv = new MEdgeVertex(x, y, z, to, newu);
-    to->mesh_vertices.push_back(newv);
-  }
-#else
-  // so it's better to go back to the elements, which are assumed to be stored
-  // in the correct order
-  std::vector<SPoint3> swept;
-  for(int i = 0; i < (int)from->lines.size() - 1; i++) {
-    int index = (direction < 0) ? (from->lines.size() - i - 2) : i;
-    MVertex *v = from->lines[index]->getVertex(1);
-    double x = v->x(), y = v->y(), z = v->z();
-    ep->Extrude(ep->mesh.NbLayer - 1, ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1],
-                x, y, z);
-    double u;
-    v->getParameter(0, u);
-    double newu = (direction > 0) ? u : (u_max - u + u_min);
-    // (a sweep need not keep the parametrization of the curve)
-    if(ep->geo.Type == SWEEP) {
-      swept.push_back(SPoint3(x, y, z));
-      continue;
-    }
-    MEdgeVertex *newv = new MEdgeVertex(x, y, z, to, newu);
-    to->mesh_vertices.push_back(newv);
-  }
-  if(ep->geo.Type == SWEEP) addSweptCopy(to, swept);
-#endif
-
-  createElements(to);
-}
-
 // the copy of the mesh of a chain of curves (signed tags, in order): their
 // nodes and the nodes of the points between them, in order
 static void copyChainMesh(const std::vector<GEdge *> &chain,
@@ -172,6 +106,37 @@ static void copyChainMesh(const std::vector<GEdge *> &chain,
     p.push_back(SPoint3(x, y, z));
   }
   addSweptCopy(to, p);
+  createElements(to);
+}
+
+static void copyMesh(GEdge *from, GEdge *to)
+{
+  ExtrudeParams *ep = to->meshAttributes.extrude;
+
+  // (a sweep need not keep the parametrization of the curve)
+  if(ep->geo.Type == SWEEP) {
+    copyChainMesh({from}, {1}, to);
+    return;
+  }
+
+  int direction = (ep->geo.Source > 0) ? 1 : -1;
+  Range<double> u_bounds = from->parBounds(0);
+  double u_min = u_bounds.low();
+  double u_max = u_bounds.high();
+
+  // the nodes of the elements, which are in order (unlike mesh_vertices, e.g.
+  // after createTopology())
+  for(int i = 0; i < (int)from->lines.size() - 1; i++) {
+    int index = (direction < 0) ? (from->lines.size() - i - 2) : i;
+    MVertex *v = from->lines[index]->getVertex(1);
+    double x = v->x(), y = v->y(), z = v->z();
+    ep->Extrude(ep->mesh.NbLayer - 1, ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1],
+                x, y, z);
+    double u;
+    v->getParameter(0, u);
+    double newu = (direction > 0) ? u : (u_max - u + u_min);
+    to->mesh_vertices.push_back(new MEdgeVertex(x, y, z, to, newu));
+  }
   createElements(to);
 }
 

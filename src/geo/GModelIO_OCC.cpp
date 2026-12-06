@@ -3405,68 +3405,45 @@ void OCC_Internals::_setExtrudedAttributes(
 {
   if(!p && !r) return;
 
-  bool extrude_attributes = (e ? true : false);
-
   // after a full turn the last layer of an extruded mesh is the source
   // itself: there is no copy of the source to mesh
   const bool copies = !(r && std::abs(angle) >= 2 * M_PI - 1e-12);
 
-  TopExp_Explorer exp0;
+  // the mesh constraint of the shape of dimension dim made from the shape bot
+  // of dimension dim - 1 (EXTRUDED_ENTITY) or dim (COPIED_ENTITY)
+  auto add = [&](int mode, int dim, const TopoDS_Shape &shape,
+                 const TopoDS_Shape &bot) {
+    ExtrudeParams *ee = new ExtrudeParams(mode);
+    ee->fill(p ? TRANSLATE : ROTATE, dx, dy, dz, ax, ay, az, x, y, z, angle);
+    ee->mesh = e->mesh;
+    _attributes->insert(new OCCAttributes(
+      dim, shape, ee, mode == COPIED_ENTITY ? dim : dim - 1, bot));
+  };
+  auto first = [&](const TopoDS_Shape &s) {
+    return p ? p->FirstShape(s) : r->FirstShape(s);
+  };
+  auto last = [&](const TopoDS_Shape &s) {
+    return p ? p->LastShape(s) : r->LastShape(s);
+  };
+  auto swept = [&](const TopoDS_Shape &s) {
+    return p ? p->Shape(s) : r->Shape(s);
+  };
 
-  for(exp0.Init(c, TopAbs_FACE); exp0.More(); exp0.Next()) {
-    TopoDS_Face face = TopoDS::Face(exp0.Current());
-    TopoDS_Shape bot = p ? p->FirstShape(face) : r->FirstShape(face);
-    TopoDS_Shape top = p ? p->LastShape(face) : r->LastShape(face);
-    if(extrude_attributes && copies) {
-      ExtrudeParams *ee = new ExtrudeParams(COPIED_ENTITY);
-      ee->fill(p ? TRANSLATE : ROTATE, dx, dy, dz, ax, ay, az, x, y, z, angle);
-      ee->mesh = e->mesh;
-      _attributes->insert(new OCCAttributes(2, top, ee, 2, bot));
-    }
-    TopoDS_Shape vol = p ? p->Shape(face) : r->Shape(face);
-    if(extrude_attributes) {
-      ExtrudeParams *ee = new ExtrudeParams(EXTRUDED_ENTITY);
-      ee->fill(p ? TRANSLATE : ROTATE, dx, dy, dz, ax, ay, az, x, y, z, angle);
-      ee->mesh = e->mesh;
-      _attributes->insert(new OCCAttributes(3, vol, ee, 2, bot));
+  for(int dim = 2; e && dim >= 1; dim--) {
+    TopExp_Explorer exp(c, dim == 2 ? TopAbs_FACE : TopAbs_EDGE);
+    for(; exp.More(); exp.Next()) {
+      TopoDS_Shape s = exp.Current();
+      if(copies) add(COPIED_ENTITY, dim, last(s), first(s));
+      add(EXTRUDED_ENTITY, dim + 1, swept(s), first(s));
     }
   }
 
-  for(exp0.Init(c, TopAbs_EDGE); exp0.More(); exp0.Next()) {
-    TopoDS_Edge edge = TopoDS::Edge(exp0.Current());
-    TopoDS_Shape bot = p ? p->FirstShape(edge) : r->FirstShape(edge);
-    TopoDS_Shape top = p ? p->LastShape(edge) : r->LastShape(edge);
-    if(extrude_attributes && copies) {
-      ExtrudeParams *ee = new ExtrudeParams(COPIED_ENTITY);
-      ee->fill(p ? TRANSLATE : ROTATE, dx, dy, dz, ax, ay, az, x, y, z, angle);
-      ee->mesh = e->mesh;
-      _attributes->insert(new OCCAttributes(1, top, ee, 1, bot));
-    }
-    TopoDS_Shape sur = p ? p->Shape(edge) : r->Shape(edge);
-    if(extrude_attributes) {
-      ExtrudeParams *ee = new ExtrudeParams(EXTRUDED_ENTITY);
-      ee->fill(p ? TRANSLATE : ROTATE, dx, dy, dz, ax, ay, az, x, y, z, angle);
-      ee->mesh = e->mesh;
-      _attributes->insert(new OCCAttributes(2, sur, ee, 1, bot));
-    }
-  }
-
-  for(exp0.Init(c, TopAbs_VERTEX); exp0.More(); exp0.Next()) {
-    TopoDS_Vertex vertex = TopoDS::Vertex(exp0.Current());
-    TopoDS_Shape bot = p ? p->FirstShape(vertex) : r->FirstShape(vertex);
-    TopoDS_Shape top = p ? p->LastShape(vertex) : r->LastShape(vertex);
-    TopoDS_Shape lin = p ? p->Shape(vertex) : r->Shape(vertex);
-    if(extrude_attributes) {
-      ExtrudeParams *ee = new ExtrudeParams(EXTRUDED_ENTITY);
-      ee->fill(p ? TRANSLATE : ROTATE, dx, dy, dz, ax, ay, az, x, y, z, angle);
-      ee->mesh = e->mesh;
-      _attributes->insert(new OCCAttributes(1, lin, ee, 0, bot));
-    }
-    {
-      double lc = _attributes->getMeshSize(0, bot);
-      if(lc > 0 && lc < MAX_LC)
-        _attributes->insert(new OCCAttributes(0, top, lc));
-    }
+  for(TopExp_Explorer exp(c, TopAbs_VERTEX); exp.More(); exp.Next()) {
+    TopoDS_Shape s = exp.Current();
+    if(e) add(EXTRUDED_ENTITY, 1, swept(s), first(s));
+    double lc = _attributes->getMeshSize(0, first(s));
+    if(lc > 0 && lc < MAX_LC)
+      _attributes->insert(new OCCAttributes(0, last(s), lc));
   }
 }
 

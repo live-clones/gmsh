@@ -21,16 +21,13 @@ static void addTriangle(MVertex *v1, MVertex *v2, MVertex *v3, GFace *to)
   to->triangles.push_back(new MTriangle(v1, v2, v3));
 }
 
-static void addQuadrangle(MVertex *v1, MVertex *v2, MVertex *v3, MVertex *v4,
-                          GFace *to)
-{
-  to->quadrangles.push_back(new MQuadrangle(v1, v2, v3, v4));
-}
-
+// the elements between the nodes v[0], v[1] of a source line and their images
+// v[2], v[3] (a triangle if two coincide); the quadrangle is split along the
+// diagonal of the constrained edges (those of the neighbouring volume), or
+// along v[0] v[3] without Recombine
 static void
 createQuaTri(std::vector<MVertex *> &v, GFace *to,
-             std::set<std::pair<MVertex *, MVertex *>> *constrainedEdges,
-             MLine *source)
+             std::set<std::pair<MVertex *, MVertex *>> *constrainedEdges)
 {
   ExtrudeParams *ep = to->meshAttributes.extrude;
   if(v[0] == v[1] || v[1] == v[3])
@@ -40,41 +37,24 @@ createQuaTri(std::vector<MVertex *> &v, GFace *to,
   else if(v[0] == v[3] || v[1] == v[2])
     Msg::Error("Incoherent extruded quadrangle in surface %d", to->tag());
   else {
-    if(ep->mesh.Recombine) {
-      if(!constrainedEdges)
-        addQuadrangle(v[0], v[1], v[3], v[2], to);
-      else {
-        std::pair<MVertex *, MVertex *> p1(std::min(v[1], v[2]),
-                                           std::max(v[1], v[2]));
-        std::pair<MVertex *, MVertex *> p2(std::min(v[0], v[3]),
-                                           std::max(v[0], v[3]));
-        if(constrainedEdges->count(p1)) {
-          addTriangle(v[2], v[1], v[0], to);
-          addTriangle(v[2], v[3], v[1], to);
-        }
-        else if(constrainedEdges->count(p2)) {
-          addTriangle(v[2], v[3], v[0], to);
-          addTriangle(v[0], v[3], v[1], to);
-        }
-        else
-          addQuadrangle(v[0], v[1], v[3], v[2], to);
-      }
+    auto constrained = [&](MVertex *a, MVertex *b) {
+      return constrainedEdges && constrainedEdges->count(std::make_pair(
+                                   std::min(a, b), std::max(a, b)));
+    };
+    bool d12 = constrained(v[1], v[2]), d03 = constrained(v[0], v[3]);
+    if(ep->mesh.Recombine && !d12 && !d03)
+      to->quadrangles.push_back(new MQuadrangle(v[0], v[1], v[3], v[2]));
+    else if(d12) {
+      addTriangle(v[2], v[1], v[0], to);
+      addTriangle(v[2], v[3], v[1], to);
     }
-    else if(!constrainedEdges) {
-      addTriangle(v[0], v[1], v[3], to);
-      addTriangle(v[0], v[3], v[2], to);
+    else if(constrainedEdges) {
+      addTriangle(v[2], v[3], v[0], to);
+      addTriangle(v[0], v[3], v[1], to);
     }
     else {
-      std::pair<MVertex *, MVertex *> p(std::min(v[1], v[2]),
-                                        std::max(v[1], v[2]));
-      if(constrainedEdges->count(p)) {
-        addTriangle(v[2], v[1], v[0], to);
-        addTriangle(v[2], v[3], v[1], to);
-      }
-      else {
-        addTriangle(v[2], v[3], v[0], to);
-        addTriangle(v[0], v[3], v[1], to);
-      }
+      addTriangle(v[0], v[1], v[3], to);
+      addTriangle(v[0], v[3], v[2], to);
     }
   }
 }
@@ -93,7 +73,6 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
     std::vector<MVertex *> nodes = from->mesh_vertices;
     nodes.insert(nodes.end(), inner.begin(), inner.end());
     for(std::size_t i = 0; i < nodes.size(); i++) {
-      std::vector<MVertex *> extruded_vertices;
       MVertex *v = nodes[i];
       MEdgeVertex *mv = dynamic_cast<MEdgeVertex *>(v);
       // (a boundary layer node, for setBLData in meshRefine.cpp)
@@ -120,7 +99,6 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
               to->mesh_vertices.push_back(newv);
             }
             pos.insert(newv);
-            extruded_vertices.push_back(newv);
           }
         }
       }
@@ -153,7 +131,7 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
           }
           verts.push_back(tmp);
         }
-        createQuaTri(verts, to, constrainedEdges, from->lines[i]);
+        createQuaTri(verts, to, constrainedEdges);
       }
     }
   }
@@ -192,11 +170,13 @@ static void copyMesh(GFace *from, GFace *to, MVertexRTree &pos)
     }
   }
 
-  // create triangle elements
-  for(std::size_t i = 0; i < from->triangles.size(); i++) {
+  // create the elements: the images of the triangles and quadrangles
+  for(std::size_t i = 0; i < from->triangles.size() + from->quadrangles.size();
+      i++) {
+    MElement *e = from->getMeshElement(i);
     std::vector<MVertex *> verts;
-    for(int j = 0; j < 3; j++) {
-      MVertex *v = from->triangles[i]->getVertex(j);
+    for(std::size_t j = 0; j < e->getNumVertices(); j++) {
+      MVertex *v = e->getVertex(j);
       double x = v->x(), y = v->y(), z = v->z();
       ep->Extrude(ep->mesh.NbLayer - 1,
                   ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1], x, y, z);
@@ -209,27 +189,11 @@ static void copyMesh(GFace *from, GFace *to, MVertexRTree &pos)
       }
       verts.push_back(tmp);
     }
-    addTriangle(verts[0], verts[1], verts[2], to);
-  }
-
-  // create quadrangle elements
-  for(std::size_t i = 0; i < from->quadrangles.size(); i++) {
-    std::vector<MVertex *> verts;
-    for(int j = 0; j < 4; j++) {
-      MVertex *v = from->quadrangles[i]->getVertex(j);
-      double x = v->x(), y = v->y(), z = v->z();
-      ep->Extrude(ep->mesh.NbLayer - 1,
-                  ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1], x, y, z);
-      MVertex *tmp = pos.find(x, y, z);
-      if(!tmp) {
-        Msg::Error(
-          "Could not find extruded node (%.16g, %.16g, %.16g) in surface %d", x,
-          y, z, to->tag());
-        return;
-      }
-      verts.push_back(tmp);
-    }
-    addQuadrangle(verts[0], verts[1], verts[2], verts[3], to);
+    if(verts.size() == 3)
+      addTriangle(verts[0], verts[1], verts[2], to);
+    else
+      to->quadrangles.push_back(
+        new MQuadrangle(verts[0], verts[1], verts[2], verts[3]));
   }
 }
 

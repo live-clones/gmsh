@@ -43,7 +43,6 @@ public:
   double u(int iLayer, int iElemLayer);
   void Extrude(int iLayer, int iElemLayer, double &dx, double &dy, double &dz);
   void Extrude(double t, double &x, double &y, double &z);
-  void GetAffineTransform(std::vector<double> &tfo);
   // element layers: n[i] elements in layer i, which ends at the cumulative
   // height h[i] (uniform layers if h is empty); h ends at 1 (the end of the
   // extrusion) if top is set, i.e. for all but boundary layers, whose heights
