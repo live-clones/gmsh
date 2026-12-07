@@ -13,6 +13,7 @@
 
 class GFace;
 class MVertex;
+class discreteFace;
 
 namespace QuadOpt {
 
@@ -167,6 +168,10 @@ namespace QuadOpt {
     };
 
     GFace *_gf;
+    // a discrete surface without parametrization (a triangulation, meshed by
+    // Mesh.Algorithm = 12): the points moved onto its triangles, the normals
+    // those of the triangles, the parameters unused
+    discreteFace *_triangulation = nullptr;
     HalfEdgeMesh _he;
     std::vector<Vert> _v;
     std::set<std::uint64_t> _protected; // edges of CAD and embedded curves
@@ -190,6 +195,8 @@ namespace QuadOpt {
     bool project(const SVector3 &x, const double *guess, SVector3 &out,
                  double *uv) const;
     SVector3 normalOf(int w, const SVector3 &fallback); // cached CAD normal
+    // the CAD normal at the point x of the surface, of parameters uv
+    SVector3 surfaceNormal(const double *uv, const SVector3 &x) const;
     double align(const Cell &c);
     double fit(const Cell &c); // quality against the CAD normal
     double selfQuality(const Cell &c) const;

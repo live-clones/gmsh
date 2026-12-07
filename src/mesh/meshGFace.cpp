@@ -752,15 +752,18 @@ static bool repairDuplicateTriangles(GFace *gf)
 
 // The quadrangles that the packing of parallelograms and the recombination
 // make on a surface are finished by the quad optimizer (and by quad patterns
-// on simple faces, if asked): on the surfaces meshed with this algorithm and
-// recombined, without boundary layer, and not for hex-dominant meshes (the
-// packing placed their points in 3D for the combination). It is done by the
-// mesher of the surface, so that all that is built on its mesh (a periodic
-// copy, an extrusion, the node correspondences) is built on the final one.
+// on simple faces, if asked): on the surfaces meshed with this algorithm, or
+// with the Frontal-Delaunay on the triangulation (which then places its points
+// for quadrangles), and recombined, without boundary layer, and not for
+// hex-dominant meshes (the packing placed their points in 3D for the
+// combination). It is done by the mesher of the surface, so that all that is
+// built on its mesh (a periodic copy, an extrusion, the node correspondences)
+// is built on the final one.
 static bool packQuadsAreFinished(GFace *gf)
 {
 #if defined(HAVE_QUADMESHINGTOOLS)
-  return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
+  return (gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS ||
+          gf->getMeshingAlgo() == ALGO_2D_FRONTAL_SCAFFOLD) &&
          (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
          CTX::instance()->mesh.algoRecombine <= 3 &&
          (CTX::instance()->mesh.packOptimize ||

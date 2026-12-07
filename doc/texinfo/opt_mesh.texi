@@ -777,7 +777,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.PackOptimize
-Optimize the quadrangles obtained by recombining the mesh of the packing of parallelograms?@*
+Optimize the quadrangles obtained by recombining the mesh of the packing of parallelograms or of the Frontal-Delaunay on the triangulation?@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

@@ -1772,7 +1772,7 @@ StringXNumber MeshOptions_Number[] = {
     "[Deprecated]" },
   { F|O, "PackOptimize" , opt_mesh_pack_optimize, 1 ,
     "Optimize the quadrangles obtained by recombining the mesh of the packing "
-      "of parallelograms?" },
+      "of parallelograms or of the Frontal-Delaunay on the triangulation?" },
   { F|O, "PackSizemapMethod", opt_mesh_pack_sizemap_method, 3,
     "Size map for the PACK guiding field. 0: default, 1: cross-field, "
       "2: cross-field + CAD small features adaptation, "

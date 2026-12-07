@@ -5,6 +5,7 @@
 #include "qoFace.h"
 #include "GModel.h"
 #include "GFace.h"
+#include "discreteFace.h"
 #include "GEdge.h"
 #include "GPoint.h"
 #include "GmshMessage.h"
@@ -28,8 +29,14 @@ namespace QuadOpt {
 
   bool FaceMesh::build()
   {
-    // the moves, the normals and the deviation from the CAD need it
-    if(!_gf->haveParametrization()) return skip("no parametrization");
+    // the moves, the normals and the deviation from the CAD need it, or the
+    // triangulation of a discrete surface
+    if(!_gf->haveParametrization()) {
+      if(_gf->geomType() == GEntity::DiscreteSurface &&
+         !_gf->stl_triangles.empty())
+        _triangulation = dynamic_cast<discreteFace *>(_gf);
+      if(!_triangulation) return skip("no parametrization");
+    }
     std::vector<MElement *> elements(_gf->triangles.begin(),
                                      _gf->triangles.end());
     elements.insert(elements.end(), _gf->quadrangles.begin(),
@@ -129,7 +136,7 @@ namespace QuadOpt {
         if(!project(centroid, _v[c.v[0]].uv, projected, uv)) continue;
         if(flipped[component[h]]) std::reverse(p.begin(), p.end());
         const double d =
-          dot(meanNormal(p.data(), c.n), _gf->normal(SPoint2(uv[0], uv[1])));
+          dot(meanNormal(p.data(), c.n), surfaceNormal(uv, projected));
         vote += d;
       }
       if(vote < 0)
@@ -216,6 +223,10 @@ namespace QuadOpt {
   {
     Vert &v = _v[id];
     if(v.hasUV) return true;
+    if(_triangulation) { // (no parameters: the positions alone)
+      v.hasUV = true;
+      return true;
+    }
     SPoint2 uv;
     if(_gf->geomType() == GEntity::DiscreteSurface)
       uv = _gf->parFromPoint(SPoint3(v.p.x(), v.p.y(), v.p.z()), true, true);
@@ -232,7 +243,11 @@ namespace QuadOpt {
   bool FaceMesh::project(const SVector3 &x, const double *guess, SVector3 &out,
                          double *uv) const
   {
-    const GPoint gp = _gf->closestPoint(SPoint3(x.x(), x.y(), x.z()), guess);
+    SVector3 n;
+    const GPoint gp =
+      _triangulation ?
+        _triangulation->closestPoint(SPoint3(x.x(), x.y(), x.z()), nullptr, &n) :
+        _gf->closestPoint(SPoint3(x.x(), x.y(), x.z()), guess);
     if(!gp.succeeded()) return false;
     out = SVector3(gp.x(), gp.y(), gp.z());
     uv[0] = gp.u();
@@ -240,12 +255,21 @@ namespace QuadOpt {
     return std::isfinite(out.norm());
   }
 
+  SVector3 FaceMesh::surfaceNormal(const double *uv, const SVector3 &x) const
+  {
+    if(!_triangulation) return _gf->normal(SPoint2(uv[0], uv[1]));
+    SVector3 n;
+    const GPoint gp = _triangulation->closestPoint(SPoint3(x.x(), x.y(), x.z()),
+                                                   nullptr, &n);
+    return gp.succeeded() ? n : SVector3(0., 0., 0.);
+  }
+
   // CAD normal at a vertex (cached); the fallback if it cannot be evaluated.
   SVector3 FaceMesh::normalOf(int w, const SVector3 &fallback)
   {
     Vert &v = _v[w];
     if(!v.hasN && ensureUV(w)) {
-      v.n = _gf->normal(SPoint2(v.uv[0], v.uv[1]));
+      v.n = surfaceNormal(v.uv, v.p);
       if(v.n.norm() > 0.) v.n.normalize(), v.hasN = true;
     }
     return v.hasN ? v.n : fallback;

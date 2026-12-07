@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <memory>
 #include "GModel.h"
 #include "GFace.h"
 #include "MTriangle.h"
@@ -37,6 +38,11 @@ private:
     bool checkPlanar();
   };
   param _param;
+  // the triangulation alone (setTriangulation, no parametrization): the
+  // search tree of its triangles (their indices), for the closest point
+  // (built at the first query)
+  mutable std::unique_ptr<RTree<std::size_t, double, 3> > _triangleTree;
+  void _buildTriangulationSearch() const;
   ModelType _nativeType = UnknownModel;
   // the exact geometry of an analytic surface, if given: its point at the
   // parameters (u, v), the derivatives d of the point (d[0] = dx/du,
@@ -84,7 +90,10 @@ public:
   SBoundingBox3d bounds(bool fast = false);
   GPoint closestPoint(const SPoint3 &queryPoint,
                       const double initialGuess[2]) const;
-  // also returns the normal of the triangle on which the point lies
+  // also returns the normal of the triangle on which the point lies; on a
+  // triangulation without parametrization (setTriangulation), the nearest
+  // point of its triangles and their normal, the parameters of the point
+  // meaningless (0, 0), where the other one fails
   GPoint closestPoint(const SPoint3 &queryPoint, const double initialGuess[2],
                       SVector3 *normal) const;
   SVector3 normal(const SPoint2 &param) const;

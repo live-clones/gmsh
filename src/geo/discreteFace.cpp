@@ -60,11 +60,9 @@ static void projectPointOnEdges(const SPoint3 &p, const SPoint3 x[3],
 
 // the exact closest point on a triangle (Ericson, Real-Time Collision
 // Detection, 5.1.5)
-static void projectPointOnTriangle(const SPoint3 &p, const MTriangle &t,
+static void projectPointOnTriangle(const SPoint3 &p, const SPoint3 x[3],
                                    triangleProjection &r)
 {
-  const SPoint3 x[3] = {t.getVertex(0)->point(), t.getVertex(1)->point(),
-                        t.getVertex(2)->point()};
   const SPoint3 &a = x[0], &b = x[1], &c = x[2];
   const SVector3 ab = b - a, ac = c - a;
   const SVector3 n = crossprod(ab, ac);
@@ -107,6 +105,14 @@ static void projectPointOnTriangle(const SPoint3 &p, const MTriangle &t,
   if(!(den > 0.)) return projectPointOnEdges(p, x, r);
   const double v = vb / den, w = vc / den;
   setProjection(p, a + v * ab + w * ac, 1. - v - w, v, w, r);
+}
+
+static void projectPointOnTriangle(const SPoint3 &p, const MTriangle &t,
+                                   triangleProjection &r)
+{
+  const SPoint3 x[3] = {t.getVertex(0)->point(), t.getVertex(1)->point(),
+                        t.getVertex(2)->point()};
+  projectPointOnTriangle(p, x, r);
 }
 
 #if defined(HAVE_EIGEN) && defined(HAVE_GEOMETRYCENTRAL)
@@ -325,9 +331,43 @@ GPoint discreteFace::_closestPoint(const SPoint3 &p, const double guess[2],
     }
   }
   if(_param.empty()) {
+    // a triangulation without parametrization: its nearest point, only when
+    // its normal is asked for (the parameters of the point mean nothing)
     GPoint gp;
     gp.setNoSuccess();
-    return gp;
+    if(!normal || stl_triangles.empty()) return gp;
+    _buildTriangulationSearch();
+    struct search {
+      const discreteFace *f;
+      SPoint3 p;
+      std::size_t best = std::numeric_limits<std::size_t>::max();
+      triangleProjection proj;
+    } s{this, p};
+    double P[3] = {p.x(), p.y(), p.z()};
+    _triangleTree->SearchNearest(
+      P, &s.proj.d2,
+      [](std::size_t i, void *ctx) {
+        search &s = *static_cast<search *>(ctx);
+        const std::vector<SPoint3> &x = s.f->stl_vertices_xyz;
+        const std::vector<int> &t = s.f->stl_triangles;
+        const SPoint3 X[3] = {x[t[3 * i]], x[t[3 * i + 1]], x[t[3 * i + 2]]};
+        triangleProjection c;
+        projectPointOnTriangle(s.p, X, c);
+        if(c.d2 < s.proj.d2 || (c.d2 == s.proj.d2 && i < s.best)) {
+          s.best = i;
+          s.proj = c;
+        }
+      },
+      &s);
+    if(s.best == std::numeric_limits<std::size_t>::max()) return gp;
+    const SPoint3 &x0 = stl_vertices_xyz[stl_triangles[3 * s.best]];
+    const SPoint3 &x1 = stl_vertices_xyz[stl_triangles[3 * s.best + 1]];
+    const SPoint3 &x2 = stl_vertices_xyz[stl_triangles[3 * s.best + 2]];
+    SVector3 n = crossprod(x1 - x0, x2 - x0);
+    if(n.norm() > 0.) n.normalize();
+    *normal = n;
+    return GPoint(s.proj.point.x(), s.proj.point.y(), s.proj.point.z(), this,
+                  SPoint2(0., 0.));
   }
   closestPointSearch s;
   s.t3d = &_param.t3d;
@@ -725,7 +765,25 @@ void discreteFace::setTriangulation(const std::vector<SPoint3> &xyz,
   stl_curvatures.clear();
   stl_from_mesh = false;
   _param.clear();
+  _triangleTree.reset();
   _computeSTLNormals();
+}
+
+void discreteFace::_buildTriangulationSearch() const
+{
+  if(_triangleTree) return;
+  _triangleTree.reset(new RTree<std::size_t, double, 3>());
+  for(std::size_t j = 0; j < stl_triangles.size() / 3; j++) {
+    double MIN[3] = {1e300, 1e300, 1e300}, MAX[3] = {-1e300, -1e300, -1e300};
+    for(int k = 0; k < 3; k++) {
+      const SPoint3 &x = stl_vertices_xyz[stl_triangles[3 * j + k]];
+      for(int d = 0; d < 3; d++) {
+        MIN[d] = std::min(MIN[d], x[d]);
+        MAX[d] = std::max(MAX[d], x[d]);
+      }
+    }
+    _triangleTree->Insert(MIN, MAX, j);
+  }
 }
 
 void discreteFace::_computeSTLNormals()

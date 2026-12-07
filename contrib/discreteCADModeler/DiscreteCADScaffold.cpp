@@ -46,6 +46,14 @@
 //  4. the scaffold nodes the front leaves (the charts of their neighbors
 //     disagreeing on a needle) removed explicitly, the Delaunay property
 //     restored by flips, and the front run again where needed.
+//
+// For quadrangles (the surface recombined), the points are those of the
+// Frontal-Delaunay algorithm for quads (algorithm 8): in the frame of a cross
+// field, the right isosceles triangles that pair into squares, the radius of a
+// triangle its largest extent along the cross; the cross field is that of the
+// closest boundary point, measured on F (see crossField). The triangles are
+// then recombined, and the quadrangles finished by the quad optimizer, as
+// those of the packing of parallelograms.
 
 #include <algorithm>
 #include <array>
@@ -80,6 +88,11 @@ typedef std::array<int, 3> T3;
 // radius (over the mesh size) below which a triangle is accepted, as in the
 // Frontal-Delaunay algorithm
 const double LIMIT_ = 0.5 * std::sqrt(2.0);
+// the same for quadrangles, as in the Frontal-Delaunay algorithm for quads:
+// the radius is then the largest extent of the triangle along the two
+// directions of the cross field (1 for the right isosceles triangle of sides
+// the mesh size along the cross)
+const double LIMIT_QUAD_ = std::sqrt(2.0) * 0.99;
 
 inline P3 add(const P3 &a, const P3 &b)
 {
@@ -124,6 +137,29 @@ inline double o2(const P2 &a, const P2 &b, const P2 &c)
 // triangles. (The flips and the removals keep (LIMIT_ h)^2: with h^2 there
 // too, the boolean and t13 models end with twice as many bad triangles.)
 inline double scaffoldWeight(double h) { return h * h; }
+
+// the direction of a cross field (four directions, a quarter turn apart) that
+// is the weighted mean of the directions u[i] in the plane of normal n: the
+// angles of the u[i] multiplied by four, averaged, divided by four
+P3 crossMean(const P3 *u, const double *w, int count, const P3 &n)
+{
+  P3 e1 = {0., 0., 0.};
+  for(int i = 0; i < count && norm(e1) == 0.; i++)
+    e1 = unit(sub(u[i], scale(n, dot(u[i], n))));
+  if(norm(e1) == 0.) { // any direction of the plane
+    const P3 a = std::abs(n[0]) < 0.9 ? P3{1., 0., 0.} : P3{0., 1., 0.};
+    return unit(cross(n, a));
+  }
+  const P3 e2 = cross(n, e1);
+  double c = 0., s = 0.;
+  for(int i = 0; i < count; i++) {
+    const double a = 4. * std::atan2(dot(u[i], e2), dot(u[i], e1));
+    c += w[i] * std::cos(a);
+    s += w[i] * std::sin(a);
+  }
+  const double a = 0.25 * std::atan2(s, c);
+  return add(scale(e1, std::cos(a)), scale(e2, std::sin(a)));
+}
 
 // the circumradius of a triangle (huge if it has no area)
 double circumRadius(const P3 &a, const P3 &b, const P3 &c)
@@ -234,6 +270,11 @@ private:
   bool _param = false;
   std::vector<int> _fMark;
   int _fStamp = 0;
+  // quadrangles (the surface recombined): the points placed as in the
+  // Frontal-Delaunay algorithm for quads, along a cross field, a direction of
+  // which is given at each node of F
+  bool _quad = false;
+  std::vector<P3> _cross;
   // the nodes of F as given (before the cuts and the refinement), by position;
   // for each node of F the one of them it is (its copies along the cuts too),
   // -1 for those cut in the edges, and for those cut in boundary edges the
@@ -287,6 +328,10 @@ private:
   }
   P3 normalAt(const Location &at) const;
   SPoint2 uvAt(const Location &at) const;
+  void crossField();
+  P3 crossAt(const Location &at, const P3 &n) const;
+  P3 crossOfEdge(int a, int b, const P3 &n) const;
+  double limit() const { return _quad ? LIMIT_QUAD_ : LIMIT_; }
   double backgroundSize(const P3 &x, const SPoint2 &uv) const
   {
     return BGM_MeshSize(_gf, uv.x(), uv.y(), x[0], x[1], x[2]);
@@ -315,7 +360,7 @@ private:
   void setRadius(int t);
   bool accepted(int t) const
   {
-    return _t[t].r > 0. && _t[t].r < LIMIT_ && !hasScaffold(t);
+    return _t[t].r > 0. && _t[t].r < limit() && !hasScaffold(t);
   }
   int activeEdge(int t) const;
   void push(int t);
@@ -338,6 +383,7 @@ private:
   bool removeBoundaryScaffold();
   long flip();
   bool optimalPoint(int t, int k, P3 &p, Location &at);
+  bool optimalPointQuad(int t, int k, P3 &p, Location &at);
   bool insertPoint(const P3 &p, const Location &at, int t, int layer);
   void front();
   bool nearestOnF(const P3 &x, double reach, Location &at, P3 &p);
@@ -445,6 +491,89 @@ SPoint2 Scaffold::uvAt(const Location &at) const
     v += at.l[k] * _fuv[at.f][k].y();
   }
   return SPoint2(u, v);
+}
+
+// the cross field on F, for the quadrangles: at each node of F the direction
+// of the boundary of F nearest to it (the curves, and the seams and the
+// embedded curves along which F is cut), carried from the boundary across F
+// along the shortest paths of its edges and projected on the tangent plane at
+// each step: the cross field of the closest boundary point, as that of the
+// Frontal-Delaunay algorithm for quads, measured on F instead of a
+// parametrization
+void Scaffold::crossField()
+{
+  const int N = (int)_x.size();
+  _cross.assign(N, P3{0., 0., 0.});
+  // the nodes of F and their neighbors (each edge once per triangle)
+  std::vector<int> start(N + 1, 0), next;
+  for(const T3 &t : _ft)
+    for(int v : t) start[v + 1] += 2;
+  for(int i = 0; i < N; i++) start[i + 1] += start[i];
+  next.resize(start[N]);
+  std::vector<int> fill(start.begin(), start.end() - 1);
+  for(const T3 &t : _ft)
+    for(int k = 0; k < 3; k++) {
+      next[fill[t[k]]++] = t[(k + 1) % 3];
+      next[fill[t[k]]++] = t[(k + 2) % 3];
+    }
+  // the directions of the boundary edges at their nodes
+  std::unordered_map<int, std::vector<P3> > along;
+  for(std::size_t t = 0; t < _ft.size(); t++)
+    for(int k = 0; k < 3; k++) {
+      if(_fnb[t][k] >= 0) continue;
+      const int a = _ft[t][k], b = _ft[t][(k + 1) % 3];
+      const P3 d = unit(sub(_x[b], _x[a]));
+      along[a].push_back(d);
+      along[b].push_back(d);
+    }
+  typedef std::pair<double, int> QE;
+  std::priority_queue<QE, std::vector<QE>, std::greater<QE> > queue;
+  std::vector<double> dist(N, 1e300);
+  for(auto &it : along) {
+    std::vector<double> w(it.second.size(), 1.);
+    _cross[it.first] = crossMean(it.second.data(), w.data(),
+                                 (int)it.second.size(), _n[it.first]);
+    dist[it.first] = 0.;
+    queue.push({0., it.first});
+  }
+  if(along.empty() && N) { // no boundary: any direction
+    _cross[0] = crossMean(nullptr, nullptr, 0, _n[0]);
+    dist[0] = 0.;
+    queue.push({0., 0});
+  }
+  while(!queue.empty()) {
+    const QE e = queue.top();
+    queue.pop();
+    const int i = e.second;
+    if(e.first > dist[i]) continue;
+    for(int j = start[i]; j < start[i + 1]; j++) {
+      const int o = next[j];
+      const double d = dist[i] + norm(sub(_x[o], _x[i]));
+      if(d >= dist[o]) continue;
+      dist[o] = d;
+      const P3 &c = _cross[i], &n = _n[o];
+      const P3 p = sub(c, scale(n, dot(c, n)));
+      _cross[o] = norm(p) > 0. ? unit(p) : crossMean(nullptr, nullptr, 0, n);
+      queue.push({d, o});
+    }
+  }
+}
+
+// the cross field at a point of F, in the plane of normal n
+P3 Scaffold::crossAt(const Location &at, const P3 &n) const
+{
+  if(at.f < 0) return crossMean(nullptr, nullptr, 0, n);
+  const P3 u[3] = {_cross[_ft[at.f][0]], _cross[_ft[at.f][1]],
+                   _cross[_ft[at.f][2]]};
+  return crossMean(u, at.l, 3, n);
+}
+
+// the cross field on the edge (a, b) of M, in the plane of normal n
+P3 Scaffold::crossOfEdge(int a, int b, const P3 &n) const
+{
+  const P3 u[2] = {crossAt(_v[a].at, n), crossAt(_v[b].at, n)};
+  const double w[2] = {0.5, 0.5};
+  return crossMean(u, w, 2, n);
 }
 
 // the nodes and the segments of the 1D mesh of the boundary curves, and of the
@@ -1033,7 +1162,25 @@ void Scaffold::setRadius(int t)
   const T3 &v = _t[t].v;
   const double s1 = (_v[v[0]].s1 + _v[v[1]].s1 + _v[v[2]].s1) / 3.;
   const double sB = (_v[v[0]].sB + _v[v[1]].sB + _v[v[2]].sB) / 3.;
-  _t[t].r = circumRadius(_v[v[0]].x, _v[v[1]].x, _v[v[2]].x) / sizeAt(s1, sB);
+  if(!_quad) {
+    _t[t].r = circumRadius(_v[v[0]].x, _v[v[1]].x, _v[v[2]].x) / sizeAt(s1, sB);
+    return;
+  }
+  // the largest extent along the two directions of the cross field
+  const P3 n = unit(add(add(_v[v[0]].n, _v[v[1]].n), _v[v[2]].n));
+  const P3 u[3] = {crossAt(_v[v[0]].at, n), crossAt(_v[v[1]].at, n),
+                   crossAt(_v[v[2]].at, n)};
+  const double w[3] = {1., 1., 1.};
+  const P3 e1 = crossMean(u, w, 3, n), e2 = cross(n, e1);
+  double x0 = 1e300, x1 = -1e300, y0 = 1e300, y1 = -1e300;
+  for(int k = 0; k < 3; k++) {
+    const double x = dot(_v[v[k]].x, e1), y = dot(_v[v[k]].x, e2);
+    x0 = std::min(x0, x);
+    x1 = std::max(x1, x);
+    y0 = std::min(y0, y);
+    y1 = std::max(y1, y);
+  }
+  _t[t].r = std::max(x1 - x0, y1 - y0) / sizeAt(s1, sB);
 }
 
 // the first edge of t on the front (on the boundary, or shared with an
@@ -1887,6 +2034,52 @@ bool Scaffold::optimalPoint(int t, int k, P3 &p, Location &at)
   return circleOnF(m, unit(e), dir, L, _v[a].at.f, _v[b].at.f, p, at);
 }
 
+// the optimal point of the Frontal-Delaunay algorithm for quads for the active
+// edge k of t, found on F: in the frame of the cross field at the middle of
+// the edge (its tangent plane), the point of meshGFaceDelaunay.cpp
+// (optimalPointFrontalQuad) - for an edge of the mesh size along the cross,
+// the corner of the square on it - on the side of the third node of t; then
+// on F, at that distance from the middle of the edge in the plane of that
+// direction and of the normal
+bool Scaffold::optimalPointQuad(int t, int k, P3 &p, Location &at)
+{
+  const int a = _t[t].v[k], b = _t[t].v[(k + 1) % 3], c = _t[t].v[(k + 2) % 3];
+  const P3 &xa = _v[a].x, &xb = _v[b].x;
+  const P3 m = scale(add(xa, xb), 0.5);
+  const P3 n = unit(add(_v[a].n, _v[b].n));
+  const P3 e1 = crossOfEdge(a, b, n), e2 = cross(n, e1);
+  // the half edge, its larger coordinate first
+  double xp = 0.5 * dot(sub(xb, xa), e1), yp = 0.5 * dot(sub(xb, xa), e2);
+  const bool exchange = std::abs(xp) < std::abs(yp);
+  if(exchange) std::swap(xp, yp);
+  const double half = std::abs(xp); // half the edge in the infinity norm
+  if(!(half > 0.)) return false;
+  const double rhoM =
+    sizeAt(0.5 * (_v[a].s1 + _v[b].s1), 0.5 * (_v[a].sB + _v[b].sB)) /
+    std::sqrt(3.);
+  const double rhoMHat = std::max(rhoM, half);
+  const double factor =
+    (rhoMHat + std::sqrt(std::max(rhoMHat * rhoMHat - half * half, 0.))) /
+    (std::sqrt(3.) * half);
+  double npx, npy;
+  if(xp * yp > 0) {
+    npx = -std::abs(xp) * factor;
+    npy = std::abs(xp) * (1. + factor) - std::abs(yp);
+  }
+  else {
+    npx = std::abs(xp) * factor;
+    npy = (1. + factor) * std::abs(xp) - std::abs(yp);
+  }
+  if(exchange) std::swap(npx, npy);
+  P3 w = add(scale(e1, npx), scale(e2, npy));
+  if(dot(w, sub(_v[c].x, m)) < 0.) w = scale(w, -1.);
+  const double L = norm(w);
+  if(!(L > 0.)) return false;
+  const P3 dir = scale(w, 1. / L);
+  return circleOnF(m, unit(cross(dir, n)), dir, L, _v[a].at.f, _v[b].at.f, p,
+                   at);
+}
+
 // insert a node at p (at on F) found for the triangle t: Bowyer-Watson in the
 // chart at p, the scaffold weighted, the cavity grown from the triangle p is
 // in (reached from t), shrunk until star-shaped; the scaffold inside it
@@ -2133,7 +2326,7 @@ void Scaffold::front()
     if(k < 0) continue;
     P3 p;
     Location at;
-    if(!optimalPoint(t, k, p, at)) {
+    if(!(_quad ? optimalPointQuad(t, k, p, at) : optimalPoint(t, k, p, at))) {
       _rejects["no point on F"]++;
       _t[t].r = -1.;
       _failed++;
@@ -2546,6 +2739,8 @@ bool Scaffold::mesh()
   trace("F refined");
   if(debug)
     Msg::Debug("Surface %d: F refined to %lu nodes", _gf->tag(), _x.size());
+  _quad = CTX::instance()->mesh.recombineAll || _gf->meshAttributes.recombine;
+  if(_quad) crossField();
   const long nF = (long)_x.size();
   if(!initialMesh()) return false;
   trace("initial mesh");
@@ -2589,7 +2784,9 @@ bool Scaffold::mesh()
     for(Tri &t : _t) // the points that failed tried again
       if(t.alive && t.r < 0.) setRadius((int)(&t - &_t[0]));
   }
-  smooth(CTX::instance()->mesh.nbSmoothing);
+  // (the smoothing moves the nodes towards equilateral triangles: not for the
+  // right triangles of the quadrangles, which are smoothed once recombined)
+  if(!_quad) smooth(CTX::instance()->mesh.nbSmoothing);
   untangle();
   if(debug) dump("M_final");
   transfer();
