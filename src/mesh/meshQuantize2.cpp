@@ -158,7 +158,8 @@ static inline double weight_from_N(int Ni) {
 
 Solution compute_weighted_even_faces(const vector<int>& N,
                                      const vector<vector<int>>& faces,
-                                     const vector<int>& fixed)
+                                     const vector<int>& fixed,
+                                     const vector<int>& minimum)
 {
     const int m = (int)N.size();
     const int f = (int)faces.size();
@@ -242,9 +243,11 @@ Solution compute_weighted_even_faces(const vector<int>& N,
         if (!z[i]) continue;
         ++flips;
         // prefer flipping down, but never down to a single segment: a curve
-        // of 2 elements between curves of many would leave a sliver
-        if (N[i] > 2) n[i] = N[i] - 1;
-        else          n[i] = N[i] + 1;
+        // of 2 elements between curves of many would leave a sliver; nor
+        // below its minimum (3 for a closed curve: with 2, the face it bounds
+        // alone would be a 2-gon, which no element fills)
+        if (N[i] > 2 && N[i] - 1 >= minimum[i]) n[i] = N[i] - 1;
+        else                                    n[i] = N[i] + 1;
     }
 
     return {n, true, flips, bestCost};
@@ -347,7 +350,16 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
       fixed[masterIdx[i]] = 1;
   }
 
-  auto sol = compute_weighted_even_faces(N, faces, fixed);
+  // a closed curve keeps at least 3 elements
+  vector<int> minimum(curveTags.size(), 1);
+  for (size_t i = 0; i < curveTags.size(); ++i) {
+    GEdge *ge = m->getEdgeByTag(curveTags[i]);
+    if(ge && (!ge->getBeginVertex() ||
+              ge->getBeginVertex() == ge->getEndVertex()))
+      minimum[masterIdx[i]] = 3;
+  }
+
+  auto sol = compute_weighted_even_faces(N, faces, fixed, minimum);
   if(!sol.ok) {
     Msg::Warning("Curve quantization for even surface subdivision failed, "
                  "keeping the current curve meshes");
