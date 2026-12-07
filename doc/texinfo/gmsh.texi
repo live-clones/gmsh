@@ -5586,7 +5586,11 @@ The first is interpreted as the name of the post-processing view and the
 second as the name of the interpolation scheme, as provided in the
 @code{$InterpolationScheme} section.
 @item realTag
-The first is interpreted as a time value associated with the dataset.
+The first is interpreted as a time value associated with the dataset. If there
+is a second one, the dataset is an eigenvector: the first two are the real and
+imaginary parts of its eigenvalue, and a third one, for a complex eigenvector,
+says which part of it the dataset holds (0 for the real part, 1 for the
+imaginary part).
 @item integerTag
 The first is interpreted as a time step index (starting at 0), the
 second as the number of field components of the data in the view (1, 3
@@ -6190,7 +6194,10 @@ section (see below).
 @item @var{number-of-real-tags}
 gives the number of real number tags that follow. By default the first
 @var{real-tag} is interpreted as a time value associated with the
-dataset.
+dataset. If there is a second one, the dataset is an eigenvector: the first two
+@var{real-tag}s are the real and imaginary parts of its eigenvalue, and a third
+one, for a complex eigenvector, says which part of it the dataset holds (0 for
+the real part, 1 for the imaginary part).
 
 @item @var{number-of-integer-tags}
 gives the number of integer tags that follow. By default the first

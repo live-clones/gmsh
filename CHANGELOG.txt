@@ -82,6 +82,9 @@ Mesh.MeshSizeFromCurvatureDeviation option to compute mesh sizes from curvature
 so that mesh edges deviate from the geometry by at most a given distance; copies
 of extruded entities made with Geometry.CopyMeshingMethod keep their extruded
 (layered) meshes, and the extrusion of a transformed built-in entity follows it;
+MSH post-processing data can store the (complex) eigenvalue of an eigenvector in
+its real tags, shown in the scale, which by default now also shows the time of
+multi-step data with time values;
 Gmsh now requires C++17, CMake 3.10, FLTK 1.4.0 and PETSc 3.12, supports OCC 8,
 and uses Eigen 5.0 by default; official binary builds now use FLTK 1.5-dev, OCC
 8.0.1, HDF5 1.14.6, CGNS 4.5.2 and MED 6.0.1; bug fixes.

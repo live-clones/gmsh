@@ -113,6 +113,14 @@ public:
   // get the time value associated with the step-th time step
   virtual double getTime(int step) { return 0.; }
 
+  // get the eigenvalue of the step-th time step, if it holds an eigenvector
+  // (or its real or imaginary part, for a complex eigenvector: part is then 0
+  // or 1, and -1 for a real one)
+  virtual bool getEigenvalue(int step, double &re, double &im, int &part)
+  {
+    return false;
+  }
+
   // get/set min/max for given step (global over all steps if step=-1)
   virtual double getMin(int step = -1, bool onlyVisible = false,
                         int tensorRep = 0, int forceNumComponents = 0,

@@ -152,8 +152,10 @@ bool PView::readMSHViewData(const std::string &fileName, FILE *fp, bool binary,
     else if(i == 1)
       interpolationScheme = ExtractDoubleQuotedString(str, sizeof(str));
   }
-  // double tags
+  // double tags: the time value, and the others (see
+  // PViewDataGModel::getEigenvalue)
   double time = 0.;
+  std::vector<double> realTags;
   if(!fgets(str, sizeof(str), fp)) {
     return false;
   }
@@ -164,11 +166,15 @@ bool PView::readMSHViewData(const std::string &fileName, FILE *fp, bool binary,
     if(!fgets(str, sizeof(str), fp)) {
       return false;
     }
-    if(i == 0) {
-      if(sscanf(str, "%lf", &time) != 1) {
-        return false;
-      }
+    double val;
+    if(sscanf(str, "%lf", &val) != 1) {
+      if(i == 0) return false;
+      continue;
     }
+    if(i == 0)
+      time = val;
+    else
+      realTags.push_back(val);
   }
   // integer tags
   int timeStep = 0, numComp = 0, numEnt = 0, partition = 0;
@@ -223,9 +229,12 @@ bool PView::readMSHViewData(const std::string &fileName, FILE *fp, bool binary,
                d->canAddData(type, timeStep, numComp);
       };
       auto read = [&](PViewDataGModel *d) {
-        return d->readMSH(viewName, fileName, fp, binary, swap, timeStep, time,
-                          partition, numComp, numEnt, interpolationScheme,
-                          version);
+        if(!d->readMSH(viewName, fileName, fp, binary, swap, timeStep, time,
+                       partition, numComp, numEnt, interpolationScheme,
+                       version))
+          return false;
+        d->setRealTags(timeStep, realTags);
+        return true;
       };
       if(!PViewDataGModel::readInView(viewName, fileName, type, accept, read)) {
         Msg::Error("Could not read data in file '%s'", fileName.c_str());

@@ -534,7 +534,9 @@ bool PViewDataGModel::writeMSH(const std::string &fileName, double version,
       fprintf(fp, "2\n\"%s\"\n\"INTERPOLATION_SCHEME\"\n", getName().c_str());
     else
       fprintf(fp, "1\n\"%s\"\n", getName().c_str());
-    fprintf(fp, "1\n%.16g\n", _steps[step]->getTime());
+    const std::vector<double> &realTags = _steps[step]->getRealTags();
+    fprintf(fp, "%zu\n%.16g\n", realTags.size() + 1, _steps[step]->getTime());
+    for(auto t : realTags) fprintf(fp, "%.16g\n", t);
     if(partitionNum > 0) {
       fprintf(fp, "4\n%zu\n%d\n%d\n%d\n", step, numComp, numEnt, partitionNum);
     }

@@ -28,6 +28,9 @@ private:
   std::string _fileName;
   // the value of the time step and value min/max
   double _time, _min, _max;
+  // the real tags of the step in the file after its time value (see
+  // PViewDataGModel::getEigenvalue)
+  std::vector<double> _realTags;
   // the number of components in the data (one stepData contains only
   // a single field type)
   int _numComp;
@@ -65,6 +68,7 @@ public:
     _modelSignature = other._modelSignature;
     _fileName = other._fileName;
     _time = other._time;
+    _realTags = other._realTags;
     _min = other._min;
     _max = other._max;
     _numComp = other._numComp;
@@ -119,6 +123,8 @@ public:
   void setFileName(const std::string &name) { _fileName = name; }
   double getTime() { return _time; }
   void setTime(double time) { _time = time; }
+  const std::vector<double> &getRealTags() { return _realTags; }
+  void setRealTags(const std::vector<double> &tags) { _realTags = tags; }
   double getMin() { return _min; }
   void setMin(double min) { _min = min; }
   double getMax() { return _max; }
@@ -259,6 +265,9 @@ public:
   int getNumTimeSteps();
   int getFirstNonEmptyTimeStep(int start = 0);
   double getTime(int step);
+  bool getEigenvalue(int step, double &re, double &im, int &part);
+  // set the real tags of a step after its time value, as read in a file
+  void setRealTags(int step, const std::vector<double> &tags);
   double getMin(int step = -1, bool onlyVisible = false, int tensorRep = 0,
                 int forceNumComponents = 0, int componentMap[9] = nullptr);
   double getMax(int step = -1, bool onlyVisible = false, int tensorRep = 0,

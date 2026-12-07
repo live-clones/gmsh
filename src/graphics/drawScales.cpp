@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <algorithm>
+#include <cmath>
 #include "drawContext.h"
 #include "PView.h"
 #include "PViewOptions.h"
@@ -290,8 +291,38 @@ static PViewData *scaleData(PView *p)
   return p->getData();
 }
 
-// what is written under the name of a scale: the time, the step or the part
-// of a harmonic view, as View.ShowTime asks
+// an eigenvalue, with the format of the values of the view: "1.2 + 3.4i"
+static std::string eigenvalueString(PViewOptions *opt, double re, double im)
+{
+  char str[256];
+  snprintf(str, sizeof(str), opt->getFormat().c_str(), re);
+  std::string s(str);
+  if(im) {
+    snprintf(str, sizeof(str), opt->getFormat().c_str(), std::abs(im));
+    s += (im > 0 ? " + " : " - ") + std::string(str) + "i";
+  }
+  return s;
+}
+
+// whether the time values of the steps (from the first non-empty one) say
+// more than their indices: they are neither all the same nor the indices
+static bool hasTimeValues(PViewData *data, int n0)
+{
+  int nt = data->getNumTimeSteps();
+  bool same = true, index = true;
+  for(int s = n0; s < nt; s++) {
+    double t = data->getTime(s);
+    if(t != data->getTime(n0)) same = false;
+    if(t != s) index = false;
+  }
+  return !same && !index;
+}
+
+// what is written under the name of a scale: the time, the step, the part of
+// a harmonic view or the eigenvalue of an eigenvector, as View.ShowTime asks;
+// automatically, the eigenvalue if the step holds an eigenvector (see
+// PViewData::getEigenvalue), the step and its time if the steps have time
+// values, the part if there are two steps, the step if there are more
 static std::string scaleSubtitle(PView *p)
 {
   PViewOptions *opt = p->getOptions();
@@ -302,10 +333,37 @@ static std::string scaleSubtitle(PView *p)
   int n = (nt - n0 > 0) ? nt - n0 : 1;
   char time[256];
   snprintf(time, sizeof(time), opt->getFormat().c_str(), data->getTime(opt->timeStep));
-  const char *part = ((opt->timeStep - n0) % 2) ? "imaginary" : "real";
+  double re = 0., im = 0.;
+  int epart = -1;
+  bool eig = data->getEigenvalue(opt->timeStep, re, im, epart);
+  std::string eigen = eig ? eigenvalueString(opt, re, im) : time;
+  int ipart = (epart >= 0) ? epart : (opt->timeStep - n0) % 2;
+  const char *part = ipart ? "imaginary" : "real";
   int choice = opt->showTime;
   if(choice == 3) { // automatic
-    if(n == 1)
+    if(eig) {
+      // the eigenvalue, and its index among those of the view (from 0, as
+      // the steps)
+      int stride = (epart >= 0) ? 2 : 1;
+      int ne = n / stride;
+      if(ne > 1) {
+        int ie = (opt->timeStep - n0) / stride;
+        if(epart >= 0)
+          snprintf(sub, sizeof(sub), "eigenvalue %d of %d: %s (%s part)", ie,
+                   ne - 1, eigen.c_str(), part);
+        else
+          snprintf(sub, sizeof(sub), "eigenvalue %d of %d: %s", ie, ne - 1,
+                   eigen.c_str());
+        return sub;
+      }
+      choice = (epart >= 0) ? 7 : 6;
+    }
+    else if(n > 1 && hasTimeValues(data, n0)) {
+      snprintf(sub, sizeof(sub), "step %d of %d, time %s", opt->timeStep,
+               nt - 1, time);
+      return sub;
+    }
+    else if(n == 1)
       choice = 0; // nothing
     else if(n == 2)
       choice = 2; // harmonic
@@ -324,8 +382,10 @@ static std::string scaleSubtitle(PView *p)
   case 5:
     snprintf(sub, sizeof(sub), "step %d of %d", opt->timeStep, data->getNumTimeSteps() - 1);
     break;
-  case 6: snprintf(sub, sizeof(sub), "eigenvalue %s", time); break;
-  case 7: snprintf(sub, sizeof(sub), "eigenvalue %s (%s part)", time, part); break;
+  case 6: snprintf(sub, sizeof(sub), "eigenvalue %s", eigen.c_str()); break;
+  case 7:
+    snprintf(sub, sizeof(sub), "eigenvalue %s (%s part)", eigen.c_str(), part);
+    break;
   default: break;
   }
   return sub;
