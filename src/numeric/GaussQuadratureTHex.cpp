@@ -13,21 +13,42 @@
 
 // The Gauss rules of order `order' on the THex (triangular-faced hexahedra, see
 // THex.h). The basis of a THex is trilinear on each piece between its kink
-// planes, and has kinks across them: a rule must not straddle a plane. The rule
-// of order n of a THex type is the rule of order n of gmsh on every piece of
-// its class (THex::pieces(): prisms, pyramids and tetrahedra, see the table in
-// THex.h), mapped affinely, the weights multiplied by the Jacobian of the map:
-// it integrates exactly every function that is a polynomial of degree n on each
-// piece (polynomials of the coordinates (u, v, w), i.e. of those of the piece;
-// for a prism, as getGQPriPts, degree n on the triangle times degree n along
-// the axis). The rule depends only on the pieces, i.e. on the cut class of the
-// type up to a rotation (11 cut classes, see THex.h); e.g. for F1.1 and F2.1
-// (cut class P1, 2 prisms) the rule of order 3 has 2 x 12 points.
+// planes, and has kinks across them: a rule must not straddle a plane, every
+// point of the rule of a piece must be strictly inside that piece. The rule of
+// order n of a THex type is a rule of gmsh on every piece of its class
+// (THex::pieces(): prisms, pyramids and tetrahedra, see the table in THex.h),
+// mapped affinely, the weights multiplied by the Jacobian of the map: on each
+// piece, the rule of gmsh of the lowest order n, n + 1, ..., n + 3 for its type
+// whose points are all strictly inside its reference element, else the tensor
+// rule of order n (collapsed Gauss-Legendre, always inside). It integrates
+// exactly every function that is a polynomial of degree up to n on each piece
+// (polynomials of the coordinates (u, v, w), i.e. of those of the piece; for a
+// prism, as getGQPriPts, degree n on the triangle times degree n along the
+// axis), and of a higher degree on the pieces whose order was raised.
 //
-// The points are inside the pieces, never on a kink plane, and the weights sum
-// to 8, the volume of the reference element [-1, 1]^3. As on the hexahedra,
-// "CompositeGauss" (forceTensorRule) uses the tensor rules on the tetrahedra
-// and prisms.
+// The order is raised for the default rules ("Gauss") whose points are not all
+// strictly inside the reference element: the triangle rules of Solin
+// (GaussQuadratureTri.cpp, through getGQPriPts on the prisms) of orders 11, 15,
+// 16, 18 and 20 have 3 to 9 points outside the triangle (a barycentric
+// coordinate down to -0.069), and the tetrahedron rules (GaussQuadratureTet.cpp)
+// of order 7 have 6 points on the boundary (a barycentric coordinate 0) and of
+// order 9 12 points outside: on a THex they would be on a kink plane or beyond
+// it. The prisms get the orders 11 -> 12, 15 -> 17, 16 -> 17, 18 -> 19 and
+// 20 -> 21 (the tensor rule of the triangle), the tetrahedra 7 -> 8 and 9 -> 10
+// (Grundmann-Moller, with weights of alternating signs); the other rules of
+// gmsh (pyramids, hexahedra, tetrahedra of orders 10 to 21, the tensor rules
+// of "CompositeGauss") are used as they are. The choice is made piece by
+// piece: the prisms of a THex may get a higher order than its tetrahedra.
+//
+// The rule depends only on the pieces, i.e. on the cut class of the type up to
+// a rotation (11 cut classes, see THex.h); e.g. for F1.1 and F2.1 (cut class
+// P1, 2 prisms) the rule of order 3 has 2 x 12 points, that of order 11 2 x 231
+// points (the rule of order 12 on the prisms).
+//
+// The points are strictly inside the pieces, never on a kink plane, and the
+// weights sum to 8, the volume of the reference element [-1, 1]^3. As on the
+// hexahedra, "CompositeGauss" (forceTensorRule) uses the tensor rules on the
+// tetrahedra and prisms.
 //
 // Choosing the order: with the isoparametric mapping x(u, v, w) of a THex, the
 // determinant of the Jacobian and the integrands of the stiffness of a
@@ -39,9 +60,9 @@
 // passing the patch test.
 
 namespace {
-  // the rule of order `order' on the reference element of a piece (type
-  // TYPE_TET, TYPE_PYR, TYPE_PRI or TYPE_HEX)
-  int referenceRule(int type, int order, bool forceTensorRule, IntPt **pts)
+  // the rule of gmsh of order `order' on the reference element of a piece
+  // (type TYPE_TET, TYPE_PYR, TYPE_PRI or TYPE_HEX)
+  int rawRule(int type, int order, bool forceTensorRule, IntPt **pts)
   {
     switch(type) {
     case TYPE_TET:
@@ -59,6 +80,37 @@ namespace {
     }
     *pts = nullptr;
     return 0;
+  }
+
+  // is the point strictly inside the reference element of a piece (those of
+  // pieceMap below)?
+  bool inside(int type, const double *pt)
+  {
+    const double u = pt[0], v = pt[1], w = pt[2];
+    switch(type) {
+    case TYPE_TET: return u > 0 && v > 0 && w > 0 && u + v + w < 1;
+    case TYPE_PRI: return u > 0 && v > 0 && u + v < 1 && std::abs(w) < 1;
+    case TYPE_PYR:
+      return w > 0 && w < 1 && std::abs(u) < 1 - w && std::abs(v) < 1 - w;
+    case TYPE_HEX:
+      return std::abs(u) < 1 && std::abs(v) < 1 && std::abs(w) < 1;
+    }
+    return false;
+  }
+
+  // the rule used on a piece for the order `order': the rule of gmsh of the
+  // lowest order order, ..., order + 3 whose points are all strictly inside the
+  // reference element, else the tensor rule of order `order' (see above)
+  int referenceRule(int type, int order, bool forceTensorRule, IntPt **pts)
+  {
+    for(int o = order; o <= order + 3; o++) {
+      const int n = rawRule(type, o, forceTensorRule, pts);
+      if(!*pts || n <= 0) return n; // not available (error printed)
+      bool in = true;
+      for(int q = 0; q < n && in; q++) in = inside(type, (*pts)[q].pt);
+      if(in) return n;
+    }
+    return rawRule(type, order, true, pts);
   }
 
   // the affine map x = x0 + J xi from the reference element of a piece onto the
