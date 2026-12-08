@@ -17,10 +17,11 @@
 
 std::map<int, nodalBasis *> BasisFactory::fs;
 
-// Lock-free copy of fs indexed by the MSH element type, so that the nodal
-// basis of an element can be fetched concurrently by many threads (e.g. by
-// MElement::getJacobian or MElement::xyz2uvw called from an OpenMP loop),
-// while fs itself is only read and written in the critical section below
+/*
+Lock-free copy of fs indexed by the MSH element type, so that the nodal
+basis of an element can be fetched concurrently by many threads,
+while fs itself is only read and written in the critical section below 
+*/
 static std::atomic<nodalBasis *> fsByTag[MSH_MAX_NUM + 1];
 std::map<FuncSpaceData, bezierBasis *> BasisFactory::bs;
 std::map<std::pair<int, int>, CondNumBasis *> BasisFactory::cs;
