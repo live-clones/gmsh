@@ -37,6 +37,10 @@ namespace QuadOpt {
         _triangulation = dynamic_cast<discreteFace *>(_gf);
       if(!_triangulation) return skip("no parametrization");
     }
+    if(_gf->geomType() == GEntity::DiscreteSurface) {
+      discreteFace *df = dynamic_cast<discreteFace *>(_gf);
+      _facetNormals = df && !df->haveExactGeometry();
+    }
     std::vector<MElement *> elements(_gf->triangles.begin(),
                                      _gf->triangles.end());
     elements.insert(elements.end(), _gf->quadrangles.begin(),

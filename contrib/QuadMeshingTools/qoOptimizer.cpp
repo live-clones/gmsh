@@ -354,7 +354,12 @@ namespace QuadOpt {
     }
 
     // Move w to the Winslow position projected on the CAD, if the energy of its
-    // star decreases, its cells stay valid and it does not leave the CAD.
+    // star decreases, its cells stay valid and it does not leave the CAD. On a
+    // discrete surface, w is put on its triangles and the cells are only
+    // checked: the tangent planes of the deviation from the CAD are those of
+    // the triangles, constant by pieces, and a cell over an edge between two of
+    // them deviates by the angle of that edge (on a coarse triangulation of a
+    // cylinder, beyond the tolerance everywhere: most moves were refused)
     bool FaceOptimizer::smoothVertex(int w)
     {
       if(_v[w].fixed || _he.star[w].empty() || !ensureUV(w)) return false;
@@ -375,6 +380,7 @@ namespace QuadOpt {
       bool valid;
       const double after = energyOf(star, normal, &valid);
       if(valid && after < before - kSmoothGain) {
+        if(_facetNormals) return true;
         // Projections on the CAD are costly: only measured for improving moves.
         const Vert moved = _v[w];
         const double deviationAfter = maxDeviation(cells);

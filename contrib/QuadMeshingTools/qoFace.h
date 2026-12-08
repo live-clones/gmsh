@@ -172,6 +172,9 @@ namespace QuadOpt {
     // Mesh.Algorithm = 12): the points moved onto its triangles, the normals
     // those of the triangles, the parameters unused
     discreteFace *_triangulation = nullptr;
+    // the normals are those of the triangles of a discrete surface, constant by
+    // pieces (with or without parametrization, without exact geometry)
+    bool _facetNormals = false;
     HalfEdgeMesh _he;
     std::vector<Vert> _v;
     std::set<std::uint64_t> _protected; // edges of CAD and embedded curves
