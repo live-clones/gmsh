@@ -2143,9 +2143,11 @@ int Scaffold::flipEdge(int i, int k)
 
 // Lawson's flips, each decided in the chart at the middle of the edge, the
 // scaffold weighted: the number of flips. The edges are all tested once (from
-// the triangle of lower index), then those of the two triangles of each flip;
-// at most 100 flips per triangle (the weights of the scaffold depend on the
-// edge, so that a flip and its reverse could alternate)
+// the triangle of lower index), then those of the two triangles of each flip.
+// An edge flipped away is never made again: in the plane, the lifted
+// triangulation only goes down and Lawson's flips never make one again; here
+// each flip is decided in the chart of its quadrilateral, and without that
+// rule flips could go round in circles (on triangles of F a hair apart)
 long Scaffold::flip()
 {
   // 0: not to test, 1: to test (the edges towards higher indices), 2: to test
@@ -2194,6 +2196,11 @@ long Scaffold::flip()
                  2);
       const int v4[4] = {a, b, c, d};
       P2 q[4];
+  const long long V = (long long)_v.size();
+  auto key = [&](int a, int b) {
+    return std::min(a, b) * V + std::max(a, b);
+  };
+  std::unordered_set<long long> gone;
       double L[4][3];
       for(int j = 0; j < 4; j++) {
         q[j] = C.uv(_v[v4[j]].x);
@@ -2204,7 +2211,8 @@ long Scaffold::flip()
       if(robustPredicates::orient3dDynamic(L[0], L[1], L[2], L[3]) <= 0.)
         continue;
       if(o2(q[3], q[1], q[2]) <= 0. || o2(q[2], q[0], q[3]) <= 0.) continue;
-      if(edgeTaken(c, d)) continue;
+      if(edgeTaken(c, d) || gone.count(key(c, d))) continue;
+      gone.insert(key(a, b));
       flipEdge(i, k);
       flips++;
       again(i);
