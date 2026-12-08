@@ -1720,8 +1720,8 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
         h.push_back((k + 1.) / ne.size());
     }
     int n = std::accumulate(ne.begin(), ne.end(), 0);
-    Msg::Info("Volume %d meshed by extrusion from surface %d to surface %d "
-              "(%d element%s%s)",
+    Msg::Info("Volume %d will be meshed by extrusion from surface %d to "
+              "surface %d (%d element%s%s)",
               sw.region->tag(), sw.source->tag(), sw.target->tag(), n,
               n > 1 ? "s" : "",
               sw.stations.empty() ? "" : ", through intermediate sections");
