@@ -213,13 +213,32 @@ namespace {
     return k;
   }
 
+  // The side of curve c to use for its parameters on face f. A curve on the
+  // line where a periodic surface closes has two images in the parameter plane
+  // (e.g. at u = 0 and at u = 2 pi). When it bounds two faces of this surface,
+  // one on each side of the line (e.g. a ring cut by a section there), each
+  // face uses the image on its own side: the one within its parametric bounds.
+  // (For a seam of the face itself both are, and the caller chooses.)
+  int sideOnFace(GEdge *c, GFace *f)
+  {
+    if(!c->isSeam(f)) return 1;
+    Range<double> t = c->parBounds(0);
+    Range<double> bu = f->parBounds(0), bv = f->parBounds(1);
+    auto outside = [&](int dir) {
+      SPoint2 p = c->reparamOnFace(f, 0.5 * (t.low() + t.high()), dir);
+      return std::max({0., bu.low() - p.x(), p.x() - bu.high()}) +
+             std::max({0., bv.low() - p.y(), p.y() - bv.high()});
+    };
+    return (outside(-1) < outside(1)) ? -1 : 1;
+  }
+
   // the parameters on face of the chain at fraction s
   SPoint2 chainUV(const chain &ch, GFace *face, double s)
   {
     double f;
     std::size_t k = chainCurve(ch, s, f);
-    return ch.curves[k]->reparamOnFace(face, arcLength(ch.curves[k]).param(f),
-                                       1);
+    GEdge *c = ch.curves[k];
+    return c->reparamOnFace(face, arcLength(c).param(f), sideOnFace(c, face));
   }
 
   // the same chain, the other way round (from the same vertex if closed)
@@ -773,6 +792,8 @@ namespace {
       std::vector<SPoint2> uv; // at the end: on the target, to start projecting
     };
     mutable std::map<double, frame> _frames;
+    // the side of the curves on the faces (see sideOnFace)
+    mutable std::map<std::pair<GEdge *, GFace *>, int> _side;
     mutable std::mutex _mutex;
     // the target meshed by another sweep: the nodes inside are put on its
     // nodes
@@ -781,6 +802,13 @@ namespace {
     mutable bool _targetIndexed = false;
 
     const arcLength &arc(GEdge *e) const { return _arc.at(e); }
+    int side(GEdge *c, GFace *f) const
+    {
+      auto k = std::make_pair(c, f);
+      auto it = _side.find(k);
+      if(it != _side.end()) return it->second;
+      return _side[k] = sideOnFace(c, f);
+    }
     // the curve of link l at fraction b of the sweep, and its parameter; at a
     // station, the curve above it if from is true (the one below otherwise)
     GEdge *linkCurve(GVertex *l, double b, double &u, bool above = false) const
@@ -802,7 +830,7 @@ namespace {
       double f;
       std::size_t k = chainCurve(ch, s, f);
       GEdge *c = ch.curves[k];
-      return c->reparamOnFace(face, arc(c).param(f), 1);
+      return c->reparamOnFace(face, arc(c).param(f), side(c, face));
     }
     SPoint2 linkUV(const lateralFace &L, const lateralUV &u, int i,
                    double b) const
@@ -810,7 +838,9 @@ namespace {
       // (the curve of the link on this face: above its bottom)
       double t;
       GEdge *c = linkCurve(i ? L.l1 : L.l0, b, t, b < L.b1);
-      return c->reparamOnFace(L.face, t, u.dir[i]);
+      // (the two sides of a seam of the face; otherwise the side of the face)
+      return c->reparamOnFace(L.face, t,
+                              (L.l0 == L.l1) ? u.dir[i] : side(c, L.face));
     }
     void setLateral(const lateralFace &L)
     {
