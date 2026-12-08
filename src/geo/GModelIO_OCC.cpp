@@ -82,7 +82,11 @@
 #include <ChFi2d_FilletAPI.hxx>
 #include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
+#include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <Geom2d_Line.hxx>
+#include <Geom2d_TrimmedCurve.hxx>
+#include <Geom2dConvert.hxx>
 #include <GeomAPI_ProjectPointOnCurve.hxx>
 #include <GeomAPI_Interpolate.hxx>
 #include <GeomConvert.hxx>
@@ -3590,6 +3594,34 @@ static Handle(ShapeBuild_ReShape)
     BRepAdaptor_Curve c(e);
     return c.Value(0.5 * (c.FirstParameter() + c.LastParameter()));
   };
+  // The copy of a curve runs the same way as the curve, or the other way
+  // round (g(t) = e(first + last - t)): OpenCASCADE reverses the sections of
+  // the curves that are reversed in the profile, e.g. those of the end of
+  // another pipe. Any other copy cannot stand for its curve.
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> reversed;
+  auto direction = [&](const TopoDS_Edge &e, const TopoDS_Edge &g) {
+    BRepAdaptor_Curve ce(e), cg(g);
+    const double f = ce.FirstParameter(), l = ce.LastParameter();
+    const double etol =
+      std::max(tol, std::max(BRep_Tool::Tolerance(e), BRep_Tool::Tolerance(g)));
+    if(std::abs(cg.FirstParameter() - f) > 1e-9 * (1. + std::abs(f)) ||
+       std::abs(cg.LastParameter() - l) > 1e-9 * (1. + std::abs(l)))
+      return 0;
+    // (the copy can be an approximation of the curve, e.g. a B-spline for an
+    // ellipse, whose points at the same parameters are only close)
+    double same = 0., rev = 0., size = 0.;
+    gp_Pnt p0 = ce.Value(f);
+    for(double a : {0.1, 0.35, 0.8}) {
+      const double t = f + a * (l - f);
+      gp_Pnt p = ce.Value(t);
+      same = std::max(same, p.Distance(cg.Value(t)));
+      rev = std::max(rev, p.Distance(cg.Value(f + l - t)));
+      size = std::max(size, p.Distance(p0));
+    }
+    const double close = std::max(etol, 1e-2 * size);
+    if(same <= rev) return (same < close) ? 1 : 0;
+    return (rev < close) ? -1 : 0;
+  };
   for(int i = 1; i <= pe.Extent(); i++) {
     TopoDS_Edge e = TopoDS::Edge(pe(i));
     if(BRep_Tool::Degenerated(e)) continue;
@@ -3602,6 +3634,13 @@ static Handle(ShapeBuild_ReShape)
       TopExp::Vertices(g, b0, b1);
       if(((same(a0, b0) && same(a1, b1)) || (same(a0, b1) && same(a1, b0))) &&
          middle(e).Distance(middle(g)) < tol) {
+        int dir = direction(e, g);
+        if(!dir) {
+          Msg::Debug("Pipe not started at its profile: a curve of the profile "
+                     "and its copy have different parametrizations");
+          return r;
+        }
+        if(dir < 0) reversed.Add(e);
         copy.Bind(e, g);
         break;
       }
@@ -3630,7 +3669,30 @@ static Handle(ShapeBuild_ReShape)
     }
   }
   // the curves of the profile get the parametric curves of their copies on the
-  // faces of the pipe
+  // faces of the pipe (the other way round for a reversed copy)
+  auto reverse = [](const Handle(Geom2d_Curve) &c, double u0, double u1) {
+    Handle(Geom2d_Curve) res;
+    if(c.IsNull()) return res;
+    Handle(Geom2d_Curve) basis = c;
+    Handle(Geom2d_TrimmedCurve) trimmed =
+      Handle(Geom2d_TrimmedCurve)::DownCast(c);
+    if(!trimmed.IsNull()) basis = trimmed->BasisCurve();
+    Handle(Geom2d_Line) line = Handle(Geom2d_Line)::DownCast(basis);
+    if(!line.IsNull()) {
+      res = new Geom2d_Line(line->Value(u0 + u1), line->Direction().Reversed());
+    }
+    else {
+      // (the reverse of a B-spline keeps its range)
+      Handle(Geom2d_BSplineCurve) bs = Geom2dConvert::CurveToBSplineCurve(
+        new Geom2d_TrimmedCurve(basis, u0, u1));
+      if(std::abs(bs->FirstParameter() - u0) < 1e-9 * (1. + std::abs(u0)) &&
+         std::abs(bs->LastParameter() - u1) < 1e-9 * (1. + std::abs(u1))) {
+        bs->Reverse();
+        res = bs;
+      }
+    }
+    return res;
+  };
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>,
                              TopTools_ShapeMapHasher>
     faces;
@@ -3651,10 +3713,24 @@ static Handle(ShapeBuild_ReShape)
       double u0, u1;
       Handle(Geom2d_Curve) c1 = BRep_Tool::CurveOnSurface(g, face, u0, u1);
       if(c1.IsNull()) continue;
+      const bool rev = reversed.Contains(e);
       if(BRep_Tool::IsClosed(g, face)) {
         Handle(Geom2d_Curve) c2 =
           BRep_Tool::CurveOnSurface(TopoDS::Edge(g.Reversed()), face, u0, u1);
-        b.UpdateEdge(e, c1, c2, face, etol);
+        if(rev) {
+          // (the curve forward is its copy reversed)
+          Handle(Geom2d_Curve) r1 = reverse(c2, u0, u1);
+          Handle(Geom2d_Curve) r2 = reverse(c1, u0, u1);
+          if(r1.IsNull() || r2.IsNull()) return new ShapeBuild_ReShape();
+          b.UpdateEdge(e, r1, r2, face, etol);
+        }
+        else
+          b.UpdateEdge(e, c1, c2, face, etol);
+      }
+      else if(rev) {
+        Handle(Geom2d_Curve) r1 = reverse(c1, u0, u1);
+        if(r1.IsNull()) return new ShapeBuild_ReShape();
+        b.UpdateEdge(e, r1, face, etol);
       }
       else
         b.UpdateEdge(e, c1, face, etol);
@@ -3664,7 +3740,8 @@ static Handle(ShapeBuild_ReShape)
                           TopTools_ShapeMapHasher>::Iterator it(copy);
       it.More(); it.Next())
     r->Replace(it.Value().Oriented(TopAbs_FORWARD),
-               it.Key().Oriented(TopAbs_FORWARD));
+               it.Key().Oriented(reversed.Contains(it.Key()) ? TopAbs_REVERSED :
+                                                               TopAbs_FORWARD));
   return r;
 }
 
