@@ -4612,6 +4612,13 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
       const TopoDS_Face &f = faces[i];
       TopLoc_Location loc;
       Handle(Geom_Surface) s = BRep_Tool::Surface(f, loc);
+      // (the surfaces of located faces, e.g. imported ones, are moved in place:
+      // BRepFill::Face would apply the location twice to the side faces)
+      if(!loc.IsIdentity()) {
+        s = Handle(Geom_Surface)::DownCast(
+          s->Transformed(loc.Transformation()));
+        loc = TopLoc_Location();
+      }
       const double d =
         (f.Orientation() == TopAbs_REVERSED) ? -along[i] : along[i];
       surf.push_back(s);
@@ -4713,10 +4720,10 @@ bool OCC_Internals::offset(const std::vector<std::pair<int, int>> &inDimTags,
     for(std::size_t i = 0; i < faces.size(); i++) {
       TopoDS_Face face;
       b.MakeFace(face, offsetSurf[i], locs[i], tol);
-      for(TopoDS_Iterator itw(fwd[i], false, false); itw.More(); itw.Next()) {
+      for(TopoDS_Iterator itw(fwd[i], false, true); itw.More(); itw.Next()) {
         TopoDS_Wire wire;
         b.MakeWire(wire);
-        for(TopoDS_Iterator ite(itw.Value(), false, false); ite.More();
+        for(TopoDS_Iterator ite(itw.Value(), false, true); ite.More();
             ite.Next()) {
           TopoDS_Edge o = offsetEdge(TopoDS::Edge(ite.Value()), i);
           b.Add(wire, o.Oriented(ite.Value().Orientation()));
