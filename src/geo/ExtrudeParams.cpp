@@ -27,6 +27,7 @@ ExtrudeParams::ExtrudeParams(int ModeEx)
   // determines if a layer is scaled by source grid size (1) or not (0)...only
   // meant for boundary layers
   mesh.ScaleLast = false;
+  mesh.Size = 0.;
   mesh.ViewIndex = -1;
   mesh.BoundaryLayerIndex = 0;
   geo.range[0] = 0.;

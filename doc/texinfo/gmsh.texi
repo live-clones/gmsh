@@ -4080,7 +4080,7 @@ Offset both the geometry and the mesh of surfaces along their normal
 (@pxref{Extrusions}). The @var{layers} option is defined as above. Only
 available with the OpenCASCADE geometry kernel.
 
-@item Extrude @{ Volume @{ @var{expression-list} @}; < Surface @{ @var{expression-list} @}; > @var{layers} @}
+@item Extrude @{ Volume @{ @var{expression-list} @}; < Surface @{ @var{expression-list} @}; > < MeshSize @{ @var{expression} @}; > @var{layers} @}
 Extrude the mesh of the volumes that are sweeps of one of their surfaces
 to another, without changing the geometry: volumes whose other surfaces
 all have 4 sides, joining a part of the boundary of the first surface
@@ -4100,8 +4100,9 @@ if their common surfaces get the same mesh both ways (with @code{Recombine}
 and without heights in @var{layers}: a surface swept by both, or the
 target of one that is swept by the other), their numbers of layers then
 being the same. The @var{layers} option is defined as above;
-without @code{Layers}, the number of elements follows the mesh sizes
-along the sweep. Volumes that are not sweeps are left to the 3D mesh
+without @code{Layers}, the number of elements is given by the element
+size along the sweep if @code{MeshSize} is specified, and follows the
+mesh sizes along the sweep otherwise. Volumes that are not sweeps are left to the 3D mesh
 algorithm. The command applies to the model as it is when it is read;
 it returns the volumes meshed by extrusion. See also
 @code{gmsh/model/mesh/setExtrudedAutomatic} in the API, and the

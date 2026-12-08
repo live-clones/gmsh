@@ -910,11 +910,12 @@ public:
 
   // mesh by extrusion the volumes (all if regionTags is empty) that are sweeps
   // of one of their faces, preferably one of sourceTags, with numElements
-  // layers (from the mesh sizes if empty); return the tags of these volumes
+  // layers (if empty, from the element size along the sweeps if size > 0,
+  // otherwise from the mesh sizes); return the tags of these volumes
   std::vector<int> addAutomaticExtrusionConstraints(
     const std::vector<int> &regionTags, const std::vector<int> &sourceTags,
     const std::vector<int> &numElements, const std::vector<double> &heights,
-    bool recombine);
+    bool recombine, double size = 0.);
 
   // get additional attributes
   std::map<std::string, std::vector<std::string>> &getAttributes()

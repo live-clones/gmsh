@@ -7649,14 +7649,16 @@ module gmsh
   !! swept by the other), their numbers of layers then being the same. If
   !! `numElements' is not empty, it gives the number of elements in each layer,
   !! and `heights' the cumulative heights of the layers (as in `extrude');
-  !! otherwise the number of elements follows the mesh sizes along the sweep. If
-  !! `recombine' is set, the layers are made of prisms or hexahedra. Return the
-  !! tags `tags' of the volumes meshed by extrusion.
+  !! otherwise the number of elements follows the element size `size' along the
+  !! sweep if it is positive, or the mesh sizes along the sweep. If `recombine'
+  !! is set, the layers are made of prisms or hexahedra. Return the tags `tags'
+  !! of the volumes meshed by extrusion.
   subroutine gmshModelMeshSetExtrudedAutomatic(tags, &
                                                dimTags, &
                                                numElements, &
                                                heights, &
                                                recombine, &
+                                               size, &
                                                ierr)
     interface
     subroutine C_API(api_tags_, &
@@ -7668,6 +7670,7 @@ module gmsh
                      api_heights_, &
                      api_heights_n_, &
                      recombine, &
+                     size, &
                      ierr_) &
       bind(C, name="gmshModelMeshSetExtrudedAutomatic")
       use, intrinsic :: iso_c_binding
@@ -7680,6 +7683,7 @@ module gmsh
       real(c_double), dimension(*), optional :: api_heights_
       integer(c_size_t), value, intent(in) :: api_heights_n_
       integer(c_int), value, intent(in) :: recombine
+      real(c_double), value, intent(in) :: size
       integer(c_int), intent(out), optional :: ierr_
     end subroutine C_API
     end interface
@@ -7688,6 +7692,7 @@ module gmsh
     integer(c_int), dimension(:), intent(in), optional :: numElements
     real(c_double), dimension(:), intent(in), optional :: heights
     logical, intent(in), optional :: recombine
+    real(c_double), intent(in), optional :: size
     integer(c_int), intent(out), optional :: ierr
     type(c_ptr) :: api_tags_
     integer(c_size_t) :: api_tags_n_
@@ -7700,6 +7705,7 @@ module gmsh
          api_heights_=heights, &
          api_heights_n_=size_gmsh_double(heights), &
          recombine=optval_c_bool(.true., recombine), &
+         size=optval_c_double(0., size), &
          ierr_=ierr)
     tags = ovectorint_(api_tags_, &
       api_tags_n_)

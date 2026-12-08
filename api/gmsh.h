@@ -1977,14 +1977,16 @@ namespace gmsh { // Top-level functions
       // of one that is swept by the other), their numbers of layers then being the
       // same. If `numElements' is not empty, it gives the number of elements in
       // each layer, and `heights' the cumulative heights of the layers (as in
-      // `extrude'); otherwise the number of elements follows the mesh sizes along
-      // the sweep. If `recombine' is set, the layers are made of prisms or
-      // hexahedra. Return the tags `tags' of the volumes meshed by extrusion.
+      // `extrude'); otherwise the number of elements follows the element size
+      // `size' along the sweep if it is positive, or the mesh sizes along the
+      // sweep. If `recombine' is set, the layers are made of prisms or hexahedra.
+      // Return the tags `tags' of the volumes meshed by extrusion.
       GMSH_API void setExtrudedAutomatic(std::vector<int> & tags,
                                          const gmsh::vectorpair & dimTags = gmsh::vectorpair(),
                                          const std::vector<int> & numElements = std::vector<int>(),
                                          const std::vector<double> & heights = std::vector<double>(),
-                                         const bool recombine = true);
+                                         const bool recombine = true,
+                                         const double size = 0.);
 
       // gmsh::model::mesh::setRecombine
       //

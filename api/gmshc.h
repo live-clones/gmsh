@@ -1770,14 +1770,16 @@ GMSH_API void gmshModelMeshSetTransfiniteAutomatic(const int * dimTags, const si
  * swept by the other), their numbers of layers then being the same. If
  * `numElements' is not empty, it gives the number of elements in each layer,
  * and `heights' the cumulative heights of the layers (as in `extrude');
- * otherwise the number of elements follows the mesh sizes along the sweep. If
- * `recombine' is set, the layers are made of prisms or hexahedra. Return the
- * tags `tags' of the volumes meshed by extrusion. */
+ * otherwise the number of elements follows the element size `size' along the
+ * sweep if it is positive, or the mesh sizes along the sweep. If `recombine'
+ * is set, the layers are made of prisms or hexahedra. Return the tags `tags'
+ * of the volumes meshed by extrusion. */
 GMSH_API void gmshModelMeshSetExtrudedAutomatic(int ** tags, size_t * tags_n,
                                                 const int * dimTags, const size_t dimTags_n,
                                                 const int * numElements, const size_t numElements_n,
                                                 const double * heights, const size_t heights_n,
                                                 const int recombine,
+                                                const double size,
                                                 int * ierr);
 
 /* Set a recombination meshing constraint on the model entity of dimension

@@ -197,6 +197,8 @@ static void syncCAD(bool geo = true)
 static List_T *extrudeOutput(bool r, List_T *shapes,
                              const std::vector<std::pair<int, int> > &out)
 {
+  if(extr.mesh.Size > 0.)
+    yymsg(0, "MeshSize{} only applies to the automatic extrusion of volumes");
   if(!r) yymsg(0, "Could not extrude shapes");
   List_Reset(shapes);
   VectorOfPairs2ListOfShapes(out, shapes);
@@ -3814,8 +3816,11 @@ Extrude :
           h = extr.mesh.hLayer;
         }
         tags = GModel::current()->addAutomaticExtrusionConstraints
-          (regions, sources, n, h, extr.mesh.Recombine);
+          (regions, sources, n, h, extr.mesh.Recombine, extr.mesh.Size);
         for(auto t : tags) outDimTags.push_back(std::make_pair(3, t));
+      }
+      else if(extr.mesh.Size > 0.){
+        yymsg(0, "MeshSize{} only applies to the automatic extrusion of volumes");
       }
       else if($7[0] == 1 || $7[0] == 2){ // pipe or offset, with extruded meshes
         if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
@@ -4034,6 +4039,13 @@ ExtrudeParameter :
         yymsg(0, "Wrong layer definition");
       List_Delete($3);
       List_Delete($5);
+    }
+  | tMeshSize '{' FExpr '}' tEND
+    {
+      if($3 <= 0.)
+        yymsg(0, "Wrong extrusion element size %g", $3);
+      else
+        extr.mesh.Size = $3;
     }
   | tScaleLast tEND
     {

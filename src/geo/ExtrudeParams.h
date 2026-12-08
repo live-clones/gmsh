@@ -60,6 +60,9 @@ public:
     // determines if a layer is scaled by source grid size (1) or not (0)...only
     // meant for boundary layers
     bool ScaleLast;
+    // the element size along the extrusion, instead of layers, for the
+    // automatic extrusion of volumes (0: none)
+    double Size;
     std::map<int, std::pair<double, std::vector<int> > > Holes;
     int ViewIndex, BoundaryLayerIndex;
   } mesh;

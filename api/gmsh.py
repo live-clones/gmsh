@@ -5166,9 +5166,9 @@ class model:
         set_transfinite_automatic = setTransfiniteAutomatic
 
         @staticmethod
-        def setExtrudedAutomatic(dimTags=[], numElements=[], heights=[], recombine=True):
+        def setExtrudedAutomatic(dimTags=[], numElements=[], heights=[], recombine=True, size=0.):
             """
-            gmsh.model.mesh.setExtrudedAutomatic(dimTags=[], numElements=[], heights=[], recombine=True)
+            gmsh.model.mesh.setExtrudedAutomatic(dimTags=[], numElements=[], heights=[], recombine=True, size=0.)
 
             Set extrusion meshing constraints on the volumes in `dimTags', given as a
             vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty) that
@@ -5189,9 +5189,10 @@ class model:
             swept by the other), their numbers of layers then being the same. If
             `numElements' is not empty, it gives the number of elements in each layer,
             and `heights' the cumulative heights of the layers (as in `extrude');
-            otherwise the number of elements follows the mesh sizes along the sweep. If
-            `recombine' is set, the layers are made of prisms or hexahedra. Return the
-            tags `tags' of the volumes meshed by extrusion.
+            otherwise the number of elements follows the element size `size' along the
+            sweep if it is positive, or the mesh sizes along the sweep. If `recombine'
+            is set, the layers are made of prisms or hexahedra. Return the tags `tags'
+            of the volumes meshed by extrusion.
 
             Return `tags'.
 
@@ -5201,6 +5202,7 @@ class model:
             - `numElements': vector of integers
             - `heights': vector of doubles
             - `recombine': boolean
+            - `size': double
             """
             api_tags_, api_tags_n_ = POINTER(c_int)(), c_size_t()
             api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
@@ -5213,6 +5215,7 @@ class model:
                 api_numElements_, api_numElements_n_,
                 api_heights_, api_heights_n_,
                 c_int(bool(recombine)),
+                c_double(size),
                 byref(ierr))
             if ierr.value != 0:
                 raise Exception(logger.getLastError())

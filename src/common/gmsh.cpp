@@ -5425,7 +5425,7 @@ GMSH_API void gmsh::model::mesh::setTransfiniteAutomatic(
 GMSH_API void gmsh::model::mesh::setExtrudedAutomatic(
   std::vector<int> &tags, const vectorpair &dimTags,
   const std::vector<int> &numElements, const std::vector<double> &heights,
-  const bool recombine)
+  const bool recombine, const double size)
 {
   if(!_checkInit()) return;
   tags.clear();
@@ -5443,7 +5443,7 @@ GMSH_API void gmsh::model::mesh::setExtrudedAutomatic(
       regions.push_back((*it)->tag());
   }
   tags = GModel::current()->addAutomaticExtrusionConstraints(
-    regions, sources, numElements, heights, recombine);
+    regions, sources, numElements, heights, recombine, size);
 }
 
 GMSH_API void gmsh::model::mesh::setRecombine(const int dim, const int tag,

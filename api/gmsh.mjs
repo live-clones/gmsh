@@ -4142,7 +4142,7 @@ export function wrapGmsh(Module) {
   };
 
   /**
-   * gmsh.model.mesh.setExtrudedAutomatic(dimTags = [], numElements = [], heights = [], recombine = true)
+   * gmsh.model.mesh.setExtrudedAutomatic(dimTags = [], numElements = [], heights = [], recombine = true, size = 0.)
    *
    * Set extrusion meshing constraints on the volumes in `dimTags', given as a
    * vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty)
@@ -4164,20 +4164,20 @@ export function wrapGmsh(Module) {
    * being the same. If `numElements' is not empty, it gives the number of
    * elements in each layer, and `heights' the cumulative heights of the
    * layers (as in `extrude'); otherwise the number of elements follows the
-   * mesh sizes along the sweep. If `recombine' is set, the layers are made of
-   * prisms or hexahedra. Return the tags `tags' of the volumes meshed by
-   * extrusion.
+   * element size `size' along the sweep if it is positive, or the mesh sizes
+   * along the sweep. If `recombine' is set, the layers are made of prisms or
+   * hexahedra. Return the tags `tags' of the volumes meshed by extrusion.
    *
    * Return `tags'.
    */
-  gmsh.model.mesh.setExtrudedAutomatic = function(dimTags = [], numElements = [], heights = [], recombine = true) {
+  gmsh.model.mesh.setExtrudedAutomatic = function(dimTags = [], numElements = [], heights = [], recombine = true, size = 0.) {
     const tmp = [];
     try {
       const api_tags_ = _alloc(2 * _PS, tmp);
       const [api_dimTags_, api_dimTags_n] = _ivectorpair(dimTags, tmp);
       const [api_numElements_, api_numElements_n] = _ivector(numElements, 'int', tmp);
       const [api_heights_, api_heights_n] = _ivector(heights, 'double', tmp);
-      M._gmshModelMeshSetExtrudedAutomatic(_P(api_tags_), _P(api_tags_ + _PS), _P(api_dimTags_), _S(api_dimTags_n), _P(api_numElements_), _S(api_numElements_n), _P(api_heights_), _S(api_heights_n), recombine ? 1 : 0, _P(ierr));
+      M._gmshModelMeshSetExtrudedAutomatic(_P(api_tags_), _P(api_tags_ + _PS), _P(api_dimTags_), _S(api_dimTags_n), _P(api_numElements_), _S(api_numElements_n), _P(api_heights_), _S(api_heights_n), recombine ? 1 : 0, size, _P(ierr));
       _check();
       return _ovector(api_tags_, 'int');
     }

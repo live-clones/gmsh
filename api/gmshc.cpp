@@ -2328,7 +2328,7 @@ GMSH_API void gmshModelMeshSetTransfiniteAutomatic(const int * dimTags, const si
   }
 }
 
-GMSH_API void gmshModelMeshSetExtrudedAutomatic(int ** tags, size_t * tags_n, const int * dimTags, const size_t dimTags_n, const int * numElements, const size_t numElements_n, const double * heights, const size_t heights_n, const int recombine, int * ierr)
+GMSH_API void gmshModelMeshSetExtrudedAutomatic(int ** tags, size_t * tags_n, const int * dimTags, const size_t dimTags_n, const int * numElements, const size_t numElements_n, const double * heights, const size_t heights_n, const int recombine, const double size, int * ierr)
 {
   if(ierr) *ierr = 0;
   try {
@@ -2340,7 +2340,7 @@ GMSH_API void gmshModelMeshSetExtrudedAutomatic(int ** tags, size_t * tags_n, co
     }
     std::vector<int> api_numElements_(numElements, numElements + numElements_n);
     std::vector<double> api_heights_(heights, heights + heights_n);
-    gmsh::model::mesh::setExtrudedAutomatic(api_tags_, api_dimTags_, api_numElements_, api_heights_, recombine);
+    gmsh::model::mesh::setExtrudedAutomatic(api_tags_, api_dimTags_, api_numElements_, api_heights_, recombine, size);
     vector2ptr(api_tags_, tags, tags_n);
   }
   catch(...){

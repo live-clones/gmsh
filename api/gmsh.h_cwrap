@@ -3299,21 +3299,23 @@ namespace gmsh { // Top-level functions
       // of one that is swept by the other), their numbers of layers then being the
       // same. If `numElements' is not empty, it gives the number of elements in
       // each layer, and `heights' the cumulative heights of the layers (as in
-      // `extrude'); otherwise the number of elements follows the mesh sizes along
-      // the sweep. If `recombine' is set, the layers are made of prisms or
-      // hexahedra. Return the tags `tags' of the volumes meshed by extrusion.
+      // `extrude'); otherwise the number of elements follows the element size
+      // `size' along the sweep if it is positive, or the mesh sizes along the
+      // sweep. If `recombine' is set, the layers are made of prisms or hexahedra.
+      // Return the tags `tags' of the volumes meshed by extrusion.
       inline void setExtrudedAutomatic(std::vector<int> & tags,
                                        const gmsh::vectorpair & dimTags = gmsh::vectorpair(),
                                        const std::vector<int> & numElements = std::vector<int>(),
                                        const std::vector<double> & heights = std::vector<double>(),
-                                       const bool recombine = true)
+                                       const bool recombine = true,
+                                       const double size = 0.)
       {
         int ierr = 0;
         int *api_tags_; size_t api_tags_n_;
         int *api_dimTags_; size_t api_dimTags_n_; vectorpair2intptr(dimTags, &api_dimTags_, &api_dimTags_n_);
         int *api_numElements_; size_t api_numElements_n_; vector2ptr(numElements, &api_numElements_, &api_numElements_n_);
         double *api_heights_; size_t api_heights_n_; vector2ptr(heights, &api_heights_, &api_heights_n_);
-        gmshModelMeshSetExtrudedAutomatic(&api_tags_, &api_tags_n_, api_dimTags_, api_dimTags_n_, api_numElements_, api_numElements_n_, api_heights_, api_heights_n_, (int)recombine, &ierr);
+        gmshModelMeshSetExtrudedAutomatic(&api_tags_, &api_tags_n_, api_dimTags_, api_dimTags_n_, api_numElements_, api_numElements_n_, api_heights_, api_heights_n_, (int)recombine, size, &ierr);
         if(ierr) throwLastError();
         tags.assign(api_tags_, api_tags_ + api_tags_n_); gmshFree(api_tags_);
         gmshFree(api_dimTags_);

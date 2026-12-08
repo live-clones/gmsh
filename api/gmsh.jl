@@ -4536,7 +4536,7 @@ end
 const set_transfinite_automatic = setTransfiniteAutomatic
 
 """
-    gmsh.model.mesh.setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true)
+    gmsh.model.mesh.setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true, size = 0.)
 
 Set extrusion meshing constraints on the volumes in `dimTags`, given as a vector
 of (dim, tag) pairs (on all the volumes if `dimTags` is empty) that are sweeps
@@ -4556,9 +4556,9 @@ without `heights`: a surface swept by both, or the target of one that is swept
 by the other), their numbers of layers then being the same. If `numElements` is
 not empty, it gives the number of elements in each layer, and `heights` the
 cumulative heights of the layers (as in `extrude`); otherwise the number of
-elements follows the mesh sizes along the sweep. If `recombine` is set, the
-layers are made of prisms or hexahedra. Return the tags `tags` of the volumes
-meshed by extrusion.
+elements follows the element size `size` along the sweep if it is positive, or
+the mesh sizes along the sweep. If `recombine` is set, the layers are made of
+prisms or hexahedra. Return the tags `tags` of the volumes meshed by extrusion.
 
 Return `tags`.
 
@@ -4568,16 +4568,17 @@ Types:
  - `numElements`: vector of integers
  - `heights`: vector of doubles
  - `recombine`: boolean
+ - `size`: double
 """
-function setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true)
+function setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true, size = 0.)
     api_tags_ = Ref{Ptr{Cint}}()
     api_tags_n_ = Ref{Csize_t}()
     api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
     api_dimTags_n_ = length(api_dimTags_)
     ierr = Ref{Cint}()
     ccall((:gmshModelMeshSetExtrudedAutomatic, gmsh.lib), Cvoid,
-          (Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Ptr{Cint}),
-          api_tags_, api_tags_n_, api_dimTags_, api_dimTags_n_, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, ierr)
+          (Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Cdouble, Ptr{Cint}),
+          api_tags_, api_tags_n_, api_dimTags_, api_dimTags_n_, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, size, ierr)
     ierr[] != 0 && error(gmsh.logger.getLastError())
     tags = unsafe_wrap(Array, api_tags_[], api_tags_n_[], own = true)
     return tags

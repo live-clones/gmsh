@@ -1237,14 +1237,15 @@ namespace {
       }
   }
 
-  // the number of elements along the links, from the mesh sizes
-  int numLayers(const sweep &sw)
+  // the number of elements along the links, from the element size if size > 0,
+  // otherwise from the mesh sizes and the transfinite curves
+  int numLayers(const sweep &sw, double size)
   {
     int n = 1;
     for(auto &l : sw.links) {
       double sum = 0.;
       for(auto e : l.second.c.curves) {
-        if(e->meshAttributes.method == MESH_TRANSFINITE) {
+        if(size <= 0. && e->meshAttributes.method == MESH_TRANSFINITE) {
           sum += e->meshAttributes.nbPointsTransfinite - 1;
           continue;
         }
@@ -1259,10 +1260,11 @@ namespace {
                                 (p.y() - p0.y()) * (p.y() - p0.y()) +
                                 (p.z() - p0.z()) * (p.z() - p0.z()));
           p0 = p;
+          double h = size;
 #if defined(HAVE_MESH)
-          double h = BGM_MeshSize(e, um, 0, pm.x(), pm.y(), pm.z());
+          if(h <= 0.) h = BGM_MeshSize(e, um, 0, pm.x(), pm.y(), pm.z());
 #else
-          double h = CTX::instance()->lc / 10.;
+          if(h <= 0.) h = CTX::instance()->lc / 10.;
 #endif
           if(h > 0.) sum += ds / h;
         }
@@ -1306,12 +1308,17 @@ namespace {
 std::vector<int> GModel::addAutomaticExtrusionConstraints(
   const std::vector<int> &regionTags, const std::vector<int> &sourceTags,
   const std::vector<int> &numElements, const std::vector<double> &heights,
-  bool recombine)
+  bool recombine, double size)
 {
   Msg::Info("Setting automatic extrusion constraints...");
   if(!numElements.empty() &&
      !ExtrudeParams::checkLayers(numElements, heights, true))
     return {};
+  if(!numElements.empty() && size > 0.) {
+    Msg::Error("Automatic extrusion takes either a number of elements or an "
+               "element size, not both");
+    return {};
+  }
 
   std::vector<GRegion *> regs;
   if(regionTags.empty()) regs.insert(regs.end(), firstRegion(), lastRegion());
@@ -1649,7 +1656,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
     return {};
   }
 
-  // the number of elements: given, or from the mesh sizes along the links,
+  // the number of elements: given, or from the sizes along the links,
   // the same for the sweeps sharing links or tied
   std::map<const sweep *, int> index;
   for(std::size_t i = 0; i < chosen.size(); i++) index[chosen[i]] = i;
@@ -1673,7 +1680,7 @@ std::vector<int> GModel::addAutomaticExtrusionConstraints(
   if(numElements.empty()) {
     for(std::size_t i = 0; i < chosen.size(); i++) {
       int &n = groupLayers[find(i)];
-      n = std::max(n, numLayers(*chosen[i]));
+      n = std::max(n, numLayers(*chosen[i], size));
     }
     // (the links can bound surfaces meshed with quadrangles only)
     int algo = CTX::instance()->mesh.algoRecombine;
