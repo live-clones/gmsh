@@ -322,6 +322,7 @@ private:
   void refineBackground();
   void splitBackgroundEdge(int t1, int k);
   void backgroundNormals();
+  void cutBackground();
   double sizeAt(double s1, double sB) const
   {
     return _extend1d ? std::min(s1, sB) : sB;
@@ -1038,14 +1039,292 @@ void Scaffold::splitBackgroundEdge(int t1, int k)
   relinkF(nad, t2, t4);
 }
 
-// cut the edges of F longer than the mesh size, longest first: the triangles
-// of M then all fit in a chart (F stays the same surface; the edges on the
-// boundary too, or a triangle on a long one could never be small). An edge is
-// cut once it is the longest edge of the triangle beyond it, the longest
-// edges beyond it cut before (the longest edge propagation path of Rivara,
-// 1997): the triangles of F keep their angles, and F is only as fine as the
-// mesh sizes (cutting an edge of a triangle with a much longer one made fans
-// of ever thinner triangles towards its far vertex, refined without end)
+// each edge of F cut into parts no longer than the mesh size, as a 1D mesh
+// (n = ceil(integral of ds / h) parts of equal integrals), and each triangle
+// of F cut, in its plane, into triangles with these points on its edges: a
+// thin one (its height to its longest edge smaller than the smallest size at
+// the nodes of its edges) into a strip between its longest edge and the path
+// through the opposite corner, the diagonals the shorter; a fat one in two
+// from the middle point of its edge of the most parts to the opposite
+// corner, that segment cut too, and the two halves cut the same way. A
+// needle of length L and mesh size h so becomes about 2 L / h triangles,
+// where cutting its longest edge in two again and again would keep its
+// angles and make about (L / h)^2 needles
+void Scaffold::cutBackground()
+{
+  const int nT = (int)_ft.size();
+  auto length = [&](int a, int b) { return norm(sub(_x[a], _x[b])); };
+  auto edgeSize = [&](int a, int b) {
+    return sizeAt(0.5 * (_s1[a] + _s1[b]), 0.5 * (_sB[a] + _sB[b]));
+  };
+  // the boundary edge as given that a node cut in the edge ab is on
+  auto given = [&](int a, int b) -> std::pair<int, int> {
+    if(_fOnEdge[a].first >= 0) return _fOnEdge[a];
+    if(_fOnEdge[b].first >= 0) return _fOnEdge[b];
+    if(_fOrigin[a] < 0 || _fOrigin[b] < 0) return {-1, -1};
+    return std::minmax(_fOrigin[a], _fOrigin[b]);
+  };
+  // the nodes cutting the segment ab (a and b included) into parts no longer
+  // than the mesh size, of parameters ua and ub: n = ceil(integral of ds / h)
+  // parts, of equal integrals (as a 1D mesh), the size sampled along it
+  auto cut = [&](int a, int b, const SPoint2 &ua, const SPoint2 &ub,
+                 std::pair<int, int> on, std::vector<int> &nodes,
+                 std::vector<SPoint2> &uvs) {
+    nodes = {a};
+    uvs = {ua};
+    const double L = length(a, b);
+    // (from the end of the smaller coordinates: the copies of an edge along a
+    // cut, in the other direction, get the same nodes to the last bit, where
+    // the nodes of the 1D mesh are snapped to them)
+    const bool fromA = !(_x[b] < _x[a]);
+    const int lo = fromA ? a : b, hi = fromA ? b : a;
+    const SPoint2 ulo = fromA ? ua : ub, uhi = fromA ? ub : ua;
+    auto sizeOn = [&](double r) {
+      return sizeAt((1. - r) * _s1[lo] + r * _s1[hi],
+                    backgroundSize(add(_x[lo], scale(sub(_x[hi], _x[lo]), r)),
+                                   ulo * (1. - r) + uhi * r));
+    };
+    const double h0 = std::min(edgeSize(a, b), sizeOn(0.5));
+    if(!(h0 > 0.) || L <= h0) {
+      nodes.push_back(b);
+      uvs.push_back(ub);
+      return;
+    }
+    const int K = (int)std::min(4096., std::max(8., 4. * std::ceil(L / h0)));
+    std::vector<double> I(K + 1, 0.);
+    double hPrev = sizeAt(_s1[lo], _sB[lo]);
+    for(int i = 1; i <= K; i++) {
+      const double h = i == K ? sizeAt(_s1[hi], _sB[hi]) : sizeOn((double)i / K);
+      I[i] = I[i - 1] + 0.5 * L / K * (1. / hPrev + 1. / h);
+      hPrev = h;
+    }
+    long n = (long)std::ceil(I[K] - 1e-9);
+    if(n < 1 || _x.size() + n > 20000000) n = 1;
+    std::vector<double> rs;
+    for(long j = 1, i = 1; j < n; j++) {
+      const double target = I[K] * j / n;
+      while(i < K && I[i] < target) i++;
+      const double f = I[i] > I[i - 1] ? (target - I[i - 1]) / (I[i] - I[i - 1]) : 0.;
+      rs.push_back((i - 1 + f) / K);
+    }
+    if(!fromA) std::reverse(rs.begin(), rs.end());
+    for(double r : rs) {
+      const P3 x = add(_x[lo], scale(sub(_x[hi], _x[lo]), r));
+      const SPoint2 uv = ulo * (1. - r) + uhi * r;
+      nodes.push_back((int)_x.size());
+      uvs.push_back(uv);
+      _x.push_back(x);
+      _s1.push_back((1. - r) * _s1[lo] + r * _s1[hi]);
+      _sB.push_back(backgroundSize(x, uv));
+      _fOrigin.push_back(-1);
+      _fOnEdge.push_back(on);
+      _refined++;
+    }
+    nodes.push_back(b);
+    uvs.push_back(ub);
+  };
+
+  // the nodes along each edge of each triangle, from its corner k to k + 1
+  // (shared with the triangle beyond it, if any; those of an edge without
+  // neighbor, on the boundary, a seam or where the surface touches itself, its
+  // own), and their parameters in the triangle
+  // (the edges of a flat triangle, its three nodes on a line, are left to
+  // the cuts in two that follow: cut into parts, its overlapping edges would
+  // give distinct nodes at the same place)
+  std::vector<char> flat(nT, 0);
+  for(int t = 0; t < nT; t++) {
+    const P3 &x0 = _x[_ft[t][0]], &x1 = _x[_ft[t][1]], &x2 = _x[_ft[t][2]];
+    const double l = std::max(std::max(norm(sub(x1, x0)), norm(sub(x2, x1))),
+                              norm(sub(x0, x2)));
+    flat[t] = norm(cross(sub(x1, x0), sub(x2, x0))) <= 1e-10 * l * l;
+  }
+  std::vector<std::array<std::vector<int>, 3> > side(nT);
+  std::vector<std::array<std::vector<SPoint2>, 3> > sideUV(nT);
+  for(int t = 0; t < nT; t++)
+    for(int k = 0; k < 3; k++) {
+      if(!side[t][k].empty()) continue;
+      const int a = _ft[t][k], b = _ft[t][(k + 1) % 3], t2 = _fnb[t][k];
+      if(flat[t] || (t2 >= 0 && flat[t2])) {
+        side[t][k] = {a, b};
+        sideUV[t][k] = {_fuv[t][k], _fuv[t][(k + 1) % 3]};
+      }
+      else
+        cut(a, b, _fuv[t][k], _fuv[t][(k + 1) % 3],
+            t2 < 0 ? given(a, b) : std::pair<int, int>(-1, -1), side[t][k],
+            sideUV[t][k]);
+      if(t2 < 0) continue;
+      for(int l = 0; l < 3; l++)
+        if(_ft[t2][l] == b && _ft[t2][(l + 1) % 3] == a) {
+          side[t2][l].assign(side[t][k].rbegin(), side[t][k].rend());
+          // (the parameters of the nodes in t2, along its edge)
+          const SPoint2 ub = _fuv[t2][l], ua = _fuv[t2][(l + 1) % 3];
+          const int n = (int)side[t2][l].size() - 1;
+          sideUV[t2][l].resize(n + 1);
+          for(int j = 0; j <= n; j++)
+            sideUV[t2][l][j] = ub * (1. - (double)j / n) + ua * ((double)j / n);
+          break;
+        }
+    }
+
+  // each triangle cut; the edges of the triangles made: on an edge of the
+  // triangle cut (shared: the group 0, without neighbor: its own group) or
+  // inside it (the group of the triangle), to find their neighbors
+  std::vector<T3> ft;
+  std::vector<std::array<SPoint2, 3> > fuv;
+  std::vector<std::array<long long, 3> > group;
+  struct Sub {
+    std::array<int, 3> c;
+    std::array<std::vector<int>, 3> s;
+  };
+  for(int t = 0; t < nT; t++) {
+    std::unordered_map<int, SPoint2> uv;
+    std::array<std::unordered_map<int, int>, 3> at; // position on each edge
+    for(int k = 0; k < 3; k++)
+      for(std::size_t j = 0; j < side[t][k].size(); j++) {
+        uv[side[t][k][j]] = sideUV[t][k][j];
+        at[k][side[t][k][j]] = (int)j;
+      }
+    auto groupOf = [&](int u, int v) -> long long {
+      for(int k = 0; k < 3; k++) {
+        auto iu = at[k].find(u), iv = at[k].find(v);
+        if(iu != at[k].end() && iv != at[k].end() &&
+           std::abs(iu->second - iv->second) == 1)
+          return _fnb[t][k] >= 0 ? 0 : 1 + 3 * (long long)t + k;
+      }
+      return -1 - (long long)t;
+    };
+    auto emit = [&](int a, int b, int c) {
+      ft.push_back({a, b, c});
+      fuv.push_back({uv[a], uv[b], uv[c]});
+      group.push_back({groupOf(a, b), groupOf(b, c), groupOf(c, a)});
+    };
+    std::vector<Sub> todo(1);
+    todo[0].c = _ft[t];
+    todo[0].s = side[t];
+    while(!todo.empty()) {
+      const Sub S = todo.back();
+      todo.pop_back();
+      int parts[3];
+      for(int k = 0; k < 3; k++) parts[k] = (int)S.s[k].size() - 1;
+      if(parts[0] == 1 && parts[1] == 1 && parts[2] == 1) {
+        emit(S.c[0], S.c[1], S.c[2]);
+        continue;
+      }
+      // (the smallest size at the nodes of its edges: the strip joins them)
+      double l[3], lmax = 0., h = 1e300;
+      for(int k = 0; k < 3; k++) {
+        l[k] = length(S.c[k], S.c[(k + 1) % 3]);
+        lmax = std::max(lmax, l[k]);
+        for(int v : S.s[k]) h = std::min(h, sizeAt(_s1[v], _sB[v]));
+      }
+      const double area =
+        0.5 * norm(cross(sub(_x[S.c[1]], _x[S.c[0]]),
+                         sub(_x[S.c[2]], _x[S.c[0]])));
+      if(2. * area / lmax > h) {
+        // fat: in two, from the middle point of the edge of the most parts
+        int k = 0;
+        for(int j = 1; j < 3; j++)
+          if(parts[j] > parts[k] || (parts[j] == parts[k] && l[j] > l[k]))
+            k = j;
+        const int mid = parts[k] / 2, m = S.s[k][mid], w = S.c[(k + 2) % 3];
+        std::vector<int> mw;
+        std::vector<SPoint2> mwUV;
+        cut(m, w, uv[m], uv[w], {-1, -1}, mw, mwUV);
+        for(std::size_t j = 0; j < mw.size(); j++) uv[mw[j]] = mwUV[j];
+        Sub A, B;
+        A.c = {S.c[k], m, w};
+        A.s[0].assign(S.s[k].begin(), S.s[k].begin() + mid + 1);
+        A.s[1] = mw;
+        A.s[2] = S.s[(k + 2) % 3];
+        B.c = {m, S.c[(k + 1) % 3], w};
+        B.s[0].assign(S.s[k].begin() + mid, S.s[k].end());
+        B.s[1] = S.s[(k + 1) % 3];
+        B.s[2].assign(mw.rbegin(), mw.rend());
+        todo.push_back(A);
+        todo.push_back(B);
+        continue;
+      }
+      // thin: a strip between its longest edge cut, from c_k to c_k+1, and
+      // the path from c_k to c_k+1 through the opposite corner w (close to
+      // that edge: the two long edges of a needle, or the base of a cap and
+      // its two other edges; a fan from w if only that edge is cut), each
+      // diagonal the shorter of the two
+      int k = -1;
+      for(int j = 0; j < 3; j++)
+        if(parts[j] >= 2 && (k < 0 || l[j] > l[k])) k = j;
+      const int ck = S.c[k], ck1 = S.c[(k + 1) % 3];
+      // A along the edge, B through w, both without c_k+1
+      std::vector<int> A(S.s[k].begin(), S.s[k].end() - 1);
+      std::vector<int> B(S.s[(k + 2) % 3].rbegin(), S.s[(k + 2) % 3].rend());
+      B.insert(B.end(), S.s[(k + 1) % 3].rbegin() + 1,
+               S.s[(k + 1) % 3].rend() - 1);
+      auto d2 = [&](int a, int b) {
+        const P3 d = sub(_x[a], _x[b]);
+        return dot(d, d);
+      };
+      const int m = (int)A.size() - 1, n = (int)B.size() - 1;
+      emit(ck, A[1], B[1]);
+      int a = 1, b = 1;
+      while(a < m || b < n) {
+        if(b == n || (a < m && d2(A[a + 1], B[b]) <= d2(A[a], B[b + 1]))) {
+          emit(A[a], A[a + 1], B[b]);
+          a++;
+        }
+        else {
+          emit(A[a], B[b + 1], B[b]);
+          b++;
+        }
+      }
+      emit(A[m], ck1, B[n]);
+    }
+  }
+
+  // the neighbors: the edges of the same nodes and group
+  struct Key {
+    int a, b;
+    long long g;
+    bool operator==(const Key &o) const
+    {
+      return a == o.a && b == o.b && g == o.g;
+    }
+  };
+  struct Hash {
+    std::size_t operator()(const Key &k) const
+    {
+      return std::hash<long long>()(((long long)k.a << 32) ^ k.b) ^
+             std::hash<long long>()(k.g * 0x9e3779b97f4a7c15LL);
+    }
+  };
+  std::unordered_map<Key, int, Hash> edges;
+  std::vector<T3> fnb(ft.size(), T3{-1, -1, -1});
+  for(std::size_t t = 0; t < ft.size(); t++)
+    for(int k = 0; k < 3; k++) {
+      const int a = ft[t][k], b = ft[t][(k + 1) % 3];
+      const Key key = {std::min(a, b), std::max(a, b), group[t][k]};
+      auto it = edges.find(key);
+      if(it == edges.end()) {
+        edges[key] = 3 * (int)t + k;
+        continue;
+      }
+      fnb[t][k] = it->second / 3;
+      fnb[it->second / 3][it->second % 3] = (int)t;
+      edges.erase(it);
+    }
+  _ft = ft;
+  _fuv = fuv;
+  _fnb = fnb;
+  backgroundNormals();
+}
+
+// cut the edges of F longer than the mesh size: the triangles of M then all
+// fit in a chart (F stays the same surface; the edges on the boundary too, or
+// a triangle on a long one could never be small). First each edge into equal
+// parts and the triangles into strips (cutBackground); then those still longer
+// than the mesh size, longest first, each once it is the longest edge of the
+// triangle beyond it, the longest edges beyond it cut before (the longest edge
+// propagation path of Rivara, 1997): F is only as fine as the mesh sizes
+// (cutting an edge of a triangle with a much longer one made fans of ever
+// thinner triangles towards its far vertex, refined without end)
 void Scaffold::refineBackground()
 {
   struct E {
@@ -1084,6 +1363,7 @@ void Scaffold::refineBackground()
       consider(t2);
       consider(n + 1);
     }
+  cutBackground();
   };
   std::function<void(int, int)> lepp = [&](int t, int k) {
     const int a = _ft[t][k], b = _ft[t][(k + 1) % 3];
