@@ -273,6 +273,9 @@ int discreteEdge::createGeometry()
 {
   CTX::instance()->geomChanged();
   if(lines.empty()) return 0;
+  // (its lines are now the input of its geometry, not a mesh of it: they are
+  // meshed again, see GModel::getMeshStatus)
+  meshStatistics.status = GEdge::PENDING;
 
   if(!_discretization.empty()) return 0;
 

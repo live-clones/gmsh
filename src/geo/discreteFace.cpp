@@ -706,6 +706,9 @@ int discreteFace::createGeometry()
   stl_triangles.clear();
   stl_from_mesh = false;
   if(triangles.empty()) return 0;
+  // (its triangles are now the input of its geometry, not a mesh of it: they
+  // are meshed again, see GModel::getMeshStatus)
+  meshStatistics.status = GFace::PENDING;
 
 
   double minq = 1.;
