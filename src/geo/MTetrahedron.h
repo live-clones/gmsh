@@ -149,7 +149,7 @@ public:
   virtual double getInnerRadius();
   virtual double getOuterRadius();
   virtual double etaShapeMeasure();
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const;
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const;
   virtual void getNode(int num, double &u, double &v, double &w) const
   {
     switch(num) {
@@ -354,7 +354,7 @@ public:
     num < 4 ? MTetrahedron::getNode(num, u, v, w) :
               MElement::getNode(num, u, v, w);
   }
-  void xyz2uvw(double xyz[3], double uvw[3]) const
+  bool xyz2uvw(double xyz[3], double uvw[3]) const
   {
     return MElement::xyz2uvw(xyz, uvw);
   }
@@ -510,7 +510,7 @@ public:
     num < 4 ? MTetrahedron::getNode(num, u, v, w) :
               MElement::getNode(num, u, v, w);
   }
-  void xyz2uvw(double xyz[3], double uvw[3]) const
+  bool xyz2uvw(double xyz[3], double uvw[3]) const
   {
     return MElement::xyz2uvw(xyz, uvw);
   }

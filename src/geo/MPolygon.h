@@ -160,9 +160,10 @@ public:
     p[1] = v;
     p[2] = w;
   }
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const
   {
     for(int i = 0; i < 3; i++) uvw[i] = xyz[i];
+    return true;
   }
   virtual double getJacobian(double u, double v, double w,
                              double jac[3][3]) const;

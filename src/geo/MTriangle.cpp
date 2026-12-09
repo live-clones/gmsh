@@ -121,7 +121,7 @@ double MTriangle::gammaShapeMeasure()
 #endif
 }
 
-void MTriangle::xyz2uvw(double xyz[3], double uvw[3]) const
+bool MTriangle::xyz2uvw(double xyz[3], double uvw[3]) const
 {
   const double O[3] = {_v[0]->x(), _v[0]->y(), _v[0]->z()};
 
@@ -148,6 +148,7 @@ void MTriangle::xyz2uvw(double xyz[3], double uvw[3]) const
     uvw[1] = (d[2] * d1[1] - d[1] * d1[2]) / Jyz;
   }
   uvw[2] = 0.0;
+  return true;
 }
 
 int MTriangle::numCommonNodesInDualGraph(const MElement *const other) const

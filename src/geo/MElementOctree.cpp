@@ -129,13 +129,14 @@ void MElementBB(void *a, double *min, double *max)
 
 // How far the point is off the element, or -1 if it is not in it: in its
 // reference element enlarged by tol, for a curve or a surface in space once
-// projected onto it (xyz2uvw gives the coordinates across it in model units,
-// which a tolerance of the reference element cannot bound), and then 0 for a
-// volume.
+// projected onto it (the coordinates across it are ignored: a tolerance of the
+// reference element cannot bound them), and then 0 for a volume.
 static double offElement(MElement *e, const double *P, double tol)
 {
   double uvw[3];
-  e->xyz2uvw(const_cast<double *>(P), uvw);
+  // (the Newton iterations of a curved element do not converge for some points
+  // off it, and can stop at coordinates inside it)
+  if(!e->xyz2uvw(const_cast<double *>(P), uvw)) return -1.;
   int dim = e->getDim();
   // (the coordinates of a polygon are those of space: it looks itself at how
   // far off its plane the point is)

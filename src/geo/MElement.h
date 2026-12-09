@@ -438,8 +438,10 @@ public:
   virtual void pnt(const std::vector<double> &sf, SPoint3 &p) const;
   virtual void primaryPnt(double u, double v, double w, SPoint3 &p);
 
-  // invert the parametrisation
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const;
+  // invert the parametrisation; false if the Newton iterations (of the
+  // elements without an explicit inverse) did not converge, which leaves uvw
+  // meaningless, possibly inside the element
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const;
 
   // move point between parent and element parametric spaces
   virtual void movePointFromParentSpaceToElementSpace(double &u, double &v,

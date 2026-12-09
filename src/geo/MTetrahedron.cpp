@@ -121,7 +121,7 @@ double MTetrahedron::getVolume()
   return det3x3(mat) * 0.166666666666666666; /* divide by 6 */
 }
 
-void MTetrahedron::xyz2uvw(double xyz[3], double uvw[3]) const
+bool MTetrahedron::xyz2uvw(double xyz[3], double uvw[3]) const
 {
   double mat[3][3], b[3], det;
   getMat(mat);
@@ -129,6 +129,7 @@ void MTetrahedron::xyz2uvw(double xyz[3], double uvw[3]) const
   b[1] = xyz[1] - getVertex(0)->y();
   b[2] = xyz[2] - getVertex(0)->z();
   sys3x3(mat, b, uvw, &det);
+  return true;
 }
 
 int MTetrahedron::numCommonNodesInDualGraph(const MElement *const other) const

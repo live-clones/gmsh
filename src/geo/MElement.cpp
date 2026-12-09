@@ -1284,7 +1284,7 @@ void MElement::primaryPnt(double u, double v, double w, SPoint3 &p)
   p = SPoint3(x, y, z);
 }
 
-void MElement::xyz2uvw(double xyz[3], double uvw[3]) const
+bool MElement::xyz2uvw(double xyz[3], double uvw[3]) const
 {
   // general Newton routine for the nonlinear case (more efficient
   // routines are implemented for simplices, where the basis functions
@@ -1315,10 +1315,11 @@ void MElement::xyz2uvw(double xyz[3], double uvw[3]) const
 
   int iter = 1, maxiter = 20;
   double error = 1., tol = 1.e-6;
+  const int dim = getDim();
 
   while(error > tol && iter < maxiter) {
     double jac[3][3];
-    if(!getJacobian(uvw[0], uvw[1], uvw[2], jac)) break;
+    if(!getJacobian(uvw[0], uvw[1], uvw[2], jac)) return false;
     double xn = 0., yn = 0., zn = 0.;
     double sf[1256];
     getShapeFunctions(uvw[0], uvw[1], uvw[2], sf);
@@ -1336,12 +1337,18 @@ void MElement::xyz2uvw(double xyz[3], double uvw[3]) const
                 inv[2][1] * (xyz[2] - zn);
     double wn = uvw[2] + inv[0][2] * (xyz[0] - xn) + inv[1][2] * (xyz[1] - yn) +
                 inv[2][2] * (xyz[2] - zn);
+    // a curve or a surface in space only has the coordinates u or u, v: what
+    // the others get is the distance to the element, which does not converge
+    if(dim < 3) wn = 0.;
+    if(dim < 2) vn = 0.;
+    if(dim < 1) un = 0.;
     error = sqrt(SQU(un - uvw[0]) + SQU(vn - uvw[1]) + SQU(wn - uvw[2]));
     uvw[0] = un;
     uvw[1] = vn;
     uvw[2] = wn;
     iter++;
   }
+  return error <= tol;
 }
 
 void MElement::movePointFromParentSpaceToElementSpace(double &u, double &v,
