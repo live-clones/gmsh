@@ -35,9 +35,12 @@ Wojciechowski (PyPi packaging), Maxence Reberol (automatic transfinite, quad
 meshing tools, Winslow untangler), Michael Ermakov (Gambit IO, Fortran API,
 TransfiniteTri, boundary layer fans), Alex Krasner (X3D export), Giannis
 Nikiteas (Fortran API, OBJ import/export), Paul Sharp (Radioss export), Marco
-Failla (2D fillet/offset and API additions), Julien Hess (multi-domain
-MMG3D). See comments in the sources for more information. If we forgot to list
-your contributions please send us an email!
+Failla (2D fillet/offset and API additions), Julien Hess (multi-domain MMG3D),
+Arthur Bawin (automatic size field), Christos Georgiadis (quad meshing), Jeanne
+Pellerin (HXT/combine), Nicolas Marsic (ONELAB), Mahesh Madhav (bug fixes),
+Boris Martin (partition overlaps), Tim Gabriel (polytopes), Louis Denis
+(periodic homology). See comments in the sources for more information. If we
+forgot to list your contributions please send us an email!
 
 Thanks to the following folks who have contributed by providing fresh ideas on
 theoretical or programming topics, who have sent patches, requests for changes
@@ -62,14 +65,13 @@ Bruens, Luca Verzeroli, Tristan Seidlhofer, Ding Jiaming, Joost Gevaert, Marcus
 Calhoun-Lopez, Michel Zou, Sir Sunsheep, Mariano Forti, Walter Steffe, Nico
 Schloemer, Simon Tournier, Alexandru Dadalau, Thomas Ulrich, Matthias Diener,
 Jamie Border, Kenneth Jansen, Steven Masfaraud, Sai Sumanth Moturu, Arie
-Westland, Andreas Farley, Mahesh Madhav, Zoltan Csati, Thierry Hocquellet,
-Christophe Bourcier, Mattéo Couplet, Giuseppe Musacchio, Romin Tomasetti, Lin Qi
-Chen, Tim Furlan, Matthias Lang, Tim Gabriel, Julien Chapelat, Boris Martin,
-Thomas Pirottin, Kazuyoshi Furutaka, Mariusz Wozniak, Christophe Friebel,
-Thierry Thomas, Joonas Haapsaari, Jani V"alimaa, Erik Schaubelt, Louis Denis,
-Francis Franklin, Florian Blachère, Aleksandr Artemyev, Carlos Ballesteros,
-Theodore Chang, Tom Gillam, Francisco Orlandini, Simon Février, Jules Zaleski,
-Valentin Boettcher, Lukas Hoghoj, Leo Lahti, Alex Hill, Hugh Carson, Jiri
+Westland, Andreas Farley, Zoltan Csati, Thierry Hocquellet, Christophe Bourcier,
+Mattéo Couplet, Giuseppe Musacchio, Romin Tomasetti, Lin Qi Chen, Tim Furlan,
+Matthias Lang, Julien Chapelat, Thomas Pirottin, Kazuyoshi Furutaka, Mariusz
+Wozniak, Christophe Friebel, Thierry Thomas, Joonas Haapsaari, Jani V"alimaa,
+Erik Schaubelt, Francis Franklin, Florian Blachère, Aleksandr Artemyev, Carlos
+Ballesteros, Theodore Chang, Tom Gillam, Francisco Orlandini, Simon Février,
+Jules Zaleski, Valentin Boettcher, Lukas Hoghoj, Leo Lahti, Alex Hill, Jiri
 Szotkowski, Antoine Quiriny, Bert-Uwe Koehler, David F. Meretzki, Roland Greffe,
 Niko Savola, Hugh Carson, Lazaro Alejandro Guillen Campos, Guy Stein.
 
