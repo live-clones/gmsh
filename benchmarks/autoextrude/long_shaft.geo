@@ -14,6 +14,8 @@ Coherence;
 DefineConstant[
   size = {8, Min 0.8, Max 80, Step 0.8, Name "Parameters/Mesh size"}
   fullQuad = {0, Choices{0, 1}, Name "Parameters/Full quad (hexahedra)"}
+  sweepSize = {0, Min 0, Max 80, Step 0.8,
+    Name "Parameters/Mesh size along the sweeps (0: mesh size)"}
 ];
 
 Mesh.MeshSizeMax = size;
@@ -23,4 +25,8 @@ If(fullQuad)
   Mesh.RecombinationAlgorithm = "blossom-full-quad";
 EndIf
 
-Extrude { Volume{:}; Recombine; }
+If(sweepSize > 0)
+  Extrude { Volume{:}; MeshSize{sweepSize}; Recombine; }
+Else
+  Extrude { Volume{:}; Recombine; }
+EndIf

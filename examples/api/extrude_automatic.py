@@ -58,18 +58,21 @@ occ.remove([x for x in occ.getEntities(2) if x not in inside], recursive=True)
 occ.synchronize()
 
 # the stack is swept upwards from its bottom surface; the source of the other
-# volumes is chosen automatically
-stack = gmsh.model.getEntitiesInBoundingBox(11 - eps, -eps, -eps, 12 + eps,
-                                            1 + eps, 3 + eps, 3)
+# volumes is chosen automatically. The size of the elements along the sweeps is
+# 0.25, coarser than in the sources (without it, the number of layers follows
+# Mesh.MeshSizeMax). (The box around the stack is loose: the bounding boxes of
+# volumes cut by B-spline surfaces are not tight.)
+stack = gmsh.model.getEntitiesInBoundingBox(10.5, -0.5, -0.5, 12.5, 1.5, 3.5, 3)
 bottom = gmsh.model.getEntitiesInBoundingBox(11 - eps, -eps, -eps, 12 + eps,
                                              1 + eps, eps, 2)
 gmsh.option.setNumber("Mesh.MeshSizeMax", 0.1)
-swept = gmsh.model.mesh.setExtrudedAutomatic(bottom)
+swept = gmsh.model.mesh.setExtrudedAutomatic(bottom, size=0.25)
 
 gmsh.model.mesh.generate(3)
 
 # check the meshes: prisms in the swept volumes (tetrahedra in the sphere), the
-# stack swept upwards (its top a copy of its bottom), and no duplicated nodes
+# stack swept upwards (its top a copy of its bottom) in 5 layers of about 0.25
+# per volume, and no duplicated nodes
 sphere = gmsh.model.getEntitiesInBoundingBox(8.5 - eps, -0.5 - eps, 0.5 - eps,
                                              9.5 + eps, 0.5 + eps, 1.5 + eps,
                                              3)
@@ -86,6 +89,11 @@ n = [len(gmsh.model.mesh.getNodes(2, t, includeBoundary=True)[0])
      for dim, t in bottom + top]
 if len(n) != 2 or n[0] != n[1]:
     raise Exception("Stack: not swept upwards (%s nodes)" % n)
+tri = len(gmsh.model.mesh.getElementsByType(2, bottom[0][1])[0])
+for dim, v in stack:
+    prisms = len(gmsh.model.mesh.getElementsByType(6, v)[0])
+    if prisms != 5 * tri:
+        raise Exception("Volume %d: %d prisms, not 5 layers" % (v, prisms))
 nodes = len(gmsh.model.mesh.getNodes()[0])
 gmsh.model.mesh.removeDuplicateNodes()
 if len(gmsh.model.mesh.getNodes()[0]) != nodes:
