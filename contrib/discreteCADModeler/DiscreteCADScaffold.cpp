@@ -1875,7 +1875,12 @@ int Scaffold::flipEdge(int i, int k)
 // scaffold weighted: the number of flips. The edges are all tested once (from
 // the triangle of lower index), then those of the two triangles of each flip;
 // at most 100 flips per triangle (the weights of the scaffold depend on the
-// edge, so that a flip and its reverse could alternate)
+// edge, so that a flip and its reverse could alternate), and an edge removed
+// ten times left where it is: the charts of the edges around it disagree, and
+// the flips go round in circles there (five edges between nodes of the
+// scaffold of a panel removed 12.7 million times each, its 100 flips per
+// triangle all spent on them: 29 s, 9 December 2026). With charts that agree
+// an edge, once removed, does not come back.
 long Scaffold::flip()
 {
   // 0: not to test, 1: to test (the edges towards higher indices), 2: to test
@@ -1893,6 +1898,7 @@ long Scaffold::flip()
     state[t] = 2;
   };
   long flips = 0;
+  std::unordered_map<long long, int> removed; // (times)
   while(!todo.empty() && flips < cap) {
     const int i = todo.back();
     todo.pop_back();
@@ -1935,6 +1941,9 @@ long Scaffold::flip()
         continue;
       if(o2(q[3], q[1], q[2]) <= 0. || o2(q[2], q[0], q[3]) <= 0.) continue;
       if(edgeTaken(c, d)) continue;
+      int &times = removed[((long long)std::min(a, b) << 32) | std::max(a, b)];
+      if(times == 10) continue;
+      times++;
       flipEdge(i, k);
       flips++;
       again(i);
