@@ -396,14 +396,16 @@ void MetaEl::setFlatTop()
 bool MetaEl::isPointIn(const SPoint3 &p) const
 {
   double xyz[3] = {p.x(), p.y(), p.z()}, uvw[3];
-  _metaEl0->xyz2uvw(xyz, uvw);
+  // (the Newton iterations do not converge for some points outside of the
+  // element, and can stop at coordinates inside it)
+  if(!_metaEl0->xyz2uvw(xyz, uvw)) return false;
   return _metaEl0->isInside(uvw[0], uvw[1], uvw[2]);
 }
 
 bool MetaEl::straightToCurved(double *xyzS, double *xyzC) const
 {
   double uvw[3];
-  _metaEl0->xyz2uvw(xyzS, uvw);
+  if(!_metaEl0->xyz2uvw(xyzS, uvw)) return false; // (see isPointIn)
   if(!_metaEl0->isInside(uvw[0], uvw[1], uvw[2])) return false;
 
   SPoint3 pC;
