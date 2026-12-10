@@ -13,7 +13,9 @@ import gmsh
 # (c) reorderElements and removeElements on a THex type;
 # (d) the MSH 4.1 and 3.0 round trips keep types, tags and nodes, MSH 2.2
 #     types and nodes (it numbers the elements anew);
-# (e) the other mesh formats refuse a mesh with THex.
+# (e) the other mesh formats refuse a mesh with THex;
+# (f) reversing is refused and leaves the THex as they are; removeElements on a
+#     volume and clear leave no THex.
 
 F1_1, F6_8 = 2000, 2049  # MSH_THEX_F1_1, MSH_THEX_F6_8
 errors = []
@@ -157,8 +159,18 @@ for ext in ["vtk", "vtu", "unv", "inp", "bdf", "mesh", "su2", "key", "neu"]:
     check(not os.path.exists(name), "%s: a file was written" % ext)
 gmsh.write(os.path.join(tmp.name, "thex.stl"))  # no volume elements: allowed
 
+# (f) reverse, remove, clear
+kept = got_elements(3, 2)
+try:
+    gmsh.model.mesh.reverse([(3, 2)])
+    errors.append("reverse: no error")
+except Exception as e:
+    check("Reversing a THex is not supported yet" in str(e), "reverse: %s" % e)
+check(got_elements(3, 2) == kept, "reverse changed the THex")
 gmsh.model.mesh.removeElements(3, 1)
 check(not len(gmsh.model.mesh.getElementTypes(3, 1)), "removeElements(3, 1)")
+gmsh.model.mesh.clear()
+check(not len(gmsh.model.mesh.getElementTypes(3)), "clear")
 gmsh.finalize()
 tmp.cleanup()
 
