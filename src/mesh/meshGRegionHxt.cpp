@@ -611,9 +611,9 @@ void optimizeMeshHXT(GModel *pModel, double quality, bool flipOnly)
 {
   auto pRegions = pModel->getRegions();
   for(auto pRegion : pRegions) {
-    if(!pRegion->hexahedra.empty() || !pRegion->polyhedra.empty() ||
-       !pRegion->trihedra.empty() || !pRegion->prisms.empty() ||
-       !pRegion->pyramids.empty()) {
+    if(!pRegion->hexahedra.empty() || !pRegion->thexahedra.empty() ||
+       !pRegion->polyhedra.empty() || !pRegion->trihedra.empty() ||
+       !pRegion->prisms.empty() || !pRegion->pyramids.empty()) {
       Msg::Error("HXT can only optimize a tetrahedral mesh!");
       return;
     }

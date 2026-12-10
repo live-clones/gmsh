@@ -659,8 +659,8 @@ bool optimizeMeshFlat(GRegion *gr, const qmTetrahedron::Measures &qm)
   // belong to a pyramid (or a hexahedron or a prism) whose shape the cavity
   // does not see, so that is skipped when the region is not purely
   // tetrahedral.
-  const bool onlyTets =
-    gr->hexahedra.empty() && gr->prisms.empty() && gr->pyramids.empty();
+  const bool onlyTets = gr->hexahedra.empty() && gr->thexahedra.empty() &&
+                        gr->prisms.empty() && gr->pyramids.empty();
 
   double w1 = TimeOfDay();
 

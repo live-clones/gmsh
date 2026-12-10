@@ -13,6 +13,7 @@
 #include "MPyramid.h"
 #include "MPrism.h"
 #include "MHexahedron.h"
+#include "MTHexahedron.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
 #include "Context.h"
@@ -605,6 +606,7 @@ void RelocateVertices(GRegion *region, int niter, double tol, int nthreads,
   adj.add(region->pyramids);
   adj.add(region->prisms);
   adj.add(region->hexahedra);
+  for(auto &t : region->thexahedra) adj.add(t.second);
   adj.finalize();
 
   // the nodes of the polyhedra do not move: their shape is not looked at
