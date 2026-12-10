@@ -1636,7 +1636,7 @@ static bool readMSH4PeriodicNodes(GModel *const model, FILE *fp, bool binary,
       }
       else {
         char affine[256];
-        if(fscanf(fp, "%s", affine) != 1) { return false; }
+        if(fscanf(fp, "%255s", affine) != 1) { return false; }
         if(!strncmp(affine, "Affine", 6)) {
           if(!fgets(affine, sizeof(affine), fp)) { return false; }
           std::vector<double> tfo(16);

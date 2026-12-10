@@ -616,7 +616,7 @@ int GModel::readNEU(const std::string &name)
       return 0;
     }
     char phys_name[80] = "XXX";
-    if(sscanf(str, "%s ", phys_name) != 1) {
+    if(sscanf(str, "%79s ", phys_name) != 1) {
       fclose(fp);
       return 0;
     }
@@ -678,7 +678,7 @@ int GModel::readNEU(const std::string &name)
     }
     char phys_name[80] = "XXX";
     int neb = -1;
-    if(sscanf(str, "%s %*d %d", phys_name, &neb) != 2) {
+    if(sscanf(str, "%79s %*d %d", phys_name, &neb) != 2) {
       fclose(fp);
       return 0;
     }

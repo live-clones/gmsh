@@ -160,7 +160,7 @@ void readMSHPeriodicNodes(FILE *fp, GModel *gm) // also used in MSH2
     char token[7];
     fpos_t pos;
     fgetpos(fp, &pos);
-    if(fscanf(fp, "%s", token) != 1) return;
+    if(fscanf(fp, "%6s", token) != 1) return;
     if(strcmp(token, "Affine") == 0) {
       std::vector<double> tfo(16);
       for(int i = 0; i < 16; i++) {

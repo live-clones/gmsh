@@ -28,8 +28,8 @@ static bool getMeshVertices(int num, int *indices, std::vector<MVertex *> &vec,
                             std::vector<MVertex *> &vertices, int minVertex = 0)
 {
   for(int i = 0; i < num; i++) {
-    if(indices[i] < minVertex ||
-       indices[i] > (int)(vec.size() - 1 + minVertex)) {
+    if(indices[i] < minVertex || indices[i] >= (int)vec.size() ||
+       !vec[indices[i]]) {
       Msg::Error("Wrong node index %d", indices[i]);
       return false;
     }
@@ -240,7 +240,7 @@ int GModel::readDIFF(const std::string &name)
       }
       int num = 0, type;
       int indices[60];
-      if(sscanf(str, "%*d %s %d", eleTypec, &material[i - 1]) != 2) {
+      if(sscanf(str, "%*d %19s %d", eleTypec, &material[i - 1]) != 2) {
         fclose(fp);
         return 0;
       }
@@ -314,6 +314,12 @@ int GModel::readDIFF(const std::string &name)
         fclose(fp);
         return 0;
       }
+      if(NoVertices > numVerticesPerElement) {
+        Msg::Error("Element %d has more than %d nodes", i,
+                   numVerticesPerElement);
+        fclose(fp);
+        return 0;
+      }
       std::string format_read_vertices = "%*d %*s %*d";
       for(int k = 0; k < NoVertices; k++) {
         if(format_read_vertices[format_read_vertices.size() - 2] != '*') {
@@ -333,14 +339,14 @@ int GModel::readDIFF(const std::string &name)
       for(int j = 0; j < NoVertices; j++) indices[j] = ElementsNodes[i - 1][j];
       std::vector<MVertex *> vertices;
       if(vertexVector.size()) {
-        if(!getMeshVertices(numVerticesPerElement, indices, vertexVector,
+        if(!getMeshVertices(NoVertices, indices, vertexVector,
                             vertices)) {
           fclose(fp);
           return 0;
         }
       }
       else {
-        if(!getMeshVertices(numVerticesPerElement, indices, vertexMap,
+        if(!getMeshVertices(NoVertices, indices, vertexMap,
                             vertices)) {
           fclose(fp);
           return 0;

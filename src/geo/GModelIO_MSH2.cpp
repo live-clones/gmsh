@@ -59,8 +59,8 @@ static bool getMeshVertices(int num, int *indices, std::vector<MVertex *> &vec,
                             std::vector<MVertex *> &vertices, int minVertex = 0)
 {
   for(int i = 0; i < num; i++) {
-    if(indices[i] < minVertex ||
-       indices[i] > (int)(vec.size() - 1 + minVertex)) {
+    if(indices[i] < minVertex || indices[i] >= (int)vec.size() ||
+       !vec[indices[i]]) {
       Msg::Error("Wrong node index %d", indices[i]);
       return false;
     }

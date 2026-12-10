@@ -16,7 +16,7 @@ static int skipUntil(FILE *fp, const char *key)
   char str[256], key_bracket[256];
   strcpy(key_bracket, key);
   strcat(key_bracket, "[");
-  while(fscanf(fp, "%s", str)) {
+  while(fscanf(fp, "%255s", str) == 1) {
     if(!strcmp(str, key)) {
       while(!feof(fp) && fgetc(fp) != '[') {}
       return 1;

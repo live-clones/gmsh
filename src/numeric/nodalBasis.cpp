@@ -522,10 +522,9 @@ namespace ClosureGen {
     }
 
     // map edge number to the nodes number
-    int *edge2nodes[9];
+    std::vector<std::vector<int> > edge2nodes(9, std::vector<int>(order - 1));
     int n = 6;
     for(int i = 0; i < 9; ++i) {
-      edge2nodes[i] = new int[order - 1];
       for(int k = 0; k < order - 1; ++k, ++n) edge2nodes[i][k] = n;
     }
 
@@ -556,7 +555,6 @@ namespace ClosureGen {
           }
         }
       }
-      for(int i = 0; i < 9; ++i) delete edge2nodes[i];
 
       // Numbering of nodes inside the face start at
       int start = 6 + 9 * (order - 1) +

@@ -99,9 +99,13 @@ int GModel::readOBJ(const std::string &name)
       faceVerts.reserve(fv);
       for(int k = 0; k < fv; k++) {
         int idx = shape.mesh.indices[index_offset + k].vertex_index;
+        if(idx < 0 || idx >= (int)vertices.size()) {
+          Msg::Warning("Ignoring face with wrong vertex index %d", idx + 1);
+          break;
+        }
         faceVerts.push_back(vertices[idx]);
       }
-      addFaceToGFace(gf, faceVerts);
+      if((int)faceVerts.size() == fv) addFaceToGFace(gf, faceVerts);
       index_offset += fv;
     }
   }
