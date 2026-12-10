@@ -11,6 +11,7 @@
 #include "miniBasis.h"
 #include "CondNumBasis.h"
 #include "JacobianBasis.h"
+#include "THexBasis.h"
 #include <map>
 #include <cstddef>
 
@@ -43,6 +44,7 @@ const nodalBasis *BasisFactory::getNodalBasis(int tag)
     case(TYPE_TET):
     case(TYPE_HEX): F = new polynomialBasis(tag); break;
     case(TYPE_PYR): F = new pyramidalBasis(tag); break;
+    case(TYPE_THEX): F = new THexBasis(tag); break;
     case(TYPE_POLYG):
     case(TYPE_POLYH): break;
     default:
