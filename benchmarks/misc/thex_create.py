@@ -19,7 +19,9 @@ import gmsh
 #     as it is;
 # (f) unpartitioning moves the THex back to the volume;
 # (g) the MSH 2.2 file of the partitioned mesh reads back with its THex (the
-#     old partitioning is then not converted).
+#     old partitioning is then not converted);
+# (h) the same mesh made with Mesh.Recombine3DTHex has the THex of createTHex,
+#     and createTHex refuses a mesh of order 2.
 
 HEXAHEDRON, TRIHEDRON = 5, 140  # MSH_HEX_8, MSH_TRIH_4
 F1_1, F6_8 = 2000, 2049  # MSH_THEX_F1_1, MSH_THEX_F6_8
@@ -40,7 +42,7 @@ def is_thex(t):
     return F1_1 <= t <= F6_8
 
 
-def make_mesh():
+def make_mesh(partition=True):
     gmsh.model.occ.addSphere(0, 0, 0, 1)
     gmsh.model.occ.synchronize()
     for k, v in [("Mesh.Algorithm", 9), ("Mesh.Algorithm3D", 9),
@@ -54,7 +56,12 @@ def make_mesh():
                  ("General.NumThreads", 1)]:
         gmsh.option.setNumber(k, v)
     gmsh.model.mesh.generate(3)
-    gmsh.model.mesh.partition(2)
+    if partition:
+        gmsh.model.mesh.partition(2)
+
+
+def counts():
+    return {t: len(e) for t, e in volume_elements().items()}
 
 
 def volume_elements():
@@ -226,10 +233,27 @@ check({t: {tag: x[1] for tag, x in e.items()} for t, e in whole.items()} ==
 
 # (g) the MSH 2.2 file read back (it has no trihedra, and new tags)
 gmsh.open(os.path.join(tmp.name, "after.msh"))
-read = volume_elements()
-check({t: len(e) for t, e in read.items()} ==
-      {t: len(e) for t, e in after.items() if t != TRIHEDRON},
+check(counts() == {t: len(e) for t, e in after.items() if t != TRIHEDRON},
       "MSH 2.2 file read back")
+
+# (h) Mesh.Recombine3DTHex, and order 2
+gmsh.model.add("recombine")
+gmsh.option.setNumber("Mesh.Recombine3DTHex", 1)
+make_mesh(False)
+check(counts() == {t: len(e) for t, e in after.items()},
+      "Mesh.Recombine3DTHex: not the THex of createTHex")
+check_conforming("with Mesh.Recombine3DTHex")
+gmsh.option.setNumber("Mesh.Recombine3DTHex", 0)
+gmsh.model.add("order2")
+make_mesh(False)
+gmsh.model.mesh.setOrder(2)
+try:
+    gmsh.model.mesh.createTHex()
+    errors.append("createTHex of order 2: no error")
+except Exception as e:
+    check("the mesh must be of order 1" in str(e),
+          "createTHex of order 2: %s" % e)
+check(not [t for t in counts() if is_thex(t)], "THex of order 2")
 
 gmsh.finalize()
 tmp.cleanup()
