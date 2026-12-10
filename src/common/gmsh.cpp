@@ -2585,10 +2585,16 @@ GMSH_API void gmsh::model::mesh::getElements(
     elementTags.push_back(std::vector<std::size_t>());
     nodeTags.push_back(std::vector<std::size_t>());
     int elementType = it->first;
+    std::size_t numElements = 0;
+    for(auto ge : it->second)
+      numElements += ge->getNumMeshElementsByMSHType(elementType);
+    elementTags.back().reserve(numElements);
+    nodeTags.back().reserve(numElements *
+                            ElementType::getNumVertices(elementType));
     for(std::size_t i = 0; i < it->second.size(); i++) {
       GEntity *ge = it->second[i];
-      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
-          j++) {
+      const std::size_t n = ge->getNumMeshElementsByMSHType(elementType);
+      for(std::size_t j = 0; j < n; j++) {
         MElement *e = ge->getMeshElementByMSHType(elementType, j);
         if(e->getTypeForMSH() == elementType) {
           elementTags.back().push_back(e->getNum());
@@ -3268,8 +3274,8 @@ GMSH_API void gmsh::model::mesh::getElementsByType(
   size_t idx = nodeOffsets.empty() ? begin * numNodes : nodeOffsets[begin];
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
-        j++) {
+    const std::size_t n = ge->getNumMeshElementsByMSHType(elementType);
+    for(std::size_t j = 0; j < n; j++) {
       if(o >= begin && o < end) {
         MElement *e = ge->getMeshElementByMSHType(elementType, j);
         if(haveElementTags) elementTags[o] = e->getNum();
