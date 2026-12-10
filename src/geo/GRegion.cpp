@@ -14,6 +14,7 @@
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
+#include "MTHexahedron.h"
 #include "MPolyhedron.h"
 #include "GmshMessage.h"
 #include "VertexArray.h"
@@ -52,7 +53,8 @@ void GRegion::deleteMesh()
 std::size_t GRegion::getNumMeshElements() const
 {
   return tetrahedra.size() + hexahedra.size() + prisms.size() +
-         pyramids.size() + trihedra.size() + polyhedra.size();
+         pyramids.size() + trihedra.size() + polyhedra.size() +
+         getNumMeshElementsByType(TYPE_THEX);
 }
 
 std::size_t GRegion::getNumMeshElementsByType(const int familyType) const
@@ -69,6 +71,11 @@ std::size_t GRegion::getNumMeshElementsByType(const int familyType) const
     return trihedra.size();
   else if(familyType == TYPE_POLYH)
     return polyhedra.size();
+  else if(familyType == TYPE_THEX) {
+    std::size_t n = 0;
+    for(auto &t : thexahedra) n += t.second.size();
+    return n;
+  }
 
   return 0;
 }
@@ -81,6 +88,8 @@ void GRegion::getNumMeshElements(unsigned *const c) const
   c[3] += pyramids.size();
   c[4] += trihedra.size();
   c[5] += polyhedra.size();
+  // the THex with the hexahedra
+  c[1] += getNumMeshElementsByType(TYPE_THEX);
 }
 
 MElement *const *GRegion::getStartElementType(int type) const
@@ -128,8 +137,11 @@ MElement *GRegion::getMeshElement(std::size_t index) const
                     pyramids.size() + trihedra.size() + polyhedra.size())
     return polyhedra[index - tetrahedra.size() - hexahedra.size() -
                      prisms.size() - pyramids.size() - trihedra.size()];
-
-  return nullptr;
+  // the THex last
+  return getMeshElementByType(TYPE_THEX, index - tetrahedra.size() -
+                                           hexahedra.size() - prisms.size() -
+                                           pyramids.size() - trihedra.size() -
+                                           polyhedra.size());
 }
 
 MElement *GRegion::getMeshElementByType(const int familyType,
@@ -147,8 +159,32 @@ MElement *GRegion::getMeshElementByType(const int familyType,
     return trihedra[index];
   else if(familyType == TYPE_POLYH)
     return polyhedra[index];
+  else if(familyType == TYPE_THEX) {
+    std::size_t i = index;
+    for(auto &t : thexahedra) {
+      if(i < t.second.size()) return t.second[i];
+      i -= t.second.size();
+    }
+  }
 
   return nullptr;
+}
+
+std::size_t GRegion::getNumMeshElementsByMSHType(int mshType) const
+{
+  if(!THex::isTHex(mshType))
+    return GEntity::getNumMeshElementsByMSHType(mshType);
+  auto t = thexahedra.find(mshType);
+  return (t == thexahedra.end()) ? 0 : t->second.size();
+}
+
+MElement *GRegion::getMeshElementByMSHType(int mshType,
+                                           std::size_t index) const
+{
+  if(!THex::isTHex(mshType))
+    return GEntity::getMeshElementByMSHType(mshType, index);
+  auto t = thexahedra.find(mshType);
+  return (t == thexahedra.end()) ? nullptr : t->second[index];
 }
 
 void GRegion::resetMeshAttributes()
@@ -614,6 +650,11 @@ std::vector<GVertex *> GRegion::vertices() const
   return std::vector<GVertex *>(v.begin(), v.end());
 }
 
+void GRegion::addTHexahedron(MTHexahedron *t)
+{
+  thexahedra[t->getTypeForMSH()].push_back(t);
+}
+
 void GRegion::addElement(MElement *e)
 {
   switch(e->getType()) {
@@ -623,6 +664,7 @@ void GRegion::addElement(MElement *e)
   case TYPE_PYR: addPyramid(reinterpret_cast<MPyramid *>(e)); break;
   case TYPE_TRIH: addTrihedron(reinterpret_cast<MTrihedron *>(e)); break;
   case TYPE_POLYH: addPolyhedron(reinterpret_cast<MPolyhedron *>(e)); break;
+  case TYPE_THEX: addTHexahedron(static_cast<MTHexahedron *>(e)); break;
   default:
     Msg::Error("Trying to add unsupported element in volume %d", tag());
   }
@@ -679,6 +721,17 @@ void GRegion::removeElement(MElement *e, bool del)
       if(del) delete e;
     }
   } break;
+  case TYPE_THEX: {
+    auto t = thexahedra.find(e->getTypeForMSH());
+    if(t == thexahedra.end()) break;
+    auto it = std::find(t->second.begin(), t->second.end(),
+                        static_cast<MTHexahedron *>(e));
+    if(it != t->second.end()) {
+      t->second.erase(it);
+      if(t->second.empty()) thexahedra.erase(t);
+      if(del) delete e;
+    }
+  } break;
   default:
     Msg::Error("Trying to remove unsupported element in volume %d", tag());
   }
@@ -693,6 +746,8 @@ void GRegion::removeElements(bool del)
     for(auto e : pyramids) delete e;
     for(auto e : trihedra) delete e;
     for(auto e : polyhedra) delete e;
+    for(auto &t : thexahedra)
+      for(auto e : t.second) delete e;
   }
   tetrahedra.clear();
   hexahedra.clear();
@@ -700,17 +755,26 @@ void GRegion::removeElements(bool del)
   pyramids.clear();
   trihedra.clear();
   polyhedra.clear();
+  thexahedra.clear();
 }
 
 std::size_t GRegion::removeElements(const std::function<bool(MElement *)> &pick,
                                     bool del)
 {
-  return _removeElements(tetrahedra, pick, del) +
-         _removeElements(hexahedra, pick, del) +
-         _removeElements(prisms, pick, del) +
-         _removeElements(pyramids, pick, del) +
-         _removeElements(trihedra, pick, del) +
-         _removeElements(polyhedra, pick, del);
+  std::size_t n = _removeElements(tetrahedra, pick, del) +
+                  _removeElements(hexahedra, pick, del) +
+                  _removeElements(prisms, pick, del) +
+                  _removeElements(pyramids, pick, del) +
+                  _removeElements(trihedra, pick, del) +
+                  _removeElements(polyhedra, pick, del);
+  for(auto t = thexahedra.begin(); t != thexahedra.end();) {
+    n += _removeElements(t->second, pick, del);
+    if(t->second.empty())
+      t = thexahedra.erase(t);
+    else
+      ++t;
+  }
+  return n;
 }
 
 bool GRegion::reorder(const int elementType,
@@ -816,6 +880,20 @@ bool GRegion::reorder(const int elementType,
       trihedra = std::move(newTrihedraOrder);
       return true;
     }
+  }
+
+  auto t = thexahedra.find(elementType);
+  if(t != thexahedra.end()) {
+    std::vector<MTHexahedron *> &thex = t->second;
+    if(ordering.size() != thex.size()) return false;
+    for(auto i : ordering) {
+      if(i >= thex.size()) return false;
+    }
+    std::vector<MTHexahedron *> newTHexOrder(thex.size());
+    for(std::size_t i = 0; i < ordering.size(); i++)
+      newTHexOrder[i] = thex[ordering[i]];
+    thex = std::move(newTHexOrder);
+    return true;
   }
 
   return false;

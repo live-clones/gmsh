@@ -48,6 +48,7 @@
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
+#include "MTHexahedron.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
 #include "StringUtils.h"
@@ -4023,6 +4024,11 @@ static void writeMSH4Elements(
     for(std::size_t i = 0; i < (*it)->trihedra.size(); i++) {
       std::pair<int, int> p((*it)->tag(), (*it)->trihedra[i]->getTypeForMSH());
       elementsByType[3][p].push_back((*it)->trihedra[i]);
+    }
+    for(auto &t : (*it)->thexahedra) {
+      numElements += t.second.size();
+      std::pair<int, int> p((*it)->tag(), t.first);
+      for(auto e : t.second) elementsByType[3][p].push_back(e);
     }
     numPolytopes += (*it)->polyhedra.size();
     for(std::size_t i = 0; i < (*it)->polyhedra.size(); i++) {

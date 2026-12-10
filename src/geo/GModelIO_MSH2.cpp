@@ -22,6 +22,7 @@
 #include "MHexahedron.h"
 #include "MPrism.h"
 #include "MPyramid.h"
+#include "MTHexahedron.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
 #include "StringUtils.h"
@@ -73,7 +74,7 @@ static bool getMeshVertices(int num, int *indices, std::vector<MVertex *> &vec,
 static MElement *
 createElementMSH2(GModel *m, int num, int typeMSH, int physical, int reg,
                   unsigned int part, std::vector<MVertex *> &v,
-                  std::map<int, std::vector<MElement *> > elements[10],
+                  std::map<int, std::vector<MElement *> > elements[11],
                   std::map<int, std::map<int, std::string> > physicals[4],
                   bool owner = false, MElement *parent = nullptr)
 {
@@ -111,7 +112,7 @@ int GModel::_readMSH2(const std::string &name)
   char str[256] = "x";
   double version = 1.0;
   bool binary = false, swap = false;
-  std::map<int, std::vector<MElement *> > elements[10];
+  std::map<int, std::vector<MElement *> > elements[11];
   std::map<int, std::map<int, std::string> > physicals[4];
   std::map<std::size_t, MVertex *> vertexMap;
   std::vector<MVertex *> vertexVector;
@@ -554,7 +555,7 @@ int GModel::_readMSH2(const std::string &name)
       }
       Msg::StopProgressMeter();
 
-      for(int i = 0; i < 10; i++) elements[i].clear();
+      for(int i = 0; i < 11; i++) elements[i].clear();
 
       for(auto ite = elems.begin(); ite != elems.end(); ite++) {
         int num = ite->first;
@@ -576,6 +577,7 @@ int GModel::_readMSH2(const std::string &name)
           case TYPE_PYR: elements[7][reg].push_back(e); break;
           case TYPE_POLYG: elements[8][reg].push_back(e); break;
           case TYPE_POLYH: elements[9][reg].push_back(e); break;
+          case TYPE_THEX: elements[10][reg].push_back(e); break;
           default:
             Msg::Error("Wrong type of element");
             fclose(fp);
@@ -1052,6 +1054,13 @@ int GModel::_writeMSH2(const std::string &name, double version, bool binary,
     writeElementsMSH(fp, this, *it, (*it)->pyramids, saveAll,
                      saveSinglePartition, version, binary, num,
                      _getElementary(*it), (*it)->physicals);
+  }
+  // THex
+  for(auto it = firstRegion(); it != lastRegion(); ++it) {
+    for(auto &t : (*it)->thexahedra)
+      writeElementsMSH(fp, this, *it, t.second, saveAll, saveSinglePartition,
+                       version, binary, num, _getElementary(*it),
+                       (*it)->physicals);
   }
   if(binary) fprintf(fp, "\n");
 

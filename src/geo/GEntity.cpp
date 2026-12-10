@@ -17,6 +17,7 @@
 #include "closestVertex.h"
 #include "GmshConfig.h"
 #include "OwnerCache.h"
+#include "ElementType.h"
 
 int GEntity::numSelected = 0;
 std::set<GEntity *> GEntity::selected;
@@ -74,6 +75,17 @@ GEntity::GEntity(GModel *m, int t)
   // is documented and used in scripts to detect if explicit colors are set
   // (cf. useColor() below)
   _color = CTX::instance()->packColor(0, 0, 255, 0);
+}
+
+std::size_t GEntity::getNumMeshElementsByMSHType(int mshType) const
+{
+  return getNumMeshElementsByType(ElementType::getParentType(mshType));
+}
+
+MElement *GEntity::getMeshElementByMSHType(int mshType,
+                                           std::size_t index) const
+{
+  return getMeshElementByType(ElementType::getParentType(mshType), index);
 }
 
 void GEntity::deleteVertexArrays()

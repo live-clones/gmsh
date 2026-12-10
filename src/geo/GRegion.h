@@ -7,6 +7,7 @@
 #define GREGION_H
 
 #include <list>
+#include <map>
 #include <string>
 #include <vector>
 #include <stdio.h>
@@ -21,6 +22,7 @@ class MPrism;
 class MPyramid;
 class MPolyhedron;
 class MTrihedron;
+class MTHexahedron;
 class ExtrudeParams;
 class BoundaryLayerColumns;
 
@@ -123,6 +125,7 @@ public:
     types.push_back(TYPE_HEX);
     types.push_back(TYPE_TRIH);
     types.push_back(TYPE_POLYH);
+    types.push_back(TYPE_THEX);
   };
 
   // get total/by-type number of elements in the mesh
@@ -138,6 +141,8 @@ public:
   // get the element at the given index for a given familyType
   MElement *getMeshElementByType(const int familyType,
                                  const std::size_t index) const;
+  std::size_t getNumMeshElementsByMSHType(int mshType) const;
+  MElement *getMeshElementByMSHType(int mshType, std::size_t index) const;
 
   // reset the mesh attributes to default values
   virtual void resetMeshAttributes();
@@ -169,6 +174,8 @@ public:
   std::vector<MPyramid *> pyramids;
   std::vector<MTrihedron *> trihedra;
   std::vector<MPolyhedron *> polyhedra;
+  // the THex, by MSH type (no empty vector)
+  std::map<int, std::vector<MTHexahedron *> > thexahedra;
 
   void addTetrahedron(MTetrahedron *t) { tetrahedra.push_back(t); }
   void addHexahedron(MHexahedron *h) { hexahedra.push_back(h); }
@@ -176,6 +183,7 @@ public:
   void addPyramid(MPyramid *p) { pyramids.push_back(p); }
   void addPolyhedron(MPolyhedron *p) { polyhedra.push_back(p); }
   void addTrihedron(MTrihedron *t) { trihedra.push_back(t); }
+  void addTHexahedron(MTHexahedron *t);
   void addElement(MElement *e);
   void removeElement(MElement *e, bool del);
   void removeElements(bool del);
