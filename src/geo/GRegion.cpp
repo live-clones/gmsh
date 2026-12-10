@@ -119,6 +119,14 @@ MElement *const *GRegion::getStartElementType(int type) const
 
 MElement *GRegion::getMeshElement(std::size_t index) const
 {
+  // the THex after the hexahedra (as in the statistics and the MSH 2 files)
+  const std::size_t numTetHex = tetrahedra.size() + hexahedra.size();
+  if(index >= numTetHex && !thexahedra.empty()) {
+    const std::size_t numTHex = getNumMeshElementsByType(TYPE_THEX);
+    if(index < numTetHex + numTHex)
+      return getMeshElementByType(TYPE_THEX, index - numTetHex);
+    index -= numTHex;
+  }
   if(index < tetrahedra.size())
     return tetrahedra[index];
   else if(index < tetrahedra.size() + hexahedra.size())
@@ -137,11 +145,8 @@ MElement *GRegion::getMeshElement(std::size_t index) const
                     pyramids.size() + trihedra.size() + polyhedra.size())
     return polyhedra[index - tetrahedra.size() - hexahedra.size() -
                      prisms.size() - pyramids.size() - trihedra.size()];
-  // the THex last
-  return getMeshElementByType(TYPE_THEX, index - tetrahedra.size() -
-                                           hexahedra.size() - prisms.size() -
-                                           pyramids.size() - trihedra.size() -
-                                           polyhedra.size());
+
+  return nullptr;
 }
 
 MElement *GRegion::getMeshElementByType(const int familyType,

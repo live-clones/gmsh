@@ -5,6 +5,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <algorithm>
 #include <map>
 #include <string>
 #include <sstream>
@@ -843,6 +844,21 @@ static int getNumElementsMSH(GModel *m, bool saveAll, int saveSinglePartition)
   return n;
 }
 
+// the hexahedra of a region and, if it has THex, its THex (which replace
+// hexahedra), all in the order of their tags: the elements are numbered in the
+// order they are written, so that a mesh numbered by gmsh keeps its tags
+static std::vector<MHexahedron *> _getHexahedraAndTHex(GRegion *gr)
+{
+  std::vector<MHexahedron *> hex(gr->hexahedra);
+  if(gr->thexahedra.empty()) return hex;
+  for(auto &t : gr->thexahedra)
+    hex.insert(hex.end(), t.second.begin(), t.second.end());
+  std::sort(hex.begin(), hex.end(), [](MElement *a, MElement *b) {
+    return a->getNum() < b->getNum();
+  });
+  return hex;
+}
+
 static int _getElementary(GEntity *ge)
 {
   if(CTX::instance()->mesh.partitionOldStyleMsh2 && ge->getParentEntity() &&
@@ -1039,9 +1055,10 @@ int GModel::_writeMSH2(const std::string &name, double version, bool binary,
   }
   // hexas
   for(auto it = firstRegion(); it != lastRegion(); ++it) {
-    writeElementsMSH(fp, this, *it, (*it)->hexahedra, saveAll,
-                     saveSinglePartition, version, binary, num,
-                     _getElementary(*it), (*it)->physicals);
+    std::vector<MHexahedron *> hexahedra = _getHexahedraAndTHex(*it);
+    writeElementsMSH(fp, this, *it, hexahedra, saveAll, saveSinglePartition,
+                     version, binary, num, _getElementary(*it),
+                     (*it)->physicals);
   }
   // prisms
   for(auto it = firstRegion(); it != lastRegion(); ++it) {
@@ -1054,13 +1071,6 @@ int GModel::_writeMSH2(const std::string &name, double version, bool binary,
     writeElementsMSH(fp, this, *it, (*it)->pyramids, saveAll,
                      saveSinglePartition, version, binary, num,
                      _getElementary(*it), (*it)->physicals);
-  }
-  // THex
-  for(auto it = firstRegion(); it != lastRegion(); ++it) {
-    for(auto &t : (*it)->thexahedra)
-      writeElementsMSH(fp, this, *it, t.second, saveAll, saveSinglePartition,
-                       version, binary, num, _getElementary(*it),
-                       (*it)->physicals);
   }
   if(binary) fprintf(fp, "\n");
 
