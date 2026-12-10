@@ -8,14 +8,18 @@ import gmsh
 #
 # (a) the by-type functions (getElementTypes, getElements, getElementsByType,
 #     getNodesByElementType, getElement) see each THex type on its own, with
-#     its elements in their order, next to hexahedra and tetrahedra;
+#     its elements in their order, next to hexahedra, tetrahedra and prisms;
+#     the statistics count the THex with the hexahedra;
 # (b) the face and edge counts of the split topology;
 # (c) reorderElements and removeElements on a THex type;
-# (d) the MSH 4.1 and 3.0 round trips keep types, tags and nodes, MSH 2.2
-#     types and nodes (it numbers the elements anew);
+# (d) the MSH 4.1, 3.0 and 2.2 round trips, ASCII and binary, keep types, tags
+#     and nodes (MSH 2.2 numbers the elements in the order it writes them, the
+#     THex with the hexahedra: that of a mesh renumbered by gmsh here);
 # (e) the other mesh formats refuse a mesh with THex;
 # (f) reversing is refused and leaves the THex as they are; removeElements on a
-#     volume and clear leave no THex.
+#     volume, clear and remeshing leave no THex;
+# (g) overlaps share the THex of the partitions (and do not delete them), and
+#     createTHex refuses a mesh with overlaps.
 
 F1_1, F6_8 = 2000, 2049  # MSH_THEX_F1_1, MSH_THEX_F6_8
 errors = []
@@ -27,7 +31,7 @@ def check(ok, what):
 
 
 def make_mesh():
-    # nodes of a 3 x 3 x 3 grid, the 8 cells of volume 1 and 2 of volume 2
+    # nodes of a 3 x 3 x 3 grid, the 8 cells of volume 1 and 3 of volume 2
     n = 3
     tags, coords = [], []
     for k in range(n):
@@ -51,7 +55,8 @@ def make_mesh():
                   (F1_1, 103, cells[2]), (F6_8, 104, cells[3]),
                   (2017, 105, cells[4]), (F1_1, 106, cells[5]),
                   (F6_8, 107, cells[6]), (F1_1, 108, cells[7])],
-             v2: [(2017, 201, cells[0]), (2005, 202, cells[1])]}
+             v2: [(2017, 201, cells[0]), (2005, 202, cells[1]),
+                  (6, 203, [cells[2][i] for i in (0, 1, 3, 4, 5, 7)])]}
     for v, elements in added.items():
         for t, tag, nodes in elements:
             gmsh.model.mesh.addElements(3, v, [t], [[tag]], [nodes])
@@ -102,6 +107,12 @@ for t, name in [(F1_1, "THex F1.1"), (F6_8, "THex F6.8")]:
     p = gmsh.model.mesh.getElementProperties(t)
     check((p[0], p[1], p[2], p[3]) == (name, 3, 1, 8),
           "getElementProperties(%d): %s" % (t, p[:4]))
+numbers = {t: len(e[0]) for t, e in elements_of(added).items()}
+for option, n in [("Mesh.NbHexahedra",
+                   sum(n for t, n in numbers.items() if t == 5 or t >= F1_1)),
+                  ("Mesh.NbTetrahedra", numbers[4]),
+                  ("Mesh.NbPrisms", numbers[6])]:
+    check(gmsh.option.getNumber(option) == n, option)
 
 # (b) faces and edges: each split face is 2 triangles and adds a diagonal
 for t, (tags, _) in elements_of(added).items():
@@ -131,21 +142,20 @@ gmsh.model.mesh.addElements(3, 1, [F6_8], [[104, 107]],
 check(got_elements(3) == elements_of(added), "elements added back")
 
 # (d) MSH round trips
+gmsh.model.mesh.renumberElements()
 before = {v: got_elements(3, v) for v in added}
 tmp = tempfile.TemporaryDirectory()
 for version in [4.1, 3.0, 2.2]:
-    name = os.path.join(tmp.name, "thex_%g.msh" % version)
-    gmsh.option.setNumber("Mesh.MshFileVersion", version)
-    gmsh.write(name)
-    gmsh.clear()
-    gmsh.open(name)
-    after = {v: got_elements(3, v) for v in added}
-    if version < 3:  # nodes only
-        check({v: {t: n for t, (_, n) in a.items()} for v, a in after.items()}
-              == {v: {t: n for t, (_, n) in b.items()}
-                  for v, b in before.items()}, "MSH %g round trip" % version)
-    else:
-        check(after == before, "MSH %g round trip" % version)
+    for binary in [0, 1]:
+        name = os.path.join(tmp.name, "thex_%g_%d.msh" % (version, binary))
+        gmsh.option.setNumber("Mesh.MshFileVersion", version)
+        gmsh.option.setNumber("Mesh.Binary", binary)
+        gmsh.write(name)
+        gmsh.clear()
+        gmsh.open(name)
+        check({v: got_elements(3, v) for v in added} == before,
+              "MSH %g round trip (binary %d)" % (version, binary))
+gmsh.option.setNumber("Mesh.Binary", 0)
 
 # (e) other formats
 for ext in ["vtk", "vtu", "unv", "inp", "bdf", "mesh", "su2", "key", "neu"]:
@@ -159,18 +169,66 @@ for ext in ["vtk", "vtu", "unv", "inp", "bdf", "mesh", "su2", "key", "neu"]:
     check(not os.path.exists(name), "%s: a file was written" % ext)
 gmsh.write(os.path.join(tmp.name, "thex.stl"))  # no volume elements: allowed
 
-# (f) reverse, remove, clear
-kept = got_elements(3, 2)
+# (f) reverse, remove, clear, remesh
+kept = {t: e for t, e in got_elements(3, 2).items() if t >= F1_1}
 try:
     gmsh.model.mesh.reverse([(3, 2)])
     errors.append("reverse: no error")
 except Exception as e:
     check("Reversing a THex is not supported yet" in str(e), "reverse: %s" % e)
-check(got_elements(3, 2) == kept, "reverse changed the THex")
+check({t: e for t, e in got_elements(3, 2).items() if t >= F1_1} == kept,
+      "reverse changed the THex")
 gmsh.model.mesh.removeElements(3, 1)
 check(not len(gmsh.model.mesh.getElementTypes(3, 1)), "removeElements(3, 1)")
 gmsh.model.mesh.clear()
 check(not len(gmsh.model.mesh.getElementTypes(3)), "clear")
+gmsh.model.add("remesh")
+gmsh.model.occ.addBox(0, 0, 0, 1, 1, 1)
+gmsh.model.occ.synchronize()
+gmsh.model.mesh.generate(3)
+nodes = gmsh.model.mesh.getNodes(3, 1, True)[0]
+gmsh.model.mesh.addElements(3, 1, [F1_1], [[1000000]], [list(nodes[:8])])
+check(F1_1 in gmsh.model.mesh.getElementTypes(3), "THex added")
+gmsh.model.mesh.generate(3)
+check(list(gmsh.model.mesh.getElementTypes(3)) == [4], "remeshing")
+
+# (g) overlaps, on a grid of 4 x 4 x 4 hexahedra in 2 partitions, those of the
+#     first partition replaced by THex
+gmsh.model.add("overlaps")
+n = 5
+v = gmsh.model.addDiscreteEntity(3)
+gmsh.model.mesh.addNodes(3, v, list(range(1, n**3 + 1)),
+                         [x for k in range(n) for j in range(n)
+                          for i in range(n) for x in (i, j, k)])
+cells = []
+for k in range(n - 1):
+    for j in range(n - 1):
+        for i in range(n - 1):
+            cells += [1 + (i + a) + n * (j + b) + n * n * (k + d)
+                      for a, b, d in [(0, 0, 0), (1, 0, 0), (1, 1, 0),
+                                      (0, 1, 0), (0, 0, 1), (1, 0, 1),
+                                      (1, 1, 1), (0, 1, 1)]]
+gmsh.model.mesh.addElements(3, v, [5], [list(range(1, 65))], [cells])
+gmsh.model.mesh.partition(2)
+p = [w for _, w in gmsh.model.getEntities(3) if w != v][0]
+_, tags, nodes = gmsh.model.mesh.getElements(3, p)
+gmsh.model.mesh.removeElements(3, p, list(tags[0]))
+gmsh.model.mesh.addElements(3, p, [F1_1], [list(tags[0])], [list(nodes[0])])
+partitioned = gmsh.model.getEntities(3)
+gmsh.model.mesh.createOverlaps(1)
+overlaps = [w for _, w in gmsh.model.getEntities(3)
+            if (3, w) not in partitioned]
+check(any(F1_1 in gmsh.model.mesh.getElementTypes(3, w) for w in overlaps),
+      "no THex in the overlaps")
+with_overlaps = got_elements(3)
+try:
+    gmsh.model.mesh.createTHex()
+    errors.append("createTHex with overlaps: no error")
+except Exception as e:
+    check("Making THex in a mesh with overlaps is not supported yet" in str(e),
+          "createTHex with overlaps: %s" % e)
+check(got_elements(3) == with_overlaps, "createTHex changed the mesh")
+gmsh.clear()
 gmsh.finalize()
 tmp.cleanup()
 
