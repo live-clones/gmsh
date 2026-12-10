@@ -27,7 +27,7 @@
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
-#include "THex.h"
+#include "MTHexahedron.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
 #include "MSubElement.h"
@@ -2771,6 +2771,7 @@ MElement *MElementFactory::create(int type, std::vector<MVertex *> &v,
                                   std::size_t num, int part, bool owner,
                                   int parent, MElement *parent_ptr)
 {
+  if(THex::isTHex(type)) return new MTHexahedron(v, type, num, part);
   switch(type) {
   case MSH_PNT: return new MPoint(v, num, part);
   case MSH_LIN_2: return new MLine(v, num, part);
