@@ -22,6 +22,7 @@ set(SRC
     pointsGenerators.cpp
     InnerVertexPlacement.cpp
   ElementType.cpp
+  THex.cpp
   GaussIntegration.cpp
     GaussQuadratureLin.cpp
     GaussQuadratureTri.cpp

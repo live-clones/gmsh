@@ -27,6 +27,7 @@
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
+#include "THex.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
 #include "MSubElement.h"
@@ -2295,6 +2296,10 @@ void MElement::writeSU2(FILE *fp, int num)
 
 unsigned int MElement::getInfoMSH(const int typeMSH, const char **const name)
 {
+  if(const THex::ClassInfo *c = THex::getClass(typeMSH)) {
+    if(name) *name = c->typeName.c_str();
+    return 8;
+  }
   switch(typeMSH) {
   case MSH_PNT:
     if(name) *name = "Point";

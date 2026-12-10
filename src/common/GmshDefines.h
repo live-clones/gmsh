@@ -80,7 +80,8 @@
 #define TYPE_XFEM    11
 #define TYPE_MINI    12
 #define TYPE_TRIH    13
-#define TYPE_MAX_NUM 13 // keep this up-to-date when adding new type
+#define TYPE_THEX    14
+#define TYPE_MAX_NUM 14 // keep this up-to-date when adding new type
 
 // Element types in .msh file format (numbers should not be changed)
 #define MSH_LIN_2    1
@@ -226,6 +227,62 @@
 #define MSH_TET_MINI 139
 #define MSH_TRIH_4   140 // Tri hedron -- One quad face and two triangular faces -- made for connecting hexes and tets
 #define MSH_MAX_NUM  140 // keep this up-to-date when adding new type
+
+// THex: hexahedra with faces split into two triangles, one type per class of
+// configurations of split faces (see src/numeric/THex.h), in a reserved block
+// outside the range 1 ... MSH_MAX_NUM of the arrays indexed by type
+#define MSH_THEX_FIRST         2000
+#define MSH_THEX_RESERVED_LAST 2999
+#define MSH_THEX_F1_1   2000
+#define MSH_THEX_F2_1   2001
+#define MSH_THEX_F2_2   2002
+#define MSH_THEX_F2_3   2003
+#define MSH_THEX_F2_4   2004
+#define MSH_THEX_F2_5   2005
+#define MSH_THEX_F3_1   2006
+#define MSH_THEX_F3_2   2007
+#define MSH_THEX_F3_3   2008
+#define MSH_THEX_F3_4   2009
+#define MSH_THEX_F3_5   2010
+#define MSH_THEX_F3_6   2011
+#define MSH_THEX_F3_7   2012
+#define MSH_THEX_F3_8   2013
+#define MSH_THEX_F3_9   2014
+#define MSH_THEX_F3_10  2015
+#define MSH_THEX_F4_1   2016
+#define MSH_THEX_F4_2   2017
+#define MSH_THEX_F4_3   2018
+#define MSH_THEX_F4_4   2019
+#define MSH_THEX_F4_5   2020
+#define MSH_THEX_F4_6   2021
+#define MSH_THEX_F4_7   2022
+#define MSH_THEX_F4_8   2023
+#define MSH_THEX_F4_9   2024
+#define MSH_THEX_F4_10  2025
+#define MSH_THEX_F4_11  2026
+#define MSH_THEX_F4_12  2027
+#define MSH_THEX_F4_13  2028
+#define MSH_THEX_F4_14  2029
+#define MSH_THEX_F4_15  2030
+#define MSH_THEX_F4_16  2031
+#define MSH_THEX_F5_1   2032
+#define MSH_THEX_F5_2   2033
+#define MSH_THEX_F5_3   2034
+#define MSH_THEX_F5_4   2035
+#define MSH_THEX_F5_5   2036
+#define MSH_THEX_F5_6   2037
+#define MSH_THEX_F5_7   2038
+#define MSH_THEX_F5_8   2039
+#define MSH_THEX_F5_9   2040
+#define MSH_THEX_F5_10  2041
+#define MSH_THEX_F6_1   2042
+#define MSH_THEX_F6_2   2043
+#define MSH_THEX_F6_3   2044
+#define MSH_THEX_F6_4   2045
+#define MSH_THEX_F6_5   2046
+#define MSH_THEX_F6_6   2047
+#define MSH_THEX_F6_7   2048
+#define MSH_THEX_F6_8   2049
 
 // Geometric entities
 #define ENT_NONE    0
