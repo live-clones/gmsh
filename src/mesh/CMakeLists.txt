@@ -48,6 +48,7 @@ set(SRC
   meshGFaceGuidingField.cpp
   meshOctreeLibOL.cpp
   meshCombine3D.cpp
+  meshTHex.cpp
   meshDuplicateVertices.cpp
  )
 
