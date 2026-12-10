@@ -45,8 +45,8 @@
 // of the piece), have positive weights and their points inside the pieces
 // shrunk by 1 % (away from the kink planes). All four have positive weights.
 // The rules are those of the representative of each class (THex.h): the nodes
-// of every THex are renumbered onto it. The conclusions of the study: one rule for everything,
-// LA or B; A for the stiffness only.
+// of every THex are renumbered onto it. The conclusions of the study: one rule
+// for everything, LA or B; A for the stiffness only.
 //
 // The number of points (A, B, LA, LB) by class:
 //
