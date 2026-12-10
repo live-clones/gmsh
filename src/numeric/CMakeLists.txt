@@ -24,6 +24,7 @@ set(SRC
     InnerVertexPlacement.cpp
   ElementType.cpp
   THex.cpp
+  THexTemporaryRules.cpp
   GaussIntegration.cpp
     GaussQuadratureLin.cpp
     GaussQuadratureTri.cpp
@@ -32,6 +33,7 @@ set(SRC
     GaussQuadratureHex.cpp
     GaussQuadraturePri.cpp
     GaussQuadraturePyr.cpp
+    GaussQuadratureTHex.cpp
     GaussLegendreSimplex.cpp
   GaussJacobi1D.cpp
   HilbertCurve.cpp

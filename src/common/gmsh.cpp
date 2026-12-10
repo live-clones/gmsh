@@ -5,6 +5,7 @@
 
 #include <sstream>
 #include <regex>
+#include <atomic>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -49,6 +50,9 @@
 #include "Context.h"
 #include "polynomialBasis.h"
 #include "pyramidalBasis.h"
+#include "THex.h"
+#include "THexBasis.h"
+#include "THexTemporaryRules.h"
 #include "Numeric.h"
 #include "OS.h"
 #include "Options.h"
@@ -3163,7 +3167,9 @@ GMSH_API void gmsh::model::mesh::getElementProperties(
     return;
   }
   nodalBasis *basis = nullptr;
-  if(parentType == TYPE_PYR)
+  if(parentType == TYPE_THEX)
+    basis = new THexBasis(elementType);
+  else if(parentType == TYPE_PYR)
     basis = new pyramidalBasis(elementType);
   else
     basis = new polynomialBasis(elementType);
@@ -3796,6 +3802,27 @@ static bool _getFunctionSpaceInfo(const std::string &fsType,
   return false;
 }
 
+// The THex (see THex.h) have their isoparametric basis only, as the Lagrange
+// basis of order 1: fsOrder 1 is made -1 (isoparametric), and any other space
+// is an error
+static bool _checkTHexFunctionSpace(int elementType, const std::string &fsName,
+                                    int &fsOrder)
+{
+  if(!THex::isTHex(elementType) || fsName.empty()) return true;
+  if((fsName == "Lagrange" || fsName == "GradLagrange") &&
+     (fsOrder == -1 || fsOrder == 1)) {
+    fsOrder = -1;
+    return true;
+  }
+  Msg::Error("Function space '%s%s' not available on the THex (element type "
+             "%d): the THex are first order elements, with their "
+             "isoparametric basis only (\"Lagrange\", \"GradLagrange\"); "
+             "higher orders and hierarchical bases are not supported",
+             fsName.c_str(), fsOrder > 0 ? std::to_string(fsOrder).c_str() : "",
+             elementType);
+  return false;
+}
+
 GMSH_API void gmsh::model::mesh::getBasisFunctions(
   const int elementType, const std::vector<double> &localCoord,
   const std::string &functionSpaceType, int &numComponents,
@@ -3811,6 +3838,10 @@ GMSH_API void gmsh::model::mesh::getBasisFunctions(
   if(!_getFunctionSpaceInfo(functionSpaceType, fsName, fsOrder, numComponents,
                             &minOrder)) {
     Msg::Error("Unknown function space type '%s'", functionSpaceType.c_str());
+    return;
+  }
+  if(!_checkTHexFunctionSpace(elementType, fsName, fsOrder)) {
+    numComponents = 0;
     return;
   }
 
@@ -4022,6 +4053,7 @@ GMSH_API void gmsh::model::mesh::getBasisFunctionsOrientation(
     Msg::Error("Unknown function space type '%s'", functionSpaceType.c_str());
     return;
   }
+  if(!_checkTHexFunctionSpace(elementType, fsName, basisOrder)) return;
 
   const int dim = ElementType::getDimension(elementType);
   std::map<int, std::vector<GEntity *>> typeEnt;
@@ -4094,6 +4126,7 @@ GMSH_API void gmsh::model::mesh::getBasisFunctionsOrientationForElement(
     return;
   }
   int elementType = e->getTypeForMSH();
+  if(!_checkTHexFunctionSpace(elementType, fsName, basisOrder)) return;
   int familyType = ElementType::getParentType(elementType);
 
   if(fsName == "Lagrange" || fsName == "GradLagrange") { // Lagrange type
@@ -4121,6 +4154,7 @@ gmsh::model::mesh::getNumberOfOrientations(const int elementType,
     Msg::Error("Unknown function space type '%s'", functionSpaceType.c_str());
     return 0;
   }
+  if(!_checkTHexFunctionSpace(elementType, fsName, basisOrder)) return 0;
 
   if(fsName == "Lagrange" || fsName == "GradLagrange") { // Lagrange type
     return 1;
@@ -4601,6 +4635,7 @@ GMSH_API void gmsh::model::mesh::getKeys(const int elementType,
     Msg::Error("Unknown function space type '%s'", functionSpaceType.c_str());
     return;
   }
+  if(!_checkTHexFunctionSpace(elementType, fsName, order)) return;
   int dim = ElementType::getDimension(elementType);
   std::map<int, std::vector<GEntity *>> typeEnt;
   _getEntitiesForElementTypes(dim, tag, typeEnt);
@@ -4665,6 +4700,7 @@ GMSH_API void gmsh::model::mesh::getKeysForElement(
     Msg::Error("Unknown element %zu", elementTag);
     return;
   }
+  if(!_checkTHexFunctionSpace(e->getTypeForMSH(), fsName, order)) return;
   if(_isLagrange(fsName)) {
     _addLagrangeKeys(e, typeKeys, entityKeys, coord, returnCoord);
     return;
@@ -4698,6 +4734,7 @@ gmsh::model::mesh::getNumberOfKeys(const int elementType,
     Msg::Error("Unknown function space type '%s'", functionSpaceType.c_str());
     return 0;
   }
+  if(!_checkTHexFunctionSpace(elementType, fsName, basisOrder)) return 0;
 
   int familyType = ElementType::getParentType(elementType);
 
@@ -4747,6 +4784,7 @@ GMSH_API void gmsh::model::mesh::getKeysInformation(
     Msg::Error("Unknown function space type '%s'", functionSpaceType.c_str());
     return;
   }
+  if(!_checkTHexFunctionSpace(elementType, fsName, basisOrder)) return;
 
   if(typeKeys.size() != entityKeys.size()) {
     Msg::Error("The size of 'typeKeys' is different from the size of "
@@ -4913,6 +4951,17 @@ GMSH_API void gmsh::model::mesh::getIntegrationPoints(
   if(!_checkInit()) return;
   localCoord.clear();
   weights.clear();
+  // TEMPORARY-THEX: the rules of the study of the THex quadrature, under
+  // temporary names (see THexTemporaryRules.h)
+  if(THexTemporaryRules::level(integrationType) >= 0) {
+    if(!THexTemporaryRules::get(elementType, integrationType, localCoord,
+                                weights))
+      Msg::Error("Quadrature type '%s' is one of the 4 rules of the THex "
+                 "(TemporaryTHexA, TemporaryTHexB, TemporaryTHexLA, "
+                 "TemporaryTHexLB): not available on element type %d",
+                 integrationType.c_str(), elementType);
+    return;
+  }
   std::string intName = "";
   int intOrder = 0;
   if(!_getIntegrationInfo(integrationType, intName, intOrder) || intOrder < 0) {
@@ -4923,8 +4972,26 @@ GMSH_API void gmsh::model::mesh::getIntegrationPoints(
   int familyType = ElementType::getParentType(elementType);
   fullMatrix<double> pts;
   fullVector<double> wgs;
-  gaussIntegration::get(familyType, intOrder, pts, wgs,
-                        intName == "Gauss" ? false : true);
+  if(familyType == TYPE_THEX) {
+    // TEMPORARY-THEX: once, point to the rules of the study
+    static std::atomic<bool> warned(false);
+    if(!warned.exchange(true))
+      Msg::Warning("Quadrature '%s' on the THex: the rule of order %d of gmsh "
+                   "on each piece of the element between the kinks of its "
+                   "basis (%d points on %s). The THex have 4 rules of their "
+                   "own (temporary names): TemporaryTHexA (stiffness only), "
+                   "TemporaryTHexB, TemporaryTHexLA and TemporaryTHexLB "
+                   "(stiffness and loads)",
+                   integrationType.c_str(), intOrder,
+                   getNGQTHexPts(elementType, intOrder,
+                                 intName == "Gauss" ? false : true),
+                   THex::getClass(elementType)->typeName.c_str());
+    gaussIntegration::getTHex(elementType, intOrder, pts, wgs,
+                              intName == "Gauss" ? false : true);
+  }
+  else
+    gaussIntegration::get(familyType, intOrder, pts, wgs,
+                          intName == "Gauss" ? false : true);
   if(pts.size1() != wgs.size() || pts.size2() != 3) {
     Msg::Error("Wrong integration point format");
     return;
