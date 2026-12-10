@@ -25,6 +25,7 @@
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
+#include "MTHexahedron.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
 #include "MElementOctree.h"
@@ -3031,7 +3032,8 @@ void GModel::_storeElementsInEntities(
     case TYPE_PYR:
     case TYPE_TRIH:
     case TYPE_PRI:
-    case TYPE_POLYH: {
+    case TYPE_POLYH:
+    case TYPE_THEX: {
       GRegion *r = getRegionByTag(it->first);
       if(!r) {
         r = new discreteRegion(this, it->first);
@@ -3047,6 +3049,8 @@ void GModel::_storeElementsInEntities(
         _addElements(r->pyramids, it->second);
       else if(type == TYPE_TRIH)
         _addElements(r->trihedra, it->second);
+      else if(type == TYPE_THEX)
+        for(auto e : it->second) r->addElement(e);
       else
         _addElements(r->polyhedra, it->second);
     } break;
@@ -3189,6 +3193,8 @@ void GModel::_associateEntityWithMeshVertices()
     _associateEntityWithElementVertices(*it, (*it)->pyramids);
     _associateEntityWithElementVertices(*it, (*it)->trihedra);
     _associateEntityWithElementVertices(*it, (*it)->polyhedra);
+    for(auto &t : (*it)->thexahedra)
+      _associateEntityWithElementVertices(*it, t.second);
   }
   for(auto it = firstFace(); it != lastFace(); ++it) {
     _associateEntityWithElementVertices(*it, (*it)->triangles);
@@ -3312,6 +3318,8 @@ void GModel::pruneMeshVertexAssociations()
     _associateEntityWithElementVertices(*it, (*it)->pyramids, true);
     _associateEntityWithElementVertices(*it, (*it)->trihedra, true);
     _associateEntityWithElementVertices(*it, (*it)->polyhedra, true);
+    for(auto &t : (*it)->thexahedra)
+      _associateEntityWithElementVertices(*it, t.second, true);
   }
   for(auto it = _chainFaces.begin(); it != _chainFaces.end(); ++it) {
     _associateEntityWithElementVertices(*it, (*it)->triangles, true);
@@ -3957,6 +3965,7 @@ void GModel::makeDiscreteRegionsSimplyConnected()
         case TYPE_PRI: r->prisms.push_back((MPrism *)e2); break;
         case TYPE_PYR: r->pyramids.push_back((MPyramid *)e2); break;
         case TYPE_TRIH: r->trihedra.push_back((MTrihedron *)e2); break;
+        case TYPE_THEX: r->addTHexahedron((MTHexahedron *)e2); break;
         }
       }
       r->mesh_vertices.insert(r->mesh_vertices.begin(), myVertices.begin(),

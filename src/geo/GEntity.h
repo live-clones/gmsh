@@ -420,6 +420,11 @@ public:
   {
     return nullptr;
   }
+  // the same for an MSH type: by default those of its family (the elements of
+  // a family in an entity have one type)
+  virtual std::size_t getNumMeshElementsByMSHType(int mshType) const;
+  virtual MElement *getMeshElementByMSHType(int mshType,
+                                            std::size_t index) const;
 
   // get/set only some mesh element visibility flag
   bool getOnlySomeElementsVisible()

@@ -2221,11 +2221,10 @@ GMSH_API void gmsh::model::mesh::getNodesByElementType(
     GModel::current()->getEntities(entities, dim);
   }
 
-  int familyType = ElementType::getParentType(elementType);
   int numNodesByElements = ElementType::getNumVertices(elementType);
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); ++i) {
-    numElements += entities[i]->getNumMeshElementsByType(familyType);
+    numElements += entities[i]->getNumMeshElementsByMSHType(elementType);
   }
   std::size_t numNodes = numElements * numNodesByElements;
 
@@ -2236,8 +2235,8 @@ GMSH_API void gmsh::model::mesh::getNodesByElementType(
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
     for(std::size_t j = 0;
-        j < entities[i]->getNumMeshElementsByType(familyType); j++) {
-      MElement *e = ge->getMeshElementByType(familyType, j);
+        j < entities[i]->getNumMeshElementsByMSHType(elementType); j++) {
+      MElement *e = ge->getMeshElementByMSHType(elementType, j);
       for(std::size_t k = 0; k < e->getNumVertices(); ++k) {
         MVertex *v = e->getVertex(k);
         nodeTags.push_back(v->getNum());
@@ -2551,6 +2550,7 @@ _getEntitiesForElementTypes(int dim, int tag,
         typeEnt[r->trihedra.front()->getTypeForMSH()].push_back(ge);
       if(r->polyhedra.size())
         typeEnt[r->polyhedra.front()->getTypeForMSH()].push_back(ge);
+      for(auto &t : r->thexahedra) typeEnt[t.first].push_back(ge);
       break;
     }
     }
@@ -2575,8 +2575,9 @@ GMSH_API void gmsh::model::mesh::getElements(
     int elementType = it->first;
     for(std::size_t i = 0; i < it->second.size(); i++) {
       GEntity *ge = it->second[i];
-      for(std::size_t j = 0; j < ge->getNumMeshElements(); j++) {
-        MElement *e = ge->getMeshElement(j);
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+          j++) {
+        MElement *e = ge->getMeshElementByMSHType(elementType, j);
         if(e->getTypeForMSH() == elementType) {
           elementTags.back().push_back(e->getNum());
           for(std::size_t k = 0; k < e->getNumVertices(); k++) {
@@ -2762,6 +2763,8 @@ static void _addElements(int dim, int tag, GEntity *ge, int type,
       _addElements(dim, tag, elements, static_cast<GRegion *>(ge)->pyramids);
     else if(elements[0]->getType() == TYPE_TRIH)
       _addElements(dim, tag, elements, static_cast<GRegion *>(ge)->trihedra);
+    else if(elements[0]->getType() == TYPE_THEX)
+      for(auto e : elements) static_cast<GRegion *>(ge)->addElement(e);
     else
       ok = false;
     break;
@@ -2829,12 +2832,12 @@ static void _getPolytopes(int elementType, int tag,
 {
   elements.clear();
   int dim = ElementType::getDimension(elementType);
-  int familyType = ElementType::getParentType(elementType);
   std::map<int, std::vector<GEntity *>> typeEnt;
   _getEntitiesForElementTypes(dim, tag, typeEnt);
   for(auto ge : typeEnt[elementType])
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++)
-      elements.push_back(ge->getMeshElementByType(familyType, j));
+    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+        j++)
+      elements.push_back(ge->getMeshElementByMSHType(elementType, j));
 }
 
 static bool _getNodes(const std::vector<std::size_t> &nodeTags,
@@ -3203,10 +3206,11 @@ static std::size_t _numNodesByType(int elementType, int familyType,
   nodeOffsets.push_back(0);
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++)
+    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+        j++)
       nodeOffsets.push_back(
         nodeOffsets.back() +
-        ge->getMeshElementByType(familyType, j)->getNumVertices());
+        ge->getMeshElementByMSHType(elementType, j)->getNumVertices());
   }
   return nodeOffsets.back();
 }
@@ -3224,7 +3228,7 @@ GMSH_API void gmsh::model::mesh::getElementsByType(
   int familyType = ElementType::getParentType(elementType);
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++)
-    numElements += entities[i]->getNumMeshElementsByType(familyType);
+    numElements += entities[i]->getNumMeshElementsByMSHType(elementType);
   const int numNodes = ElementType::getNumVertices(elementType);
   std::vector<std::size_t> nodeOffsets;
   std::size_t numNodesTotal = _numNodesByType(elementType, familyType, entities,
@@ -3252,9 +3256,10 @@ GMSH_API void gmsh::model::mesh::getElementsByType(
   size_t idx = nodeOffsets.empty() ? begin * numNodes : nodeOffsets[begin];
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++) {
+    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+        j++) {
       if(o >= begin && o < end) {
-        MElement *e = ge->getMeshElementByType(familyType, j);
+        MElement *e = ge->getMeshElementByMSHType(elementType, j);
         if(haveElementTags) elementTags[o] = e->getNum();
         if(haveNodeTags) {
           for(std::size_t k = 0; k < e->getNumVertices(); k++) {
@@ -3280,7 +3285,7 @@ GMSH_API void gmsh::model::mesh::preallocateElementsByType(
   int familyType = ElementType::getParentType(elementType);
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++)
-    numElements += entities[i]->getNumMeshElementsByType(familyType);
+    numElements += entities[i]->getNumMeshElementsByMSHType(elementType);
   std::vector<std::size_t> nodeOffsets;
   std::size_t numNodesTotal = _numNodesByType(elementType, familyType, entities,
                                               numElements, nodeOffsets);
@@ -3405,7 +3410,7 @@ GMSH_API void gmsh::model::mesh::getJacobians(
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    numElements += ge->getNumMeshElementsByType(familyType);
+    numElements += ge->getNumMeshElementsByMSHType(elementType);
   }
   if(!numTasks) {
     Msg::Error("Number of tasks should be > 0");
@@ -3452,10 +3457,10 @@ GMSH_API void gmsh::model::mesh::getJacobians(
       size_t idx = begin * numPoints;
       for(std::size_t i = 0; i < entities.size(); i++) {
         GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
             j++) {
           if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByType(familyType, j);
+            MElement *e = ge->getMeshElementByMSHType(elementType, j);
             if(gsf.size() == 0) {
               gsf.resize(numPoints);
               for(int k = 0; k < numPoints; k++) {
@@ -3488,10 +3493,10 @@ GMSH_API void gmsh::model::mesh::getJacobians(
       size_t idx = begin * numPoints;
       for(std::size_t i = 0; i < entities.size(); i++) {
         GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
             j++) {
           if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByType(familyType, j);
+            MElement *e = ge->getMeshElementByMSHType(elementType, j);
             if(gsf.size() == 0) {
               gsf.resize(numPoints);
               for(int k = 0; k < numPoints; k++) {
@@ -3523,10 +3528,10 @@ GMSH_API void gmsh::model::mesh::getJacobians(
       size_t idx = begin * numPoints;
       for(std::size_t i = 0; i < entities.size(); i++) {
         GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
             j++) {
           if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByType(familyType, j);
+            MElement *e = ge->getMeshElementByMSHType(elementType, j);
             if(gsf.size() == 0) {
               gsf.resize(numPoints);
               for(int k = 0; k < numPoints; k++) {
@@ -3560,10 +3565,10 @@ GMSH_API void gmsh::model::mesh::getJacobians(
       size_t idx = begin * numPoints;
       for(std::size_t i = 0; i < entities.size(); i++) {
         GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
             j++) {
           if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByType(familyType, j);
+            MElement *e = ge->getMeshElementByMSHType(elementType, j);
             if(gsf.size() == 0) {
               gsf.resize(numPoints);
               for(int k = 0; k < numPoints; k++) {
@@ -3594,10 +3599,10 @@ GMSH_API void gmsh::model::mesh::getJacobians(
       size_t idx = begin * numPoints;
       for(std::size_t i = 0; i < entities.size(); i++) {
         GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
             j++) {
           if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByType(familyType, j);
+            MElement *e = ge->getMeshElementByMSHType(elementType, j);
             if(gsf.size() == 0) {
               gsf.resize(numPoints);
               for(int k = 0; k < numPoints; k++) {
@@ -3646,10 +3651,9 @@ GMSH_API void gmsh::model::mesh::preallocateJacobians(
   std::map<int, std::vector<GEntity *>> typeEnt;
   _getEntitiesForElementTypes(dim, tag, typeEnt);
   const std::vector<GEntity *> &entities(typeEnt[elementType]);
-  int familyType = ElementType::getParentType(elementType);
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++)
-    numElements += entities[i]->getNumMeshElementsByType(familyType);
+    numElements += entities[i]->getNumMeshElementsByMSHType(elementType);
   if(!numElements) return;
   if(allocateJacobians) {
     jacobians.clear();
@@ -4066,7 +4070,7 @@ GMSH_API void gmsh::model::mesh::getBasisFunctionsOrientation(
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++) {
     const GEntity *ge = entities[i];
-    numElements += ge->getNumMeshElementsByType(familyType);
+    numElements += ge->getNumMeshElementsByMSHType(elementType);
   }
 
   if(basisFunctionsOrientation.empty() ||
@@ -4092,12 +4096,13 @@ GMSH_API void gmsh::model::mesh::getBasisFunctionsOrientation(
     std::size_t entityOffset = 0;
     for(std::size_t iEntity = 0; iEntity < entities.size(); ++iEntity) {
       const GEntity *ge = entities[iEntity];
-      std::size_t localNumElements = ge->getNumMeshElementsByType(familyType);
+      std::size_t localNumElements =
+        ge->getNumMeshElementsByMSHType(elementType);
       const std::size_t begin = task * localNumElements / numTasks;
       const std::size_t end = (task + 1) * localNumElements / numTasks;
       for(std::size_t iElement = begin; iElement < end; ++iElement)
         basisFunctionsOrientation[entityOffset + iElement] =
-          _orientation(ge->getMeshElementByType(familyType, iElement),
+          _orientation(ge->getMeshElementByMSHType(elementType, iElement),
                        numVertices, periodic);
       entityOffset += localNumElements;
     }
@@ -4186,12 +4191,11 @@ GMSH_API void gmsh::model::mesh::preallocateBasisFunctionsOrientation(
   _getEntitiesForElementTypes(dim, tag, typeEnt);
   const std::vector<GEntity *> &entities(typeEnt[elementType]);
 
-  const int familyType = ElementType::getParentType(elementType);
 
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++) {
     const GEntity *ge = entities[i];
-    numElements += ge->getNumMeshElementsByType(familyType);
+    numElements += ge->getNumMeshElementsByMSHType(elementType);
   }
   if(!numElements) return;
   basisFunctionsOrientation.resize(numElements);
@@ -4643,7 +4647,7 @@ GMSH_API void gmsh::model::mesh::getKeys(const int elementType,
   int familyType = ElementType::getParentType(elementType);
   std::size_t numElements = 0;
   for(auto ge : entities)
-    numElements += ge->getNumMeshElementsByType(familyType);
+    numElements += ge->getNumMeshElementsByMSHType(elementType);
 
   if(_isLagrange(fsName)) {
     std::size_t n = numElements * ElementType::getNumVertices(elementType);
@@ -4651,8 +4655,9 @@ GMSH_API void gmsh::model::mesh::getKeys(const int elementType,
     entityKeys.reserve(n);
     if(returnCoord) coord.reserve(3 * n);
     for(auto ge : entities)
-      for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++)
-        _addLagrangeKeys(ge->getMeshElementByType(familyType, j), typeKeys,
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+          j++)
+        _addLagrangeKeys(ge->getMeshElementByMSHType(elementType, j), typeKeys,
                          entityKeys, coord, returnCoord);
     return;
   }
@@ -4666,8 +4671,9 @@ GMSH_API void gmsh::model::mesh::getKeys(const int elementType,
   entityKeys.reserve(n);
   if(returnCoord) coord.reserve(3 * n);
   for(auto ge : entities)
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++)
-      _addHierarchicalKeys(ge->getMeshElementByType(familyType, j),
+    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+        j++)
+      _addHierarchicalKeys(ge->getMeshElementByMSHType(elementType, j),
                            basis->getFunctions(), typeKeys, entityKeys, coord,
                            returnCoord);
   delete basis;
@@ -4872,11 +4878,10 @@ GMSH_API void gmsh::model::mesh::getBarycenters(
   std::map<int, std::vector<GEntity *>> typeEnt;
   _getEntitiesForElementTypes(dim, tag, typeEnt);
   const std::vector<GEntity *> &entities(typeEnt[elementType]);
-  int familyType = ElementType::getParentType(elementType);
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    numElements += ge->getNumMeshElementsByType(familyType);
+    numElements += ge->getNumMeshElementsByMSHType(elementType);
   }
   if(!numTasks) {
     Msg::Error("Number of tasks should be > 0");
@@ -4897,10 +4902,10 @@ GMSH_API void gmsh::model::mesh::getBarycenters(
   if(fast) {
     for(std::size_t i = 0; i < entities.size(); i++) {
       GEntity *ge = entities[i];
-      for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
           j++) {
         if(o >= begin && o < end) {
-          MElement *e = ge->getMeshElementByType(familyType, j);
+          MElement *e = ge->getMeshElementByMSHType(elementType, j);
           SPoint3 p = e->fastBarycenter(primary);
           barycenters[idx++] = p[0];
           barycenters[idx++] = p[1];
@@ -4913,10 +4918,10 @@ GMSH_API void gmsh::model::mesh::getBarycenters(
   else {
     for(std::size_t i = 0; i < entities.size(); i++) {
       GEntity *ge = entities[i];
-      for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
           j++) {
         if(o >= begin && o < end) {
-          MElement *e = ge->getMeshElementByType(familyType, j);
+          MElement *e = ge->getMeshElementByMSHType(elementType, j);
           SPoint3 p = e->barycenter(primary);
           barycenters[idx++] = p[0];
           barycenters[idx++] = p[1];
@@ -5014,10 +5019,9 @@ GMSH_API void gmsh::model::mesh::preallocateBarycenters(
   std::map<int, std::vector<GEntity *>> typeEnt;
   _getEntitiesForElementTypes(dim, tag, typeEnt);
   const std::vector<GEntity *> &entities(typeEnt[elementType]);
-  int familyType = ElementType::getParentType(elementType);
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++)
-    numElements += entities[i]->getNumMeshElementsByType(familyType);
+    numElements += entities[i]->getNumMeshElementsByMSHType(elementType);
   barycenters.clear();
   if(!numElements) return;
   barycenters.resize(3 * numElements, 0);
@@ -5037,9 +5041,9 @@ GMSH_API void gmsh::model::mesh::getElementEdgeNodes(
   int numEdgesPerEle = 0, numNodesPerEdge = 0;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    int n = ge->getNumMeshElementsByType(familyType);
+    int n = ge->getNumMeshElementsByMSHType(elementType);
     if(n && !numNodesPerEdge) {
-      MElement *e = ge->getMeshElementByType(familyType, 0);
+      MElement *e = ge->getMeshElementByMSHType(elementType, 0);
       numEdgesPerEle = e->getNumEdges();
       if(primary) { numNodesPerEdge = 2; }
       else {
@@ -5066,10 +5070,11 @@ GMSH_API void gmsh::model::mesh::getElementEdgeNodes(
     nePrefix.push_back(0);
     for(std::size_t i = 0; i < entities.size(); i++) {
       GEntity *ge = entities[i];
-      for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++)
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+          j++)
         nePrefix.push_back(
           nePrefix.back() +
-          ge->getMeshElementByType(familyType, j)->getNumEdges());
+          ge->getMeshElementByMSHType(elementType, j)->getNumEdges());
     }
   }
   std::size_t numEdges =
@@ -5086,9 +5091,10 @@ GMSH_API void gmsh::model::mesh::getElementEdgeNodes(
     numNodesPerEdge * (variable ? nePrefix[begin] : numEdgesPerEle * begin);
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++) {
+    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+        j++) {
       if(o >= begin && o < end) {
-        MElement *e = ge->getMeshElementByType(familyType, j);
+        MElement *e = ge->getMeshElementByMSHType(elementType, j);
         if(variable) numEdgesPerEle = e->getNumEdges();
         for(int k = 0; k < numEdgesPerEle; k++) {
           std::vector<MVertex *> v;
@@ -5145,7 +5151,7 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodes(
   // element
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++)
-    numElements += entities[i]->getNumMeshElementsByType(familyType);
+    numElements += entities[i]->getNumMeshElementsByMSHType(elementType);
   if(!numTasks) {
     Msg::Error("Number of tasks should be > 0");
     return;
@@ -5161,10 +5167,10 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodes(
     nnPrefix.push_back(0);
     for(std::size_t i = 0; i < entities.size(); i++) {
       GEntity *ge = entities[i];
-      for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
           j++) {
         std::size_t nf, nn;
-        count(ge->getMeshElementByType(familyType, j), nf, nn);
+        count(ge->getMeshElementByMSHType(elementType, j), nf, nn);
         nfPrefix.push_back(nfPrefix.back() + nf);
         nnPrefix.push_back(nnPrefix.back() + nn);
       }
@@ -5173,8 +5179,8 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodes(
   else {
     for(std::size_t i = 0; i < entities.size(); i++) {
       GEntity *ge = entities[i];
-      if(ge->getNumMeshElementsByType(familyType)) {
-        count(ge->getMeshElementByType(familyType, 0), nfConst, nnConst);
+      if(ge->getNumMeshElementsByMSHType(elementType)) {
+        count(ge->getMeshElementByMSHType(elementType, 0), nfConst, nnConst);
         break;
       }
     }
@@ -5197,9 +5203,10 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodes(
   std::vector<MVertex *> v;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++) {
+    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+        j++) {
       if(o >= begin && o < end) {
-        MElement *e = ge->getMeshElementByType(familyType, j);
+        MElement *e = ge->getMeshElementByMSHType(elementType, j);
         int nf = e->getNumFaces();
         for(int k = 0; k < nf; k++) {
           getFaceNodes(e, k, v);
@@ -5249,7 +5256,7 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodesByType(
 
   std::size_t numElements = 0;
   for(std::size_t i = 0; i < entities.size(); i++)
-    numElements += entities[i]->getNumMeshElementsByType(familyType);
+    numElements += entities[i]->getNumMeshElementsByMSHType(elementType);
   if(!numTasks) {
     Msg::Error("Number of tasks should be > 0");
     return;
@@ -5263,10 +5270,10 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodesByType(
     nnPrefix.push_back(0);
     for(std::size_t i = 0; i < entities.size(); i++) {
       GEntity *ge = entities[i];
-      for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType);
+      for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
           j++) {
         std::size_t nf, nn;
-        count(ge->getMeshElementByType(familyType, j), nf, nn);
+        count(ge->getMeshElementByMSHType(elementType, j), nf, nn);
         nnPrefix.push_back(nnPrefix.back() + nn);
       }
     }
@@ -5274,9 +5281,9 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodesByType(
   else {
     for(std::size_t i = 0; i < entities.size(); i++) {
       GEntity *ge = entities[i];
-      if(ge->getNumMeshElementsByType(familyType)) {
+      if(ge->getNumMeshElementsByMSHType(elementType)) {
         std::size_t nf;
-        count(ge->getMeshElementByType(familyType, 0), nf, nnConst);
+        count(ge->getMeshElementByMSHType(elementType, 0), nf, nnConst);
         break;
       }
     }
@@ -5295,9 +5302,10 @@ GMSH_API void gmsh::model::mesh::getElementFaceNodesByType(
   std::vector<MVertex *> v;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
-    for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++) {
+    for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+        j++) {
       if(o >= begin && o < end) {
-        MElement *e = ge->getMeshElementByType(familyType, j);
+        MElement *e = ge->getMeshElementByMSHType(elementType, j);
         for(int k = 0; k < e->getNumFaces(); k++) {
           if(!getFaceNodes(e, k, v)) continue;
           for(std::size_t l = 0; l < v.size(); l++)
@@ -6046,8 +6054,9 @@ GMSH_API void gmsh::model::mesh::getPeriodicKeys(
         if(c.second == 1) master.boundary.insert(c.first);
     }
   }
-  for(std::size_t j = 0; j < ge->getNumMeshElementsByType(familyType); j++) {
-    MElement *e = ge->getMeshElementByType(familyType, j);
+  for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
+      j++) {
+    MElement *e = ge->getMeshElementByMSHType(elementType, j);
     master.nodes.clear();
     for(std::size_t k = 0; k < e->getNumVertices(); k++) {
       MVertex *v = e->getVertex(k), *m = _getMasterNode(ge, v);

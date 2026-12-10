@@ -21,6 +21,7 @@
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
+#include "MTHexahedron.h"
 #include "StringUtils.h"
 #include "discreteVertex.h"
 #include "discreteEdge.h"
@@ -204,7 +205,7 @@ int GModel::_readMSH3(const std::string &name)
   double version = 0.;
   bool binary = false, swap = false;
   int minVertex = 0;
-  std::map<int, std::vector<MElement *> > elements[11];
+  std::map<int, std::vector<MElement *> > elements[12];
   std::size_t oldNumPartitions = getNumPartitions();
 
   while(1) {
@@ -516,6 +517,7 @@ int GModel::_readMSH3(const std::string &name)
         case TYPE_TRIH: elements[8][entity].push_back(element); break;
         case TYPE_POLYG: elements[9][entity].push_back(element); break;
         case TYPE_POLYH: elements[10][entity].push_back(element); break;
+        case TYPE_THEX: elements[11][entity].push_back(element); break;
         }
         if(numElements > 100000)
           Msg::ProgressMeter(i + 1, true, "Reading elements");
@@ -839,6 +841,10 @@ int GModel::_writeMSH3(const std::string &name, double version, bool binary,
   for(auto it = firstRegion(); it != lastRegion(); ++it)
     writeElementsMSH(fp, this, *it, (*it)->trihedra, saveAll,
                      saveSinglePartition, binary);
+  for(auto it = firstRegion(); it != lastRegion(); ++it)
+    for(auto &t : (*it)->thexahedra)
+      writeElementsMSH(fp, this, *it, t.second, saveAll, saveSinglePartition,
+                       binary);
   for(auto it = firstFace(); it != lastFace(); ++it)
     writeElementsMSH(fp, this, *it, (*it)->triangles, saveAll,
                      saveSinglePartition, binary);

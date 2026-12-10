@@ -718,6 +718,38 @@ static bool checkPolytopes(int format)
   return true;
 }
 
+// THex are saved in MSH files only (their types are part of the format): the
+// other formats that save volume elements refuse a mesh with THex
+static bool checkTHex(int format)
+{
+  bool thex = false;
+  for(auto gr : GModel::current()->getRegions())
+    if(!gr->thexahedra.empty()) thex = true;
+  if(!thex) return true;
+  switch(format) {
+  case FORMAT_UNV:
+  case FORMAT_INP:
+  case FORMAT_NEU:
+  case FORMAT_MATLAB:
+  case FORMAT_IR3:
+  case FORMAT_TOCHNOG:
+  case FORMAT_MESH:
+  case FORMAT_BDF:
+  case FORMAT_DIFF:
+  case FORMAT_KEY:
+  case FORMAT_RAD:
+  case FORMAT_SU2:
+  case FORMAT_VTK:
+  case FORMAT_VTU:
+  case FORMAT_PVTU:
+  case FORMAT_MED:
+  case FORMAT_CGNS:
+    Msg::Error("THex can only be saved in the MSH format");
+    return false;
+  }
+  return true;
+}
+
 void CreateOutputFile(const std::string &fileName, int format,
                       bool status)
 {
@@ -732,7 +764,7 @@ void CreateOutputFile(const std::string &fileName, int format,
   if(status)
     Msg::StatusBar(true, "Writing '%s'...", name.c_str());
 
-  if(format != FORMAT_AUTO && !checkPolytopes(format))
+  if(format != FORMAT_AUTO && (!checkTHex(format) || !checkPolytopes(format)))
     error = true;
   else switch (format) {
 
