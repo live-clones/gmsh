@@ -22,6 +22,7 @@
 #include "MLine.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
+#include "MTHexahedron.h"
 #include "MPrism.h"
 #include "MPoint.h"
 #include "MHexahedron.h"
@@ -833,6 +834,11 @@ void copy_elements(GModel *geom, GModel *mesh,
     copy_elements<MPrism>(dest->prisms, orig->prisms, _mesh_to_geom);
     copy_elements<MPyramid>(dest->pyramids, orig->pyramids, _mesh_to_geom);
     copy_elements<MTrihedron>(dest->trihedra, orig->trihedra, _mesh_to_geom);
+    for(auto &t : orig->thexahedra) {
+      std::vector<MTHexahedron *> thex;
+      copy_elements<MTHexahedron>(thex, t.second, _mesh_to_geom);
+      for(auto e : thex) dest->addElement(e);
+    }
   }
 }
 
