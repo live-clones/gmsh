@@ -1711,11 +1711,6 @@ int GModel::refineMesh(int linear, bool splitIntoQuads, bool splitIntoHexas,
                        bool barycentric)
 {
 #if defined(HAVE_MESH)
-  for(auto r : regions)
-    if(!r->thexahedra.empty()) {
-      Msg::Error("Refining a mesh with THex is not supported yet");
-      return 0;
-    }
   if(!barycentric) { RefineMesh(this, linear, splitIntoQuads, splitIntoHexas); }
   else {
     BarycentricRefineMesh(this);
