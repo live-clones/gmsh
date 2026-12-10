@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <mutex>
 #include <utility>
 #include <vector>
 #include "Hash.h"
@@ -127,9 +128,13 @@ public:
   // the largest number given so far
   std::size_t maxNumber() const { return _maxNum; }
   // build the index now: lookups by several threads at once need it built
-  // (they are read-only once it is)
+  // (they are read-only once it is); several threads may ask at once, e.g.
+  // writePartitions() called from several threads, and building it rewrites
+  // the entries, hence the lock
   void index() const
   {
+    static std::mutex mutex;
+    std::lock_guard<std::mutex> lock(mutex);
     if(!_indexed) _index();
   }
   // the hash of a key, for the lookups below that take it
