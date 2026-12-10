@@ -1856,11 +1856,11 @@ StringXNumber MeshOptions_Number[] = {
     "passes are made) (experimental)" },
   { F|O, "Recombine3DTHex" , opt_mesh_recombine3d_thex , 0 ,
     "Make the hybrid mesh of the 3d recombination conforming with THex "
-    "(triangular-faced hexahedra: element types MSH_THEX_F1_1 to "
-    "MSH_THEX_F6_8, one per class of configurations of split faces) instead "
-    "of trihedra: the faces of the hexahedra behind the trihedra are split "
-    "along the diagonals of the triangles on their other side, and the "
-    "trihedra removed; first order meshes only (experimental)" },
+    "(triangular-faced hexahedra: element types 2000 to 2049, one per class "
+    "of configurations of split faces) instead of trihedra: the faces of the "
+    "hexahedra behind the trihedra are split along the diagonals of the "
+    "triangles on their other side, and the trihedra removed; first order "
+    "meshes only (experimental)" },
   { F|O, "RefineSteps" , opt_mesh_refine_steps , 10 ,
     "Number of refinement steps in the MeshAdapt-based 2D algorithms" },
   { F|O, "Renumber" , opt_mesh_renumber , 1 ,
