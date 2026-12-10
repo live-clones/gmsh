@@ -502,9 +502,22 @@ static bool freeTransfinite(GEdge *ge)
   return true;
 }
 
+// the THex (see THex.h) are not refined
+static bool _hasTHex(GModel *m)
+{
+  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
+    if(!(*it)->thexahedra.empty()) {
+      Msg::Error("Refining a mesh with THex is not supported yet");
+      return true;
+    }
+  }
+  return false;
+}
+
 void RefineMesh(GModel *m, bool linear, bool splitIntoQuads,
                 bool splitIntoHexas, bool keepFreeTransfinite)
 {
+  if(_hasTHex(m)) return;
   Msg::StatusBar(true, "Refining mesh...");
   double t1 = Cpu(), w1 = TimeOfDay();
 
@@ -577,6 +590,7 @@ void RefineMesh(GModel *m, bool linear, bool splitIntoQuads,
 
 void BarycentricRefineMesh(GModel *m)
 {
+  if(_hasTHex(m)) return;
   Msg::StatusBar(true, "Barycentrically refining mesh...");
   double t1 = Cpu(), w1 = TimeOfDay();
 
