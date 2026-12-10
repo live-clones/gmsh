@@ -63,6 +63,14 @@ void gaussIntegration::getPyramid(int order, fullMatrix<double> &pts,
   pts2fullMatrix(getNGQPyrPts(order), getGQPyrPts(order), pts, weights);
 }
 
+void gaussIntegration::getTHex(int type, int order, fullMatrix<double> &pts,
+                               fullVector<double> &weights,
+                               bool forceTensorRule)
+{
+  pts2fullMatrix(getNGQTHexPts(type, order, forceTensorRule),
+                 getGQTHexPts(type, order, forceTensorRule), pts, weights);
+}
+
 void gaussIntegration::get(int elementType, int order, fullMatrix<double> &pts,
                            fullVector<double> &weights, bool forceTensorRule)
 {

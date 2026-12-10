@@ -102,6 +102,30 @@
 // faces on the boundary of the cube. On the meshes of the study, F1.1 is about
 // 60 % of the THex, P1 and P2 (prisms only) 62-76 %, P1 to P3 88-94 %.
 //
+// Quadrature
+// ----------
+//
+// A rule must not straddle a kink plane: every point of the rule of a piece
+// must be strictly inside the piece. The rule "Gauss<n>" of a THex type
+// (GaussQuadratureTHex.cpp) is a rule of gmsh on every piece of its class,
+// mapped affinely, the weights multiplied by the Jacobian of the map: on each
+// piece, the rule of gmsh of the lowest order n, n + 1, ..., n + 3 for its type
+// whose points are all strictly inside its reference element, else the tensor
+// rule of order n (collapsed Gauss-Legendre, always inside). It integrates
+// exactly the functions that are polynomials of degree up to n on each piece.
+// The order is raised where gmsh's default rules have points outside or on the
+// boundary of the reference element: the triangle rules of orders 11, 15, 16,
+// 18 and 20 (on the prisms: 11 -> 12, 15 -> 17, 16 -> 17, 18 -> 19, 20 -> 21)
+// and the tetrahedron rules of orders 7 and 9 (7 -> 8, 9 -> 10); the choice is
+// made piece by piece. "CompositeGauss<n>" uses the tensor rules on every
+// piece. The rule depends only on the cut class up to a rotation: e.g. for F1.1
+// and F2.1 (P1, 2 prisms) the rule of order 3 has 2 x 12 points. The weights
+// sum to 8. With the isoparametric mapping, det J and the stiffness integrands
+// are polynomials of higher degree on each piece than on a hexahedron (up to 6
+// on a tetrahedral piece): the order sets the exactness on the pieces, not that
+// of the stiffness matrix. The rules of the study (THexTemporaryRules.h) are
+// cheaper ways of passing the patch test.
+//
 // The THex in gmsh
 // ----------------
 //

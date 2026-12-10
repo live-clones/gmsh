@@ -38,6 +38,10 @@ IntPt *getGQPyrPts(int order);
 int getNGQHPts(int order, bool forceTensorRule = false);
 IntPt *getGQHPts(int order, bool forceTensorRule = false);
 
+// the rules of the THex of MSH type `type' (see GaussQuadratureTHex.cpp)
+int getNGQTHexPts(int type, int order, bool forceTensorRule = false);
+IntPt *getGQTHexPts(int type, int order, bool forceTensorRule = false);
+
 class gaussIntegration {
 public:
   static void get(int elementType, int order, fullMatrix<double> &pts,
@@ -56,6 +60,9 @@ public:
                        fullVector<double> &weights);
   static void getPyramid(int order, fullMatrix<double> &pts,
                          fullVector<double> &weights);
+  static void getTHex(int type, int order, fullMatrix<double> &pts,
+                      fullVector<double> &weights,
+                      bool forceTensorRule = false);
 };
 
 #endif
