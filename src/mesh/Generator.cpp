@@ -25,6 +25,7 @@
 #include "MQuadrangle.h"
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
+#include "MTHexahedron.h"
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
@@ -293,7 +294,9 @@ void GetStatistics(double stat[50], double quality[3][101], bool visibleOnly)
     if(visibleOnly && !(*it)->getVisibility()) continue;
     stat[4] += (*it)->mesh_vertices.size();
     stat[9] += (*it)->tetrahedra.size();
-    stat[10] += (*it)->hexahedra.size();
+    // the THex with the hexahedra
+    stat[10] += (*it)->hexahedra.size() +
+                (*it)->getNumMeshElementsByType(TYPE_THEX);
     stat[11] += (*it)->prisms.size();
     stat[12] += (*it)->pyramids.size();
     stat[13] += (*it)->trihedra.size();
@@ -316,6 +319,8 @@ void GetStatistics(double stat[50], double quality[3][101], bool visibleOnly)
                         r->tetrahedra.end());
         elements.insert(elements.end(), r->hexahedra.begin(),
                         r->hexahedra.end());
+        for(auto &t : r->thexahedra)
+          elements.insert(elements.end(), t.second.begin(), t.second.end());
         elements.insert(elements.end(), r->prisms.begin(), r->prisms.end());
         elements.insert(elements.end(), r->pyramids.begin(), r->pyramids.end());
       }
@@ -584,6 +589,8 @@ static void PrintHexDominantMeshQuality(GModel *m, double wall, double cpu)
     GRegion *gr = *it;
     elements[0].insert(elements[0].end(), gr->hexahedra.begin(),
                        gr->hexahedra.end());
+    for(auto &t : gr->thexahedra) // the THex with the hexahedra
+      elements[0].insert(elements[0].end(), t.second.begin(), t.second.end());
     elements[1].insert(elements[1].end(), gr->prisms.begin(), gr->prisms.end());
     elements[2].insert(elements[2].end(), gr->pyramids.begin(),
                        gr->pyramids.end());
@@ -610,6 +617,9 @@ static void PrintHexDominantMeshQuality(GModel *m, double wall, double cpu)
   }
   const std::size_t nbTrihedra = countTrihedra(m);
   if(nbTrihedra) Msg::Info("  %-10s %9zu", "trihedra", nbTrihedra);
+  std::size_t nbTHex = 0;
+  for(MElement *e : elements[0]) nbTHex += e->getType() == TYPE_THEX;
+  if(nbTHex) Msg::Info("  %-10s %9zu   (of the hexahedra)", "THex", nbTHex);
   Msg::Info("Timings:                    Wall (s)    CPU (s)");
   for(auto &s : meshStageTimes)
     Msg::Info("  %-24s %9.2f  %9.2f", s.first.c_str(), s.second.first,

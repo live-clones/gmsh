@@ -7,6 +7,7 @@
 #include <limits>
 #include "MPolygon.h"
 #include "MPolyhedron.h"
+#include "MTHexahedron.h"
 #include "qualityMeasuresJacobian.h"
 #include "FuncSpaceData.h"
 #include "MElement.h"
@@ -305,6 +306,11 @@ namespace jacobianBasedQuality {
   double minIGEMeasure(MElement *el, bool knownValid, bool reversedOk,
                        const fullMatrix<double> *normals, bool debug)
   {
+    // THex: as hexahedra of their type (see MTHexahedron::getHexahedron())
+    if(el->getType() == TYPE_THEX) {
+      THexAsHexahedron h = static_cast<MTHexahedron *>(el)->getHexahedron();
+      return minIGEMeasure(&h, knownValid, reversedOk, normals, debug);
+    }
     // polytopes: the worst of their sub-simplices
     if(el->getType() == TYPE_POLYG || el->getType() == TYPE_POLYH) {
       double m = 1e300;
@@ -370,6 +376,11 @@ namespace jacobianBasedQuality {
   double minICNMeasure(MElement *el, bool knownValid, bool reversedOk,
                        const fullMatrix<double> *normals, bool debug)
   {
+    // THex: as hexahedra of their type (see MTHexahedron::getHexahedron())
+    if(el->getType() == TYPE_THEX) {
+      THexAsHexahedron h = static_cast<MTHexahedron *>(el)->getHexahedron();
+      return minICNMeasure(&h, knownValid, reversedOk, normals, debug);
+    }
     // polytopes: the worst of their sub-simplices
     if(el->getType() == TYPE_POLYG || el->getType() == TYPE_POLYH) {
       double m = 1e300;
@@ -475,6 +486,11 @@ namespace jacobianBasedQuality {
   void sampleJacobianDeterminant(MElement *el, int deg, fullVector<double> &jac,
                                  const fullMatrix<double> *normals)
   {
+    // THex: as hexahedra of their type (see MTHexahedron::getHexahedron())
+    if(el->getType() == TYPE_THEX) {
+      THexAsHexahedron h = static_cast<MTHexahedron *>(el)->getHexahedron();
+      return sampleJacobianDeterminant(&h, deg, jac, normals);
+    }
     // Get Jacobian basis
     const JacobianBasis *jacBasis;
     FuncSpaceData sampleSpace;
@@ -493,6 +509,11 @@ namespace jacobianBasedQuality {
 
   void sampleIGEMeasure(MElement *el, int deg, fullVector<double> &ige)
   {
+    // THex: as hexahedra of their type (see MTHexahedron::getHexahedron())
+    if(el->getType() == TYPE_THEX) {
+      THexAsHexahedron h = static_cast<MTHexahedron *>(el)->getHexahedron();
+      return sampleIGEMeasure(&h, deg, ige);
+    }
     // Get Jacobian and gradient bases
     const GradientBasis *gradBasis;
     const JacobianBasis *jacBasis;
@@ -520,6 +541,11 @@ namespace jacobianBasedQuality {
 
   void sampleICNMeasure(MElement *el, int deg, fullVector<double> &icn)
   {
+    // THex: as hexahedra of their type (see MTHexahedron::getHexahedron())
+    if(el->getType() == TYPE_THEX) {
+      THexAsHexahedron h = static_cast<MTHexahedron *>(el)->getHexahedron();
+      return sampleICNMeasure(&h, deg, icn);
+    }
     // Get Jacobian and gradient bases
     const GradientBasis *gradBasis;
     const JacobianBasis *jacBasis;
