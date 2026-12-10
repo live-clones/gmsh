@@ -144,7 +144,8 @@
 //   its nodes and type (MTHexahedron::getHexahedron()): the quality measures
 //   sample the THex mapping in the spaces of the hexahedron.
 // - Not supported (yet), with an error: reversing a THex, meshes of order > 1,
-//   partitioning, refinement, file formats other than MSH.
+//   partitioning, refinement, file formats other than MSH, making THex in a
+//   mesh with overlaps.
 
 namespace THex {
   // the number of classes: types MSH_THEX_F1_1 ... MSH_THEX_F6_8
