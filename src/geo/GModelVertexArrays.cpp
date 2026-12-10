@@ -15,6 +15,7 @@
 #include "MQuadrangle.h"
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
+#include "MTHexahedron.h"
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
@@ -100,7 +101,8 @@ public:
       case TYPE_TRI: return _ctx->color.mesh.triangle;
       case TYPE_QUA: return _ctx->color.mesh.quadrangle;
       case TYPE_TET: return _ctx->color.mesh.tetrahedron;
-      case TYPE_HEX: return _ctx->color.mesh.hexahedron;
+      case TYPE_HEX:
+      case TYPE_THEX: return _ctx->color.mesh.hexahedron;
       case TYPE_PRI: return _ctx->color.mesh.prism;
       case TYPE_PYR: return _ctx->color.mesh.pyramid;
       case TYPE_TRIH: return _ctx->color.mesh.trihedron;
@@ -342,6 +344,12 @@ static void addCapInArray(VertexArray *va, MElement *ele, unsigned int *col)
       MTetrahedron t = p->getTetrahedron(i);
       addCapInArray(va, &t, col);
     }
+    return;
+  }
+  // a THex is cut as its hexahedron (its diagonals are not looked at)
+  if(ele->getType() == TYPE_THEX) {
+    THexAsHexahedron h = static_cast<MTHexahedron *>(ele)->getHexahedron();
+    addCapInArray(va, &h, col);
     return;
   }
 
@@ -789,6 +797,8 @@ template <class F> static void forShownRegionElements(GRegion *r, F fun)
   CTX *c = CTX::instance();
   if(c->mesh.tetrahedra) fun(r->tetrahedra);
   if(c->mesh.hexahedra) fun(r->hexahedra);
+  if(c->mesh.hexahedra)
+    for(auto &t : r->thexahedra) fun(t.second);
   if(c->mesh.prisms) fun(r->prisms);
   if(c->mesh.pyramids) fun(r->pyramids);
   if(c->mesh.trihedra) fun(r->trihedra);
@@ -925,7 +935,9 @@ private:
       std::size_t numLP = 0;
       for(std::size_t i = 0; i < r->polyhedra.size(); i++)
         numLP += 2 * r->polyhedra[i]->getNumEdges();
-      num += (12 * r->tetrahedra.size() + 24 * r->hexahedra.size() +
+      num += (12 * r->tetrahedra.size() +
+              24 * (r->hexahedra.size() +
+                    r->getNumMeshElementsByType(TYPE_THEX)) +
               18 * r->prisms.size() + 16 * r->pyramids.size() +
               10 * r->trihedra.size() + numLP) /
              4;
@@ -941,7 +953,9 @@ private:
       std::size_t numFP = 0;
       for(std::size_t i = 0; i < r->polyhedra.size(); i++)
         numFP += r->polyhedra[i]->getNumFaces();
-      num += (4 * r->tetrahedra.size() + 12 * r->hexahedra.size() +
+      num += (4 * r->tetrahedra.size() +
+              12 * (r->hexahedra.size() +
+                    r->getNumMeshElementsByType(TYPE_THEX)) +
               8 * r->prisms.size() + 6 * r->pyramids.size() +
               4 * r->trihedra.size() + numFP) /
              2;
@@ -985,12 +999,16 @@ public:
   {
     r->deleteVertexArrays();
     if(!r->getVisibility()) return;
+    bool someTHex = false;
+    for(auto &t : r->thexahedra)
+      someTHex = someTHex || areOnlySomeElementsVisible(t.second);
     r->setOnlySomeElementsVisible(areOnlySomeElementsVisible(r->tetrahedra) ||
                                   areOnlySomeElementsVisible(r->hexahedra) ||
                                   areOnlySomeElementsVisible(r->prisms) ||
                                   areOnlySomeElementsVisible(r->pyramids) ||
                                   areOnlySomeElementsVisible(r->trihedra) ||
-                                  areOnlySomeElementsVisible(r->polyhedra));
+                                  areOnlySomeElementsVisible(r->polyhedra) ||
+                                  someTHex);
 
     bool edg = CTX::instance()->mesh.volumeEdges;
     bool fac = CTX::instance()->mesh.volumeFaces;

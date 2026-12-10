@@ -86,15 +86,19 @@ MFaceN MTHexahedron::getHighOrderFace(int num, int sign, int rot)
 void MTHexahedron::getFaceRep(bool curved, int num, double *x, double *y,
                               double *z, SVector3 *n)
 {
-  for(int i = 0; i < _class->numFaces; i++) {
-    const int *f = _class->faces[i];
-    const int numTriangles = (f[3] < 0) ? 1 : 2;
-    if(num < numTriangles) {
-      _getFaceRep(_v[f[0]], _v[f[num + 1]], _v[f[num + 2]], x, y, z, n);
-      return;
-    }
-    num -= numTriangles;
+  // a whole face along its diagonal f[0]-f[2], a triangle at the middle of
+  // its edge f[1]-f[2]
+  const int *f = _class->faces[num / 2];
+  const int half = num % 2;
+  if(f[3] >= 0) {
+    _getFaceRep(_v[f[0]], _v[f[half + 1]], _v[f[half + 2]], x, y, z, n);
+    return;
   }
+  _getFaceRep(_v[f[0]], _v[f[1]], _v[f[2]], x, y, z, n);
+  const int k = half ? 1 : 2;
+  x[k] = 0.5 * (x[1] + x[2]);
+  y[k] = 0.5 * (y[1] + y[2]);
+  z[k] = 0.5 * (z[1] + z[2]);
 }
 
 double MTHexahedron::getInnerRadius()

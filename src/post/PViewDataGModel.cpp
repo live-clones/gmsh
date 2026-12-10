@@ -11,6 +11,7 @@
 #include "MQuadrangle.h"
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
+#include "MTHexahedron.h"
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MPolygon.h"
@@ -29,6 +30,12 @@ PViewDataGModel::PViewDataGModel(DataType type)
 PViewDataGModel::~PViewDataGModel()
 {
   for(std::size_t i = 0; i < _steps.size(); i++) delete _steps[i];
+}
+
+// the type an element is drawn as: a THex as its hexahedron
+static int _getDrawnType(MElement *e)
+{
+  return e->getType() == TYPE_THEX ? TYPE_HEX : e->getType();
 }
 
 static MElement *_getOneElementOfGivenType(GModel *m, int type)
@@ -720,7 +727,7 @@ void PViewDataGModel::getElementInfo(int step, int ent, int ele, int &type,
                                      int &dim, int &numNodes, int &numComp)
 {
   MElement *e = _getElement(step, ent, ele);
-  type = e->getType();
+  type = _getDrawnType(e);
   dim = e->getDim();
   numNodes = _getNumNodes(step, e);
   numComp = _steps[step]->getNumComponents();
@@ -749,12 +756,16 @@ void PViewDataGModel::getNodesAndValues(int step, int ent, int ele,
 
 int PViewDataGModel::getNumEdges(int step, int ent, int ele)
 {
-  return _getElement(step, ent, ele)->getNumEdges();
+  MElement *e = _getElement(step, ent, ele);
+  // (a THex as its hexahedron, see _getDrawnType())
+  if(e->getType() == TYPE_THEX)
+    return static_cast<MTHexahedron *>(e)->getHexahedron().getNumEdges();
+  return e->getNumEdges();
 }
 
 int PViewDataGModel::getType(int step, int ent, int ele)
 {
-  return _getElement(step, ent, ele)->getType();
+  return _getDrawnType(_getElement(step, ent, ele));
 }
 
 void PViewDataGModel::reverseElement(int step, int ent, int ele)

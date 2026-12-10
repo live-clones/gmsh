@@ -85,8 +85,9 @@ public:
   virtual bool getFaceInfo(const MFace &face, int &ithFace, int &sign,
                            int &rot) const;
   virtual MFaceN getHighOrderFace(int num, int sign, int rot);
-  // 12 triangles: two per whole face, one per triangle of a split face
-  virtual int getNumFacesRep(bool curved) { return 12; }
+  // two triangles per face, as the drawing of the skin of a mesh expects (a
+  // triangle of a split face is cut in two)
+  virtual int getNumFacesRep(bool curved) { return 2 * _class->numFaces; }
   virtual void getFaceRep(bool curved, int num, double *x, double *y, double *z,
                           SVector3 *n);
   virtual void getFaceVertices(const int num, std::vector<MVertex *> &v) const

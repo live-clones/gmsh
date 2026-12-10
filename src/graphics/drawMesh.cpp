@@ -17,6 +17,7 @@
 #include "MQuadrangle.h"
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
+#include "MTHexahedron.h"
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
@@ -188,6 +189,8 @@ template <class F> static void forShownElements(GEntity *e, F f)
     GRegion *g = static_cast<GRegion *>(e);
     if(c->mesh.tetrahedra) f(g->tetrahedra);
     if(c->mesh.hexahedra) f(g->hexahedra);
+    if(c->mesh.hexahedra)
+      for(auto &t : g->thexahedra) f(t.second);
     if(c->mesh.prisms) f(g->prisms);
     if(c->mesh.pyramids) f(g->pyramids);
     if(c->mesh.trihedra) f(g->trihedra);
