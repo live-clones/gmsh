@@ -9,6 +9,24 @@
 #include "MHexahedron.h"
 #include "THex.h"
 
+// A THex seen as a hexahedron (family TYPE_HEX) of its THex type, with the THex
+// basis: the Jacobian-based quality measures sample through it the THex mapping
+// in the spaces of the hexahedron (MTHexahedron::getHexahedron())
+class THexAsHexahedron : public MHexahedron {
+  int _type;
+
+public:
+  THexAsHexahedron(MVertex *const *v, int type, std::size_t num, int part)
+    : MHexahedron(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7], num, part),
+      _type(type)
+  {
+  }
+  virtual int getTypeForMSH() const { return _type; }
+  virtual const nodalBasis *getFunctionSpace(int order = -1,
+                                             bool serendip = false) const;
+  virtual const JacobianBasis *getJacobianFuncSpace(int order = -1) const;
+};
+
 /*
  * MTHexahedron
  *
@@ -31,8 +49,11 @@ public:
                int part = 0);
   ~MTHexahedron() {}
   const THex::ClassInfo &getClass() const { return *_class; }
-  // the trilinear hexahedron of the same nodes
-  MHexahedron getHexahedron() const;
+  // the THex as a hexahedron of its type, for the quality measures
+  THexAsHexahedron getHexahedron() const
+  {
+    return THexAsHexahedron(_v, _class->type, getNum(), getPartition());
+  }
   virtual int getType() const { return TYPE_THEX; }
   virtual int getTypeForMSH() const { return _class->type; }
   virtual int getNumEdges() const { return _class->numEdges; }
@@ -75,11 +96,19 @@ public:
   }
   virtual double getInnerRadius();
   virtual double angleShapeMeasure();
+  virtual void scaledJacRange(double &jmin, double &jmax,
+                              GEntity *ge = nullptr) const;
+  virtual void idealJacRange(double &jmin, double &jmax, GEntity *ge = nullptr);
+  virtual void signedInvCondNumRange(double &iCNMin, double &iCNMax,
+                                     GEntity *ge = nullptr);
+  virtual void signedInvGradErrorRange(double &minSIGE, double &maxSIGE);
   // the THex basis at order 1 (or -1), the hexahedron's at higher orders
   virtual const nodalBasis *getFunctionSpace(int order = -1,
                                              bool serendip = false) const;
-  // the Jacobian of the trilinear hexahedron
-  virtual const JacobianBasis *getJacobianFuncSpace(int order = -1) const;
+  virtual const JacobianBasis *getJacobianFuncSpace(int order = -1) const
+  {
+    return getHexahedron().getJacobianFuncSpace(order);
+  }
   // the rule of order pOrder on each piece (see GaussQuadratureTHex.cpp)
   virtual void getIntegrationPoints(int pOrder, int *npts, IntPt **pts);
   virtual double getVolume();

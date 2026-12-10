@@ -347,7 +347,9 @@ CondNumBasis::CondNumBasis(int tag, int cnOrder)
     return;
   }
 
-  const int parentType = ElementType::getParentType(tag);
+  // a THex: its mapping in the space of the hexahedron
+  int parentType = ElementType::getParentType(tag);
+  if(parentType == TYPE_THEX) parentType = TYPE_HEX;
   FuncSpaceData data =
     parentType == TYPE_PYR ?
       FuncSpaceData(parentType, true, 1, _condNumOrder - 1, false) :
@@ -413,7 +415,8 @@ CondNumBasis::CondNumBasis(int tag, int cnOrder)
 
 int CondNumBasis::condNumOrder(int tag)
 {
-  const int parentType = ElementType::getParentType(tag);
+  int parentType = ElementType::getParentType(tag);
+  if(parentType == TYPE_THEX) parentType = TYPE_HEX;
   const int order = ElementType::getOrder(tag);
   return condNumOrder(parentType, order);
 }

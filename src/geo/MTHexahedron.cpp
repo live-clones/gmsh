@@ -8,6 +8,8 @@
 #include "GaussIntegration.h"
 #include "ElementType.h"
 #include "GmshMessage.h"
+#include "JacobianBasis.h"
+#include "FuncSpaceData.h"
 
 MTHexahedron::MTHexahedron(const std::vector<MVertex *> &v, int type,
                            std::size_t num, int part)
@@ -19,10 +21,20 @@ MTHexahedron::MTHexahedron(const std::vector<MVertex *> &v, int type,
   }
 }
 
-MHexahedron MTHexahedron::getHexahedron() const
+const nodalBasis *THexAsHexahedron::getFunctionSpace(int order,
+                                                     bool serendip) const
 {
-  return MHexahedron(_v[0], _v[1], _v[2], _v[3], _v[4], _v[5], _v[6], _v[7],
-                     getNum(), getPartition());
+  if(order == -1 || order == 1) return BasisFactory::getNodalBasis(_type);
+  return MHexahedron::getFunctionSpace(order, serendip);
+}
+
+const JacobianBasis *THexAsHexahedron::getJacobianFuncSpace(int order) const
+{
+  // the THex mapping in the space of the Jacobian of the hexahedron
+  if(order != -1) return MHexahedron::getJacobianFuncSpace(order);
+  const int jacOrder = JacobianBasis::jacobianOrder(TYPE_HEX, 1);
+  const FuncSpaceData space(TYPE_HEX, jacOrder, false);
+  return BasisFactory::getJacobianBasis(_type, space);
 }
 
 void MTHexahedron::getEdgeRep(bool curved, int num, double *x, double *y,
@@ -87,14 +99,34 @@ void MTHexahedron::getFaceRep(bool curved, int num, double *x, double *y,
 
 double MTHexahedron::getInnerRadius()
 {
-  MHexahedron h = getHexahedron();
-  return h.getInnerRadius();
+  return getHexahedron().getInnerRadius();
 }
 
 double MTHexahedron::angleShapeMeasure()
 {
-  MHexahedron h = getHexahedron();
-  return h.angleShapeMeasure();
+  return getHexahedron().angleShapeMeasure();
+}
+
+void MTHexahedron::scaledJacRange(double &jmin, double &jmax,
+                                  GEntity *ge) const
+{
+  getHexahedron().scaledJacRange(jmin, jmax, ge);
+}
+
+void MTHexahedron::idealJacRange(double &jmin, double &jmax, GEntity *ge)
+{
+  getHexahedron().idealJacRange(jmin, jmax, ge);
+}
+
+void MTHexahedron::signedInvCondNumRange(double &iCNMin, double &iCNMax,
+                                         GEntity *ge)
+{
+  getHexahedron().signedInvCondNumRange(iCNMin, iCNMax, ge);
+}
+
+void MTHexahedron::signedInvGradErrorRange(double &minSIGE, double &maxSIGE)
+{
+  getHexahedron().signedInvGradErrorRange(minSIGE, maxSIGE);
 }
 
 const nodalBasis *MTHexahedron::getFunctionSpace(int order,
@@ -104,12 +136,6 @@ const nodalBasis *MTHexahedron::getFunctionSpace(int order,
     return BasisFactory::getNodalBasis(_class->type);
   const int tag = ElementType::getType(TYPE_HEX, order, serendip);
   return tag ? BasisFactory::getNodalBasis(tag) : nullptr;
-}
-
-const JacobianBasis *MTHexahedron::getJacobianFuncSpace(int order) const
-{
-  const int tag = ElementType::getType(TYPE_HEX, (order == -1) ? 1 : order);
-  return tag ? BasisFactory::getJacobianBasis(tag) : nullptr;
 }
 
 void MTHexahedron::getIntegrationPoints(int pOrder, int *npts, IntPt **pts)
