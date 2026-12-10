@@ -50,6 +50,7 @@
 #include "meshGFaceBipartiteLabelling.h"
 #include "sizeField.h"
 #include "meshCombine3D.h"
+#include "meshTHex.h"
 #include "meshQuantize2.h"
 #include "meshUntangling.h"
 #include "meshMesquite.h"
@@ -1118,6 +1119,13 @@ static void Mesh3D(GModel *m)
 
   // ensure that all volume Jacobians are positive
   m->setAllVolumesPositive();
+
+  // the hexahedra behind the trihedra become THex (keeping their orientation)
+  if(CTX::instance()->mesh.recombine3DTHex && countTrihedra(m)) {
+    const double tTHex = TimeOfDay(), cTHex = Cpu();
+    CreateTHex(m);
+    AddMeshStageTime("THex", TimeOfDay() - tTHex, Cpu() - cTHex);
+  }
 
   if(Msg::GetVerbosity() > 98)
     std::for_each(m->firstRegion(), m->lastRegion(),
