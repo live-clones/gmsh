@@ -49,7 +49,7 @@ public:
                int part = 0);
   ~MTHexahedron() {}
   const THex::ClassInfo &getClass() const { return *_class; }
-  // the THex as a hexahedron of its type, for the quality measures
+  // the THex as a hexahedron of its type (quality measures, drawing)
   THexAsHexahedron getHexahedron() const
   {
     return THexAsHexahedron(_v, _class->type, getNum(), getPartition());

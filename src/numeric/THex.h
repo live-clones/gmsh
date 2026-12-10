@@ -139,9 +139,10 @@
 //   higher order and no hierarchical basis. Quadrature: "Gauss<n>" on each
 //   piece (GaussQuadratureTHex.cpp), and the rules of the study under
 //   temporary names (THexTemporaryRules.h).
-// - Where gmsh needs the shape of an element (Bezier-based quality measures), a
-//   THex is the trilinear hexahedron of its nodes
-//   (MTHexahedron::getHexahedron()).
+// - Where gmsh needs a hexahedron (the Jacobian-based quality measures, the
+//   clipping caps and the post-processing views), a THex is the hexahedron of
+//   its nodes and type (MTHexahedron::getHexahedron()): the quality measures
+//   sample the THex mapping in the spaces of the hexahedron.
 // - Not supported (yet), with an error: reversing a THex, meshes of order > 1,
 //   partitioning, refinement, file formats other than MSH.
 
