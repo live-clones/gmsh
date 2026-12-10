@@ -164,7 +164,8 @@ void optimizeMesh(GRegion *gr, const qmTetrahedron::Measures &qm)
     }
 
     // relocate vertices
-    if(gr->hexahedra.empty() && gr->prisms.empty() && gr->pyramids.empty()) {
+    if(gr->hexahedra.empty() && gr->thexahedra.empty() && gr->prisms.empty() &&
+       gr->pyramids.empty()) {
       for(auto it = allTets.begin(); it != allTets.end(); ++it) {
         if(!(*it)->isDeleted()) {
           double qq = (*it)->getQuality();

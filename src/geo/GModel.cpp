@@ -1643,7 +1643,7 @@ int GModel::adaptMesh(std::vector<int> technique,
       }
       else if(getDim() == 3) {
         for(auto rit = firstRegion(); rit != lastRegion(); ++rit) {
-          if((*rit)->hexahedra.size()) return -1;
+          if((*rit)->hexahedra.size() || (*rit)->thexahedra.size()) return -1;
           for(unsigned i = 0; i < (*rit)->tetrahedra.size(); i++) {
             elements.push_back((*rit)->tetrahedra[i]);
           }
@@ -1711,6 +1711,11 @@ int GModel::refineMesh(int linear, bool splitIntoQuads, bool splitIntoHexas,
                        bool barycentric)
 {
 #if defined(HAVE_MESH)
+  for(auto r : regions)
+    if(!r->thexahedra.empty()) {
+      Msg::Error("Refining a mesh with THex is not supported yet");
+      return 0;
+    }
   if(!barycentric) { RefineMesh(this, linear, splitIntoQuads, splitIntoHexas); }
   else {
     BarycentricRefineMesh(this);
@@ -2875,6 +2880,11 @@ int GModel::partitionMesh(
 {
 #if defined(HAVE_MESH) && (defined(HAVE_METIS))
   if(numPart > 0) {
+    for(auto r : regions)
+      if(!r->thexahedra.empty()) {
+        Msg::Error("Partitioning a mesh with THex is not supported yet");
+        return 1;
+      }
     if(_numPartitions > 0) UnpartitionMesh(this);
     if(elementPartition.empty())
       return PartitionMesh(this, numPart);

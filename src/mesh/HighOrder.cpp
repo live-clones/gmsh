@@ -1822,6 +1822,17 @@ void SetOrderN(GModel *m, int order, bool linear, bool incomplete,
       Msg::Warning("%zu polygons and polyhedra are left as they are: the mesh "
                    "is not conforming where they touch the elements that get "
                    "new nodes", numPolytopes);
+    // the THex are first order elements only
+    std::size_t numTHex = 0;
+    for(auto gr : m->getRegions())
+      numTHex += gr->getNumMeshElementsByType(TYPE_THEX);
+    if(numTHex) {
+      Msg::Error("Elements of order %d not available with THex (%zu "
+                 "hexahedra with split faces, first order elements only): "
+                 "the mesh is left of order 1",
+                 order, numTHex);
+      return;
+    }
   }
 
   // replace all the elements in the mesh with second order elements

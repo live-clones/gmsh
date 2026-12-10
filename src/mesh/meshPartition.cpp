@@ -70,6 +70,7 @@ typedef std::vector<std::pair<MElement *, int>> elementPartitionList;
 #include "MPrism.h"
 #include "MPyramid.h"
 #include "MTrihedron.h"
+#include "MTHexahedron.h"
 #include "MPoint.h"
 
 extern "C" {
@@ -4008,6 +4009,8 @@ int UnpartitionMesh(GModel *model)
                        pregion->pyramids.end());
         assignToParent(verts, pregion, pregion->trihedra.begin(),
                        pregion->trihedra.end());
+        for(auto &t : pregion->thexahedra)
+          assignToParent(verts, pregion, t.second.begin(), t.second.end());
       }
       else {
         for(std::size_t j = 0; j < pregion->tetrahedra.size(); j++)
@@ -4020,12 +4023,15 @@ int UnpartitionMesh(GModel *model)
           delete pregion->pyramids[j];
         for(std::size_t j = 0; j < pregion->trihedra.size(); j++)
           delete pregion->trihedra[j];
+        for(auto &t : pregion->thexahedra)
+          for(auto e : t.second) delete e;
       }
       pregion->tetrahedra.clear();
       pregion->hexahedra.clear();
       pregion->prisms.clear();
       pregion->pyramids.clear();
       pregion->trihedra.clear();
+      pregion->thexahedra.clear();
       pregion->mesh_vertices.clear();
       pregion->set(std::vector<GFace *>());
       pregion->setOrientations(std::vector<int>());
@@ -4158,6 +4164,13 @@ int ConvertOldPartitioningToNewOne(GModel *model)
        ge->geomType() == GEntity::PartitionVolume) {
       Msg::Warning("The mesh has partition entities already: the old "
                    "partitioning is not converted again");
+      return 1;
+    }
+  }
+  for(GRegion *gr : model->getRegions()) {
+    if(!gr->thexahedra.empty()) {
+      Msg::Warning("Partitioning a mesh with THex is not supported yet: the "
+                   "old partitioning is not converted");
       return 1;
     }
   }

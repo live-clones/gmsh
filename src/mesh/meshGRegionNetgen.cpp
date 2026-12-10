@@ -348,7 +348,8 @@ void optimizeMeshGRegionNetgen::operator()(GRegion *gr, bool always)
   ExtrudeParams *ep = gr->meshAttributes.extrude;
   if(ep && ep->mesh.ExtrudeMesh && ep->geo.Mode == EXTRUDED_ENTITY) return;
 
-  if(gr->prisms.size() || gr->hexahedra.size() || gr->pyramids.size()) {
+  if(gr->prisms.size() || gr->hexahedra.size() || gr->thexahedra.size() ||
+     gr->pyramids.size()) {
     Msg::Info("Skipping Netgen optimizer for hybrid mesh");
     return;
   }

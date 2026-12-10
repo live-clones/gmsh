@@ -14,7 +14,12 @@ import gmsh
 #     has a hexahedron or a THex behind it;
 # (c) the mesh stays conforming: each split face is a pair of triangles of
 #     the elements on the other side;
-# (d) a second call changes nothing.
+# (d) a second call changes nothing;
+# (e) high order, refinement and partitioning are refused, and leave the mesh
+#     as it is;
+# (f) unpartitioning moves the THex back to the volume;
+# (g) the MSH 2.2 file of the partitioned mesh reads back with its THex (the
+#     old partitioning is then not converted).
 
 HEXAHEDRON, TRIHEDRON = 5, 140  # MSH_HEX_8, MSH_TRIH_4
 F1_1, F6_8 = 2000, 2049  # MSH_THEX_F1_1, MSH_THEX_F6_8
@@ -194,6 +199,37 @@ check_conforming("after createTHex")
 # (d) a second call
 gmsh.model.mesh.createTHex()
 check(volume_elements() == after, "second createTHex changed the mesh")
+
+# (e) refusals
+for what, call, message in [
+        ("setOrder(2)", lambda: gmsh.model.mesh.setOrder(2),
+         "Elements of order 2 not available with THex"),
+        ("refine()", gmsh.model.mesh.refine,
+         "Refining a mesh with THex is not supported yet"),
+        ("partition(3)", lambda: gmsh.model.mesh.partition(3),
+         "Partitioning a mesh with THex is not supported yet")]:
+    try:
+        call()
+        errors.append("%s: no error" % what)
+    except Exception as e:
+        check(message in str(e), "%s: %s" % (what, e))
+    check(volume_elements() == after, "%s changed the mesh" % what)
+check(gmsh.model.getNumberOfPartitions() == 2, "the partitions changed")
+
+# (f) unpartitioning
+gmsh.model.mesh.unpartition()
+whole = volume_elements()
+check(gmsh.model.getEntities(3) == [(3, 1)], "unpartitioned volumes")
+check({t: {tag: x[1] for tag, x in e.items()} for t, e in whole.items()} ==
+      {t: {tag: x[1] for tag, x in e.items()} for t, e in after.items()},
+      "unpartitioning changed the elements")
+
+# (g) the MSH 2.2 file read back (it has no trihedra, and new tags)
+gmsh.open(os.path.join(tmp.name, "after.msh"))
+read = volume_elements()
+check({t: len(e) for t, e in read.items()} ==
+      {t: len(e) for t, e in after.items() if t != TRIHEDRON},
+      "MSH 2.2 file read back")
 
 gmsh.finalize()
 tmp.cleanup()
