@@ -76,6 +76,7 @@
 #include "gmshCrossFields.h"
 #include "qualityMeasuresJacobian.h"
 #include "meshRenumber.h"
+#include "meshTHex.h"
 #endif
 
 #if defined(HAVE_POST)
@@ -1946,6 +1947,17 @@ GMSH_API void gmsh::model::mesh::splitQuadrangles(const double quality,
   CTX::instance()->meshChanged();
 #else
   Msg::Error("splitQuadrangles requires the mesh module");
+#endif
+}
+
+GMSH_API void gmsh::model::mesh::createTHex()
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_MESH)
+  CreateTHex(GModel::current());
+  CTX::instance()->meshChanged();
+#else
+  Msg::Error("createTHex requires the mesh module");
 #endif
 }
 
