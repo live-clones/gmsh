@@ -95,6 +95,7 @@ public:
     this->pyramids.clear();
     this->trihedra.clear();
     this->polyhedra.clear();
+    this->thexahedra.clear();
   }
   // Never delete shared elements, whatever the caller asked for
   void removeElement(MElement *e, bool del = false) override

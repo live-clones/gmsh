@@ -67,6 +67,12 @@ std::size_t CreateTHex(GModel *gm)
 {
   const double w0 = TimeOfDay();
 
+  // the overlaps would keep the hexahedra replaced here
+  if(!gm->getOverlapManagers().empty()) {
+    Msg::Error("Making THex in a mesh with overlaps is not supported yet");
+    return 0;
+  }
+
   // the trihedra
   std::vector<Trihedron> trihedra;
   for(auto it = gm->firstRegion(); it != gm->lastRegion(); ++it)
