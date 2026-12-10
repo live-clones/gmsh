@@ -467,7 +467,7 @@ int PViewDataGModel::getNumHexahedra(int step)
   GModel *m = _steps[0]->getModel(); // to generalize
   int n = 0;
   for(auto it = m->firstRegion(); it != m->lastRegion(); ++it)
-    n += (*it)->hexahedra.size();
+    n += (*it)->hexahedra.size() + (*it)->getNumMeshElementsByType(TYPE_THEX);
   return n;
 }
 
