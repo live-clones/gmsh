@@ -130,12 +130,15 @@ public:
     return iterator(this, _index(edge));
   }
   // the index of an edge (its rank in the order of the edges), size() if it
-  // is not there; the triangles along the edge of an index
+  // is not there; the triangles along the edge of an index, in increasing
+  // order
   std::size_t index(const std::pair<int, int> &edge) const
   {
     return _index(edge);
   }
   Triangles at(std::size_t i) const { return _triangles(i); }
+  // the nodes of the edge of an index, the smaller first
+  std::pair<int, int> edge(std::size_t i) const { return {_a[i], _b[i]}; }
   Triangles operator[](const std::pair<int, int> &edge) const
   {
     const std::size_t i = _index(edge);

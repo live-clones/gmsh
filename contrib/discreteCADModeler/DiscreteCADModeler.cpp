@@ -2986,7 +2986,7 @@ void DiscreteCAD_Internals::_addTopology(
   const DiscreteCADEdgeTriangles edgeTriangles(triangles);
   std::vector<std::size_t> parent(nt);
   for(std::size_t i = 0; i < nt; i++) parent[i] = i;
-  std::function<std::size_t(std::size_t)> find = [&](std::size_t i) {
+  auto find = [&](std::size_t i) {
     while(parent[i] != i) i = parent[i] = parent[parent[i]];
     return i;
   };
@@ -2997,6 +2997,7 @@ void DiscreteCAD_Internals::_addTopology(
   surfaceOf.assign(nt, 0);
   {
     std::vector<int> surfaceOfIndex(nt, 0);
+    std::vector<Surface *> surfaceAt(nt, nullptr);
     for(std::size_t i = 0; i < nt; i++) {
       const std::size_t r = find(i);
       if(!surfaceOfIndex[r]) {
@@ -3005,9 +3006,10 @@ void DiscreteCAD_Internals::_addTopology(
         _surfaces[t] = Surface();
         surfaceOfIndex[r] = t;
         surfaceOfRoot[r] = t;
+        surfaceAt[r] = &_surfaces[t];
       }
       surfaceOf[i] = surfaceOfIndex[r];
-      _surfaces[surfaceOf[i]].triangles.push_back(triangles[i]);
+      surfaceAt[r]->triangles.push_back(triangles[i]);
     }
   }
 
@@ -3033,7 +3035,7 @@ void DiscreteCAD_Internals::_addTopology(
   // the isometry of the plane given by the seam
   std::vector<std::size_t> piece(nt);
   for(std::size_t i = 0; i < nt; i++) piece[i] = i;
-  std::function<std::size_t(std::size_t)> findPiece = [&](std::size_t i) {
+  auto findPiece = [&](std::size_t i) {
     while(piece[i] != i) i = piece[i] = piece[piece[i]];
     return i;
   };
@@ -3056,49 +3058,54 @@ void DiscreteCAD_Internals::_addTopology(
                        std::hypot(q[0] - p[0], q[1] - p[1])});
     }
   }
-  std::sort(links.begin(), links.end(), [](const Link &l, const Link &m) {
-    return l.length > m.length;
-  });
-  std::map<std::size_t, std::vector<std::size_t> > trianglesOfPiece;
-  for(std::size_t i = 0; i < nt; i++)
-    if(hasUV[i]) trianglesOfPiece[findPiece(i)].push_back(i);
-  std::map<std::size_t, std::vector<const Link *> > linksOfPiece;
-  for(auto &l : links) {
-    linksOfPiece[findPiece(l.a)].push_back(&l);
-    linksOfPiece[findPiece(l.b)].push_back(&l);
-  }
-  std::set<std::size_t> placed;
-  std::vector<std::pair<std::size_t, std::size_t> > pieces; // size, root
-  for(auto &p : trianglesOfPiece) pieces.push_back({p.second.size(), p.first});
-  std::sort(pieces.rbegin(), pieces.rend());
-  for(auto &p : pieces) {
-    if(placed.count(p.second)) continue;
-    placed.insert(p.second);
-    std::vector<std::size_t> queue = {p.second};
-    while(!queue.empty()) {
-      const std::size_t c = queue.back();
-      queue.pop_back();
-      for(const Link *l : linksOfPiece[c]) {
-        // the triangle along the link on the placed side, and on the other
-        const bool aPlaced = findPiece(l->a) == c;
-        const std::size_t ti = aPlaced ? l->a : l->b, tj = aPlaced ? l->b : l->a;
-        const std::size_t d = findPiece(tj);
-        if(placed.count(d)) continue;
-        const std::array<double, 2> pa = cornerUV(ti, l->na),
-                                    pb = cornerUV(ti, l->nb),
-                                    qa = cornerUV(tj, l->na),
-                                    qb = cornerUV(tj, l->nb);
-        const double angle =
-          std::atan2(pb[1] - pa[1], pb[0] - pa[0]) -
-          std::atan2(qb[1] - qa[1], qb[0] - qa[0]);
-        const double c0 = std::cos(angle), s0 = std::sin(angle);
-        const double tx = pa[0] - (c0 * qa[0] - s0 * qa[1]);
-        const double ty = pa[1] - (s0 * qa[0] + c0 * qa[1]);
-        for(std::size_t i : trianglesOfPiece[d])
-          for(auto &q : uv[i])
-            q = {{c0 * q[0] - s0 * q[1] + tx, s0 * q[0] + c0 * q[1] + ty}};
-        placed.insert(d);
-        queue.push_back(d);
+  // (nothing moved without seams)
+  if(!links.empty()) {
+    std::sort(links.begin(), links.end(), [](const Link &l, const Link &m) {
+      return l.length > m.length;
+    });
+    std::map<std::size_t, std::vector<std::size_t> > trianglesOfPiece;
+    for(std::size_t i = 0; i < nt; i++)
+      if(hasUV[i]) trianglesOfPiece[findPiece(i)].push_back(i);
+    std::map<std::size_t, std::vector<const Link *> > linksOfPiece;
+    for(auto &l : links) {
+      linksOfPiece[findPiece(l.a)].push_back(&l);
+      linksOfPiece[findPiece(l.b)].push_back(&l);
+    }
+    std::set<std::size_t> placed;
+    std::vector<std::pair<std::size_t, std::size_t> > pieces; // size, root
+    for(auto &p : trianglesOfPiece)
+      pieces.push_back({p.second.size(), p.first});
+    std::sort(pieces.rbegin(), pieces.rend());
+    for(auto &p : pieces) {
+      if(placed.count(p.second)) continue;
+      placed.insert(p.second);
+      std::vector<std::size_t> queue = {p.second};
+      while(!queue.empty()) {
+        const std::size_t c = queue.back();
+        queue.pop_back();
+        for(const Link *l : linksOfPiece[c]) {
+          // the triangle along the link on the placed side, and on the other
+          const bool aPlaced = findPiece(l->a) == c;
+          const std::size_t ti = aPlaced ? l->a : l->b,
+                            tj = aPlaced ? l->b : l->a;
+          const std::size_t d = findPiece(tj);
+          if(placed.count(d)) continue;
+          const std::array<double, 2> pa = cornerUV(ti, l->na),
+                                      pb = cornerUV(ti, l->nb),
+                                      qa = cornerUV(tj, l->na),
+                                      qb = cornerUV(tj, l->nb);
+          const double angle =
+            std::atan2(pb[1] - pa[1], pb[0] - pa[0]) -
+            std::atan2(qb[1] - qa[1], qb[0] - qa[0]);
+          const double c0 = std::cos(angle), s0 = std::sin(angle);
+          const double tx = pa[0] - (c0 * qa[0] - s0 * qa[1]);
+          const double ty = pa[1] - (s0 * qa[0] + c0 * qa[1]);
+          for(std::size_t i : trianglesOfPiece[d])
+            for(auto &q : uv[i])
+              q = {{c0 * q[0] - s0 * q[1] + tx, s0 * q[0] + c0 * q[1] + ty}};
+          placed.insert(d);
+          queue.push_back(d);
+        }
       }
     }
   }
@@ -3110,31 +3117,68 @@ void DiscreteCAD_Internals::_addTopology(
     if(sf.uv.size() != sf.triangles.size()) sf.uv.clear();
   }
 
-  // (and the creases inside the surfaces, their embedded curves)
+  // (and the creases inside the surfaces, their embedded curves: the edges
+  // of the curves, by their index in edgeTriangles, their kind and the
+  // surfaces of the triangles along them, as many times as they have
+  // triangles there, from aroundStart[s] to aroundStart[s + 1] in around)
   enum Kind { FEATURE, SEAM, CREASE };
-  std::map<std::pair<int, int>, Kind> special;
-  // (the surfaces of the triangles along each of these edges, as many times
-  // as they have triangles there)
-  std::map<std::pair<int, int>, std::vector<int> > around;
-  std::map<int, std::vector<int> > neighbors;
-  for(auto &e : edgeTriangles) {
-    const auto &t = e.second;
+  std::vector<std::size_t> specialEdge, aroundStart(1, 0);
+  std::vector<Kind> kindOf;
+  std::vector<int> around;
+  // (the nodes along them, increasing, each one with its neighbors along
+  // them in the order of the edges, and the edge to each one: from
+  // neighborStart[p] to neighborStart[p + 1] in neighbor)
+  std::vector<std::array<int, 3> > halves; // node, neighbor, edge
+  for(std::size_t e = 0; e < edgeTriangles.size(); e++) {
+    const DiscreteCADEdgeTriangles::Triangles t = edgeTriangles.at(e);
+    const std::pair<int, int> ab = edgeTriangles.edge(e);
     Kind kind = FEATURE;
     if(t.size() == 2 && surfaceOf[t[0]] == surfaceOf[t[1]]) {
-      if(jumps(t[0], t[1], e.first.first, e.first.second))
+      if(jumps(t[0], t[1], ab.first, ab.second))
         kind = SEAM;
-      else if(creases.count(e.first))
+      else if(creases.count(ab))
         kind = CREASE;
       else
         continue;
     }
-    special[e.first] = kind;
-    std::vector<int> &s = around[e.first];
-    for(std::size_t i : t) s.push_back(surfaceOf[i]);
-    std::sort(s.begin(), s.end());
-    neighbors[e.first.first].push_back(e.first.second);
-    neighbors[e.first.second].push_back(e.first.first);
+    const int s = (int)specialEdge.size();
+    specialEdge.push_back(e);
+    kindOf.push_back(kind);
+    const std::size_t from = around.size();
+    for(std::size_t i : t) around.push_back(surfaceOf[i]);
+    std::sort(around.begin() + from, around.end());
+    aroundStart.push_back(around.size());
+    halves.push_back({{ab.first, ab.second, s}});
+    halves.push_back({{ab.second, ab.first, s}});
   }
+  std::stable_sort(
+    halves.begin(), halves.end(),
+    [](const std::array<int, 3> &x, const std::array<int, 3> &y) {
+      return x[0] < y[0];
+    });
+  std::vector<int> nodeAlong, neighbor, edgeTo;
+  std::vector<std::size_t> neighborStart;
+  for(std::size_t l = 0; l < halves.size(); l++) {
+    if(!l || halves[l][0] != halves[l - 1][0]) {
+      nodeAlong.push_back(halves[l][0]);
+      neighborStart.push_back(l);
+    }
+    neighbor.push_back(halves[l][1]);
+    edgeTo.push_back(halves[l][2]);
+  }
+  neighborStart.push_back(halves.size());
+  std::vector<std::array<int, 3> >().swap(halves);
+  auto position = [&](int n) {
+    return (std::size_t)(std::lower_bound(nodeAlong.begin(), nodeAlong.end(),
+                                          n) -
+                         nodeAlong.begin());
+  };
+  // (the edge of the curves from the node at p to n, -1 if none)
+  auto edgeFrom = [&](std::size_t p, int n) {
+    for(std::size_t l = neighborStart[p]; l < neighborStart[p + 1]; l++)
+      if(neighbor[l] == n) return edgeTo[l];
+    return -1;
+  };
 
   // the curves: chains of these edges between the nodes where more or less
   // than two of them meet, where their kind changes, where the surfaces along
@@ -3170,36 +3214,61 @@ void DiscreteCAD_Internals::_addTopology(
     for(std::size_t i = 0; i < nt; i++)
       for(int n : triangles[i]) trianglesAt[fill[n]++] = i;
   }
-  auto turnsBack = [&](int n) {
+  std::vector<std::size_t> up;
+  std::vector<std::pair<int, std::size_t> > by; // other node, triangle
+  std::vector<std::pair<std::size_t, int> > ends; // fan, other node
+  auto turnsBack = [&](std::size_t p) {
+    const int n = nodeAlong[p];
     const std::size_t m = firstAt[n + 1] - firstAt[n];
     const std::size_t *at = &trianglesAt[firstAt[n]];
-    std::vector<std::size_t> up(m);
+    up.resize(m);
     for(std::size_t j = 0; j < m; j++) up[j] = j;
     auto root = [&](std::size_t j) {
       while(up[j] != j) j = up[j] = up[up[j]];
       return j;
     };
-    std::map<int, std::vector<std::size_t> > by; // other node -> triangles
+    by.clear();
     for(std::size_t j = 0; j < m; j++)
       for(int x : triangles[at[j]])
-        if(x != n) by[x].push_back(j);
+        if(x != n) by.push_back({x, j});
+    std::sort(by.begin(), by.end());
+    for(std::size_t l = 0; l < by.size();) {
+      std::size_t r = l;
+      while(r < by.size() && by[r].first == by[l].first) r++;
+      if(edgeFrom(p, by[l].first) < 0)
+        for(std::size_t q = l; q < r; q++)
+          up[root(by[q].second)] = root(by[l].second);
+      l = r;
+    }
+    ends.clear();
     for(auto &b : by)
-      if(!special.count(std::minmax(n, b.first)))
-        for(std::size_t j : b.second) up[root(j)] = root(b.second[0]);
-    std::map<std::size_t, std::vector<int> > ends; // fan -> its curve edges
-    for(auto &b : by)
-      if(special.count(std::minmax(n, b.first)))
-        for(std::size_t j : b.second) ends[root(j)].push_back(b.first);
-    for(auto &e : ends)
-      if(e.second.size() == 2 && e.second[0] == e.second[1]) return true;
+      if(edgeFrom(p, b.first) >= 0) ends.push_back({root(b.second), b.first});
+    std::sort(ends.begin(), ends.end());
+    for(std::size_t l = 0; l < ends.size();) {
+      std::size_t r = l;
+      while(r < ends.size() && ends[r].first == ends[l].first) r++;
+      if(r - l == 2 && ends[l].second == ends[l + 1].second) return true;
+      l = r;
+    }
     return false;
   };
-  auto corner = [&](int n) {
-    const std::vector<int> &nb = neighbors[n];
-    return nb.size() != 2 ||
-           special[std::minmax(n, nb[0])] != special[std::minmax(n, nb[1])] ||
-           around[std::minmax(n, nb[0])] != around[std::minmax(n, nb[1])] ||
-           turn(nb[0], n, nb[1]) > curveAngle || turnsBack(n);
+  std::vector<signed char> isCorner(nodeAlong.size(), -1);
+  auto corner = [&](std::size_t p) {
+    if(isCorner[p] >= 0) return (bool)isCorner[p];
+    const std::size_t l = neighborStart[p];
+    bool c = neighborStart[p + 1] - l != 2;
+    if(!c) {
+      const int s = edgeTo[l], u = edgeTo[l + 1];
+      c = kindOf[s] != kindOf[u] ||
+          !std::equal(around.begin() + aroundStart[s],
+                      around.begin() + aroundStart[s + 1],
+                      around.begin() + aroundStart[u],
+                      around.begin() + aroundStart[u + 1]) ||
+          turn(neighbor[l], nodeAlong[p], neighbor[l + 1]) > curveAngle ||
+          turnsBack(p);
+    }
+    isCorner[p] = c;
+    return c;
   };
   std::map<int, int> vertexOf;
   auto vertex = [&](int n) {
@@ -3207,43 +3276,42 @@ void DiscreteCAD_Internals::_addTopology(
     if(it == vertexOf.end()) it = vertexOf.insert({n, _addVertex(n)}).first;
     return it->second;
   };
-  std::set<std::pair<int, int> > visited;
-  // (directed edge -> +-curve)
-  std::unordered_map<std::uint64_t, int> curveOfEdge;
-  auto directed = [](int a, int b) {
-    return ((std::uint64_t)(std::uint32_t)a << 32) | (std::uint32_t)b;
-  };
+  std::vector<char> visited(specialEdge.size(), 0);
+  // (the curve of each edge, +c if it goes from its smaller node to the
+  // other one, -c otherwise)
+  std::vector<int> curveOf(specialEdge.size(), 0);
   auto addChain = [&](const std::vector<int> &nodes) {
     const int c =
       _addCurve(vertex(nodes.front()), vertex(nodes.back()), nodes);
     for(std::size_t j = 0; j + 1 < nodes.size(); j++) {
-      curveOfEdge[directed(nodes[j], nodes[j + 1])] = c;
-      curveOfEdge[directed(nodes[j + 1], nodes[j])] = -c;
+      const int s = edgeFrom(position(nodes[j]), nodes[j + 1]);
+      if(s >= 0) curveOf[s] = nodes[j] < nodes[j + 1] ? c : -c;
     }
   };
-  auto walk = [&](int a, int b) {
-    std::vector<int> nodes = {a, b};
-    visited.insert(std::minmax(a, b));
-    while(!corner(nodes.back()) && nodes.back() != nodes.front()) {
-      const int last = nodes.back(), previous = nodes[nodes.size() - 2];
-      const int next = neighbors[last][0] == previous ? neighbors[last][1] :
-                                                       neighbors[last][0];
-      if(visited.count(std::minmax(last, next))) break;
-      visited.insert(std::minmax(last, next));
-      nodes.push_back(next);
+  auto walk = [&](std::size_t p, std::size_t l) {
+    std::vector<int> nodes = {nodeAlong[p], neighbor[l]};
+    visited[edgeTo[l]] = 1;
+    std::size_t last = position(neighbor[l]);
+    while(!corner(last) && nodes.back() != nodes.front()) {
+      const int previous = nodes[nodes.size() - 2];
+      const std::size_t b = neighborStart[last];
+      const std::size_t next = neighbor[b] == previous ? b + 1 : b;
+      if(visited[edgeTo[next]]) break;
+      visited[edgeTo[next]] = 1;
+      nodes.push_back(neighbor[next]);
+      last = position(neighbor[next]);
     }
     return nodes;
   };
-  for(auto &nb : neighbors) {
-    if(!corner(nb.first)) continue;
-    for(int b : nb.second)
-      if(!visited.count(std::minmax(nb.first, b)))
-        addChain(walk(nb.first, b));
+  for(std::size_t p = 0; p < nodeAlong.size(); p++) {
+    if(!corner(p)) continue;
+    for(std::size_t l = neighborStart[p]; l < neighborStart[p + 1]; l++)
+      if(!visited[edgeTo[l]]) addChain(walk(p, l));
   }
-  for(auto &nb : neighbors)
-    for(int b : nb.second)
-      if(!visited.count(std::minmax(nb.first, b))) {
-        std::vector<int> loop = walk(nb.first, b);
+  for(std::size_t p = 0; p < nodeAlong.size(); p++)
+    for(std::size_t l = neighborStart[p]; l < neighborStart[p + 1]; l++)
+      if(!visited[edgeTo[l]]) {
+        std::vector<int> loop = walk(p, l);
         // the node where it turns the most, and the one where it turns the
         // most at least a quarter of the loop away
         const std::size_t n = loop.size() - 1;
@@ -3291,29 +3359,50 @@ void DiscreteCAD_Internals::_addTopology(
     }
     return forward && backward;
   };
-  std::map<int, std::vector<std::size_t> > trianglesOfSurface;
-  for(std::size_t i = 0; i < nt; i++) trianglesOfSurface[surfaceOf[i]].push_back(i);
-  for(auto &s : surfaceOfRoot) {
-    Surface &sf = _surfaces[s.second];
-    std::set<int> curves;
-    for(std::size_t i : trianglesOfSurface[s.second]) {
+  // (the edges of the triangles on the curves: the rank of their surface, in
+  // the order of surfaceOfRoot, the triangle, its edge, the edge of the
+  // curve; in the order of the surfaces, of the triangles and of their
+  // edges)
+  std::map<int, int> rankOf;
+  for(auto &s : surfaceOfRoot) rankOf.insert({s.second, (int)rankOf.size()});
+  std::vector<std::array<int, 4> > onCurves;
+  for(std::size_t s = 0; s < specialEdge.size(); s++) {
+    const std::pair<int, int> ab = edgeTriangles.edge(specialEdge[s]);
+    const DiscreteCADEdgeTriangles::Triangles t =
+      edgeTriangles.at(specialEdge[s]);
+    for(std::size_t j = 0; j < t.size(); j++) {
+      const std::size_t i = t[j];
+      if(j && t[j - 1] == i) continue;
       for(int k = 0; k < 3; k++) {
         const int a = triangles[i][k], b = triangles[i][(k + 1) % 3];
-        auto it = curveOfEdge.find(directed(a, b));
-        if(it == curveOfEdge.end()) continue;
-        const int c = std::abs(it->second);
-        if(!curves.insert(c).second) continue;
-        const Kind kind = special[std::minmax(a, b)];
-        if(kind == SEAM) {
-          sf.curves.push_back(c);
-          sf.curves.push_back(-c);
-          sf.seams[c];
-        }
-        else if(kind == CREASE || bothSides(s.second, a, b))
-          sf.embeddedCurves.push_back(c);
-        else
-          sf.curves.push_back(it->second);
+        if(std::minmax(a, b) == ab)
+          onCurves.push_back({{rankOf[surfaceOf[i]], (int)i, k, (int)s}});
       }
+    }
+  }
+  std::sort(onCurves.begin(), onCurves.end());
+  std::size_t next = 0;
+  for(auto &s : surfaceOfRoot) {
+    Surface &sf = _surfaces[s.second];
+    const int rank = rankOf[s.second];
+    std::set<int> curves;
+    for(; next < onCurves.size() && onCurves[next][0] == rank; next++) {
+      const std::size_t i = onCurves[next][1];
+      const int k = onCurves[next][2], e = onCurves[next][3];
+      const int a = triangles[i][k], b = triangles[i][(k + 1) % 3];
+      const int oriented = a < b ? curveOf[e] : -curveOf[e];
+      const int c = std::abs(oriented);
+      if(!curves.insert(c).second) continue;
+      const Kind kind = kindOf[e];
+      if(kind == SEAM) {
+        sf.curves.push_back(c);
+        sf.curves.push_back(-c);
+        sf.seams[c];
+      }
+      else if(kind == CREASE || bothSides(s.second, a, b))
+        sf.embeddedCurves.push_back(c);
+      else
+        sf.curves.push_back(oriented);
     }
     for(auto &sm : sf.seams) {
       const std::vector<int> &n = _curves[sm.first].nodes;
