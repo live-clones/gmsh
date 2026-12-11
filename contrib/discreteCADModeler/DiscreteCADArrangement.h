@@ -37,7 +37,11 @@ bool haveMeshArrangement();
 // both sides are left out, as the input triangles without area. If thickness
 // is positive, the cells thinner than it (twice their volume over their area)
 // are part of the cell they share most of their area with (their number in
-// merged). The coordinates of the points where triangles meet are rounded,
+// merged). The cells of space behind and in front of each triangle in cells
+// (from 0, in the order of the triangles), the triangles left out not
+// separating them: each one connected, its boundary connected (the cells
+// inside another connected part of the arrangement, and that around it,
+// apart). The coordinates of the points where triangles meet are rounded,
 // the point of each input vertex in vertexOf (those at the same place one).
 // The inputs l with embedded[l] true (if given) have no self-intersections:
 // their triangles meet each other only at their common vertices and along
@@ -52,6 +56,7 @@ bool meshArrangement(const std::vector<double> &xyz,
                      std::vector<int> &otri, std::vector<int> &birth,
                      std::vector<std::vector<int> > &sets,
                      std::vector<std::array<int, 2> > &sides,
+                     std::vector<std::array<int, 2> > &cells,
                      std::vector<int> &vertexOf, std::size_t &merged,
                      std::string &error);
 

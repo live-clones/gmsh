@@ -328,11 +328,13 @@ namespace {
     // the inputs inside the cells on both sides of the triangles of the
     // arrangement (each one once), by the winding numbers of the inputs; the
     // cells thinner than thickness (twice their volume over their area) in
-    // the cell they share most of their area with (their number in merged)
+    // the cell they share most of their area with (their number in merged);
+    // the cells on both sides of the triangles kept (see meshArrangement)
     bool winding(double thickness, std::vector<double> &oxyz,
                  std::vector<int> &otri, std::vector<int> &birth,
                  std::vector<std::vector<int> > &sets,
                  std::vector<std::array<int, 2> > &sides,
+                 std::vector<std::array<int, 2> > &cellSides,
                  std::size_t &merged);
 
     // the triangles bounding the outside of the inputs labeled 0 inside the
@@ -2554,6 +2556,7 @@ namespace {
                             std::vector<int> &otri, std::vector<int> &birth,
                             std::vector<std::vector<int> > &sets,
                             std::vector<std::array<int, 2> > &sides,
+                            std::vector<std::array<int, 2> > &cellSides,
                             std::size_t &merged)
   {
     merged = 0;
@@ -2658,12 +2661,29 @@ namespace {
       if(it.second) sets.push_back(s);
       setOf[c] = it.first->second;
     }
+    // the cells of space once the triangles with the same inputs on both
+    // sides are left out: those on their two sides one
+    std::vector<int> joined(nc);
+    std::iota(joined.begin(), joined.end(), 0);
+    auto top = [&](int c) {
+      c = finalCell(c);
+      while(joined[c] != c) c = joined[c] = joined[joined[c]];
+      return c;
+    };
+    for(int u = 0; u < nu; u++) {
+      if(setOf[cellOf[2 * u]] != setOf[cellOf[2 * u + 1]]) continue;
+      const int a = top(cellOf[2 * u]), b = top(cellOf[2 * u + 1]);
+      if(a != b) joined[std::max(a, b)] = std::min(a, b);
+    }
     oxyz.resize(3 * _points.size());
     for(std::size_t p = 0; p < _points.size(); p++)
       for(int k = 0; k < 3; k++) oxyz[3 * p + k] = _points[p].x[k];
     otri.clear();
     birth.clear();
     sides.clear();
+    cellSides.clear();
+    std::vector<int> number(nc, -1);
+    int numbered = 0;
     for(int u = 0; u < nu; u++) {
       const std::array<int, 2> s = {
         {setOf[cellOf[2 * u]], setOf[cellOf[2 * u + 1]]}};
@@ -2671,6 +2691,13 @@ namespace {
       for(int l = 0; l < 3; l++) otri.push_back(unique[u].v[l]);
       birth.push_back(_birth[unique[u].t]);
       sides.push_back(s);
+      std::array<int, 2> c;
+      for(int side = 0; side < 2; side++) {
+        int &n = number[top(cellOf[2 * u + side])];
+        if(n < 0) n = numbered++;
+        c[side] = n;
+      }
+      cellSides.push_back(c);
     }
     return true;
   }
@@ -3172,6 +3199,7 @@ bool meshArrangement(const std::vector<double> &xyz,
                      std::vector<int> &otri, std::vector<int> &birth,
                      std::vector<std::vector<int> > &sets,
                      std::vector<std::array<int, 2> > &sides,
+                     std::vector<std::array<int, 2> > &cells,
                      std::vector<int> &vertexOf, std::size_t &merged,
                      std::string &error)
 {
@@ -3182,7 +3210,7 @@ bool meshArrangement(const std::vector<double> &xyz,
     }
   Arrangement a;
   if(!a.compute(xyz, tri, label, embedded) ||
-     !a.winding(thickness, oxyz, otri, birth, sets, sides, merged)) {
+     !a.winding(thickness, oxyz, otri, birth, sets, sides, cells, merged)) {
     error = a.error;
     return false;
   }

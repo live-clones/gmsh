@@ -18,6 +18,7 @@
 #include <cmath>
 #include <climits>
 #include <memory>
+#include <numeric>
 #include <unordered_map>
 #include <unordered_set>
 #include <cstdint>
@@ -2055,12 +2056,13 @@ bool DiscreteCAD_Internals::booleanFragments(
   // winding numbers: inputs with self-intersections, crossing or touching
   // each other; the points of the arrangement, its triangles, each one once,
   // oriented as the triangle of the inputs it lies in, their origin, the
-  // pieces behind them and in front of them (-1 if none), the node of each
-  // point, those of the inputs their nodes, -1 for the others)
+  // pieces behind them and in front of them (-1 if none), the cells of space
+  // behind them and in front of them, the node of each point, those of the
+  // inputs their nodes, -1 for the others)
   bool arranged = false;
   std::vector<double> axyz;
   std::vector<int> atri, aorigin, apointNode;
-  std::vector<std::array<int, 2> > apiece;
+  std::vector<std::array<int, 2> > apiece, acell;
   if(haveMeshArrangement() && !inputs.empty()) {
     const double t0 = TimeOfDay();
     std::vector<double> xyz;
@@ -2086,7 +2088,7 @@ bool DiscreteCAD_Internals::booleanFragments(
       embedded[i] = _volumes[inputTag[i]].embedded;
     if(!meshArrangement(xyz, tri, label, (int)inputs.size(), embedded,
                         CTX::instance()->geom.toleranceBoolean, axyz, atri,
-                        abirth, sets, sides, avertex, merged, error)) {
+                        abirth, sets, sides, acell, avertex, merged, error)) {
       Msg::Error("Discrete CAD boolean fragments: %s", error.c_str());
       return false;
     }
@@ -2483,41 +2485,47 @@ bool DiscreteCAD_Internals::booleanFragments(
   // the last removed input they are in, if it is free
   // (the triangles of the surfaces given with them, as they are oriented:
   // on the boundary of the cells of a piece where they split it, inside one
-  // otherwise)
+  // otherwise; without them, the cells of the arrangement)
   std::vector<std::vector<std::size_t> > boundaryOf(pieces.size());
   std::vector<std::size_t> ofSheets;
   for(std::size_t i = 0; i < nf; i++) {
+    if(sheetOf[i] >= 0) ofSheets.push_back(i);
+    if(arranged && sheets.empty()) continue;
     for(int side = 0; side < 2; side++)
       if(sides[i][side] >= 0) boundaryOf[sides[i][side]].push_back(2 * i + side);
-    if(sheetOf[i] >= 0) ofSheets.push_back(i);
   }
   std::vector<std::pair<std::vector<std::vector<int> >, int> > cells;
   std::vector<std::vector<int> > cellInside;
-  for(std::size_t p = 0; p < pieces.size(); p++) {
-    std::vector<std::array<int, 3> > tri;
-    std::vector<int> surf;
-    std::map<int, int> sign;
-    for(std::size_t s : boundaryOf[p]) {
-      std::array<int, 3> t = triangles[s / 2];
-      if(s % 2) std::swap(t[1], t[2]);
-      tri.push_back(t);
-      surf.push_back(surfaceOf[s / 2]);
-      sign[surfaceOf[s / 2]] = s % 2 ? -1 : 1;
-    }
-    for(std::size_t i : ofSheets) {
-      tri.push_back(triangles[i]);
-      surf.push_back(surfaceOf[i]);
-    }
-    std::vector<std::vector<int> > inside;
-    std::vector<std::vector<std::vector<int> > > cs = _cells(tri, surf, &inside);
-    for(std::size_t c = 0; c < cs.size(); c++) {
-      for(auto &shell : cs[c])
-        for(int &s : shell) {
-          auto it = sign.find(std::abs(s));
-          if(it != sign.end()) s *= it->second;
-        }
-      cells.push_back({cs[c], (int)p});
-      cellInside.push_back(inside[c]);
+  if(arranged && sheets.empty())
+    _cellVolumes(triangles, surfaceOf, acell, sides, cells, cellInside);
+  else {
+    for(std::size_t p = 0; p < pieces.size(); p++) {
+      std::vector<std::array<int, 3> > tri;
+      std::vector<int> surf;
+      std::map<int, int> sign;
+      for(std::size_t s : boundaryOf[p]) {
+        std::array<int, 3> t = triangles[s / 2];
+        if(s % 2) std::swap(t[1], t[2]);
+        tri.push_back(t);
+        surf.push_back(surfaceOf[s / 2]);
+        sign[surfaceOf[s / 2]] = s % 2 ? -1 : 1;
+      }
+      for(std::size_t i : ofSheets) {
+        tri.push_back(triangles[i]);
+        surf.push_back(surfaceOf[i]);
+      }
+      std::vector<std::vector<int> > inside;
+      std::vector<std::vector<std::vector<int> > > cs =
+        _cells(tri, surf, &inside);
+      for(std::size_t c = 0; c < cs.size(); c++) {
+        for(auto &shell : cs[c])
+          for(int &s : shell) {
+            auto it = sign.find(std::abs(s));
+            if(it != sign.end()) s *= it->second;
+          }
+        cells.push_back({cs[c], (int)p});
+        cellInside.push_back(inside[c]);
+      }
     }
   }
   std::vector<int> tagOf(cells.size(), -1);
@@ -3322,6 +3330,62 @@ void DiscreteCAD_Internals::_addTopology(
   }
 }
 
+// whether points are inside a closed triangulation (on nodes): the parity of
+// the crossings of the rays from them along +x with its triangles, exactly, a
+// point on an edge moved by (0, e, e^2); all the points at once
+static std::vector<char>
+oddCrossings(const std::vector<std::array<double, 3> > &nodes,
+             const std::vector<std::array<int, 3> > &triangles,
+             const std::vector<std::array<double, 3> > &pts)
+{
+  std::vector<char> odd(pts.size(), 0);
+  std::vector<std::size_t> order(pts.size());
+  for(std::size_t q = 0; q < pts.size(); q++) order[q] = q;
+  std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+    return pts[a][1] < pts[b][1];
+  });
+  std::vector<double> ys(order.size());
+  for(std::size_t j = 0; j < order.size(); j++) ys[j] = pts[order[j]][1];
+  for(auto &t : triangles) {
+    const double *A = nodes[t[0]].data(), *B = nodes[t[1]].data(),
+                 *C = nodes[t[2]].data();
+    const double ylo = std::min(A[1], std::min(B[1], C[1])),
+                 yhi = std::max(A[1], std::max(B[1], C[1])),
+                 zlo = std::min(A[2], std::min(B[2], C[2])),
+                 zhi = std::max(A[2], std::max(B[2], C[2]));
+    auto from = std::lower_bound(ys.begin(), ys.end(), ylo);
+    auto to = std::upper_bound(ys.begin(), ys.end(), yhi);
+    if(from == to) continue;
+    double a2[2] = {A[1], A[2]}, b2[2] = {B[1], B[2]}, c2[2] = {C[1], C[2]};
+    const double o = robustPredicates::orient2d(a2, b2, c2);
+    if(o == 0.) continue;
+    const int so = o > 0. ? 1 : -1;
+    const double *v2[3] = {a2, b2, c2};
+    for(auto it = from; it != to; ++it) {
+      const std::size_t q = order[it - ys.begin()];
+      const double *P = pts[q].data();
+      if(P[2] < zlo || P[2] > zhi) continue;
+      double p2[2] = {P[1], P[2]};
+      bool in = true;
+      for(int l = 0; l < 3 && in; l++) {
+        const double *u = v2[l], *w = v2[(l + 1) % 3];
+        const double ol = robustPredicates::orient2d(u, w, p2);
+        int sl = ol > 0. ? 1 : ol < 0. ? -1 : 0;
+        if(!sl) {
+          sl = u[1] > w[1] ? 1 : u[1] < w[1] ? -1 : 0;
+          if(!sl) sl = w[0] > u[0] ? 1 : w[0] < u[0] ? -1 : 0;
+        }
+        if(sl != so) in = false;
+      }
+      if(!in) continue;
+      // (the plane of the triangle beyond the point along +x)
+      const double d = robustPredicates::orient3dDynamic(A, B, C, P);
+      if(d != 0. && (d > 0.) == (so > 0)) odd[q] ^= 1;
+    }
+  }
+  return odd;
+}
+
 std::vector<std::vector<std::vector<int> > >
 DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
                               const std::vector<int> &surfaceOf,
@@ -3468,58 +3532,13 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
   // around them, if any
   std::map<std::size_t, std::size_t> around; // shell of negative volume -> cell
   std::map<std::size_t, std::size_t> outside; // piece -> its largest such shell
-  // (whether points are inside a cell: the parity of the crossings of the
-  // rays from them along +x with its triangles, exactly, a point on an edge
-  // moved by (0, e, e^2); all the points tested against a cell at once)
+  // (whether points are inside a cell, see oddCrossings: all the points
+  // tested against a cell at once)
   auto inside = [&](std::size_t c, const std::vector<std::array<double, 3> > &pts) {
-    std::vector<char> odd(pts.size(), 0);
-    std::vector<std::size_t> order(pts.size());
-    for(std::size_t q = 0; q < pts.size(); q++) order[q] = q;
-    std::sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
-      return pts[a][1] < pts[b][1];
-    });
-    std::vector<double> ys(order.size());
-    for(std::size_t j = 0; j < order.size(); j++) ys[j] = pts[order[j]][1];
-    for(std::size_t s : shells[c].sides) {
-      if(!bounds(s / 2)) continue;
-      const std::array<int, 3> &t = triangles[s / 2];
-      const double *A = _nodes[t[0]].data(), *B = _nodes[t[1]].data(),
-                   *C = _nodes[t[2]].data();
-      const double ylo = std::min(A[1], std::min(B[1], C[1])),
-                   yhi = std::max(A[1], std::max(B[1], C[1])),
-                   zlo = std::min(A[2], std::min(B[2], C[2])),
-                   zhi = std::max(A[2], std::max(B[2], C[2]));
-      auto from = std::lower_bound(ys.begin(), ys.end(), ylo);
-      auto to = std::upper_bound(ys.begin(), ys.end(), yhi);
-      if(from == to) continue;
-      double a2[2] = {A[1], A[2]}, b2[2] = {B[1], B[2]}, c2[2] = {C[1], C[2]};
-      const double o = robustPredicates::orient2d(a2, b2, c2);
-      if(o == 0.) continue;
-      const int so = o > 0. ? 1 : -1;
-      const double *v2[3] = {a2, b2, c2};
-      for(auto it = from; it != to; ++it) {
-        const std::size_t q = order[it - ys.begin()];
-        const double *P = pts[q].data();
-        if(P[2] < zlo || P[2] > zhi) continue;
-        double p2[2] = {P[1], P[2]};
-        bool in = true;
-        for(int l = 0; l < 3 && in; l++) {
-          const double *u = v2[l], *w = v2[(l + 1) % 3];
-          const double ol = robustPredicates::orient2d(u, w, p2);
-          int sl = ol > 0. ? 1 : ol < 0. ? -1 : 0;
-          if(!sl) {
-            sl = u[1] > w[1] ? 1 : u[1] < w[1] ? -1 : 0;
-            if(!sl) sl = w[0] > u[0] ? 1 : w[0] < u[0] ? -1 : 0;
-          }
-          if(sl != so) in = false;
-        }
-        if(!in) continue;
-        // (the plane of the triangle beyond the point along +x)
-        const double d = robustPredicates::orient3dDynamic(A, B, C, P);
-        if(d != 0. && (d > 0.) == (so > 0)) odd[q] ^= 1;
-      }
-    }
-    return odd;
+    std::vector<std::array<int, 3> > tri;
+    for(std::size_t s : shells[c].sides)
+      if(bounds(s / 2)) tri.push_back(triangles[s / 2]);
+    return oddCrossings(_nodes, tri, pts);
   };
   std::vector<std::size_t> negative;
   std::vector<std::array<double, 3> > pointOf;
@@ -3662,6 +3681,193 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
     }
   }
   return r;
+}
+
+void DiscreteCAD_Internals::_cellVolumes(
+  const std::vector<std::array<int, 3> > &triangles,
+  const std::vector<int> &surfaceOf,
+  const std::vector<std::array<int, 2> > &cells,
+  const std::vector<std::array<int, 2> > &pieces,
+  std::vector<std::pair<std::vector<std::vector<int> >, int> > &volumes,
+  std::vector<std::vector<int> > &embedded) const
+{
+  volumes.clear();
+  embedded.clear();
+  const std::size_t nt = triangles.size();
+  int nc = 0;
+  for(auto &c : cells) nc = std::max(nc, std::max(c[0], c[1]) + 1);
+  // the sides of the triangles in each cell (2 i behind triangle i, 2 i + 1
+  // in front of it, by increasing triangle, from start[c] to start[c + 1] in
+  // sidesOf), its piece, its volume (from one of its nodes) and its bounding
+  // box; the connected parts of the triangulation, by the cells on the two
+  // sides of its triangles
+  std::vector<std::size_t> start(nc + 1, 0), sidesOf(2 * nt);
+  std::vector<int> piece(nc, -1), origin(nc, -1), part(nc);
+  std::vector<double> volume(nc, 0.);
+  std::vector<std::array<double, 6> > box(
+    nc, {{1e300, 1e300, 1e300, -1e300, -1e300, -1e300}});
+  std::iota(part.begin(), part.end(), 0);
+  auto root = [&](int c) {
+    while(part[c] != c) c = part[c] = part[part[c]];
+    return c;
+  };
+  for(std::size_t i = 0; i < nt; i++) {
+    const std::array<int, 3> &t = triangles[i];
+    for(int side = 0; side < 2; side++) {
+      const int c = cells[i][side];
+      start[c + 1]++;
+      piece[c] = pieces[i][side];
+      if(origin[c] < 0) origin[c] = t[0];
+      const std::array<double, 3> &o = _nodes[origin[c]];
+      double p[3][3];
+      for(int j = 0; j < 3; j++)
+        for(int k = 0; k < 3; k++) {
+          p[j][k] = _nodes[t[j]][k] - o[k];
+          box[c][k] = std::min(box[c][k], _nodes[t[j]][k]);
+          box[c][3 + k] = std::max(box[c][3 + k], _nodes[t[j]][k]);
+        }
+      // (the triangle points out of the cell behind it)
+      const double v = (p[0][0] * (p[1][1] * p[2][2] - p[1][2] * p[2][1]) -
+                        p[0][1] * (p[1][0] * p[2][2] - p[1][2] * p[2][0]) +
+                        p[0][2] * (p[1][0] * p[2][1] - p[1][1] * p[2][0])) /
+                       6.;
+      volume[c] += side ? -v : v;
+    }
+    const int a = root(cells[i][0]), b = root(cells[i][1]);
+    if(a != b) part[std::max(a, b)] = std::min(a, b);
+  }
+  for(int c = 0; c < nc; c++) start[c + 1] += start[c];
+  {
+    std::vector<std::size_t> fill(start.begin(), start.end() - 1);
+    for(std::size_t i = 0; i < nt; i++)
+      for(int side = 0; side < 2; side++)
+        sidesOf[fill[cells[i][side]]++] = 2 * i + side;
+  }
+
+  // the cells of each piece around others (of positive volume), by
+  // increasing volume; the holes, each one in the smallest of them around
+  // it, of another part (the only one, or found by the crossings of a ray
+  // from a point of the hole: all the points tested against a cell at once)
+  std::map<int, std::vector<int> > outer;
+  for(int c = 0; c < nc; c++)
+    if(piece[c] >= 0 && volume[c] > 0.) outer[piece[c]].push_back(c);
+  for(auto &o : outer)
+    std::sort(o.second.begin(), o.second.end(), [&](int a, int b) {
+      return volume[a] < volume[b] || (volume[a] == volume[b] && a < b);
+    });
+  std::vector<int> in(nc, -1), tested;
+  std::vector<std::array<double, 3> > pointOf(nc);
+  std::size_t lost = 0;
+  for(int h = 0; h < nc; h++) {
+    if(piece[h] < 0 || volume[h] >= 0.) continue;
+    int only = -1, candidates = 0;
+    auto o = outer.find(piece[h]);
+    if(o != outer.end())
+      for(int c : o->second)
+        if(root(c) != root(h)) {
+          only = c;
+          candidates++;
+        }
+    if(candidates == 1)
+      in[h] = only;
+    else if(!candidates)
+      lost++;
+    else {
+      const std::array<int, 3> &t = triangles[sidesOf[start[h]] / 2];
+      for(int k = 0; k < 3; k++)
+        pointOf[h][k] =
+          (_nodes[t[0]][k] + _nodes[t[1]][k] + _nodes[t[2]][k]) / 3.;
+      tested.push_back(h);
+    }
+  }
+  if(!tested.empty()) {
+    std::vector<int> candidates;
+    for(int h : tested)
+      for(int c : outer[piece[h]]) candidates.push_back(c);
+    std::sort(candidates.begin(), candidates.end());
+    candidates.erase(std::unique(candidates.begin(), candidates.end()),
+                     candidates.end());
+    std::sort(candidates.begin(), candidates.end(), [&](int a, int b) {
+      return volume[a] < volume[b] || (volume[a] == volume[b] && a < b);
+    });
+    for(int c : candidates) {
+      std::vector<int> which;
+      std::vector<std::array<double, 3> > pts;
+      for(int h : tested) {
+        if(in[h] >= 0 || piece[h] != piece[c] || root(h) == root(c)) continue;
+        bool inBox = true;
+        for(int k = 0; k < 3; k++)
+          if(pointOf[h][k] < box[c][k] || pointOf[h][k] > box[c][3 + k])
+            inBox = false;
+        if(!inBox) continue;
+        which.push_back(h);
+        pts.push_back(pointOf[h]);
+      }
+      if(which.empty()) continue;
+      std::vector<std::array<int, 3> > tri;
+      for(std::size_t l = start[c]; l < start[c + 1]; l++)
+        tri.push_back(triangles[sidesOf[l] / 2]);
+      const std::vector<char> odd = oddCrossings(_nodes, tri, pts);
+      for(std::size_t j = 0; j < which.size(); j++)
+        if(odd[j]) in[which[j]] = c;
+    }
+    for(int h : tested)
+      if(in[h] < 0) lost++;
+  }
+  if(lost)
+    Msg::Warning("Discrete CAD: %lu holes in no volume around them", lost);
+
+  // the signed surfaces of a cell; those on both sides of it in inside
+  auto surfaces = [&](int c, std::vector<int> &inside) {
+    std::map<int, int> signOf;
+    for(std::size_t l = start[c]; l < start[c + 1]; l++) {
+      const std::size_t s = sidesOf[l];
+      const int sf = surfaceOf[s / 2], sign = s % 2 ? -1 : 1;
+      auto it = signOf.insert({sf, sign}).first;
+      if(it->second != sign) it->second = 0;
+    }
+    std::vector<int> r;
+    for(auto &sg : signOf) {
+      if(sg.second)
+        r.push_back(sg.second * sg.first);
+      else
+        inside.push_back(sg.first);
+    }
+    return r;
+  };
+  std::vector<std::vector<int> > holes(nc);
+  for(int h = 0; h < nc; h++)
+    if(in[h] >= 0) holes[in[h]].push_back(h);
+  struct Volume {
+    int piece;
+    std::vector<std::vector<int> > shells;
+    std::vector<int> inside;
+  };
+  std::vector<Volume> found;
+  for(int c = 0; c < nc; c++) {
+    if(piece[c] < 0 || volume[c] <= 0.) continue;
+    Volume v;
+    v.piece = piece[c];
+    v.shells.push_back(surfaces(c, v.inside));
+    if(v.shells[0].empty()) continue;
+    // (the holes in the order of their first triangle)
+    std::sort(holes[c].begin(), holes[c].end(), [&](int a, int b) {
+      return sidesOf[start[a]] < sidesOf[start[b]];
+    });
+    for(int h : holes[c]) v.shells.push_back(surfaces(h, v.inside));
+    std::sort(v.inside.begin(), v.inside.end());
+    v.inside.erase(std::unique(v.inside.begin(), v.inside.end()),
+                   v.inside.end());
+    found.push_back(v);
+  }
+  std::sort(found.begin(), found.end(), [](const Volume &a, const Volume &b) {
+    if(a.piece != b.piece) return a.piece < b.piece;
+    return std::abs(a.shells[0][0]) < std::abs(b.shells[0][0]);
+  });
+  for(Volume &v : found) {
+    volumes.push_back({v.shells, v.piece});
+    embedded.push_back(v.inside);
+  }
 }
 
 bool DiscreteCAD_Internals::_mergeNodes(

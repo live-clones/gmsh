@@ -277,6 +277,23 @@ private:
   _cells(const std::vector<std::array<int, 3> > &triangles,
          const std::vector<int> &surfaceOf,
          std::vector<std::vector<int> > *embedded = nullptr) const;
+  // the volumes of the cells of space between the triangles of a
+  // triangulation, given the cells behind and in front of each triangle
+  // (connected, their boundary connected: see meshArrangement) and the piece
+  // of each one (-1 for none): the cells of a piece of positive volume (their
+  // triangles around them), with the cells of the same piece of negative
+  // volume (around another connected part of the triangulation: holes) in
+  // the smallest one around them. For each volume its piece, its shells of
+  // signed surfaces (negative for a surface oriented inwards), the outer one
+  // first, and the surfaces with the volume on their two sides (embedded);
+  // by piece, those of a piece in the order of their surfaces
+  void _cellVolumes(
+    const std::vector<std::array<int, 3> > &triangles,
+    const std::vector<int> &surfaceOf,
+    const std::vector<std::array<int, 2> > &cells,
+    const std::vector<std::array<int, 2> > &pieces,
+    std::vector<std::pair<std::vector<std::vector<int> >, int> > &volumes,
+    std::vector<std::vector<int> > &embedded) const;
   // the triangles of a triangulation (3 coordinates per node, 3 node indices
   // from 0 per triangle) on the nodes of the modeler, those at the same
   // coordinates merged, and the piece of each one (0 if pieces is empty)
