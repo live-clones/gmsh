@@ -145,11 +145,15 @@ namespace {
   // a, b, c are counterclockwise in the projection along the axis k, i.e. on
   // the axes k + 1, k + 2 (that of positive normals along k): the exact signs
   // and values of gmsh's robust predicates (orient3d without the static filter
-  // that depends on the coordinate ranges given to exactinit)
+  // that depends on the coordinate ranges given to exactinit); zero without
+  // computing it for a point given twice (the same input vertex: the same
+  // coordinates), the exact value then, which the filters of the predicates
+  // never certify
 
   inline int orient3d(const double *a, const double *b, const double *c,
                       const double *d)
   {
+    if(d == a || d == b || d == c || a == b || b == c || c == a) return 0;
     return sign(robustPredicates::orient3dDynamic(a, b, c, d));
   }
 
@@ -163,6 +167,7 @@ namespace {
 
   inline int orient2d(const double *a, const double *b, const double *c, int k)
   {
+    if(c == a || c == b || a == b) return 0;
     const int i = (k + 1) % 3, j = (k + 2) % 3;
     const double A[2] = {a[i], a[j]}, B[2] = {b[i], b[j]}, C[2] = {c[i], c[j]};
     return sign(robustPredicates::orient2d(A, B, C));
@@ -306,9 +311,13 @@ namespace {
   public:
     std::string error;
 
+    // (the labels without self-intersections in embedded, if given: see
+    // meshArrangement)
     bool compute(const std::vector<double> &xyz, const std::vector<int> &tri,
-                 const std::vector<int> &label)
+                 const std::vector<int> &label,
+                 const std::vector<bool> &embedded = std::vector<bool>())
     {
+      _embedded = embedded;
       _setup(xyz, tri, label);
       if(error.empty()) _intersectAll();
       if(error.empty()) _sortEdges();
@@ -412,6 +421,8 @@ namespace {
     std::vector<double> _x;
     int _nv = 0, _nt = 0;
     std::vector<int> _tri, _birth, _label, _axis, _orientation;
+    // the labels without self-intersections (see meshArrangement)
+    std::vector<bool> _embedded;
     // the edges: their vertices, the smallest first; those of the triangles
     // (edge k from vertex k to vertex k + 1)
     std::vector<std::array<int, 2> > _edges;
@@ -1131,17 +1142,23 @@ namespace {
         _meet(t, u, MeshIntersection::OVERLAPPING, out, 0);
         return;
       }
+      // (one of them on one side of the plane of the other one, but the
+      // vertex they share, if one, on it: they meet nowhere else)
+      auto apart = [shared](const int *s) {
+        int above = 0, below = 0;
+        for(int i = 0; i < 3; i++) {
+          if(s[i] > 0) above++;
+          if(s[i] < 0) below++;
+        }
+        return above == 3 - shared || below == 3 - shared;
+      };
       int da[3], db[3];
       for(int i = 0; i < 3; i++)
         da[i] = orient3d(X(b[0]), X(b[1]), X(b[2]), X(a[i]));
-      if((da[0] > 0 && da[1] > 0 && da[2] > 0) ||
-         (da[0] < 0 && da[1] < 0 && da[2] < 0))
-        return;
+      if(apart(da)) return;
       for(int i = 0; i < 3; i++)
         db[i] = orient3d(X(a[0]), X(a[1]), X(a[2]), X(b[i]));
-      if((db[0] > 0 && db[1] > 0 && db[2] > 0) ||
-         (db[0] < 0 && db[1] < 0 && db[2] < 0))
-        return;
+      if(apart(db)) return;
       if(!da[0] && !da[1] && !da[2]) {
         // in the same plane: the points on the edges of each one
         int points[12], n = 0;
@@ -1189,11 +1206,50 @@ namespace {
       }
     }
 
+    // the pairs of triangles whose boxes meet, but those of the same label
+    // without self-intersections: through a tree of the boxes of each label,
+    // found by a tree of the boxes of the labels
     void _intersectAll()
     {
+      if(std::find(_embedded.begin(), _embedded.end(), true) ==
+         _embedded.end()) {
+        for(int t = 0; t < _nt && error.empty(); t++)
+          _tree.query(_boxes[t], [&](int u) {
+            if(u > t && error.empty()) _pair(t, u);
+          });
+        return;
+      }
+      int nl = 0;
+      for(int t = 0; t < _nt; t++) nl = std::max(nl, _label[t] + 1);
+      std::vector<std::vector<int> > items(nl);
+      for(int t = 0; t < _nt; t++) items[_label[t]].push_back(t);
+      std::vector<std::array<double, 6> > boxes(nl);
+      std::vector<BoxTree> trees(nl);
+      std::vector<int> labels;
+      for(int l = 0; l < nl; l++) {
+        if(items[l].empty()) continue;
+        std::array<double, 6> &b = boxes[l];
+        for(int k = 0; k < 3; k++) {
+          b[k] = 1e300;
+          b[3 + k] = -1e300;
+        }
+        for(int t : items[l])
+          for(int k = 0; k < 3; k++) {
+            b[k] = std::min(b[k], _boxes[t][k]);
+            b[3 + k] = std::max(b[3 + k], _boxes[t][3 + k]);
+          }
+        trees[l].build(_boxes, items[l]);
+        labels.push_back(l);
+      }
+      BoxTree labelTree;
+      labelTree.build(boxes, labels);
       for(int t = 0; t < _nt && error.empty(); t++)
-        _tree.query(_boxes[t], [&](int u) {
-          if(u > t && error.empty()) _pair(t, u);
+        labelTree.query(_boxes[t], [&](int l) {
+          if(l == _label[t] && l < (int)_embedded.size() && _embedded[l])
+            return;
+          trees[l].query(_boxes[t], [&](int u) {
+            if(u > t && error.empty()) _pair(t, u);
+          });
         });
     }
 
@@ -1640,6 +1696,19 @@ namespace {
         return true;
       }
 
+      // the insertion of a point inside the edge from the point ga to gb,
+      // known to be there: no predicates (exactly zero on that edge, the
+      // most expensive ones), the edge split
+      bool insertOnEdge(int g, int ga, int gb)
+      {
+        if(_local.count(g)) return true;
+        const int a = local(ga), b = local(gb);
+        int i, j;
+        if(a < 0 || b < 0 || !_edge(a, b, i, j)) return insert(g);
+        _splitEdge(i, j, vertex(g));
+        return true;
+      }
+
       // the insertion of the constraint from the point ga to gb (both
       // inserted), from a source: split at the points on it, at new points
       // where it crosses other constraints
@@ -1794,9 +1863,16 @@ namespace {
       T.reset(t);
       const int *v = &_tri[3 * t];
       T.start({{v[0], v[1], v[2]}});
-      for(int i = 0; i < 3; i++)
-        for(int g : _onEdge[_triEdges[3 * t + i]])
-          if(!T.insert(g)) return false;
+      // (the points of each edge in their order: each one inside the edge
+      // from the previous one to its end)
+      for(int i = 0; i < 3; i++) {
+        const int e = _triEdges[3 * t + i];
+        int previous = _edges[e][0];
+        for(int g : _onEdge[e]) {
+          if(!T.insertOnEdge(g, previous, _edges[e][1])) return false;
+          previous = g;
+        }
+      }
       for(int g : _inside[t])
         if(!T.insert(g)) return false;
       for(auto &s : _segments[t])
@@ -2986,6 +3062,7 @@ bool haveMeshArrangement() { return true; }
 bool meshArrangement(const std::vector<double> &xyz,
                      const std::vector<int> &tri,
                      const std::vector<int> &label, int labels,
+                     const std::vector<bool> &embedded,
                      double thickness, std::vector<double> &oxyz,
                      std::vector<int> &otri, std::vector<int> &birth,
                      std::vector<std::vector<int> > &sets,
@@ -2998,7 +3075,7 @@ bool meshArrangement(const std::vector<double> &xyz,
       return false;
     }
   Arrangement a;
-  if(!a.compute(xyz, tri, label) ||
+  if(!a.compute(xyz, tri, label, embedded) ||
      !a.winding(thickness, oxyz, otri, birth, sets, sides, merged)) {
     error = a.error;
     return false;

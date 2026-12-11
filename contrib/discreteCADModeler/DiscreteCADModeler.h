@@ -81,12 +81,18 @@ public:
   // a boolean operation with a surface inside a volume, not splitting it); a
   // raw volume is a mesh without geometry, its tetrahedra (the nodes of the
   // modeler, positively oriented) bounded by raw surfaces, those of the fluid
-  // (see filter "Fluid domain")
+  // (see filter "Fluid domain"); an embedded volume has no self-intersections
+  // (the triangles of its surfaces meet only at their common nodes and along
+  // their common edges): a primitive or the result of a boolean operation
+  // (up to the rounding of the points where its operands meet), as copied
+  // and transformed, not a volume of triangulations (imported), which may
+  // cross itself
   struct Volume {
     std::vector<int> surfaces;
     std::vector<int> embeddedSurfaces;
     std::vector<std::array<int, 4> > tetrahedra;
     bool raw = false;
+    bool embedded = false;
   };
   // what a step of the import of triangulations did: a few lines, and the
   // things it found or changed, to be shown (points, lines or triangles, by

@@ -762,6 +762,7 @@ bool DiscreteCAD_Internals::addBox(int &tag, double x, double y, double z,
     _planarUV(face, _nodes[n[0]].data(), eu, ev);
     volume.surfaces.push_back(face);
   }
+  volume.embedded = true;
   _volumes[tag] = volume;
   return true;
 }
@@ -854,6 +855,7 @@ bool DiscreteCAD_Internals::addSphere(int &tag, double xc, double yc,
       const double d = 1. + (h ? -q[2] : q[2]);
       return std::array<double, 2>{{q[0] / d, q[1] / d}};
     });
+  volume.embedded = true;
   _volumes[tag] = volume;
   return true;
 }
@@ -1134,6 +1136,7 @@ bool DiscreteCAD_Internals::addCone(int &tag, double x, double y, double z,
     _planarUV(disk, f.o, f.e[0], f.e[1]);
     volume.surfaces.push_back(disk);
   }
+  volume.embedded = true;
   _volumes[tag] = volume;
   return true;
 }
@@ -1261,6 +1264,7 @@ bool DiscreteCAD_Internals::addTorus(int &tag, double x, double y, double z,
     _setUV(half, [&](int n) { return uv.at(n); });
     volume.surfaces.push_back(half);
   }
+  volume.embedded = true;
   _volumes[tag] = volume;
   return true;
 }
@@ -1749,6 +1753,7 @@ bool DiscreteCAD_Internals::booleanOperation(
       _assignTag(3, t);
     }
     _volumes[t] = Volume();
+    _volumes[t].embedded = true;
     for(auto &shell : cell)
       for(int s : shell) _volumes[t].surfaces.push_back(s);
     _volumes[t].embeddedSurfaces = inside[c];
@@ -2067,7 +2072,11 @@ bool DiscreteCAD_Internals::booleanFragments(
     std::vector<std::vector<int> > sets;
     std::vector<std::array<int, 2> > sides;
     std::size_t merged = 0;
-    if(!meshArrangement(xyz, tri, label, (int)inputs.size(),
+    // (the triangles of an embedded volume not tested against each other)
+    std::vector<bool> embedded(inputs.size());
+    for(std::size_t i = 0; i < inputs.size(); i++)
+      embedded[i] = _volumes[inputTag[i]].embedded;
+    if(!meshArrangement(xyz, tri, label, (int)inputs.size(), embedded,
                         CTX::instance()->geom.toleranceBoolean, axyz, atri,
                         abirth, sets, sides, merged, error)) {
       Msg::Error("Discrete CAD boolean fragments: %s", error.c_str());
@@ -2526,6 +2535,7 @@ bool DiscreteCAD_Internals::booleanFragments(
       _assignTag(3, t);
     }
     _volumes[t] = Volume();
+    _volumes[t].embedded = true;
     for(auto &shell : cell)
       for(int sf : shell) _volumes[t].surfaces.push_back(sf);
     _volumes[t].embeddedSurfaces = cellInside[c];
