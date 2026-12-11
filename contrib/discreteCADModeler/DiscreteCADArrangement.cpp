@@ -342,6 +342,9 @@ namespace {
                   std::vector<char> &twoSided, std::vector<int> &vertexOf,
                   std::size_t &cells, std::size_t &merged, double &volume);
 
+    // the point of each input vertex (those at the same place one)
+    const std::vector<int> &vertexOf() const { return _vertexOf; }
+
     // the triangles of the arrangement, each in its input triangle (see
     // meshIntersect)
     void faces(std::vector<double> &oxyz, std::vector<int> &otri,
@@ -423,10 +426,12 @@ namespace {
     std::vector<int> _tri, _birth, _label, _axis, _orientation;
     // the labels without self-intersections (see meshArrangement)
     std::vector<bool> _embedded;
-    // the edges: their vertices, the smallest first; those of the triangles
-    // (edge k from vertex k to vertex k + 1)
+    // the edges: their vertices, the smallest first (in that order); those of
+    // the triangles (edge k from vertex k to vertex k + 1); the triangles
+    // around each edge (3 t + k for its edge k, from _edgeStart[e] to
+    // _edgeStart[e + 1] in _edgeTri)
     std::vector<std::array<int, 2> > _edges;
-    std::vector<int> _triEdges;
+    std::vector<int> _triEdges, _edgeStart, _edgeTri;
     // the points (the input vertices first), the exact homogeneous
     // coordinates of some of them, their grid
     std::vector<Point> _points;
@@ -441,9 +446,20 @@ namespace {
     // the triangles in the same plane overlapping each other (union-find)
     std::vector<int> _parent;
     std::vector<std::array<double, 6> > _boxes;
+    // the boxes of the triangles in a tree, or, with labels without
+    // self-intersections, those of each label in a tree, found by a tree of
+    // the boxes of the labels
     BoxTree _tree;
-    // the triangles of the arrangement
+    std::vector<BoxTree> _labelTrees;
+    std::vector<std::array<double, 6> > _labelBoxes;
+    BoxTree _labelTree;
+    // the triangles of the arrangement; the input triangles that are
+    // triangles of the arrangement, whole (neither cut nor triangulated with
+    // others in the same plane); the triangles of the arrangement of each set
+    // of triangles in the same plane triangulated together (from [0] to [1])
     std::vector<Face> _faces;
+    std::vector<char> _whole;
+    std::vector<std::array<int, 2> > _groupFaces;
     // the pairs of triangles meeting, when they are asked for
     std::vector<MeshIntersection> *_found = nullptr;
     // the input vertex each one is (those at the same place one)
@@ -823,6 +839,8 @@ namespace {
         }
       std::sort(half.begin(), half.end());
       _triEdges.assign(3 * _nt, -1);
+      _edgeStart.assign(1, 0);
+      _edgeTri.resize(half.size());
       for(std::size_t i = 0; i < half.size();) {
         std::size_t j = i;
         while(j < half.size() && half[j][0] == half[i][0] &&
@@ -830,8 +848,11 @@ namespace {
           j++;
         const int e = (int)_edges.size();
         _edges.push_back({half[i][0], half[i][1]});
-        for(std::size_t h = i; h < j; h++)
+        for(std::size_t h = i; h < j; h++) {
           _triEdges[3 * half[h][2] + half[h][3]] = e;
+          _edgeTri[h] = 3 * half[h][2] + half[h][3];
+        }
+        _edgeStart.push_back((int)j);
         i = j;
       }
       _onEdge.resize(_edges.size());
@@ -853,9 +874,29 @@ namespace {
             b[3 + k] = std::max(b[3 + k], X(_tri[3 * t + i])[k]);
           }
       }
-      std::vector<int> items(_nt);
-      std::iota(items.begin(), items.end(), 0);
-      _tree.build(_boxes, items);
+      // (with labels without self-intersections, the trees of the labels
+      // instead, see _intersectAll)
+      if(!_anyEmbedded()) {
+        std::vector<int> items(_nt);
+        std::iota(items.begin(), items.end(), 0);
+        _tree.build(_boxes, items);
+      }
+    }
+
+    bool _anyEmbedded() const
+    {
+      return std::find(_embedded.begin(), _embedded.end(), true) !=
+             _embedded.end();
+    }
+
+    // the triangles whose boxes meet the box b
+    template <class F> void _query(const std::array<double, 6> &b, F f) const
+    {
+      if(_labelTrees.empty()) {
+        _tree.query(b, f);
+        return;
+      }
+      _labelTree.query(b, [&](int l) { _labelTrees[l].query(b, f); });
     }
 
     int _root(int t)
@@ -1211,8 +1252,7 @@ namespace {
     // found by a tree of the boxes of the labels
     void _intersectAll()
     {
-      if(std::find(_embedded.begin(), _embedded.end(), true) ==
-         _embedded.end()) {
+      if(!_anyEmbedded()) {
         for(int t = 0; t < _nt && error.empty(); t++)
           _tree.query(_boxes[t], [&](int u) {
             if(u > t && error.empty()) _pair(t, u);
@@ -1223,12 +1263,12 @@ namespace {
       for(int t = 0; t < _nt; t++) nl = std::max(nl, _label[t] + 1);
       std::vector<std::vector<int> > items(nl);
       for(int t = 0; t < _nt; t++) items[_label[t]].push_back(t);
-      std::vector<std::array<double, 6> > boxes(nl);
-      std::vector<BoxTree> trees(nl);
+      _labelBoxes.assign(nl, std::array<double, 6>());
+      _labelTrees.assign(nl, BoxTree());
       std::vector<int> labels;
       for(int l = 0; l < nl; l++) {
         if(items[l].empty()) continue;
-        std::array<double, 6> &b = boxes[l];
+        std::array<double, 6> &b = _labelBoxes[l];
         for(int k = 0; k < 3; k++) {
           b[k] = 1e300;
           b[3 + k] = -1e300;
@@ -1238,16 +1278,15 @@ namespace {
             b[k] = std::min(b[k], _boxes[t][k]);
             b[3 + k] = std::max(b[3 + k], _boxes[t][3 + k]);
           }
-        trees[l].build(_boxes, items[l]);
+        _labelTrees[l].build(_boxes, items[l]);
         labels.push_back(l);
       }
-      BoxTree labelTree;
-      labelTree.build(boxes, labels);
+      _labelTree.build(_labelBoxes, labels);
       for(int t = 0; t < _nt && error.empty(); t++)
-        labelTree.query(_boxes[t], [&](int l) {
+        _labelTree.query(_boxes[t], [&](int l) {
           if(l == _label[t] && l < (int)_embedded.size() && _embedded[l])
             return;
-          trees[l].query(_boxes[t], [&](int u) {
+          _labelTrees[l].query(_boxes[t], [&](int u) {
             if(u > t && error.empty()) _pair(t, u);
           });
         });
@@ -1998,6 +2037,7 @@ namespace {
       std::map<int, std::vector<int> > groups;
       for(int t = 0; t < _nt; t++) groups[_root(t)].push_back(t);
       Triangulation T(*this);
+      _whole.assign(_nt, 0);
       for(auto &g : groups) {
         if(g.second.size() < 2) {
           const int t = g.second[0];
@@ -2009,6 +2049,7 @@ namespace {
             f.t = t;
             for(int i = 0; i < 3; i++) f.v[i] = _tri[3 * t + i];
             _faces.push_back(f);
+            _whole[t] = 1;
             continue;
           }
           if(!_single(T, t)) {
@@ -2017,11 +2058,15 @@ namespace {
             return;
           }
         }
-        else if(!_group(T, g.second)) {
-          if(error.empty())
-            error = "could not triangulate overlapping triangles (" +
-                    T.error + ")";
-          return;
+        else {
+          const int first = (int)_faces.size();
+          if(!_group(T, g.second)) {
+            if(error.empty())
+              error = "could not triangulate overlapping triangles (" +
+                      T.error + ")";
+            return;
+          }
+          _groupFaces.push_back({first, (int)_faces.size()});
         }
       }
     }
@@ -2067,7 +2112,7 @@ namespace {
       box[j] = P.x[j] - P.e[j];
       box[3 + j] = P.x[j] + P.e[j];
       count.clear();
-      _tree.query(box, [&](int u) {
+      _query(box, [&](int u) {
         const int *v = &_tri[3 * u];
         const int o = orient2d(X(v[0]), X(v[1]), X(v[2]), k);
         if(!o) return;
@@ -2098,7 +2143,7 @@ namespace {
       box[j] = P.x[j] - P.e[j];
       box[3 + j] = P.x[j] + P.e[j];
       std::map<int, int> w;
-      _tree.query(box, [&](int u) {
+      _query(box, [&](int u) {
         const int *v = &_tri[3 * u];
         const int o = orient2d(X(v[0]), X(v[1]), X(v[2]), k);
         if(!o) return;
@@ -2131,44 +2176,66 @@ namespace {
     std::vector<int> &cellOf = C.cellOf, &cells = C.cells, &start = C.start,
                      &facesStart = C.facesStart, &facesOf = C.facesOf;
     // the triangles at the same place: one, the inputs in its multiplicity
-    // (as oriented as the first one, or turned over)
+    // (as oriented as the first one, or turned over); only those of the
+    // triangles in the same plane triangulated together (in _groupFaces) can
+    // be at the same place, each other one is in its input triangle alone
     const int nf = (int)_faces.size();
-    std::vector<std::array<int, 4> > keys(nf);
-    for(int f = 0; f < nf; f++) {
-      std::array<int, 3> v = {
-        {_faces[f].v[0], _faces[f].v[1], _faces[f].v[2]}};
-      std::sort(v.begin(), v.end());
-      keys[f] = {v[0], v[1], v[2], f};
-    }
-    std::sort(keys.begin(), keys.end());
     unique.clear();
+    unique.reserve(nf);
     uniqueOf.assign(nf, 0);
     turnedOf.assign(nf, 0);
-    for(int i = 0; i < nf;) {
-      int j = i;
-      while(j < nf && keys[j][0] == keys[i][0] && keys[j][1] == keys[i][1] &&
-            keys[j][2] == keys[i][2])
-        j++;
-      const Face &r = _faces[keys[i][3]];
+    std::vector<std::array<int, 4> > keys;
+    std::size_t group = 0;
+    for(int g = 0; g < nf;) {
+      if(group < _groupFaces.size() && _groupFaces[group][0] == g) {
+        const int end = _groupFaces[group++][1];
+        keys.clear();
+        for(int f = g; f < end; f++) {
+          std::array<int, 3> v = {
+            {_faces[f].v[0], _faces[f].v[1], _faces[f].v[2]}};
+          std::sort(v.begin(), v.end());
+          keys.push_back({v[0], v[1], v[2], f});
+        }
+        std::sort(keys.begin(), keys.end());
+        const int nk = (int)keys.size();
+        for(int i = 0; i < nk;) {
+          int j = i;
+          while(j < nk && keys[j][0] == keys[i][0] &&
+                keys[j][1] == keys[i][1] && keys[j][2] == keys[i][2])
+            j++;
+          const Face &r = _faces[keys[i][3]];
+          Unique U;
+          for(int l = 0; l < 3; l++) U.v[l] = r.v[l];
+          U.t = r.t;
+          U.other = -1;
+          std::map<int, int> m;
+          for(int l = i; l < j; l++) {
+            const Face &f = _faces[keys[l][3]];
+            if(U.other < 0 && _label[f.t] != _label[r.t]) U.other = f.t;
+            int o = 0;
+            while(f.v[o] != r.v[0]) o++;
+            const bool turned = f.v[(o + 1) % 3] != r.v[1];
+            m[_label[f.t]] += turned ? -1 : 1;
+            uniqueOf[keys[l][3]] = (int)unique.size();
+            turnedOf[keys[l][3]] = turned;
+          }
+          for(auto &l : m)
+            if(l.second) U.m.push_back(l);
+          unique.push_back(U);
+          i = j;
+        }
+        g = end;
+        continue;
+      }
+      const Face &r = _faces[g];
       Unique U;
       for(int l = 0; l < 3; l++) U.v[l] = r.v[l];
       U.t = r.t;
       U.other = -1;
-      std::map<int, int> m;
-      for(int l = i; l < j; l++) {
-        const Face &f = _faces[keys[l][3]];
-        if(U.other < 0 && _label[f.t] != _label[r.t]) U.other = f.t;
-        int o = 0;
-        while(f.v[o] != r.v[0]) o++;
-        const bool turned = f.v[(o + 1) % 3] != r.v[1];
-        m[_label[f.t]] += turned ? -1 : 1;
-        uniqueOf[keys[l][3]] = (int)unique.size();
-        turnedOf[keys[l][3]] = turned;
-      }
-      for(auto &l : m)
-        if(l.second) U.m.push_back(l);
+      U.m.push_back({_label[r.t], 1});
+      uniqueOf[g] = (int)unique.size();
       unique.push_back(U);
-      i = j;
+      g++;
     }
     const int nu = (int)unique.size();
     // the sides of the triangles (2 u behind, 2 u + 1 in front): those in the
@@ -2184,9 +2251,16 @@ namespace {
       y = root(y);
       if(x != y) parent[std::max(x, y)] = std::min(x, y);
     };
+    // (the edges of the whole input triangles, the patches of the input not
+    // cut, are edges of the input, the triangles around them those of the
+    // input: only the edges of the other triangles sorted)
+    std::vector<int> wholeUnique(_nt, -1);
     std::vector<std::array<int, 4> > edges;
-    edges.reserve(3 * nu);
-    for(int u = 0; u < nu; u++)
+    for(int u = 0; u < nu; u++) {
+      if(_whole[unique[u].t]) {
+        wholeUnique[unique[u].t] = u;
+        continue;
+      }
       for(int l = 0; l < 3; l++) {
         const int a = unique[u].v[l], b = unique[u].v[(l + 1) % 3];
         if(a < b)
@@ -2194,6 +2268,7 @@ namespace {
         else
           edges.push_back({b, a, u, -1});
       }
+    }
     std::sort(edges.begin(), edges.end());
     // the side of a triangle after it turning around its edge ab (a < b)
     // counterclockwise (seen from b), the one before it
@@ -2206,29 +2281,18 @@ namespace {
       Expansion e[3];
     };
     std::vector<Around> around;
-    for(std::size_t i = 0; i < edges.size();) {
-      std::size_t j = i;
-      while(j < edges.size() && edges[j][0] == edges[i][0] &&
-            edges[j][1] == edges[i][1])
-        j++;
-      const int n = (int)(j - i);
+    // the triangles around the edge ab (a < b), in around: the sides between
+    // them one
+    auto turn = [&](int a, int b) -> bool {
+      const int n = (int)around.size();
       if(n == 1) {
-        unite(2 * edges[i][2], 2 * edges[i][2] + 1);
-        i = j;
-        continue;
-      }
-      around.clear();
-      for(std::size_t l = i; l < j; l++) {
-        Around A;
-        A.u = edges[l][2];
-        A.s = edges[l][3];
-        around.push_back(A);
+        unite(2 * around[0].u, 2 * around[0].u + 1);
+        return true;
       }
       if(n > 2) {
         // their order around the edge, by the normals of their planes (s
         // their direction, perpendicular to ab) around the edge e0 = n0 x
         // n1, ab along s e0
-        const int a = edges[i][0], b = edges[i][1];
         for(Around &A : around) {
           _normal(unique[A.u].t, A.a);
           for(int k = 0; k < 3; k++) A.a[k] = A.a[k] * exact((double)A.s);
@@ -2339,7 +2403,48 @@ namespace {
         const Around &F = around[l], &G = around[(l + 1) % n];
         unite(after(F.u, F.s), before(G.u, G.s));
       }
+      return true;
+    };
+    // the whole input triangles around the input edge e, in around
+    std::vector<char> done(_edges.size(), 0);
+    auto whole = [&](int e) {
+      done[e] = 1;
+      for(int h = _edgeStart[e]; h < _edgeStart[e + 1]; h++) {
+        const int t = _edgeTri[h] / 3, k = _edgeTri[h] % 3;
+        if(!_whole[t]) continue;
+        Around A;
+        A.u = wholeUnique[t];
+        A.s = _tri[3 * t + k] == _edges[e][0] ? 1 : -1;
+        around.push_back(A);
+      }
+    };
+    for(std::size_t i = 0; i < edges.size();) {
+      std::size_t j = i;
+      while(j < edges.size() && edges[j][0] == edges[i][0] &&
+            edges[j][1] == edges[i][1])
+        j++;
+      const int a = edges[i][0], b = edges[i][1];
+      around.clear();
+      for(std::size_t l = i; l < j; l++) {
+        Around A;
+        A.u = edges[l][2];
+        A.s = edges[l][3];
+        around.push_back(A);
+      }
+      if(b < _nv) {
+        const std::array<int, 2> ab = {{a, b}};
+        auto it = std::lower_bound(_edges.begin(), _edges.end(), ab);
+        if(it != _edges.end() && *it == ab)
+          whole((int)(it - _edges.begin()));
+      }
+      if(!turn(a, b)) return false;
       i = j;
+    }
+    for(std::size_t e = 0; e < _edges.size(); e++) {
+      if(done[e]) continue;
+      around.clear();
+      whole((int)e);
+      if(!around.empty() && !turn(_edges[e][0], _edges[e][1])) return false;
     }
     // the cells (classes of sides), the sides in them
     cellOf.assign(2 * nu, 0);
@@ -3067,7 +3172,8 @@ bool meshArrangement(const std::vector<double> &xyz,
                      std::vector<int> &otri, std::vector<int> &birth,
                      std::vector<std::vector<int> > &sets,
                      std::vector<std::array<int, 2> > &sides,
-                     std::size_t &merged, std::string &error)
+                     std::vector<int> &vertexOf, std::size_t &merged,
+                     std::string &error)
 {
   for(int l : label)
     if(l < 0 || l >= labels) {
@@ -3080,6 +3186,7 @@ bool meshArrangement(const std::vector<double> &xyz,
     error = a.error;
     return false;
   }
+  vertexOf = a.vertexOf();
   return true;
 }
 

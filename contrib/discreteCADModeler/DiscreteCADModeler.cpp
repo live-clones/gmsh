@@ -1811,8 +1811,8 @@ bool DiscreteCAD_Internals::booleanFragments(
     std::vector<double> xyz;
     std::vector<int> tri, origin;
     double lo[3], hi[3];
-    // (the points of an arrangement: their index in it)
-    std::vector<int> id;
+    // (the points of an input: their node)
+    std::vector<int> node;
   };
   auto box = [](Triangulation &t) {
     for(int k = 0; k < 3; k++) {
@@ -1855,6 +1855,7 @@ bool DiscreteCAD_Internals::booleanFragments(
             if(it == local.end()) {
               it = local.insert({n, (int)local.size()}).first;
               v.xyz.insert(v.xyz.end(), _nodes[n].begin(), _nodes[n].end());
+              v.node.push_back(n);
               nodeOf[_nodes[n]] = n;
             }
             v.tri.push_back(it->second);
@@ -2052,23 +2053,30 @@ bool DiscreteCAD_Internals::booleanFragments(
   // (with the mesh arrangements: all the inputs at once, the cells of their
   // arrangement, each piece the cells inside the same inputs, by their
   // winding numbers: inputs with self-intersections, crossing or touching
-  // each other)
+  // each other; the points of the arrangement, its triangles, each one once,
+  // oriented as the triangle of the inputs it lies in, their origin, the
+  // pieces behind them and in front of them (-1 if none), the node of each
+  // point, those of the inputs their nodes, -1 for the others)
   bool arranged = false;
+  std::vector<double> axyz;
+  std::vector<int> atri, aorigin, apointNode;
+  std::vector<std::array<int, 2> > apiece;
   if(haveMeshArrangement() && !inputs.empty()) {
     const double t0 = TimeOfDay();
     std::vector<double> xyz;
-    std::vector<int> tri, label, originOf;
+    std::vector<int> tri, label, originOf, inputNode;
     for(std::size_t i = 0; i < inputs.size(); i++) {
       const int offset = (int)(xyz.size() / 3);
       xyz.insert(xyz.end(), inputs[i].xyz.begin(), inputs[i].xyz.end());
+      inputNode.insert(inputNode.end(), inputs[i].node.begin(),
+                       inputs[i].node.end());
       for(int n : inputs[i].tri) tri.push_back(offset + n);
       for(std::size_t j = 0; j < inputs[i].tri.size() / 3; j++) {
         label.push_back((int)i);
         originOf.push_back(inputs[i].origin[j]);
       }
     }
-    std::vector<double> axyz;
-    std::vector<int> atri, abirth;
+    std::vector<int> abirth, avertex;
     std::vector<std::vector<int> > sets;
     std::vector<std::array<int, 2> > sides;
     std::size_t merged = 0;
@@ -2078,60 +2086,33 @@ bool DiscreteCAD_Internals::booleanFragments(
       embedded[i] = _volumes[inputTag[i]].embedded;
     if(!meshArrangement(xyz, tri, label, (int)inputs.size(), embedded,
                         CTX::instance()->geom.toleranceBoolean, axyz, atri,
-                        abirth, sets, sides, merged, error)) {
+                        abirth, sets, sides, avertex, merged, error)) {
       Msg::Error("Discrete CAD boolean fragments: %s", error.c_str());
       return false;
     }
-    // the triangles of each piece (the inputs it is in) pointing out of it,
-    // and those of the union of the inputs
-    std::map<int, std::size_t> pieceOf;
-    std::vector<std::vector<std::array<int, 3> > > pieceTri;
-    std::vector<std::vector<int> > pieceOrigin;
-    std::vector<std::array<int, 3> > allTri;
-    std::vector<int> allOrigin;
+    // the pieces (the inputs they are in), in the order of the triangles
+    std::vector<int> pieceOf(sets.size(), -1);
+    aorigin.resize(sides.size());
+    apiece.resize(sides.size());
     for(std::size_t f = 0; f < sides.size(); f++) {
-      const std::array<int, 3> t = {
-        {atri[3 * f], atri[3 * f + 1], atri[3 * f + 2]}};
+      aorigin[f] = originOf[abirth[f]];
       for(int side = 0; side < 2; side++) {
         const int s = sides[f][side];
-        if(!s) continue;
-        auto it = pieceOf.insert({s, pieces.size()});
-        if(it.second) {
+        if(s && pieceOf[s] < 0) {
+          pieceOf[s] = (int)pieces.size();
           Piece p;
           p.in.insert(sets[s].begin(), sets[s].end());
           pieces.push_back(p);
-          pieceTri.push_back({});
-          pieceOrigin.push_back({});
         }
-        // (behind the triangle: as it is; in front: turned over)
-        pieceTri[it.first->second].push_back(
-          side ? std::array<int, 3>{{t[0], t[2], t[1]}} : t);
-        pieceOrigin[it.first->second].push_back(originOf[abirth[f]]);
-        if(!sides[f][1 - side]) {
-          allTri.push_back(pieceTri[it.first->second].back());
-          allOrigin.push_back(originOf[abirth[f]]);
-        }
+        apiece[f][side] = s ? pieceOf[s] : -1;
       }
     }
-    auto local = [&](const std::vector<std::array<int, 3> > &ts,
-                     const std::vector<int> &origin, Triangulation &t) {
-      std::map<int, int> node;
-      for(auto &u : ts)
-        for(int n : u) {
-          auto l = node.insert({n, (int)node.size()});
-          if(l.second) {
-            t.xyz.insert(t.xyz.end(), axyz.begin() + 3 * n,
-                         axyz.begin() + 3 * n + 3);
-            t.id.push_back(n);
-          }
-          t.tri.push_back(l.first->second);
-        }
-      t.origin = origin;
-      box(t);
-    };
-    for(std::size_t p = 0; p < pieces.size(); p++)
-      local(pieceTri[p], pieceOrigin[p], pieces[p].t);
-    local(allTri, allOrigin, all);
+    // (with the surfaces given, the nodes of all the points found by their
+    // coordinates, below, as those of the surfaces)
+    apointNode.assign(axyz.size() / 3, -1);
+    if(sheets.empty())
+      for(std::size_t g = 0; g < avertex.size(); g++)
+        apointNode[avertex[g]] = inputNode[g];
     Msg::Info("Discrete CAD boolean fragments: arrangement of %lu volumes "
               "(%lu triangles) in %lu pieces (%lu triangles), %g s",
               inputs.size(), tri.size() / 3, pieces.size(), sides.size(),
@@ -2227,11 +2208,18 @@ bool DiscreteCAD_Internals::booleanFragments(
   // pieces can round it differently: the points closer than the rounding of
   // the exact pieces, as in booleanOperation, are one node)
   double lo[3] = {1e300, 1e300, 1e300}, hi[3] = {-1e300, -1e300, -1e300};
-  for(Piece &p : pieces)
-    for(int k = 0; k < 3; k++) {
-      lo[k] = std::min(lo[k], p.t.lo[k]);
-      hi[k] = std::max(hi[k], p.t.hi[k]);
-    }
+  if(arranged)
+    for(std::size_t v = 0; v < axyz.size() / 3; v++)
+      for(int k = 0; k < 3; k++) {
+        lo[k] = std::min(lo[k], axyz[3 * v + k]);
+        hi[k] = std::max(hi[k], axyz[3 * v + k]);
+      }
+  else
+    for(Piece &p : pieces)
+      for(int k = 0; k < 3; k++) {
+        lo[k] = std::min(lo[k], p.t.lo[k]);
+        hi[k] = std::max(hi[k], p.t.hi[k]);
+      }
   for(Triangulation &t : sheets)
     for(int k = 0; k < 3; k++) {
       lo[k] = std::min(lo[k], t.lo[k]);
@@ -2242,13 +2230,17 @@ bool DiscreteCAD_Internals::booleanFragments(
                        (hi[1] - lo[1]) * (hi[1] - lo[1]) +
                        (hi[2] - lo[2]) * (hi[2] - lo[2]));
   const double cell = close > 0. ? close : 1.;
+  // (the nodes by their coordinates: for the pieces of the boolean
+  // operations and for the surfaces given)
+  const bool byCoordinates = !arranged || !sheets.empty();
   std::map<std::array<long long, 3>, std::vector<int> > grid;
   auto cellOf = [&](const std::array<double, 3> &x) {
     std::array<long long, 3> c;
     for(int k = 0; k < 3; k++) c[k] = (long long)std::floor((x[k] - lo[k]) / cell);
     return c;
   };
-  for(auto &n : nodeOf) grid[cellOf(n.first)].push_back(n.second);
+  if(byCoordinates)
+    for(auto &n : nodeOf) grid[cellOf(n.first)].push_back(n.second);
   auto nodeAt = [&](const std::array<double, 3> &x) {
     auto it = nodeOf.find(x);
     if(it != nodeOf.end()) return it->second;
@@ -2270,123 +2262,145 @@ bool DiscreteCAD_Internals::booleanFragments(
     grid[c].push_back(n);
     return n;
   };
-  // (the points of an arrangement are those of one triangulation: one node
-  // each, those of the inputs their nodes, whatever their coordinates once
-  // rounded)
-  std::map<int, int> arrangementNode;
-  const int nodesBefore = (int)_nodes.size();
-  auto nodeOfPoint = [&](const Triangulation &t, std::size_t v) {
-    const std::array<double, 3> x = {
-      {t.xyz[3 * v], t.xyz[3 * v + 1], t.xyz[3 * v + 2]}};
-    if(t.id.empty()) return nodeAt(x);
-    auto it = arrangementNode.find(t.id[v]);
-    if(it != arrangementNode.end()) return it->second;
-    auto in = nodeOf.find(x);
-    int n;
-    if(in != nodeOf.end() && in->second < nodesBefore)
-      n = in->second;
-    else {
-      // (found by the surfaces given with the volumes, cut afterwards)
-      n = _addNode(x[0], x[1], x[2]);
-      nodeOf[x] = n;
-      grid[cellOf(x)].push_back(n);
-    }
-    arrangementNode[t.id[v]] = n;
-    return n;
-  };
-  std::vector<std::array<int, 3> > tri;
-  std::vector<int> triOrigin;
-  std::vector<std::size_t> triPiece;
-  for(std::size_t p = 0; p < pieces.size(); p++) {
-    const Triangulation &t = pieces[p].t;
-    std::vector<int> node(t.xyz.size() / 3);
-    for(std::size_t v = 0; v < node.size(); v++) node[v] = nodeOfPoint(t, v);
-    for(std::size_t i = 0; i < t.tri.size() / 3; i++) {
-      tri.push_back({{node[t.tri[3 * i]], node[t.tri[3 * i + 1]],
-                      node[t.tri[3 * i + 2]]}});
-      triOrigin.push_back(t.origin[i]);
-      triPiece.push_back(p);
-    }
-  }
-  // the nodes of an edge closer than the rounding merged, as in
-  // booleanOperation
-  std::map<int, int> merged;
-  std::function<int(int)> representative = [&](int n) {
-    auto it = merged.find(n);
-    if(it == merged.end() || it->second == n) return n;
-    return it->second = representative(it->second);
-  };
-  for(auto &t : tri)
-    for(int k = 0; k < 3 && !arranged; k++) {
-      int a = representative(t[k]), b = representative(t[(k + 1) % 3]);
-      if(a == b) continue;
-      const std::array<double, 3> &x = _nodes[a], &y = _nodes[b];
-      if(std::abs(x[0] - y[0]) + std::abs(x[1] - y[1]) +
-           std::abs(x[2] - y[2]) > close)
-        continue;
-      if(a > b) std::swap(a, b);
-      merged[b] = a;
-    }
   // the triangles, each one once, oriented as the triangle of the input it
   // comes from (outwards of its input), with the piece behind it (in the
-  // input) and the one in front of it, if any: the piece of a triangle is in
-  // the input it comes from if it points out of the input, the triangles of
-  // two pieces oriented both ways
+  // input) and the one in front of it, if any
   std::vector<std::array<int, 3> > triangles;
   std::vector<int> birth;
   std::vector<std::array<int, 2> > sides;
-  std::map<std::array<int, 3>, std::size_t> sorted;
-  std::size_t conflicts = 0;
-  for(std::size_t i = 0; i < tri.size(); i++) {
-    std::array<int, 3> t;
-    for(int k = 0; k < 3; k++) t[k] = representative(tri[i][k]);
-    if(t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) continue;
-    std::array<int, 3> key = t;
-    std::sort(key.begin(), key.end());
-    auto it = sorted.find(key);
-    int side;
-    if(it == sorted.end()) {
-      side = pieces[triPiece[i]].in.count(originInput[triOrigin[i]]) ? 0 : 1;
-      if(side) std::swap(t[1], t[2]);
-      it = sorted.insert({key, triangles.size()}).first;
+  if(arranged) {
+    // (the points of an arrangement are those of one triangulation: one node
+    // each, those of the inputs their nodes, whatever their coordinates once
+    // rounded; with the surfaces given, the nodes at their place, one point
+    // each, the others new nodes, found by the surfaces, cut afterwards)
+    const int nodesBefore = (int)_nodes.size();
+    std::vector<char> taken(sheets.empty() ? 0 : nodesBefore, 0);
+    auto nodeOfPoint = [&](int p) {
+      int &n = apointNode[p];
+      if(n >= 0) return n;
+      const std::array<double, 3> x = {
+        {axyz[3 * p], axyz[3 * p + 1], axyz[3 * p + 2]}};
+      if(!sheets.empty()) {
+        auto in = nodeOf.find(x);
+        if(in != nodeOf.end() && in->second < nodesBefore &&
+           !taken[in->second]) {
+          n = in->second;
+          taken[n] = 1;
+          return n;
+        }
+      }
+      n = _addNode(x[0], x[1], x[2]);
+      if(!sheets.empty()) {
+        nodeOf[x] = n;
+        grid[cellOf(x)].push_back(n);
+      }
+      return n;
+    };
+    triangles.reserve(aorigin.size());
+    birth.reserve(aorigin.size());
+    sides.reserve(aorigin.size());
+    for(std::size_t f = 0; f < aorigin.size(); f++) {
+      std::array<int, 3> t;
+      for(int k = 0; k < 3; k++) t[k] = nodeOfPoint(atri[3 * f + k]);
       triangles.push_back(t);
-      birth.push_back(triOrigin[i]);
-      sides.push_back({{-1, -1}});
+      birth.push_back(aorigin[f]);
+      sides.push_back(apiece[f]);
     }
-    else {
-      const std::array<int, 3> &u = triangles[it->second];
-      int k = 0;
-      while(u[k] != t[0]) k++;
-      side = u[(k + 1) % 3] == t[1] ? 0 : 1;
+  }
+  else {
+    std::vector<std::array<int, 3> > tri;
+    std::vector<int> triOrigin;
+    std::vector<std::size_t> triPiece;
+    for(std::size_t p = 0; p < pieces.size(); p++) {
+      const Triangulation &t = pieces[p].t;
+      std::vector<int> node(t.xyz.size() / 3);
+      for(std::size_t v = 0; v < node.size(); v++)
+        node[v] = nodeAt({{t.xyz[3 * v], t.xyz[3 * v + 1], t.xyz[3 * v + 2]}});
+      for(std::size_t i = 0; i < t.tri.size() / 3; i++) {
+        tri.push_back({{node[t.tri[3 * i]], node[t.tri[3 * i + 1]],
+                        node[t.tri[3 * i + 2]]}});
+        triOrigin.push_back(t.origin[i]);
+        triPiece.push_back(p);
+      }
     }
-    int &s = sides[it->second][side];
-    if(s >= 0 && s != (int)triPiece[i]) conflicts++;
-    s = (int)triPiece[i];
-  }
-  const std::size_t nt = triangles.size();
-  // (the triangles of one piece are those of the union of the inputs, the
-  // others those of two pieces)
-  std::set<std::array<int, 3> > outer;
-  for(std::size_t i = 0; i < all.tri.size() / 3; i++) {
-    std::array<int, 3> t;
-    for(int k = 0; k < 3; k++)
-      t[k] = representative(nodeOfPoint(all, all.tri[3 * i + k]));
-    std::sort(t.begin(), t.end());
-    outer.insert(t);
-  }
-  std::size_t single = 0;
-  for(std::size_t i = 0; i < nt; i++) {
-    if(sides[i][0] >= 0 && sides[i][1] >= 0) continue;
-    std::array<int, 3> t = triangles[i];
-    std::sort(t.begin(), t.end());
-    if(!outer.count(t)) single++;
-  }
-  if(single || conflicts) {
-    Msg::Error("Discrete CAD boolean fragments: the pieces do not match "
-               "(%lu triangles of one piece inside the inputs, %lu triangles "
-               "on the same side of two pieces)",
-               single, conflicts);
-    return false;
+    // the nodes of an edge closer than the rounding merged, as in
+    // booleanOperation
+    std::map<int, int> merged;
+    std::function<int(int)> representative = [&](int n) {
+      auto it = merged.find(n);
+      if(it == merged.end() || it->second == n) return n;
+      return it->second = representative(it->second);
+    };
+    for(auto &t : tri)
+      for(int k = 0; k < 3; k++) {
+        int a = representative(t[k]), b = representative(t[(k + 1) % 3]);
+        if(a == b) continue;
+        const std::array<double, 3> &x = _nodes[a], &y = _nodes[b];
+        if(std::abs(x[0] - y[0]) + std::abs(x[1] - y[1]) +
+             std::abs(x[2] - y[2]) > close)
+          continue;
+        if(a > b) std::swap(a, b);
+        merged[b] = a;
+      }
+    // (the piece of a triangle is in the input it comes from if it points
+    // out of the input, the triangles of two pieces oriented both ways)
+    std::map<std::array<int, 3>, std::size_t> sorted;
+    std::size_t conflicts = 0;
+    for(std::size_t i = 0; i < tri.size(); i++) {
+      std::array<int, 3> t;
+      for(int k = 0; k < 3; k++) t[k] = representative(tri[i][k]);
+      if(t[0] == t[1] || t[1] == t[2] || t[2] == t[0]) continue;
+      std::array<int, 3> key = t;
+      std::sort(key.begin(), key.end());
+      auto it = sorted.find(key);
+      int side;
+      if(it == sorted.end()) {
+        side =
+          pieces[triPiece[i]].in.count(originInput[triOrigin[i]]) ? 0 : 1;
+        if(side) std::swap(t[1], t[2]);
+        it = sorted.insert({key, triangles.size()}).first;
+        triangles.push_back(t);
+        birth.push_back(triOrigin[i]);
+        sides.push_back({{-1, -1}});
+      }
+      else {
+        const std::array<int, 3> &u = triangles[it->second];
+        int k = 0;
+        while(u[k] != t[0]) k++;
+        side = u[(k + 1) % 3] == t[1] ? 0 : 1;
+      }
+      int &s = sides[it->second][side];
+      if(s >= 0 && s != (int)triPiece[i]) conflicts++;
+      s = (int)triPiece[i];
+    }
+    const std::size_t nt = triangles.size();
+    // (the triangles of one piece are those of the union of the inputs, the
+    // others those of two pieces)
+    std::set<std::array<int, 3> > outer;
+    for(std::size_t i = 0; i < all.tri.size() / 3; i++) {
+      std::array<int, 3> t;
+      for(int k = 0; k < 3; k++) {
+        const int v = all.tri[3 * i + k];
+        t[k] = representative(
+          nodeAt({{all.xyz[3 * v], all.xyz[3 * v + 1], all.xyz[3 * v + 2]}}));
+      }
+      std::sort(t.begin(), t.end());
+      outer.insert(t);
+    }
+    std::size_t single = 0;
+    for(std::size_t i = 0; i < nt; i++) {
+      if(sides[i][0] >= 0 && sides[i][1] >= 0) continue;
+      std::array<int, 3> t = triangles[i];
+      std::sort(t.begin(), t.end());
+      if(!outer.count(t)) single++;
+    }
+    if(single || conflicts) {
+      Msg::Error("Discrete CAD boolean fragments: the pieces do not match "
+                 "(%lu triangles of one piece inside the inputs, %lu "
+                 "triangles on the same side of two pieces)",
+                 single, conflicts);
+      return false;
+    }
   }
 
   // the surfaces given, one after the other, cut by the triangles so far

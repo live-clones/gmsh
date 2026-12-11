@@ -25,7 +25,9 @@
 // the triangles along each edge of a triangulation (the edges by their two
 // nodes, the smaller first), in the order of the edges and of the triangles,
 // as a std::map of them (iterated, found, indexed: no triangle for an edge
-// not there), in flat arrays: the edges grouped by their smaller node
+// not there), in flat arrays: the edges grouped by their smaller node (by its
+// rank among the nodes of the triangles, when they are much fewer than the
+// largest node: a part of a triangulation)
 class DiscreteCADEdgeTriangles {
 public:
   struct Triangles {
@@ -70,18 +72,33 @@ public:
   };
   explicit DiscreteCADEdgeTriangles(const std::vector<std::array<int, 3> > &t)
   {
+    int largest = 0;
     for(auto &u : t)
-      for(int v : u) _n = std::max(_n, v + 1);
+      for(int v : u) largest = std::max(largest, v + 1);
+    _n = largest;
+    if((std::size_t)largest > 3 * t.size() + 64) {
+      for(auto &u : t) _ids.insert(_ids.end(), u.begin(), u.end());
+      std::sort(_ids.begin(), _ids.end());
+      _ids.erase(std::unique(_ids.begin(), _ids.end()), _ids.end());
+      _n = (int)_ids.size();
+    }
     // (each triangle on its edges, by their smaller node, then sorted)
+    std::vector<std::array<int, 3> > r;
+    if(!_ids.empty()) {
+      r.resize(t.size());
+      for(std::size_t i = 0; i < t.size(); i++)
+        for(int k = 0; k < 3; k++) r[i][k] = _rank(t[i][k]);
+    }
+    const std::vector<std::array<int, 3> > &l = _ids.empty() ? t : r;
     std::vector<std::size_t> start(_n + 1, 0);
-    for(auto &u : t)
+    for(auto &u : l)
       for(int k = 0; k < 3; k++) start[std::min(u[k], u[(k + 1) % 3]) + 1]++;
     for(int i = 0; i < _n; i++) start[i + 1] += start[i];
     std::vector<std::pair<int, std::size_t> > half(3 * t.size());
     std::vector<std::size_t> fill(start.begin(), start.end() - 1);
     for(std::size_t i = 0; i < t.size(); i++)
       for(int k = 0; k < 3; k++) {
-        const int a = std::min(t[i][k], t[i][(k + 1) % 3]),
+        const int a = std::min(l[i][k], l[i][(k + 1) % 3]),
                   b = std::max(t[i][k], t[i][(k + 1) % 3]);
         half[fill[a]++] = {b, i};
       }
@@ -95,7 +112,7 @@ public:
       std::sort(s, e);
       _first[a] = _a.size();
       for(auto it = s; it != e;) {
-        _a.push_back(a);
+        _a.push_back(_ids.empty() ? a : _ids[a]);
         _b.push_back(it->first);
         _start.push_back(_tri.size());
         const int b = it->first;
@@ -129,6 +146,15 @@ private:
   int _n = 0;
   std::vector<std::size_t> _first, _start, _tri;
   std::vector<int> _a, _b;
+  // (the nodes of the triangles, when they are ranked: their rank, -1 for a
+  // node not there)
+  std::vector<int> _ids;
+  int _rank(int v) const
+  {
+    if(_ids.empty()) return v < 0 || v >= _n ? -1 : v;
+    auto it = std::lower_bound(_ids.begin(), _ids.end(), v);
+    return it != _ids.end() && *it == v ? (int)(it - _ids.begin()) : -1;
+  }
   Triangles _triangles(std::size_t i) const
   {
     Triangles r;
@@ -139,9 +165,9 @@ private:
   // (the index of an edge, the number of edges if it is not there)
   std::size_t _index(const std::pair<int, int> &edge) const
   {
-    const int a = std::min(edge.first, edge.second),
+    const int a = _rank(std::min(edge.first, edge.second)),
               b = std::max(edge.first, edge.second);
-    if(a < 0 || a >= _n) return _a.size();
+    if(a < 0) return _a.size();
     for(std::size_t i = _first[a]; i < _first[a + 1]; i++)
       if(_b[i] == b) return i;
     return _a.size();

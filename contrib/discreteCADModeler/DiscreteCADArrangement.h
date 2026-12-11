@@ -37,7 +37,8 @@ bool haveMeshArrangement();
 // both sides are left out, as the input triangles without area. If thickness
 // is positive, the cells thinner than it (twice their volume over their area)
 // are part of the cell they share most of their area with (their number in
-// merged). The coordinates of the points where triangles meet are rounded.
+// merged). The coordinates of the points where triangles meet are rounded,
+// the point of each input vertex in vertexOf (those at the same place one).
 // The inputs l with embedded[l] true (if given) have no self-intersections:
 // their triangles meet each other only at their common vertices and along
 // their common edges, and are not tested against each other (only against
@@ -51,7 +52,8 @@ bool meshArrangement(const std::vector<double> &xyz,
                      std::vector<int> &otri, std::vector<int> &birth,
                      std::vector<std::vector<int> > &sets,
                      std::vector<std::array<int, 2> > &sides,
-                     std::size_t &merged, std::string &error);
+                     std::vector<int> &vertexOf, std::size_t &merged,
+                     std::string &error);
 
 // The pairs of triangles of a soup meeting elsewhere than at the vertices and
 // along the edges they share, as the arrangement cuts them: crossing each
