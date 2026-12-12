@@ -277,6 +277,23 @@ def _imetric(m):
                          "or a 3x3 matrix")
     return m
 
+# an exception raised in a callback cannot cross the C code that called it:
+# print it and return `failed' (NaN), which Gmsh reports as an error (raised as
+# an exception by the API function that triggered the callback)
+def _callback(f, failed):
+    def wrapper(*args):
+        try:
+            return f(*args)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            return failed(*args)
+    return wrapper
+
+def _nan_metric(dim, tag, x, y, z, lc, metric, _):
+    for i in range(6):
+        metric[i] = float('nan')
+
 # Gmsh Python API begins here
 
 def initialize(argv=[], readConfigFiles=True, run=False, interruptible=True):
@@ -4976,7 +4993,7 @@ class model:
             global api_callback_type_
             api_callback_type_ = CFUNCTYPE(c_double, c_int, c_int, c_double, c_double, c_double, c_double, c_void_p)
             global api_callback_
-            api_callback_ = api_callback_type_(lambda dim, tag, x, y, z, lc, _ : callback(dim, tag, x, y, z, lc))
+            api_callback_ = api_callback_type_(_callback(lambda dim, tag, x, y, z, lc, _ : callback(dim, tag, x, y, z, lc), lambda *args : float('nan')))
             ierr = c_int()
             lib.gmshModelMeshSetSizeCallback(
                 api_callback_, None,
@@ -5031,7 +5048,7 @@ class model:
                 for i, v in enumerate(_imetric(m if r is None else r)):
                     metric[i] = v
             global api_metric_callback_
-            api_metric_callback_ = api_metric_callback_type_(api_metric_callback_wrapper_)
+            api_metric_callback_ = api_metric_callback_type_(_callback(api_metric_callback_wrapper_, _nan_metric))
             ierr = c_int()
             lib.gmshModelMeshSetMetricCallback(
                 api_metric_callback_, None,

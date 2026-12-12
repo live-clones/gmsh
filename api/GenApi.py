@@ -955,7 +955,8 @@ def imetricfun(name):
         "                for i, v in enumerate(_imetric(m if r is None else r)):\n" +
         "                    metric[i] = v\n" +
         "            global api_metric_" + name + "_\n" +
-        "            api_metric_" + name + "_ = api_metric_" + name + "_type_(api_metric_" + name + "_wrapper_)")
+        "            api_metric_" + name + "_ = api_metric_" + name + "_type_(" +
+        "_callback(api_metric_" + name + "_wrapper_, _nan_metric))")
     a.python_arg = "api_metric_" + name + "_, None"
     a.julia_pre = (
         "function api_" + name + "__(dim, tag, x, y, z, lc, metric, data)\n" +
@@ -1013,8 +1014,9 @@ def isizefun(name):
         "_type_ = " +
         "CFUNCTYPE(c_double, c_int, c_int, c_double, c_double, c_double, c_double, c_void_p)\n"
         + "            global api_" + name + "_\n" + "            api_" +
-        name + "_ = api_" + name + "_type_(lambda dim, tag, x, y, z, lc, _ : " +
-        name + "(dim, tag, x, y, z, lc))")
+        name + "_ = api_" + name + "_type_(_callback(" +
+        "lambda dim, tag, x, y, z, lc, _ : " + name + "(dim, tag, x, y, z, lc), " +
+        "lambda *args : float('nan')))")
     a.python_arg = "api_" + name + "_, None"
     a.julia_pre = (
         "api_" + name + "__(dim, tag, x, y, z, lc, data) = " + name +
@@ -1609,6 +1611,23 @@ def _imetric(m):
         raise ValueError("Invalid metric: expected a mesh size, 6 components "
                          "or a 3x3 matrix")
     return m
+
+# an exception raised in a callback cannot cross the C code that called it:
+# print it and return `failed' (NaN), which Gmsh reports as an error (raised as
+# an exception by the API function that triggered the callback)
+def _callback(f, failed):
+    def wrapper(*args):
+        try:
+            return f(*args)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            return failed(*args)
+    return wrapper
+
+def _nan_metric(dim, tag, x, y, z, lc, metric, _):
+    for i in range(6):
+        metric[i] = float('nan')
 
 # {2} Python API begins here
 """
