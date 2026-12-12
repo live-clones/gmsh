@@ -3841,7 +3841,8 @@ module gmsh
   end subroutine gmshModelMeshRefine
 
   !> Change the order of the elements in the mesh of the current model to
-  !! `order'.
+  !! `order'. High-order elements are optimized according to the
+  !! `Mesh.HighOrderOptimize' option.
   subroutine gmshModelMeshSetOrder(order, &
                                    ierr)
     interface

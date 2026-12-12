@@ -308,7 +308,7 @@ mesh.add('recombine', doc, None)
 doc = '''Refine the mesh of the current model by uniformly splitting the elements. This resets any high-order elements to order 1.'''
 mesh.add('refine', doc, None)
 
-doc = '''Change the order of the elements in the mesh of the current model to `order'.'''
+doc = '''Change the order of the elements in the mesh of the current model to `order'. High-order elements are optimized according to the `Mesh.HighOrderOptimize' option.'''
 mesh.add('setOrder', doc, None, iint('order'))
 
 doc = '''Get the last entities `dimTags' (as a vector of (dim, tag) pairs) where a meshing error occurred. Currently only populated by the new 3D meshing algorithms.'''

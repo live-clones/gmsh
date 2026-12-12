@@ -1139,12 +1139,10 @@ static void deleteVolumeMeshBefore(GModel *m, const char *what)
   }
 }
 
-// Create the elements of order `order' and optimize them as set by the options
-static void MeshHighOrder(GModel *m, int order)
+void MeshHighOrder(GModel *m, int order, bool linear, bool incomplete,
+                   bool onlyVisible)
 {
-  SetOrderN(m, order, CTX::instance()->mesh.secondOrderLinear,
-            CTX::instance()->mesh.secondOrderIncomplete,
-            CTX::instance()->mesh.meshOnlyVisible);
+  SetOrderN(m, order, linear, incomplete, onlyVisible);
 
   if(CTX::instance()->mesh.hoOptimize == 2 ||
      CTX::instance()->mesh.hoOptimize == 3)
@@ -1364,7 +1362,10 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter,
   // elements were deleted or replaced
   m->destroyMeshCaches();
 
-  if(order > 1) MeshHighOrder(m, order);
+  if(order > 1)
+    MeshHighOrder(m, order, CTX::instance()->mesh.secondOrderLinear,
+                  CTX::instance()->mesh.secondOrderIncomplete,
+                  CTX::instance()->mesh.meshOnlyVisible);
 
   double t2 = Cpu(), w2 = TimeOfDay();
   Msg::StatusBar(true, "Done optimizing mesh (Wall %gs, CPU %gs)", w2 - w1,
@@ -2089,7 +2090,10 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
     BarycentricRefineMesh(m);
 
   if(m->getMeshStatus() && CTX::instance()->mesh.order > 1) {
-    MeshHighOrder(m, CTX::instance()->mesh.order);
+    MeshHighOrder(m, CTX::instance()->mesh.order,
+                  CTX::instance()->mesh.secondOrderLinear,
+                  CTX::instance()->mesh.secondOrderIncomplete,
+                  CTX::instance()->mesh.meshOnlyVisible);
   }
 
   // make sure periodic meshes are actually periodic and store periodic node

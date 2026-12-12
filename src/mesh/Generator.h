@@ -17,6 +17,10 @@ bool GenerateMesh(GModel *m, int dimension, bool nested = false);
 void OptimizeMesh(GModel *m, const std::string &how = "", bool force = false,
                   int niter = 1, double quality = 0.0);
 void RecombineMesh(GModel *m);
+// create the elements of order `order' and optimize them as set by
+// Mesh.HighOrderOptimize
+void MeshHighOrder(GModel *m, int order, bool linear, bool incomplete,
+                   bool onlyVisible);
 void AdaptMesh(GModel *m);
 void FixPeriodicMesh(GModel *m);
 void GetStatistics(double stat[50], double quality[3][101] = 0,

@@ -2170,6 +2170,8 @@ end
     gmsh.model.mesh.setOrder(order)
 
 Change the order of the elements in the mesh of the current model to `order`.
+High-order elements are optimized according to the `Mesh.HighOrderOptimize`
+option.
 
 Types:
  - `order`: integer

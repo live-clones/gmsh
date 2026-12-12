@@ -4286,7 +4286,8 @@ meshes e.g. for sensitivity analyses. @value{SYNC}
 Recombine the current mesh into quadrangles. @value{SYNC}
 
 @item SetOrder @var{expression};
-Change the order of the elements in the current mesh.
+Change the order of the elements in the current mesh. High-order elements are
+optimized according to the @code{Mesh.HighOrderOptimize} option.
 
 @item PartitionMesh @var{expression};
 Partition the mesh into @var{expression}, using current partitioning options.

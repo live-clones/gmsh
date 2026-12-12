@@ -870,7 +870,8 @@ namespace gmsh { // Top-level functions
       // gmsh::model::mesh::setOrder
       //
       // Change the order of the elements in the mesh of the current model to
-      // `order'.
+      // `order'. High-order elements are optimized according to the
+      // `Mesh.HighOrderOptimize' option.
       GMSH_API void setOrder(const int order);
 
       // gmsh::model::mesh::getLastEntityError
