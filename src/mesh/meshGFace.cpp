@@ -2136,10 +2136,19 @@ static bool restoreMergedBoundaryNodes(
   return true;
 }
 
+// (boundaryFailed, if given, set when the surface failed before its interior
+// was meshed, on its 1D mesh as it was given: not a closed loop, or edges
+// that could not be recovered. Nothing before that depends on the 2D
+// algorithm: MeshAdapt would start from the same 1D mesh and fail the same
+// way. Not after the curves were split: MeshAdapt splits them again)
 static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
                                   bool repairSelfIntersecting1dMesh,
-                                  bool debug = true)
+                                  bool debug = true,
+                                  bool *boundaryFailed = nullptr)
 {
+  const auto onBoundary = [&]() {
+    if(boundaryFailed) *boundaryFailed = true;
+  };
   if(CTX::instance()->debugSurface > 0 &&
      gf->tag() != CTX::instance()->debugSurface) {
     gf->meshStatistics.status = GFace::DONE;
@@ -2200,6 +2209,7 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
       if(!ok) {
         gf->meshStatistics.status = GFace::FAILED;
         Msg::Error("The 1D mesh seems not to be forming a closed loop");
+        onBoundary();
         delete m;
         return false;
       }
@@ -2311,6 +2321,7 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
       Msg::Error("Impossible to recover the edge %d %d", edgesEmbedded[2 * i],
                  edgesEmbedded[2 * i + 1]);
       gf->meshStatistics.status = GFace::FAILED;
+      onBoundary();
       delete m;
       return false;
     }
@@ -2363,6 +2374,7 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
                  gf->tag(), edgesNotRecovered.size(), sstream.str().c_str(),
                  noSubdivisionHint());
       gf->meshStatistics.status = GFace::FAILED;
+      onBoundary();
       delete m;
       return false;
     }
@@ -2384,6 +2396,7 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
                  "initial mesh",
                  gf->tag());
       gf->meshStatistics.status = GFace::FAILED;
+      onBoundary();
       delete m;
       return false;
     }
@@ -2441,6 +2454,7 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
                "plane", gf->tag());
     delete m;
     gf->meshStatistics.status = GFace::FAILED;
+    onBoundary();
     return false;
   }
 
@@ -2735,7 +2749,9 @@ void meshGFace::operator()(GFace *gf, bool print)
   const bool repair = repairSelfIntersecting1dMesh &&
                       CTX::instance()->mesh.repairSelfIntersecting1dMesh;
 
-  bool failed = false;
+  // (failed: the surface is meshed again with MeshAdapt below, unless its 1D
+  // mesh failed)
+  bool failed = false, boundaryFailed = false;
   if(gf->getMeshingAlgo() == ALGO_2D_FRONTAL_SCAFFOLD) {
     // no parametrization: the triangulation of a discrete surface is the
     // geometry, and the initial mesh (DiscreteCADScaffold.cpp in the discrete
@@ -2765,9 +2781,10 @@ void meshGFace::operator()(GFace *gf, bool print)
   else if(periodic) {
     // the generators turn debug output on themselves, from
     // CTX::instance()->debugSurface
-    if(!meshGeneratorPeriodic(gf, 0, repair, false)) {
-      // (an error only if MeshAdapt does not take over below)
-      if(!switchesToMeshAdapt(gf))
+    if(!meshGeneratorPeriodic(gf, 0, repair, false, &boundaryFailed)) {
+      // (an error only if MeshAdapt does not take over below; it does not
+      // when the 1D mesh failed: it would mesh from the same one)
+      if(boundaryFailed || !switchesToMeshAdapt(gf))
         Msg::Error("Impossible to mesh periodic surface %d", gf->tag());
       gf->meshStatistics.status = GFace::FAILED;
       failed = true;
@@ -2820,7 +2837,8 @@ void meshGFace::operator()(GFace *gf, bool print)
   // test validity for non-Gmsh models (currently we cannot reliably evaluate
   // the normal on the boundary of surfaces with the Gmsh kernel)
 
-  if(switchesToMeshAdapt(gf) && (failed || !isMeshValid(gf))) {
+  if(switchesToMeshAdapt(gf) && !boundaryFailed &&
+     (failed || !isMeshValid(gf))) {
     Msg::Debug(
       "Delaunay-based mesher failed on surface %d -> moving to MeshAdapt",
       gf->tag());
