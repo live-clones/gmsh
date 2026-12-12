@@ -1789,7 +1789,9 @@ if(ENABLE_BUILD_LIB)
   add_library(lib STATIC ${GMSH_SRC})
   set_target_properties(lib PROPERTIES OUTPUT_NAME gmsh)
   if(MSVC)
-    set_target_properties(lib PROPERTIES DEBUG_POSTFIX d)
+    # the three targets are called gmsh: give their debug files different names
+    set_target_properties(lib PROPERTIES DEBUG_POSTFIX d
+      COMPILE_PDB_NAME gmsh_lib COMPILE_PDB_NAME_DEBUG gmsh_libd)
     if(ENABLE_MSVC_STATIC_RUNTIME)
       set_target_properties(lib PROPERTIES LINK_FLAGS_RELEASE "/nodefaultlib:LIBCMT")
     endif()
@@ -1805,6 +1807,11 @@ if(ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
   if(WIN32)
     set_target_properties(shared PROPERTIES PREFIX "" IMPORT_PREFIX ""
       IMPORT_SUFFIX ".dll.lib" COMPILE_FLAGS "-DGMSH_DLL -DGMSH_DLL_EXPORT")
+    if(MSVC)
+      # not gmsh.pdb and gmsh.ilk, which are those of the executable
+      set_target_properties(shared PROPERTIES PDB_NAME gmsh_dll
+        COMPILE_PDB_NAME gmsh_dll_compile LINK_FLAGS "/ILK:gmsh_dll.ilk")
+    endif()
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     if(NOT ENABLE_PRIVATE_API)
       # hide all symbols by default (if not exporting the private API); symbols to
