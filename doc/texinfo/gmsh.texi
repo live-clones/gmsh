@@ -2182,8 +2182,8 @@ evaluated during the parsing of the script file:
   @var{real} |
   @var{string} |
   @var{string} ~ @{ @var{expression} @} |
-  @var{string} [ @var{expression} ] |
-  # @var{string} [ ] |
+  @var{string} ( @var{expression} ) |
+  # @var{string} ( ) |
   ( @var{expression} ) |
   @var{operator-unary-left} @var{expression} |
   @var{expression} @var{operator-unary-right} |
@@ -2224,8 +2224,8 @@ x_2 = 2;
 x_3 = 3;
 @end example
 
-The brackets @code{[]} extract one item from a list
-(parentheses can also be used instead of brackets). The @code{#} returns
+The parentheses @code{()} extract one item from a list
+(brackets can also be used instead of parentheses). The @code{#} returns
 the size of a list. The operators @var{operator-unary-left},
 @var{operator-unary-right}, @var{operator-binary},
 @var{operator-ternary-left} and @var{operator-ternary-right} are defined
@@ -2272,7 +2272,7 @@ with
   @var{expression} |
   @var{expression} : @var{expression} |
   @var{expression} : @var{expression} : @var{expression} |
-  @var{string} [ ] |  @var{string} ( ) |
+  @var{string} ( ) |  @var{string} [ ] |
   List [ @var{string} ] |
   List [ @var{expression-list-item} ] |
   List [ @{ @var{expression-list} @} ] |
@@ -2281,7 +2281,7 @@ with
   ListFromFile [ @var{expression-char} ] |
   LinSpace[ @var{expression}, @var{expression}, @var{expression} ] |
   LogSpace[ @var{expression}, @var{expression}, @var{expression} ] |
-  @var{string} [ @{ @var{expression-list} @} ] |
+  @var{string} ( @{ @var{expression-list} @} ) |
   Point @{ @var{expression} @} |
   @var{transform} |
   @var{extrude} |
@@ -2310,7 +2310,7 @@ also creates a list containing the range of numbers comprised
 between two @w{@var{expression}s}, but with a positive or negative
 increment equal to the third @var{expression}. The fourth,
 fifth and sixth cases reference an expression list
-(parentheses can also be used instead of brackets).  @code{Unique} sorts
+(brackets can also be used instead of parentheses).  @code{Unique} sorts
 the entries in the list and removes all duplicates.  @code{Abs} takes
 the absolute value of all entries in the list. @code{ListFromFile} reads
 a list of numbers from a file. @code{LinSpace} and @code{LogSpace}
@@ -2377,7 +2377,7 @@ String expressions are defined as:
 @example
 @var{string-expression}:
   "@var{string}" |
-  @var{string} | @var{string}[ @var{expression} ] |
+  @var{string} | @var{string}( @var{expression} ) |
   Today | OnelabAction | GmshExecutableName |
   CurrentDirectory | CurrentDir | CurrentFileName |
   StrPrefix ( @var{string-expression} ) |
@@ -2894,19 +2894,19 @@ compatibility purposes, the behavior of @code{newl}, @code{news},
 Create a new expression list identifier @code{@var{string}} with an
 empty list.
 
-@item @var{string}[] = @{ @var{expression-list} @};
+@item @var{string}() = @{ @var{expression-list} @};
 Create a new expression list identifier @code{@var{string}} with the
 list @var{expression-list}, or assign @var{expression-list} to an
-existing expression list identifier. Parentheses are also allowed
-instead of square brackets; although not recommended, brackets and
-parentheses can also be completely omitted.
+existing expression list identifier. Square brackets are also allowed
+instead of parentheses; although not recommended, parentheses and
+brackets can also be completely omitted.
 
-@item @var{string} [ @{ @var{expression-list} @} ] = @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) = @{ @var{expression-list} @};
 Assign each item in the right hand side @var{expression-list} to the
 elements (indexed by the left hand side @var{expression-list}) of an
 existing expression list identifier. The two @w{@var{expression-list}s}
-must contain the same number of items. Parentheses can also be used
-instead of brackets.
+must contain the same number of items. Brackets can also be used
+instead of parentheses.
 
 @item @var{string} += @var{expression};
 Add @var{expression} to an existing expression identifier.
@@ -2928,38 +2928,38 @@ new expression list with @var{expression-list}.
 Remove the items in @var{expression-list} from the existing expression
 list.
 
-@item @var{string} [ @{ @var{expression-list} @} ] += @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) += @{ @var{expression-list} @};
 Add and assign, item by item, the right hand side @var{expression-list}
-to an existing expression list identifier. Parentheses can also be used
-instead of brackets.
+to an existing expression list identifier. Brackets can also be used
+instead of parentheses.
 
-@item @var{string} [ @{ @var{expression-list} @} ] -= @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) -= @{ @var{expression-list} @};
 Subtract and assign, item by item, the right hand side
 @var{expression-list} to an existing expression list identifier.
-Parentheses can also be used instead of brackets.
+Brackets can also be used instead of parentheses.
 
-@item @var{string} [ @{ @var{expression-list} @} ] *= @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) *= @{ @var{expression-list} @};
 Multiply and assign, item by item, the right hand side
 @var{expression-list} to an existing expression list
-identifier. Parentheses can also be used instead of brackets.
+identifier. Brackets can also be used instead of parentheses.
 
-@item @var{string} [ @{ @var{expression-list} @} ] /= @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) /= @{ @var{expression-list} @};
 Divide and assign, item by item, the right hand side
 @var{expression-list} to an existing expression list
-identifier. Parentheses can also be used instead of brackets.
+identifier. Brackets can also be used instead of parentheses.
 
 @item @var{string} = @var{string-expression};
 Create a new string expression identifier @code{@var{string}} with a
 given @var{string-expression}.
 
-@item @var{string}[] = Str( @var{string-expression-list} ) ;
+@item @var{string}() = Str( @var{string-expression-list} ) ;
 Create a new string expression list identifier @code{@var{string}}
-with a given @var{string-expression-list}. Parentheses can also be used
-instead of brackets.
+with a given @var{string-expression-list}. Brackets can also be used
+instead of parentheses.
 
-@item @var{string}[] += Str( @var{string-expression-list} ) ;
-Append a string expression list to an existing list. Parentheses can
-also be used instead of brackets.
+@item @var{string}() += Str( @var{string-expression-list} ) ;
+Append a string expression list to an existing list. Brackets can
+also be used instead of parentheses.
 
 @item DefineConstant[ @var{string} = @var{expression}|@var{string-expression} <, ...>];
 Create a new expression identifier @var{string}, with value
@@ -3658,15 +3658,31 @@ extruded entity at indices 2, 3, etc.  For example:
   Point(1) = @{0,0,0@};
   Point(2) = @{1,0,0@};
   Line(1) = @{1, 2@};
-  out[] = Extrude@{0,1,0@}@{ Curve@{1@}; @};
-  Printf("top curve = %g", out[0]);
-  Printf("surface = %g", out[1]);
-  Printf("side curves = %g and %g", out[2], out[3]);
+  out() = Extrude@{0,1,0@}@{ Curve@{1@}; @};
+  Printf("top curve = %g", out(0));
+  Printf("surface = %g", out(1));
+  Printf("side curves = %g and %g", out(2), out(3));
 @end example
 
-This behavior can be changed with the
-@code{Geometry.ExtrudeReturnLateralEntities} option (@pxref{Geometry
-options}).
+When several entities are extruded, the list contains, for each entity in
+turn, its top, its extrusion and its sides. The sides follow the boundary of
+the extruded entity: for a surface, the curves of its exterior curve loop, in
+their order in the loop, then those of its holes; for a curve, its two end
+points. The order of the sides of a curve,
+and the direction in which the loops of the holes are traversed, can differ
+between the built-in and the OpenCASCADE kernels: to find a particular side,
+rather than counting on its position, look for the side touching a given
+curve (e.g. with @code{Boundary}) or select it by its bounding box. A side
+shared by two extruded entities appears in the lists of both.
+
+The sides are left out of the list if the
+@code{Geometry.ExtrudeReturnLateralEntities} option is set to 0
+(@pxref{Geometry options}). With the built-in kernel and
+@code{Geometry.AutoCoherence} set (the default), the entities created by the
+extrusion that coincide with existing entities are replaced by these: the list
+then holds the tags of the existing entities (e.g. the top of an extruded
+surface is the surface that was already there), which can thus appear in the
+list although the extrusion did not create them.
 
 @c .........................................................................
 @c Boolean operations
@@ -4037,9 +4053,9 @@ specified explicitly anymore in @code{Layers} commands. Instead, as with
 all other geometry commands, you must use the automatically created
 entity identifier created by the extrusion command. For example, the
 following extrusion command will return the tag of the new ``top''
-surface in @code{num[0]} and the tag of the new volume in @code{num[1]}:
+surface in @code{num(0)} and the tag of the new volume in @code{num(1)}:
 @example
-num[] = Extrude @{0,0,1@} @{ Surface@{1@}; Layers@{10@}; @};
+num() = Extrude @{0,0,1@} @{ Surface@{1@}; Layers@{10@}; @};
 @end example
 
 Unstructured meshes are generated after the structured ones, and conform to
