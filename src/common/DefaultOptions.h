@@ -1431,7 +1431,8 @@ StringXNumber MeshOptions_Number[] = {
     "Kernel used for 2D Delaunay point insertion (0: original object-based "
     "kernel; 1: flat-array kernel, which produces the same meshes; 2: "
     "flat-array kernel with faster floating-point shortcuts on planar faces "
-    "and isotropic metrics, which give equivalent but not identical meshes)" },
+    "and isotropic metrics, and in the quality test of the smoothing, which "
+    "give equivalent but not identical meshes)" },
   { F|O, "FlatRefine3D" , opt_mesh_flat_refine_3d , 1. ,
     "Use the flat-array kernel for 3D Delaunay point insertion (set to 0 to "
     "use the original object-based kernel, which produces the same meshes)" },
