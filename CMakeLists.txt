@@ -2233,7 +2233,7 @@ if(MAKEINFO AND TEXI2PDF)
                     ${CMAKE_CURRENT_BINARY_DIR}/gmsh-${GMSH_VERSION}-doc.tgz
                     CREDITS.txt LICENSE.txt CHANGELOG.txt doc/gmsh.1 doc/gmsh.css
                     doc/texinfo/gmsh.html doc/texinfo/images doc/texinfo/gmsh.info
-                    doc/texinfo/gmsh.pdf doc/texinfo/gmsh.txt
+                    doc/texinfo/gmsh.pdf doc/texinfo/gmsh.txt doc/slides
                     COMMAND ${CMAKE_COMMAND} -E remove ${TEX_OBJ}
                     DEPENDS info txt html pdf
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})

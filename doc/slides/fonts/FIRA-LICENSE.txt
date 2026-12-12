@@ -1,0 +1,5 @@
+Fira Sans and Fira Mono (fonts/Fira*.otf)
+Copyright (c) 2012-2018, The Mozilla Foundation and Telefonica S.A.
+
+These fonts are licensed under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org
