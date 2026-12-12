@@ -1137,12 +1137,17 @@ bool midsurfacerWindow::_skin()
   status[Skin]->copy_label("Meshing...");
   win->redraw();
   FlGui::check();
-  // these sizes and this order for this mesh only
+  // these sizes and this order for this mesh only, and no repair of the 1D
+  // meshes that cross themselves (the curves split and the surfaces meshed
+  // again one by one, the neighbors too: minutes on a part with many small
+  // faces). The MAT takes the nodes of the boundaries of the surfaces left
+  // without triangles
   contextMeshOptions &m = CTX::instance()->mesh;
   const double lcMin = m.lcMin, lcMax = m.lcMax;
-  const int order = m.order;
+  const int order = m.order, repair = m.repairSelfIntersecting1dMesh;
   m.lcMin = m.lcMax = size;
   m.order = 1;
+  m.repairSelfIntersecting1dMesh = 0;
   bool ok = true;
   try {
     model->deleteMesh();
@@ -1158,14 +1163,26 @@ bool midsurfacerWindow::_skin()
   m.lcMin = lcMin;
   m.lcMax = lcMax;
   m.order = order;
+  m.repairSelfIntersecting1dMesh = repair;
   CTX::instance()->meshChanged();
   if(!FlGui::available()) return false; // closed while meshing
   std::size_t faces, meshed, triangles;
   countSkin(model, faces, meshed, triangles);
-  if(!ok || meshed < faces) {
+  if(!ok || !meshed) {
     _say(Skin,
          text("Failed: %zu of %zu surfaces meshed", meshed, faces).c_str());
     return false;
+  }
+  // the surfaces that the mesher left without triangles (generally small
+  // ones, whose 1D mesh failed) do not stop the MAT: the nodes of their
+  // boundaries are sites all the same
+  if(meshed < faces) {
+    Msg::Warning("Midsurfacer: %zu of %zu surfaces left without triangles, the "
+                 "nodes of their boundaries taken by the MAT",
+                 faces - meshed, faces);
+    _say(Skin, text("%zu triangles of size %g, %zu surfaces without",
+                    triangles, size, faces - meshed));
+    return true;
   }
   _say(Skin, text("%zu triangles of size %g", triangles, size));
   return true;
@@ -1228,14 +1245,16 @@ void midsurfacerWindow::run(int target)
   };
   std::string error;
 
-  // 1. the skin: meshed if asked for, or if a surface has no triangle
+  // 1. the skin: meshed if asked for, or if no surface has triangles (those
+  // that the mesher left without, whose 1D mesh failed, would fail again: the
+  // MAT takes the nodes of their boundaries)
   std::size_t faces, meshed, triangles;
   countSkin(model, faces, meshed, triangles);
-  // Reuse a complete exterior skin. An assembly in contact still needs the
+  // Reuse a meshed exterior skin. An assembly in contact still needs the
   // original exterior-skin preparation, even if its unfragmented interfaces
   // are represented by distinct CAD faces. Once prepared, it is reused too.
   bool prepareAssembly = false;
-  if(target != Skin && faces && meshed == faces) {
+  if(target != Skin && faces && meshed) {
     std::string preparation, preparationError;
     try {
       preparation = assemblySkinPreparation(model);
@@ -1269,7 +1288,7 @@ void midsurfacerWindow::run(int target)
                 preparation.c_str());
     }
   }
-  if(target == Skin || meshed < faces || !faces || prepareAssembly) {
+  if(target == Skin || !meshed || prepareAssembly) {
     _forget(Raw);
     viewsChanged = true;
     if(!_skin()) {
