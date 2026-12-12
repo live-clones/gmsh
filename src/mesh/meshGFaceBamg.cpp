@@ -79,7 +79,7 @@ void meshGFaceBamg(GFace *gf)
     }
   }
 
-  std::set<MVertex *> bcVertex;
+  std::set<MVertex *, MVertexPtrLessThan> bcVertex;
   for(auto it = edges.begin(); it != edges.end(); it++) {
     for(std::size_t i = 0; i < (*it)->lines.size(); i++) {
       bcVertex.insert((*it)->lines[i]->getVertex(0));
@@ -88,7 +88,8 @@ void meshGFaceBamg(GFace *gf)
   }
 
   // fill mesh data fo bamg (bamgVertices, bamgTriangles, bamgBoundary)
-  std::set<MVertex *> all;
+  // (ordered by node number: the order of the nodes changes the mesh)
+  std::set<MVertex *, MVertexPtrLessThan> all;
   std::map<int, MVertex *> recover;
   for(std::size_t i = 0; i < gf->triangles.size(); i++) {
     for(std::size_t j = 0; j < 3; j++)
