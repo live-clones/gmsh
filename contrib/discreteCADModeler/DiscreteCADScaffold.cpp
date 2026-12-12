@@ -287,8 +287,9 @@ private:
        _shrunk = 0, _refined = 0, _forced = 0;
   // the scaffold nodes of the boundary that could not be removed: kept in the
   // mesh, or left out with the pocket of two triangles they were in (see
-  // keepBoundaryScaffold)
-  long _keptOnBoundary = 0, _pockets = 0;
+  // keepBoundaryScaffold); the edges of the boundary of M between two copies
+  // of one node of the 1D mesh (see removeBoundaryScaffold)
+  long _keptOnBoundary = 0, _pockets = 0, _zipped = 0;
   // quadrangles: the L-infinity norm along the cross field, the radius below
   // which a triangle is accepted, the points along the segments of the 1D
   // mesh and their directions
@@ -1851,6 +1852,14 @@ bool Scaffold::removeBoundaryScaffold()
     for(int k = 0; k < 3; k++) {
       if(_t[t].nb[k] >= 0) continue;
       const Node &a = _v[_t[t].v[k]], &b = _v[_t[t].v[(k + 1) % 3]];
+      // (the two copies of a node of the 1D mesh joined, where two curves of
+      // one segment on the same two nodes are cut around a pocket of F
+      // between them: zipped, the triangles on the two copies left out, see
+      // transfer; a mid-surface left without a mesh so, 12 December 2026)
+      if(a.mv && a.mv == b.mv) {
+        _zipped++;
+        continue;
+      }
       if(a.mv && b.mv) seen.insert(std::minmax(id[a.mv], id[b.mv]));
       if((_keptOnBoundary || _pockets) &&
          (!a.mv || !b.mv ||
@@ -1874,7 +1883,7 @@ bool Scaffold::removeBoundaryScaffold()
       found++;
     }
   }
-  if(found != expected && !_keptOnBoundary && !_pockets &&
+  if(found != expected && !_keptOnBoundary && !_pockets && !_zipped &&
      !(_pinched && found > expected && seen.size() == segments.size())) {
     Msg::Error("Surface %d: %lu segments of its curves (seams and embedded "
                "twice), %lu on the boundary of its triangulation",
@@ -1885,6 +1894,11 @@ bool Scaffold::removeBoundaryScaffold()
     Msg::Warning("Surface %d: %lu edges of the boundary of its mesh no "
                  "segment of its curves (%lu of the %lu segments on it)",
                  _gf->tag(), astray, found, expected);
+  if(_zipped)
+    Msg::Warning("Surface %d: %ld edges of the boundary of its mesh between "
+                 "two copies of a node of its 1D mesh, zipped (%lu of the %lu "
+                 "segments of its curves on it)",
+                 _gf->tag(), _zipped, found, expected);
   return true;
 }
 
@@ -2836,12 +2850,24 @@ void Scaffold::transfer()
                    _gf->tag(), copies + pillows, pillows);
     }
   }
+  // (a triangle on two copies of one mesh node, along a seam, is left out:
+  // its neighbors are then joined, see removeBoundaryScaffold)
+  long onCopies = 0;
   for(std::size_t i = 0; i < _t.size(); i++) {
     const Tri &t = _t[i];
-    if(t.alive && !twice[i])
-      _gf->triangles.push_back(
-        new MTriangle(_v[t.v[0]].mv, _v[t.v[1]].mv, _v[t.v[2]].mv));
+    if(!t.alive || twice[i]) continue;
+    MVertex *a = _v[t.v[0]].mv, *b = _v[t.v[1]].mv, *c = _v[t.v[2]].mv;
+    if(a == b || b == c || c == a) {
+      twice[i] = 1;
+      onCopies++;
+      continue;
+    }
+    _gf->triangles.push_back(new MTriangle(a, b, c));
   }
+  if(onCopies)
+    Msg::Warning("Surface %d: %ld triangles of its mesh left out, on two "
+                 "copies of one of its nodes",
+                 _gf->tag(), onCopies);
   if(scaffold)
     Msg::Warning("Surface %d: %ld nodes of its triangulation left in its mesh",
                  _gf->tag(), scaffold);
