@@ -7,6 +7,7 @@
 #include <sstream>
 #include <map>
 #include <string.h>
+#include <ctype.h>
 #include <stdarg.h>
 #include <time.h>
 #include "GmshConfig.h"
@@ -6710,6 +6711,45 @@ void incrementVariable(const std::string &name, int index, double value)
   }
 }
 
+// format one number with `spec', a format starting with a conversion
+// specification and possibly followed by text: only the floating-point and
+// integer conversions are accepted (an integer conversion gets the number
+// truncated), other specifications (strings, pointers, widths given as
+// arguments...) would read memory that is not there
+static void printDouble(const std::string &spec, double d, std::string &buffer)
+{
+  if(spec.size() > 1 && spec[1] == '%') { // literal %
+    buffer += spec.substr(1);
+    return;
+  }
+  std::size_t c = 1;
+  while(c < spec.size() && strchr("-+ #0'", spec[c])) c++;
+  while(c < spec.size() && (isdigit(spec[c]) || spec[c] == '.')) c++;
+  std::size_t m = c; // length modifiers, dropped
+  while(c < spec.size() && strchr("hlLqjzt", spec[c])) c++;
+  char conv = (c < spec.size()) ? spec[c] : '\0';
+  std::string fmt = spec.substr(0, m);
+  bool isInt = conv && strchr("diouxXc", conv);
+  if(isInt) fmt += (conv == 'c') ? "" : "ll";
+  else if(!conv || !strchr("eEfFgGaA", conv)) {
+    yymsg(0, "Unsupported format '%s' for a number", spec.c_str());
+    buffer += spec;
+    return;
+  }
+  fmt += spec.substr(c);
+  int n = isInt ? ((conv == 'c') ? snprintf(nullptr, 0, fmt.c_str(), (int)d) :
+                   snprintf(nullptr, 0, fmt.c_str(), (long long)d)) :
+                  snprintf(nullptr, 0, fmt.c_str(), d);
+  if(n < 0) return;
+  std::vector<char> tmp(n + 1);
+  if(isInt && conv == 'c') snprintf(tmp.data(), tmp.size(), fmt.c_str(), (int)d);
+  else if(isInt)
+    snprintf(tmp.data(), tmp.size(), fmt.c_str(), (long long)d);
+  else
+    snprintf(tmp.data(), tmp.size(), fmt.c_str(), d);
+  buffer += tmp.data();
+}
+
 int printListOfDouble(const char *format, List_T *list, std::string &buffer)
 {
   buffer = format;
@@ -6732,7 +6772,6 @@ int printListOfDouble(const char *format, List_T *list, std::string &buffer)
     return 0;
   }
 
-  char tmp1[256], tmp2[256];
   int j = 0, k = 0;
 
   while(j < (int)strlen(format) && format[j] != '%') j++;
@@ -6747,12 +6786,9 @@ int printListOfDouble(const char *format, List_T *list, std::string &buffer)
 	j++;
       }
       while(j < (int)strlen(format) && format[j] != '%') j++;
-      if(k != j){
-	strncpy(tmp1, &(format[k]), j-k);
-	tmp1[j-k] = '\0';
-	sprintf(tmp2, tmp1, *(double*)List_Pointer(list, i));
-	buffer += tmp2;
-      }
+      if(k != j)
+        printDouble(std::string(&format[k], j - k),
+                    *(double*)List_Pointer(list, i), buffer);
     }
     else
       return List_Nbr(list) - i;
