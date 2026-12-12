@@ -17,6 +17,7 @@
 #include "Field.h"
 #include "discreteFace.h"
 #include "meshGFaceDirections.h"
+#include "Context.h"
 
 static bool improved_translate(GFace *gf, MVertex *vertex, SVector3 &v1,
                                SVector3 &v2)
@@ -58,9 +59,10 @@ bool crossFieldDirection(GFace *gf, Field *crossField, MVertex *vertex,
 {
   reparamMeshVertexOnFace(vertex, gf, uv);
   (*crossField)(vertex->x(), vertex->y(), vertex->z(), t1, gf);
-  // (times the factor of the surface: 2 when it is meshed at twice the size
-  // before being subdivided into quadrangles)
-  size = t1.norm() * gf->getMeshSizeFactor();
+  // (times the factor of the surface, 2 when it is meshed at twice the size
+  // before being subdivided into quadrangles, and the global factor, as in
+  // BGM_MeshSize)
+  size = t1.norm() * gf->getMeshSizeFactor() * CTX::instance()->mesh.lcFactor;
   if(!(size > 0.) || !std::isfinite(size) || size > 1.e10) return false;
   if(gf->geomType() == GEntity::DiscreteSurface) {
     // the normal of the triangle the node lies on, not of the chart, which
