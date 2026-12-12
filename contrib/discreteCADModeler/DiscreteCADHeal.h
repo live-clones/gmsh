@@ -18,7 +18,9 @@
 
 #include <array>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The healing of a soup of triangles (a STL file of separate parts, with
@@ -51,10 +53,18 @@ void removeBadTriangles(std::vector<std::array<int, 3> > &triangles,
 // triangle: the triangles of each component, whether it is closed (no edge of
 // one triangle or of more than two), and whether each triangle is turned
 // over. False if a component is not orientable (a triangle reached both
-// ways).
-bool orientAsNeighbors(std::vector<std::array<int, 3> > &triangles,
-                       std::vector<std::vector<std::size_t> > &components,
-                       std::vector<char> &closed, std::vector<char> &turned);
+// ways). With the positions x of the nodes, the edges are crossed the
+// smoothest first (the normals of their two triangles once oriented alike the
+// nearest), those of last (if given) after all the others: a component that
+// is not orientable then has its triangles against their neighbors along
+// these edges and its sharpest folds, not on lines across smooth areas; one
+// that is orientable is oriented the same.
+bool orientAsNeighbors(
+  std::vector<std::array<int, 3> > &triangles,
+  std::vector<std::vector<std::size_t> > &components, std::vector<char> &closed,
+  std::vector<char> &turned,
+  const std::vector<std::array<double, 3> > *x = nullptr,
+  const std::set<std::pair<int, int> > *last = nullptr);
 
 // The triangles oriented: as their neighbors (see orientAsNeighbors), each
 // component so made then outwards: a closed one so that its

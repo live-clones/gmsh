@@ -285,6 +285,10 @@ private:
   // what was done
   long _inserted = 0, _hidden = 0, _removed = 0, _flips = 0, _failed = 0,
        _shrunk = 0, _refined = 0, _forced = 0;
+  // the scaffold nodes of the boundary that could not be removed: kept in the
+  // mesh, or left out with the pocket of two triangles they were in (see
+  // keepBoundaryScaffold)
+  long _keptOnBoundary = 0, _pockets = 0;
   // quadrangles: the L-infinity norm along the cross field, the radius below
   // which a triangle is accepted, the points along the segments of the 1D
   // mesh and their directions
@@ -363,6 +367,7 @@ private:
   int flipEdge(int i, int k);
   bool removeNode(int s, bool force = false);
   bool removeBoundaryScaffold();
+  void keepBoundaryScaffold();
   long flip();
   bool optimalPoint(int t, int k, P3 &p, Location &at);
   bool insertPoint(const P3 &p, const Location &at, int t, int layer);
@@ -554,8 +559,9 @@ bool Scaffold::collectBoundary()
   // around them, as a junction with another surface going from its boundary
   // to a free end inside it, or a junction of the surface with itself: cut as
   // the seams and the embedded curves, each side then meshed up to them; each
-  // segment of their polyline an edge of F with two triangles neighbors
-  // across it, perhaps with others, paired by buildBackground or not)
+  // segment of their polyline an edge of F with two triangles or more,
+  // paired by buildBackground or not: two the same way, its sides oriented
+  // apart along the curve, are apart already, see cutSeams)
   std::map<GEdge *, int> times;
   for(GEdge *ge : _gf->edges()) times[ge]++;
   const long long N = (long long)_x.size();
@@ -575,8 +581,7 @@ bool Scaffold::collectBoundary()
       if(a < 0 || b < 0 || a == b) return false;
       const auto e = std::minmax(a, b);
       auto s = sides.find(e.first * N + e.second);
-      if(s == sides.end() || s->second.first - s->second.second < 2)
-        return false;
+      if(s == sides.end() || s->second.first < 2) return false;
     }
     return true;
   };
@@ -716,10 +721,29 @@ bool Scaffold::cutSeams()
       }
     }
   if(inside.size() != cut.size()) {
-    Msg::Error("Surface %d: %lu edges of its seams, %lu inside its "
-               "triangulation",
-               _gf->tag(), cut.size(), inside.size());
-    return false;
+    // (the edges of the seams whose triangles, two or more, are already
+    // apart, none the neighbor of another across it: F folded or pinched
+    // along an embedded curve, see buildBackground, cut already; the foot of
+    // walls on the largest surface of a mid-surface, 12 December 2026)
+    std::map<std::pair<int, int>, int> apart;
+    for(const auto &e : cut)
+      if(!inside.count(e)) apart[e] = 0;
+    for(std::size_t t = 0; t < _ft.size(); t++)
+      for(int k = 0; k < 3; k++) {
+        auto it = apart.find(std::minmax(_ft[t][k], _ft[t][(k + 1) % 3]));
+        if(it != apart.end()) it->second++;
+      }
+    std::size_t already = 0;
+    for(const auto &a : apart) already += a.second >= 2;
+    if(inside.size() + already != cut.size()) {
+      Msg::Error("Surface %d: %lu edges of its seams, %lu inside its "
+                 "triangulation (%lu more with their triangles apart)",
+                 _gf->tag(), cut.size(), inside.size(), already);
+      return false;
+    }
+    Msg::Warning("Surface %d: %lu edges of its seams with their triangles "
+                 "already apart (its triangulation folded or pinched there)",
+                 _gf->tag(), already);
   }
   // each node, one per fan of its triangles between boundary edges
   std::vector<std::vector<std::pair<int, int> > > corners(_x.size());
@@ -1799,20 +1823,28 @@ bool Scaffold::removeBoundaryScaffold()
       _forced += done;
     }
     if(!done || pass > (int)_v.size()) {
-      Msg::Error("Surface %d: %ld nodes of its triangulation left on its "
-                 "boundary",
-                 _gf->tag(), left);
-      return false;
+      // (rather than the surface left without a mesh)
+      keepBoundaryScaffold();
+      Msg::Warning("Surface %d: %ld nodes of its triangulation left on its "
+                   "boundary, where curves are far closer than the mesh "
+                   "size: %ld kept in its mesh, %ld left out with the "
+                   "pockets of two triangles they were in",
+                   _gf->tag(), _keptOnBoundary + _pockets, _keptOnBoundary,
+                   _pockets);
+      break;
     }
   }
   // the boundary of M must now be the 1D mesh, the seams and embedded curves
-  // twice
+  // twice (where nodes were left on it, see keepBoundaryScaffold, the edges
+  // that are no segment, next to the nodes kept or across the boundary
+  // touching itself, are left as they are, counted)
   std::set<std::pair<int, int> > segments;
   for(auto &s : _segments) segments.insert(std::minmax(s.first, s.second));
   std::map<MVertex *, int> id;
   for(std::size_t i = 0; i < _bv.size(); i++) id[_bv[i]] = (int)i;
   // (more times along the edges of F of more than two triangles on them)
-  std::size_t expected = _segments.size() + _seamSegments, found = 0;
+  std::size_t expected = _segments.size() + _seamSegments, found = 0,
+              astray = 0;
   std::set<std::pair<int, int> > seen;
   for(std::size_t t = 0; t < _t.size(); t++) {
     if(!_t[t].alive) continue;
@@ -1820,6 +1852,12 @@ bool Scaffold::removeBoundaryScaffold()
       if(_t[t].nb[k] >= 0) continue;
       const Node &a = _v[_t[t].v[k]], &b = _v[_t[t].v[(k + 1) % 3]];
       if(a.mv && b.mv) seen.insert(std::minmax(id[a.mv], id[b.mv]));
+      if((_keptOnBoundary || _pockets) &&
+         (!a.mv || !b.mv ||
+          !segments.count(std::minmax(id[a.mv], id[b.mv])))) {
+        astray++;
+        continue;
+      }
       if(!a.mv || !b.mv ||
          !segments.count(std::minmax(id[a.mv], id[b.mv]))) {
         Msg::Error("Surface %d: boundary of its triangulation not that of its "
@@ -1836,14 +1874,66 @@ bool Scaffold::removeBoundaryScaffold()
       found++;
     }
   }
-  if(found != expected &&
+  if(found != expected && !_keptOnBoundary && !_pockets &&
      !(_pinched && found > expected && seen.size() == segments.size())) {
     Msg::Error("Surface %d: %lu segments of its curves (seams and embedded "
                "twice), %lu on the boundary of its triangulation",
                _gf->tag(), expected, found);
     return false;
   }
+  if(astray)
+    Msg::Warning("Surface %d: %lu edges of the boundary of its mesh no "
+                 "segment of its curves (%lu of the %lu segments on it)",
+                 _gf->tag(), astray, found, expected);
   return true;
+}
+
+// the scaffold nodes of the boundary that could not be removed, where curves
+// of the boundary are far closer than the mesh size (two curves joining the
+// same two points around a pocket of F, the boundary touching itself, a point
+// at the end of a seam twice: the new boundary edge, or every diagonal of the
+// link, already in M). A pocket of two triangles back to back between two
+// nodes of the boundary, closed by them (two curves of one segment on the same
+// two nodes), is left out with its node; any other node is kept in the mesh,
+// on its boundary between two nodes of the 1D mesh, rather than the surface
+// left without a mesh (the largest surface of the mid-surface of a part left
+// without a mesh by two such nodes, 12 December 2026)
+void Scaffold::keepBoundaryScaffold()
+{
+  // (a triangle of the node n left, or the node gone with its last one: where
+  // the boundary touches itself, a node has several fans of triangles)
+  const auto another = [&](int n) {
+    const int c = _v[n].inc;
+    if(c >= 0 && _t[c].alive &&
+       (_t[c].v[0] == n || _t[c].v[1] == n || _t[c].v[2] == n))
+      return;
+    _v[n].inc = -1;
+    for(std::size_t t = 0; t < _t.size() && _v[n].inc < 0; t++)
+      if(_t[t].alive &&
+         (_t[t].v[0] == n || _t[t].v[1] == n || _t[t].v[2] == n))
+        _v[n].inc = (int)t;
+    if(_v[n].inc < 0) _v[n].alive = false;
+  };
+  for(std::size_t i = 0; i < _v.size(); i++) {
+    Node &v = _v[i];
+    if(!v.alive || !v.scaffold || !v.boundary) continue;
+    std::vector<int> q, out, tris;
+    bool boundary = false;
+    if(star((int)i, q, out, tris, boundary) && !boundary && q.size() == 2 &&
+       out[0] < 0 && out[1] < 0) {
+      for(int t : tris) killTri(t);
+      _pockets++;
+      for(int n : {q[0], q[1], (int)i}) another(n);
+      if(!v.alive) continue;
+      // (its other fan, removed if it can be)
+      if(removeNode((int)i) || removeNode((int)i, true)) {
+        _removed++;
+        continue;
+      }
+    }
+    v.scaffold = false;
+    _keptOnBoundary++;
+  }
 }
 
 // the edge k of the triangle i flipped: (a, b, c) and its neighbor (b, a, d)

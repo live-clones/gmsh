@@ -61,7 +61,9 @@ void removeBadTriangles(std::vector<std::array<int, 3> > &triangles,
 
 bool orientAsNeighbors(std::vector<std::array<int, 3> > &triangles,
                        std::vector<std::vector<std::size_t> > &components,
-                       std::vector<char> &closed, std::vector<char> &turned)
+                       std::vector<char> &closed, std::vector<char> &turned,
+                       const std::vector<std::array<double, 3> > *x,
+                       const std::set<std::pair<int, int> > *last)
 {
   const std::size_t nt = triangles.size();
   std::map<std::pair<int, int>, std::vector<std::size_t> > edges;
@@ -77,11 +79,74 @@ bool orientAsNeighbors(std::vector<std::array<int, 3> > &triangles,
   components.clear();
   turned.assign(nt, 0);
   bool orientable = true;
+  // (with the positions: the unit normal of a triangle as it is oriented)
+  auto normal = [&](std::size_t i) {
+    const std::array<double, 3> &p = (*x)[triangles[i][0]],
+                                &q = (*x)[triangles[i][1]],
+                                &r = (*x)[triangles[i][2]];
+    const double u[3] = {q[0] - p[0], q[1] - p[1], q[2] - p[2]};
+    const double v[3] = {r[0] - p[0], r[1] - p[1], r[2] - p[2]};
+    std::array<double, 3> n = {u[1] * v[2] - u[2] * v[1],
+                               u[2] * v[0] - u[0] * v[2],
+                               u[0] * v[1] - u[1] * v[0]};
+    const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    if(l > 0.)
+      for(double &c : n) c /= l;
+    return n;
+  };
+  // (the triangles reached, the one across the smoothest edge taken first:
+  // its normal against that of the triangle it was reached from, once
+  // oriented alike, less 4 across an edge of last; turned over or not)
+  struct Reached {
+    double smooth;
+    std::size_t j;
+    bool turn;
+  };
+  auto before = [](const Reached &a, const Reached &b) {
+    return a.smooth < b.smooth || (a.smooth == b.smooth && a.j > b.j);
+  };
   for(std::size_t s = 0; s < nt; s++) {
     if(component[s] >= 0) continue;
     const int c = (int)components.size();
     components.push_back({s});
     component[s] = c;
+    if(x) {
+      std::priority_queue<Reached, std::vector<Reached>, decltype(before)>
+        next(before);
+      auto reach = [&](std::size_t i) {
+        const std::array<double, 3> n = normal(i);
+        for(int k = 0; k < 3; k++) {
+          const int a = triangles[i][k], b = triangles[i][(k + 1) % 3];
+          const std::vector<std::size_t> &l = edges[std::minmax(a, b)];
+          if(l.size() != 2) continue;
+          const std::size_t j = l[0] == i ? l[1] : l[0];
+          const bool turn = forwards(j, a, b);
+          if(component[j] >= 0) {
+            if(turn) orientable = false;
+            continue;
+          }
+          const std::array<double, 3> m = normal(j);
+          double smooth = (n[0] * m[0] + n[1] * m[1] + n[2] * m[2]) *
+                          (turn ? -1. : 1.);
+          if(last && last->count(std::minmax(a, b))) smooth -= 4.;
+          next.push({smooth, j, turn});
+        }
+      };
+      reach(s);
+      while(!next.empty()) {
+        const Reached r = next.top();
+        next.pop();
+        if(component[r.j] >= 0) continue;
+        if(r.turn) {
+          std::swap(triangles[r.j][1], triangles[r.j][2]);
+          turned[r.j] = 1;
+        }
+        component[r.j] = c;
+        components[c].push_back(r.j);
+        reach(r.j);
+      }
+      continue;
+    }
     std::vector<std::size_t> stack(1, s);
     while(!stack.empty()) {
       const std::size_t i = stack.back();

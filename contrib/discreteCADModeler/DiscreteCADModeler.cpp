@@ -5576,13 +5576,30 @@ void DiscreteCAD_Internals::synchronize(GModel *model)
       // part as most of its triangles: the orientation propagated over the
       // whole model, through the junctions, can leave a surface with
       // triangles against their neighbors, which no mesher takes; a surface
-      // already consistent is left as it is)
+      // already consistent is left as it is. Across its smoothest edges
+      // first, its curves last: a surface that is not orientable, as can be
+      // the triangulation of a mid-surface, has its triangles against their
+      // neighbors along its curves, where its mesher cuts it, and its
+      // sharpest folds, not on lines across it anywhere; the largest surface
+      // of the mid-surface of a part left without a mesh so, 12 December
+      // 2026)
       std::vector<std::array<int, 3> > oriented(it.second.triangles.begin(),
                                                 it.second.triangles.end());
       {
+        std::set<std::pair<int, int> > last;
+        std::vector<int> curves;
+        for(int c : it.second.curves) curves.push_back(std::abs(c));
+        for(int c : it.second.embeddedCurves) curves.push_back(std::abs(c));
+        for(int c : curves) {
+          auto ci = _curves.find(c);
+          if(ci == _curves.end()) continue;
+          const std::vector<int> &n = ci->second.nodes;
+          for(std::size_t i = 0; i + 1 < n.size(); i++)
+            if(n[i] != n[i + 1]) last.insert(std::minmax(n[i], n[i + 1]));
+        }
         std::vector<std::vector<std::size_t> > parts;
         std::vector<char> closed, turned;
-        orientAsNeighbors(oriented, parts, closed, turned);
+        orientAsNeighbors(oriented, parts, closed, turned, &_nodes, &last);
         for(const auto &part : parts) {
           std::size_t flipped = 0;
           for(std::size_t i : part) flipped += turned[i];
