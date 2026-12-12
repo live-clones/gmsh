@@ -32,7 +32,15 @@ Box(6) = {Rc2+Tc2, - Tc1 - Rc1 - 0.1, - (2*Tc1 + 2*Rc1 + 0.2),
           2*Lc1, 2*Tc1 + 2*Rc1 + 2*Lc2, 2*Tc1 + 2*Rc1 + 0.2};
 
 Coherence;
-Recursive Delete { Volume{7}; }
+
+// remove what is left of the box (the tags of the pieces depend on the order of
+// the solids in the result of the boolean operation)
+e = 1e-3;
+tubes() = Volume In BoundingBox{-e, -Tc1 - Rc1 - e, -Tc1 - Rc1 - e,
+                                Lc1/2 + e, Lc2 + e, e};
+box() = Volume{:};
+box() -= tubes();
+Recursive Delete { Volume{box()}; }
 
 Transfinite Line {:} = 10;
 Transfinite Surface {:};
