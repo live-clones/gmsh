@@ -3298,7 +3298,7 @@ class API:
                 f.write("* " + node_name(flat[i]) + "::\n")
             f.write("@end menu\n\n")
             cpp_data = get_file_data('../tutorials', '.cpp')
-            cpp_data.extend(get_file_data('../exampls/api', '.cpp'))
+            cpp_data.extend(get_file_data('../examples/api', '.cpp'))
             py_data = get_file_data('../tutorials', '.py')
             py_data.extend(get_file_data('../examples/api', '.py'))
             jl_data = get_file_data('../tutorials', '.jl')
