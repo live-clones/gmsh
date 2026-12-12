@@ -1567,8 +1567,8 @@ void SetOrder1(GModel *m, bool onlyVisible, bool skipDiscrete)
     deleteHighOrderVertices(*it, onlyVisible, skipDiscrete);
 }
 
-void checkHighOrderTriangles(const char *cc, GModel *m,
-                             std::vector<MElement *> &bad, double &minJGlob)
+void checkHighOrderSurfaceMesh(const char *cc, GModel *m,
+                               std::vector<MElement *> &bad, double &minJGlob)
 {
   bad.clear();
   minJGlob = 1.0;
@@ -1576,8 +1576,11 @@ void checkHighOrderTriangles(const char *cc, GModel *m,
   double avg = 0.0;
   int count = 0, nbfair = 0;
   for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
-    for(std::size_t i = 0; i < (*it)->triangles.size(); i++) {
-      MTriangle *t = (*it)->triangles[i];
+    std::vector<MElement *> elements((*it)->triangles.begin(),
+                                     (*it)->triangles.end());
+    elements.insert(elements.end(), (*it)->quadrangles.begin(),
+                    (*it)->quadrangles.end());
+    for(MElement *t : elements) {
       double disto_ = t->distoShapeMeasure();
       double gamma_ = t->gammaShapeMeasure();
       double disto = disto_;
@@ -1624,25 +1627,29 @@ static bool isStraight(MTetrahedron *t)
   return true;
 }
 
-void checkHighOrderTetrahedron(const char *cc, GModel *m,
-                               std::vector<MElement *> &bad, double &minJGlob)
+void checkHighOrderVolumeMesh(const char *cc, GModel *m,
+                              std::vector<MElement *> &bad, double &minJGlob)
 {
   bad.clear();
   minJGlob = 1.0;
   double avg = 0.0;
   int count = 0, nbfair = 0;
+  auto check = [&](MElement *e, double disto) {
+    minJGlob = std::min(minJGlob, disto);
+    avg += disto;
+    count++;
+    if(disto < 0)
+      bad.push_back(e);
+    else if(disto < 0.2)
+      nbfair++;
+  };
   for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
-    for(std::size_t i = 0; i < (*it)->tetrahedra.size(); i++) {
-      MTetrahedron *t = (*it)->tetrahedra[i];
-      double disto_ = isStraight(t) ? 1. : t->distoShapeMeasure();
-      minJGlob = std::min(minJGlob, disto_);
-      avg += disto_;
-      count++;
-      if(disto_ < 0)
-        bad.push_back(t);
-      else if(disto_ < 0.2)
-        nbfair++;
-    }
+    GRegion *gr = *it;
+    for(MTetrahedron *t : gr->tetrahedra)
+      check(t, isStraight(t) ? 1. : t->distoShapeMeasure());
+    for(MHexahedron *h : gr->hexahedra) check(h, h->distoShapeMeasure());
+    for(MPrism *p : gr->prisms) check(p, p->distoShapeMeasure());
+    for(MPyramid *p : gr->pyramids) check(p, p->distoShapeMeasure());
   }
   if(!count) return;
 
@@ -1970,8 +1977,8 @@ void SetOrderN(GModel *m, int order, bool linear, bool incomplete,
   if(!linear && !CTX::instance()->mesh.hoSkipQualityCheck) {
     std::vector<MElement *> bad;
     double worst;
-    checkHighOrderTriangles("Surface mesh", m, bad, worst);
-    checkHighOrderTetrahedron("Volume mesh", m, bad, worst);
+    checkHighOrderSurfaceMesh("Surface mesh", m, bad, worst);
+    checkHighOrderVolumeMesh("Volume mesh", m, bad, worst);
   }
 
   Msg::StatusBar(true, "Done meshing order %d (Wall %gs, CPU %gs)", order,

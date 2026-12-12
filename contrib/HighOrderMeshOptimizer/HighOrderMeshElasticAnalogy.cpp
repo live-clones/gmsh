@@ -83,7 +83,7 @@ void HighOrderMeshElasticAnalogy(GModel *m, bool onlyVisible)
   // we do that model face by model face
   std::vector<MElement *> bad;
   double worst;
-  checkHighOrderTriangles("Surface mesh", m, bad, worst);
+  checkHighOrderSurfaceMesh("Surface mesh", m, bad, worst);
   {
     for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
       if(onlyVisible && !(*it)->getVisibility()) continue;
@@ -96,9 +96,9 @@ void HighOrderMeshElasticAnalogy(GModel *m, bool onlyVisible)
         hot.applySmoothingTo(v, (*it));
     }
   }
-  checkHighOrderTriangles("Final surface mesh", m, bad, worst);
+  checkHighOrderSurfaceMesh("Final surface mesh", m, bad, worst);
 
-  checkHighOrderTetrahedron("Volume mesh", m, bad, worst);
+  checkHighOrderVolumeMesh("Volume mesh", m, bad, worst);
   {
     for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
       if(onlyVisible && !(*it)->getVisibility()) continue;
@@ -111,7 +111,7 @@ void HighOrderMeshElasticAnalogy(GModel *m, bool onlyVisible)
       hot.applySmoothingTo(v, 1.e32, false);
     }
   }
-  checkHighOrderTetrahedron("Final volume mesh", m, bad, worst);
+  checkHighOrderVolumeMesh("Final volume mesh", m, bad, worst);
 
   double t2 = Cpu();
   Msg::StatusBar(
