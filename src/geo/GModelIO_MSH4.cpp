@@ -5167,6 +5167,10 @@ int GModel::_writePartitionedMSH4(const std::string &baseName, double version,
   msh4GhostCells ghostCells;
   getMSH4GhostCells(this, saveAll || noPhysicalGroups(), ghostCells);
 
+  // the threads only read the mesh edges and faces, once indexed
+  if(!_meshEdges.empty()) _meshEdges.index();
+  if(!_meshFaces.empty()) _meshFaces.index();
+
   bool exceptions = false;
 #pragma omp parallel for num_threads(nthreads)
   for(std::size_t part = 1; part <= getNumPartitions(); part++) {
