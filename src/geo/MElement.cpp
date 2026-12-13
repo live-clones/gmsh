@@ -430,14 +430,21 @@ void MElement::signedInvCondNumRange(double &iCNMin, double &iCNMax,
   const CondNumBasis *cnb = BasisFactory::getCondNumBasis(getTypeForMSH());
   if(getDim() == 3 &&
      static_cast<int>(getNumVertices()) == cnb->getNumMapNodes()) {
-    auto xyz = std::make_unique<double[][3]>(getNumVertices());
+    // (on the stack up to order 3 hexahedra, called for every element)
+    double small[64][3];
+    std::unique_ptr<double[][3]> large;
+    double(*xyz)[3] = small;
+    if(getNumVertices() > 64) {
+      large = std::make_unique<double[][3]>(getNumVertices());
+      xyz = large.get();
+    }
     for(std::size_t i = 0; i < getNumVertices(); i++) {
       const MVertex *v = getShapeFunctionNode(i);
       xyz[i][0] = v->x();
       xyz[i][1] = v->y();
       xyz[i][2] = v->z();
     }
-    if(cnb->getSignedInvCondNumRange3D(xyz.get(), iCNMin, iCNMax)) return;
+    if(cnb->getSignedInvCondNumRange3D(xyz, iCNMin, iCNMax)) return;
   }
   const int numCNNodes = cnb->getNumCondNumNodes();
   fullMatrix<double> nodesXYZ(cnb->getNumMapNodes(), 3), normals;
