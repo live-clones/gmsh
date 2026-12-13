@@ -60,3 +60,19 @@ Reveal.on('slidechanged', (e) => {
   if(e.previousSlide)
     for(const f of e.previousSlide.querySelectorAll('.demo iframe')) f.remove();
 });
+
+// Autoplay of the video slides: reveal.js starts videos marked data-autoplay,
+// but Safari can refuse that play() (autoplay settings, Low Power Mode). Start
+// them here too, muted, and again once they can play; if the browser still
+// refuses, show the controls so that a click starts the video
+function playVideos(slide) {
+  if(!slide) return;
+  for(const v of slide.querySelectorAll('video[data-autoplay]')) {
+    v.muted = true;
+    const go = () => v.play().catch(() => { v.controls = true; });
+    if(v.readyState >= 2) go();
+    else v.addEventListener('canplay', go, {once: true});
+  }
+}
+Reveal.on('ready', (e) => playVideos(e.currentSlide));
+Reveal.on('slidechanged', (e) => playVideos(e.currentSlide));
