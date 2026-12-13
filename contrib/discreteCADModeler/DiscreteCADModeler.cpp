@@ -4276,6 +4276,79 @@ bool DiscreteCAD_Internals::_build(
   return true;
 }
 
+// the edges where, each piece of a triangulation oriented across its smoothest
+// edges first and its curves last (the edges of more or less than two
+// triangles, between two pieces, or sharp), two of its triangles are the same
+// way off its curves: those of a piece that is not orientable off its curves,
+// as can be the triangulation of a mid-surface (a sheet hanging from a surface
+// along a junction, joined to it on one side at one end of the junction and on
+// the other side at the other end), which the Frontal-Delaunay algorithm on
+// the triangulation, cutting a surface along its curves only, cannot mesh;
+// made sharp, they become curves inside the surface (creases), the surface on
+// their two sides (the largest surface of the mid-surface of a part left
+// without a mesh so, its sheet hanging from it twice, 13 December 2026)
+static std::size_t orientationCuts(const std::vector<std::array<double, 3> > &x,
+                                   const std::vector<std::array<int, 3> > &tri,
+                                   const std::vector<int> &piece,
+                                   std::set<std::pair<int, int> > &sharp)
+{
+  const long long N = (long long)x.size();
+  std::vector<std::pair<long long, std::size_t> > edges;
+  edges.reserve(3 * tri.size());
+  for(std::size_t i = 0; i < tri.size(); i++)
+    for(int k = 0; k < 3; k++) {
+      const long long a = tri[i][k], b = tri[i][(k + 1) % 3];
+      edges.push_back({std::min(a, b) * N + std::max(a, b), i});
+    }
+  std::sort(edges.begin(), edges.end());
+  std::set<std::pair<int, int> > curves;
+  for(std::size_t i = 0; i < edges.size();) {
+    std::size_t j = i;
+    while(j < edges.size() && edges[j].first == edges[i].first) j++;
+    const std::pair<int, int> e((int)(edges[i].first / N),
+                                (int)(edges[i].first % N));
+    if(j - i != 2 || piece[edges[i].second] != piece[edges[i + 1].second] ||
+       sharp.count(e))
+      curves.insert(e);
+    i = j;
+  }
+  std::map<int, std::vector<std::size_t> > trianglesOf;
+  for(std::size_t i = 0; i < tri.size(); i++)
+    trianglesOf[piece[i]].push_back(i);
+  std::size_t cuts = 0, pieces = 0;
+  for(auto &p : trianglesOf) {
+    std::vector<std::array<int, 3> > t;
+    t.reserve(p.second.size());
+    for(std::size_t i : p.second) t.push_back(tri[i]);
+    std::vector<std::vector<std::size_t> > components;
+    std::vector<char> closed, turned;
+    if(orientAsNeighbors(t, components, closed, turned, &x, &curves)) continue;
+    // (the directed edges of two triangles, the same way)
+    std::vector<long long> directed;
+    directed.reserve(3 * t.size());
+    for(auto &d : t)
+      for(int k = 0; k < 3; k++)
+        directed.push_back(d[k] * N + d[(k + 1) % 3]);
+    std::sort(directed.begin(), directed.end());
+    std::size_t found = 0;
+    for(std::size_t i = 0; i + 1 < directed.size(); i++) {
+      if(directed[i] != directed[i + 1]) continue;
+      const std::pair<int, int> e = std::minmax((int)(directed[i] / N),
+                                                (int)(directed[i] % N));
+      if(!curves.count(e) && sharp.insert(e).second) found++;
+    }
+    if(!found) continue;
+    cuts += found;
+    pieces++;
+  }
+  if(cuts)
+    Msg::Warning("Discrete CAD triangulation: %lu pieces not orientable off "
+                 "their curves, cut along %lu edges where their triangles are "
+                 "against their neighbors (curves inside them)",
+                 pieces, cuts);
+  return cuts;
+}
+
 bool DiscreteCAD_Internals::addTriangulation(
   const std::vector<double> &coord, const std::vector<std::size_t> &triangles,
   const std::vector<int> &pieces, double angle, double curveAngle,
@@ -4305,7 +4378,11 @@ bool DiscreteCAD_Internals::addTriangulation(
       if(a < nodeOfIndex.size() && nodeOfIndex[a] >= 0)
         endNodes.insert(nodeOfIndex[a]);
   std::set<std::pair<int, int> > barrier;
-  _patches(tri, piece, angle, label, barrier, features ? &sharp : nullptr);
+  // (and the edges where a piece not orientable off its curves is cut, see
+  // orientationCuts)
+  const bool cut = orientationCuts(_nodes, tri, piece, sharp) > 0;
+  _patches(tri, piece, angle, label, barrier,
+           (features || cut) ? &sharp : nullptr);
   return _build(tri, label, barrier, angle, curveAngle, tolerance, parametrize,
                 outDimTags, nullptr, nullptr, parametrize,
                 endNodes.empty() ? nullptr : &endNodes);
