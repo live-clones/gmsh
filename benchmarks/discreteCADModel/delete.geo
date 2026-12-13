@@ -1,6 +1,7 @@
 // Delete with the discrete CAD modeler: a volume alone, a volume with the
 // surfaces no other volume uses (Recursive), a surface that bounds no volume
-// (with its curves and points); a surface that bounds a volume is left alone
+// (its boundary kept unless Recursive); a surface that bounds a volume is
+// left alone. Standalone curves survive removal of an unrelated surface.
 SetFactory("Discrete");
 
 Box(1) = {0, 0, 0, 1, 1, 1};
@@ -26,7 +27,15 @@ nv = 1; ns = 7; nc = 16;
 Call Check;
 
 Delete { Surface{10}; }
-ns = 6; nc = 12;
+ns = 6;
+Call Check;
+
+Rectangle(11) = {0, 5, 0, 1, 1};
+ns = 7; nc = 20;
+Call Check;
+
+Recursive Delete { Surface{11}; }
+ns = 6; nc = 16;
 Call Check;
 
 Delete { Volume{1}; }

@@ -940,7 +940,10 @@ static actionItem menuBar()
       guiAction("Manipulator", "manipulator", "Show manipulator window")
         .key('m', ModCommand | ModShift),
     }),
-    group({guiAction("3M", "window_3m")}),
+    group({
+      guiAction("3M", "window_3m"),
+      guiAction("Midsurfacer", "midsurfacer"),
+    }),
     group({
       guiAction("Statistics", "statistics", "Show statistics window")
         .key('i', ModCommand),

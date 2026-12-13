@@ -16,10 +16,13 @@
 set(SRC
   DiscreteCADModeler.cpp
   DiscreteCADFillet.cpp
+  DiscreteCADHeal.cpp
   DiscreteCADWinding.cpp
   DiscreteCADWindingPlugin.cpp
   DiscreteCADMeshBoolean.cpp
+  DiscreteCADArrangement.cpp
   DiscreteCADRecognition.cpp
+  DiscreteCADGrazer.cpp
 )
 
 file(GLOB_RECURSE HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

@@ -1,0 +1,497 @@
+{
+ "name": "assembly_048",
+ "level": 6,
+ "family": "assembly",
+ "params": {
+  "seed": 48,
+  "base": "flat",
+  "size": [
+   260,
+   260
+  ],
+  "cells": [
+   2,
+   2
+  ],
+  "fillet": 2,
+  "features": [
+   {
+    "kind": "angle",
+    "center": [
+     65.0,
+     65.0
+    ],
+    "angle_deg": 90.0,
+    "height": 17.484623211023415,
+    "width": 29.525220046157695,
+    "length": 88.6339231268208
+   },
+   {
+    "kind": "tee_ribs",
+    "center": [
+     195.0,
+     65.0
+    ],
+    "angle_deg": 137.207,
+    "length": 98.73694538757609,
+    "height": 14.78848047921203
+   },
+   {
+    "kind": "rib_gussets",
+    "center": [
+     195.0,
+     195.0
+    ],
+    "angle_deg": 0.0,
+    "length": 79.69486408887116,
+    "height": 15.749799287805704
+   }
+  ]
+ },
+ "thickness": [
+  4.0,
+  4.0,
+  4.0,
+  4.0,
+  4.0,
+  4.0,
+  4.0
+ ],
+ "junction_fillet": 0.0,
+ "free_edge_fillet": 0.0,
+ "volume": 297497.01188997005,
+ "midsurface_area": 75090.70690060793,
+ "face_role_counts": {
+  "skin": 19,
+  "edge": 18
+ },
+ "midsurface_faces": [
+  {
+   "center": [
+    130.0,
+    130.0,
+    0.0
+   ],
+   "area": 67599.99999999999,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    65.0,
+    65.0,
+    6.242311605511707
+   ],
+   "area": 1106.561133953172,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    65.0,
+    66.8169011381621,
+    15.66772207286132
+   ],
+   "area": 696.1292043851569,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    65.0,
+    82.26261002307885,
+    17.484623211023415
+   ],
+   "area": 2173.7664682395057,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    179.9077343985608,
+    48.697673372203326,
+    7.394240239606015
+   ],
+   "area": 657.0762252485363,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    195.00000000000003,
+    195.0,
+    7.874899643902852
+   ],
+   "area": 1255.178113668676,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    175.07628397778223,
+    199.53757133001554,
+    4.5375713300155525
+   ],
+   "area": 70.91318283585046,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    214.92371602221777,
+    199.53757133001554,
+    4.5375713300155525
+   ],
+   "area": 70.91318283585046,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    213.11369625310735,
+    48.2308159984009,
+    7.394240239606015
+   ],
+   "area": 730.0846947205964,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    176.8863037468926,
+    81.76918400159911,
+    7.394240239606015
+   ],
+   "area": 730.0846947205969,
+   "thickness": 4.0
+  }
+ ],
+ "representation": "analytic",
+ "face_roles": {
+  "1": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 67599.99999999999
+  },
+  "2": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 1040.0
+  },
+  "4": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 1040.0
+  },
+  "5": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 1040.0
+  },
+  "6": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 1040.0
+  },
+  "8": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 974.5808861392196
+  },
+  "9": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 2173.7664682395057
+  },
+  "12": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 417.67752263109406
+  },
+  "13": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 2173.7664682395057
+  },
+  "17": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 354.5356925072832
+  },
+  "37": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 318.77945635548474
+  },
+  "60": {
+   "role": "skin",
+   "votes": {
+    "skin": 15,
+    "edge": 1,
+    "fillet": 0
+   },
+   "area": 66294.12831689534
+  },
+  "61": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 14,
+    "fillet": 0
+   },
+   "area": 171.45529955003087
+  },
+  "62": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 929.2932876995303
+  },
+  "63": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 14,
+    "fillet": 0
+   },
+   "area": 171.45529955003087
+  },
+  "64": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 929.2932876995303
+  },
+  "65": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 51.153921916847985
+  },
+  "66": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1262.6954986660417
+  },
+  "67": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 51.15392191684779
+  },
+  "68": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 605.7707883745967
+  },
+  "69": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 542.6360134412944
+  },
+  "70": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 51.153921916847864
+  },
+  "71": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 542.6360134412944
+  },
+  "72": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 605.7707883745967
+  },
+  "73": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 48.64803822593113
+  },
+  "74": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 36.972057338896654
+  },
+  "75": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 0.6480382259310743
+  },
+  "76": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 36.972057338896654
+  },
+  "77": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 54.999197151222816
+  },
+  "78": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1095.7883854909342
+  },
+  "79": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 54.999197151222816
+  },
+  "80": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1027.906134497026
+  },
+  "81": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 48.64803822593113
+  },
+  "82": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 36.972057338896654
+  },
+  "83": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 0.6480382259310743
+  },
+  "84": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 36.972057338896654
+  },
+  "85": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 14,
+    "fillet": 0
+   },
+   "area": 564.6742832479397
+  }
+ },
+ "volume_ratio": 0.9904588203029739
+}

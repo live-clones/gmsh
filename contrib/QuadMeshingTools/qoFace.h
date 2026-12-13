@@ -8,6 +8,7 @@
 #include "SVector3.h"
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -154,6 +155,9 @@ namespace QuadOpt {
     explicit FaceMesh(GFace *gf) : _gf(gf) {}
     bool build(); // false (face untouched) if it cannot be handled
     void sync(); // write the result back to the face
+    // the geometry of a discrete surface without parametrization (see
+    // _surface)
+    struct Triangulation;
 
   protected:
     struct Vert {
@@ -167,6 +171,14 @@ namespace QuadOpt {
     };
 
     GFace *_gf;
+    // A discrete surface without parametrization (the model of a mid-surface,
+    // DiscreteCADModeler): its triangulation is its geometry, the closest
+    // points and the normals are taken on it, and the parameters of a point
+    // are the number of its triangle (null with a parametrization)
+    std::shared_ptr<Triangulation> _surface;
+    bool useTriangulation();
+    // the normal of the surface at the parameters of a point
+    SVector3 surfaceNormal(const double uv[2]) const;
     HalfEdgeMesh _he;
     std::vector<Vert> _v;
     std::set<std::uint64_t> _protected; // edges of CAD and embedded curves

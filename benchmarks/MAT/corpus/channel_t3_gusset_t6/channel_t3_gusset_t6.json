@@ -1,0 +1,420 @@
+{
+ "name": "channel_t3_gusset_t6",
+ "level": 4,
+ "family": "channel_gusset",
+ "params": {
+  "points": [
+   [
+    0,
+    40
+   ],
+   [
+    0,
+    0
+   ],
+   [
+    50,
+    0
+   ],
+   [
+    50,
+    40
+   ]
+  ],
+  "mid_radius": 6,
+  "width": 80,
+  "thickness": [
+   3,
+   6
+  ],
+  "fillet": 2
+ },
+ "thickness": [
+  3,
+  6
+ ],
+ "junction_fillet": 2.0,
+ "free_edge_fillet": 0.0,
+ "volume": 40972.5889430894,
+ "midsurface_area": 11972.513141487718,
+ "face_role_counts": {
+  "skin": 17,
+  "fillet": 10,
+  "edge": 3
+ },
+ "midsurface_faces": [
+  {
+   "center": [
+    25.000000000000018,
+    40.00000000000001,
+    20.14528172373829
+   ],
+   "area": 1984.548667764616,
+   "thickness": 6
+  },
+  {
+   "center": [
+    0.0,
+    20.0,
+    23.0
+   ],
+   "area": 1360.0,
+   "thickness": 3
+  },
+  {
+   "center": [
+    0.0,
+    60.0,
+    23.0
+   ],
+   "area": 1360.0,
+   "thickness": 3
+  },
+  {
+   "center": [
+    2.1802813657945115,
+    20.0,
+    2.1802813657945115
+   ],
+   "area": 376.99111843077515,
+   "thickness": 3
+  },
+  {
+   "center": [
+    2.1802813657945115,
+    60.00000000000001,
+    2.1802813657945115
+   ],
+   "area": 376.99111843077515,
+   "thickness": 3
+  },
+  {
+   "center": [
+    25.0,
+    20.0,
+    0.0
+   ],
+   "area": 1520.0,
+   "thickness": 3
+  },
+  {
+   "center": [
+    25.0,
+    60.0,
+    0.0
+   ],
+   "area": 1520.0,
+   "thickness": 3
+  },
+  {
+   "center": [
+    47.819718634205486,
+    20.0,
+    2.18028136579451
+   ],
+   "area": 376.99111843077515,
+   "thickness": 3
+  },
+  {
+   "center": [
+    47.819718634205486,
+    60.00000000000001,
+    2.18028136579451
+   ],
+   "area": 376.99111843077515,
+   "thickness": 3
+  },
+  {
+   "center": [
+    50.0,
+    20.0,
+    23.0
+   ],
+   "area": 1360.0,
+   "thickness": 3
+  },
+  {
+   "center": [
+    50.0,
+    60.0,
+    23.0
+   ],
+   "area": 1360.0,
+   "thickness": 3
+  }
+ ],
+ "representation": "analytic",
+ "face_roles": {
+  "7": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 2720.0
+  },
+  "8": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 942.477796076938
+  },
+  "9": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 3040.0
+  },
+  "10": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 942.4777960769381
+  },
+  "11": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 2720.0
+  },
+  "37": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1190.0000000000002
+  },
+  "38": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 247.40042147019622
+  },
+  "39": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 106.81415022205297
+  },
+  "40": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 7,
+    "fillet": 0
+   },
+   "area": 374.5486677383522
+  },
+  "41": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 765.4336293856409
+  },
+  "42": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1330.0000000000002
+  },
+  "43": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 18.620190808541285
+  },
+  "44": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1566.817477042468
+  },
+  "45": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 247.40042147019625
+  },
+  "46": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1190.0000000000002
+  },
+  "47": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 106.81415022205297
+  },
+  "48": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 7,
+    "fillet": 0
+   },
+   "area": 374.5486677383522
+  },
+  "49": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1189.9999999999998
+  },
+  "50": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 106.81415022205297
+  },
+  "51": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1566.817477042468
+  },
+  "52": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 106.81415022205297
+  },
+  "53": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1189.9999999999998
+  },
+  "54": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 119.38052083641213
+  },
+  "55": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 18.620190808541285
+  },
+  "56": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 247.40042147019614
+  },
+  "57": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1329.9999999999998
+  },
+  "58": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 247.40042147019614
+  },
+  "59": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 18.620190808541285
+  },
+  "60": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 18.620190808541285
+  },
+  "61": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 119.38052083641213
+  }
+ },
+ "volume_ratio": 0.9785390244988884
+}

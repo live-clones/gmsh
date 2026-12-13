@@ -7941,6 +7941,110 @@ GMSH_API void gmsh::model::discrete::cut(
                    tag, removeObject, removeTool);
 }
 
+GMSH_API void gmsh::model::discrete::fragment(
+  const vectorpair &objectDimTags, const vectorpair &toolDimTags,
+  vectorpair &outDimTags, std::vector<vectorpair> &outDimTagsMap,
+  const int tag, const bool removeObject, const bool removeTool)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+  outDimTagsMap.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->booleanFragments(objectDimTags, toolDimTags, outDimTags,
+                                   outDimTagsMap, tag, removeObject,
+                                   removeTool);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::translate(const vectorpair &dimTags,
+                                               const double dx,
+                                               const double dy,
+                                               const double dz)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->translate(dimTags, dx, dy, dz);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::rotate(const vectorpair &dimTags,
+                                            const double x, const double y,
+                                            const double z, const double ax,
+                                            const double ay, const double az,
+                                            const double angle)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->rotate(dimTags, x, y, z, ax, ay, az, angle);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::dilate(const vectorpair &dimTags,
+                                            const double x, const double y,
+                                            const double z, const double a,
+                                            const double b, const double c)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->dilate(dimTags, x, y, z, a, b, c);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::mirror(const vectorpair &dimTags,
+                                            const double a, const double b,
+                                            const double c, const double d)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->symmetry(dimTags, a, b, c, d);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void
+gmsh::model::discrete::affineTransform(const vectorpair &dimTags,
+                                       const std::vector<double> &affineTransform)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->affineTransform(dimTags, affineTransform);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::copy(const vectorpair &dimTags,
+                                          vectorpair &outDimTags)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->copy(dimTags, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::remove(const vectorpair &dimTags,
+                                            const bool recursive)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->remove(dimTags, recursive);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
 GMSH_API void gmsh::model::discrete::fillet(const std::vector<int> &volumeTags,
                                             const std::vector<int> &curveTags,
                                             const std::vector<double> &radii,
@@ -7971,6 +8075,55 @@ GMSH_API void gmsh::model::discrete::importShapes(
 #endif
 }
 
+GMSH_API void gmsh::model::discrete::importTriangulations(
+  const std::string &fileName, vectorpair &outDimTags)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->importTriangulations(fileName, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::heal(const std::vector<int> &surfaceTags,
+                                          const double tolerance)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->heal(surfaceTags, tolerance);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::classify(
+  const std::vector<int> &surfaceTags, const double angle,
+  vectorpair &outDimTags, const double curveAngle)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->classify(surfaceTags, angle, curveAngle, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::recognize(const vectorpair &dimTags,
+                                               vectorpair &outDimTags,
+                                               const double tolerance)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->recognize(dimTags, tolerance, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
 GMSH_API void gmsh::model::discrete::addTriangulation(
   const std::vector<double> &coord, const std::vector<std::size_t> &triangles,
   const double angle, vectorpair &outDimTags, const double curveAngle,
@@ -7981,17 +8134,6 @@ GMSH_API void gmsh::model::discrete::addTriangulation(
 #if defined(HAVE_DISCRETECAD)
   _discreteCAD()->addTriangulation(coord, triangles, std::vector<int>(),
                                    angle, curveAngle, tolerance, outDimTags);
-#else
-  Msg::Error("Discrete CAD modeler not available");
-#endif
-}
-
-GMSH_API void gmsh::model::discrete::remove(const vectorpair &dimTags,
-                                            const bool recursive)
-{
-  if(!_checkInit()) return;
-#if defined(HAVE_DISCRETECAD)
-  _discreteCAD()->remove(dimTags, recursive);
 #else
   Msg::Error("Discrete CAD modeler not available");
 #endif
@@ -9043,6 +9185,12 @@ GMSH_API void gmsh::algorithm::tetrahedralize(
     return;
   }
 #if defined(HAVE_MESH)
+  if(CTX::instance()->mesh.algo3d == ALGO_3D_HXT && triangles.empty()) {
+    // the same tetrahedra straight from HXT, without an MVertex and an
+    // MTetrahedron for each node and each tetrahedron
+    delaunayMeshIn3DHxt(coord, tetra);
+    return;
+  }
   std::vector<MVertex *> verts(coord.size() / 3);
   std::size_t j = 0;
   for(std::size_t i = 0; i < coord.size(); i += 3) {

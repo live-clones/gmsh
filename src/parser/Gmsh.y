@@ -126,6 +126,9 @@ void VectorOfPairs2ListOfShapes(const std::vector<std::pair<int, int> > &v, List
 void DiscreteShapeFromFile(const char *fileName, double angle,
                            double curveAngle, double tolerance,
                            List_T *shapes);
+void DiscreteClassify(List_T *list, double angle, double curveAngle,
+                      List_T *shapes);
+void DiscreteRecognize(List_T *list, double tolerance);
 void addPeriodicEdge(int, int, const std::vector<double>&);
 void addPeriodicFace(int, int, const std::map<int, int>&);
 void addPeriodicFace(int, int, const std::vector<double>&);
@@ -280,7 +283,7 @@ static int surfaceSphereCenter(List_T *constraints)
 %token tRotate tTranslate tSymmetry tDilate tExtrude tAffine tClosest
 %token tBooleanUnion tBooleanIntersection tBooleanDifference tBooleanSection
 %token tBooleanFragments tThickSolid
-%token tRecombine tSmoother tSplit tDelete tCoherence tHealShapes
+%token tRecombine tSmoother tSplit tDelete tCoherence tHealShapes tRecognizeShapes
 %token tIntersect tMeshAlgorithm tReverseMesh tMeshSize tMeshSizeFromBoundary
 %token tLayers tScaleLast tHole tAlias tAliasWithOptions tCopyOptions
 %token tQuadTriAddVerts tQuadTriNoNewVerts
@@ -394,15 +397,22 @@ GeoFormatItem :
       Free($3);
     }
   | Shape       { return 1; }
-  | Transform   { List_Delete($1); return 1; }
-  | Delete      { return 1; }
+  // (the commands on shapes or giving shapes, used as statements, with or
+  // without a semicolon: without, the token read to know it is not one is
+  // the next statement's, which the parser goes on with instead of returning)
+  | Transform   { List_Delete($1); }
+  | Transform tEND { List_Delete($1); return 1; }
+  | Delete      { }
+  | Delete tEND { return 1; }
   | Colorify    { return 1; }
   | SetPartition{ return 1; }
-  | Visibility  { return 1; }
-  // (an extrusion that may be followed by "Using" has read the next token:
-  // returning would lose it)
-  | Extrude     { List_Delete($1); if(yychar == YYEMPTY) return 1; }
-  | Boolean     { List_Delete($1); return 1; }
+  // (with or without a semicolon too)
+  | Visibility  { }
+  | Visibility tEND { return 1; }
+  | Extrude     { List_Delete($1); }
+  | Extrude tEND { List_Delete($1); return 1; }
+  | Boolean     { List_Delete($1); }
+  | Boolean tEND { List_Delete($1); return 1; }
   | BooleanShape{ return 1; }
   | Constraints { return 1; }
   | Coherence   { return 1; }
@@ -2531,6 +2541,12 @@ Transform :
         r = GModel::current()->getOCCInternals()->translate
           (dimTags, $2[0], $2[1], $2[2]);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()){
+        r = GModel::current()->getDiscreteCADInternals()->translate(dimTags, $2[0], $2[1], $2[2]);
+      }
+#endif
       else{
         r = GModel::current()->getGEOInternals()->translate
           (dimTags, $2[0], $2[1], $2[2]);
@@ -2547,6 +2563,13 @@ Transform :
         r = GModel::current()->getOCCInternals()->rotate
           (dimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()){
+        r = GModel::current()->getDiscreteCADInternals()->rotate
+          (dimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7);
+      }
+#endif
       else{
         r = GModel::current()->getGEOInternals()->rotate
           (dimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7);
@@ -2563,6 +2586,13 @@ Transform :
         r = GModel::current()->getOCCInternals()->symmetry
           (dimTags, $2[0], $2[1], $2[2], $2[3]);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()){
+        r = GModel::current()->getDiscreteCADInternals()->symmetry
+          (dimTags, $2[0], $2[1], $2[2], $2[3]);
+      }
+#endif
       else{
         r = GModel::current()->getGEOInternals()->symmetry
           (dimTags, $2[0], $2[1], $2[2], $2[3]);
@@ -2579,6 +2609,13 @@ Transform :
         r = GModel::current()->getOCCInternals()->dilate
           (dimTags, $3[0], $3[1], $3[2], $5, $5, $5);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()){
+        r = GModel::current()->getDiscreteCADInternals()->dilate
+          (dimTags, $3[0], $3[1], $3[2], $5, $5, $5);
+      }
+#endif
       else{
         r = GModel::current()->getGEOInternals()->dilate
           (dimTags, $3[0], $3[1], $3[2], $5, $5, $5);
@@ -2595,6 +2632,13 @@ Transform :
         r = GModel::current()->getOCCInternals()->dilate
           (dimTags, $3[0], $3[1], $3[2], $5[0], $5[1], $5[2]);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()){
+        r = GModel::current()->getDiscreteCADInternals()->dilate
+          (dimTags, $3[0], $3[1], $3[2], $5[0], $5[1], $5[2]);
+      }
+#endif
       else{
         r = GModel::current()->getGEOInternals()->dilate
           (dimTags, $3[0], $3[1], $3[2], $5[0], $5[1], $5[2]);
@@ -2612,8 +2656,18 @@ Transform :
         ListOfDouble2Vector($3, mat);
         r = GModel::current()->getOCCInternals()->affine(dimTags, mat);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()){
+        std::vector<double> mat;
+        ListOfDouble2Vector($3, mat);
+        r = GModel::current()->getDiscreteCADInternals()->affineTransform
+          (dimTags, mat);
+      }
+#endif
       else{
-        yymsg(0, "Affine transform only available with OpenCASCADE geometry kernel");
+        yymsg(0, "Affine transform only available with OpenCASCADE and Discrete "
+              "geometry kernels");
       }
       if(!r) yymsg(0, "Could not transform shapes");
       List_Delete($3);
@@ -2657,6 +2711,13 @@ Transform :
         if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
           r = GModel::current()->getOCCInternals()->copy(inDimTags, outDimTags);
         }
+#if defined(HAVE_DISCRETECAD)
+        else if(gmsh_yyfactory == "Discrete" &&
+                GModel::current()->getDiscreteCADInternals()){
+          r = GModel::current()->getDiscreteCADInternals()->copy
+            (inDimTags, outDimTags);
+        }
+#endif
         else{
           r = GModel::current()->getGEOInternals()->copy(inDimTags, outDimTags);
         }
@@ -4128,9 +4189,12 @@ Boolean :
         std::vector<std::vector<std::pair<int, int > > > outMap;
         ListOfShapes2VectorOfPairs($3, object);
         ListOfShapes2VectorOfPairs($7, tool);
-        if($1 > OCC_Internals::Difference)
-          yymsg(0, "Only BooleanUnion, BooleanIntersection and BooleanDifference "
-                "available with the Discrete geometry kernel");
+        if($1 == OCC_Internals::Fragments)
+          r = d->booleanFragments
+            (object, tool, out, outMap, -1, $4, $8);
+        else if($1 > OCC_Internals::Difference)
+          yymsg(0, "BooleanSection not available with the Discrete geometry "
+                "kernel");
         else
           r = d->booleanOperation
             ($1, object, tool, out, outMap, -1, $4, $8);
@@ -4154,11 +4218,34 @@ Boolean :
         GModel::current()->getOCCInternals()->importShapes(tmp, true, out);
         VectorOfPairs2ListOfShapes(out, $$);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()){
+        std::vector<std::pair<int, int> > out;
+        std::string tmp = FixRelativePath(gmsh_yyname, $3);
+        r = GModel::current()->getDiscreteCADInternals()->importTriangulations
+          (tmp, out);
+        VectorOfPairs2ListOfShapes(out, $$);
+      }
+#endif
       else{
-        yymsg(0, "ShapeFromFile only available with OpenCASCADE geometry kernel");
+        yymsg(0, "ShapeFromFile only available with OpenCASCADE and Discrete "
+              "geometry kernels");
       }
       if(!r) yymsg(0, "Could import shape");
       Free($3);
+    }
+  | tClassifySurfaces '{' ListOfShapes '}' '{' FExpr '}'
+    {
+      $$ = List_Create(2, 1, sizeof(Shape));
+      DiscreteClassify($3, $6, M_PI, $$);
+      List_Delete($3);
+    }
+  | tClassifySurfaces '{' ListOfShapes '}' '{' FExpr ',' FExpr '}'
+    {
+      $$ = List_Create(2, 1, sizeof(Shape));
+      DiscreteClassify($3, $6, $8, $$);
+      List_Delete($3);
     }
   | tShapeFromFile '(' StringExprVar ',' FExpr ')'
     {
@@ -4202,9 +4289,12 @@ BooleanShape :
         std::vector<std::vector<std::pair<int, int > > > outMap;
         ListOfShapes2VectorOfPairs($7, object);
         ListOfShapes2VectorOfPairs($11, tool);
-        if($1 > OCC_Internals::Difference)
-          yymsg(0, "Only BooleanUnion, BooleanIntersection and BooleanDifference "
-                "available with the Discrete geometry kernel");
+        if($1 == OCC_Internals::Fragments)
+          r = d->booleanFragments
+            (object, tool, out, outMap, (int)$3, $8, $12);
+        else if($1 > OCC_Internals::Difference)
+          yymsg(0, "BooleanSection not available with the Discrete geometry "
+                "kernel");
         else
           r = d->booleanOperation
             ($1, object, tool, out, outMap, (int)$3, $8, $12);
@@ -4965,6 +5055,71 @@ Coherence :
         GModel::current()->getGEOInternals()->mergeVertices(tags);
       List_Delete($4);
     }
+  | tHealShapes '{' ListOfShapes '}' '{' FExpr '}' tEND
+    {
+#if defined(HAVE_DISCRETECAD)
+      if(gmsh_yyfactory == "Discrete" &&
+         GModel::current()->getDiscreteCADInternals()) {
+        std::vector<std::pair<int, int> > in;
+        ListOfShapes2VectorOfPairs($3, in);
+        std::vector<int> surfaces;
+        for(auto &p : in) {
+          if(p.first == 2) surfaces.push_back(p.second);
+          else yymsg(0, "HealShapes only heals surfaces with the Discrete "
+                     "geometry kernel");
+        }
+        if(!GModel::current()->getDiscreteCADInternals()->heal(surfaces, $6))
+          yymsg(0, "Could not heal shapes");
+      }
+      else
+#endif
+        yymsg(0, "HealShapes with a tolerance only available with Discrete "
+              "geometry kernel");
+      List_Delete($3);
+    }
+  | tHealShapes '{' ListOfShapes '}' tEND
+    {
+      std::vector<std::pair<int, int> > in, out;
+      ListOfShapes2VectorOfPairs($3, in);
+      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()) {
+        GModel::current()->getOCCInternals()->healShapes
+          (in, out, CTX::instance()->geom.tolerance,
+           CTX::instance()->geom.occFixDegenerated,
+           CTX::instance()->geom.occFixSmallEdges,
+           CTX::instance()->geom.occFixSmallFaces,
+           CTX::instance()->geom.occSewFaces,
+           CTX::instance()->geom.occMakeSolids,
+           CTX::instance()->geom.occFixTolerances);
+      }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()) {
+        std::vector<int> surfaces;
+        for(auto &p : in) {
+          if(p.first == 2) surfaces.push_back(p.second);
+          else yymsg(0, "HealShapes only heals surfaces with the Discrete "
+                     "geometry kernel");
+        }
+        if(!GModel::current()->getDiscreteCADInternals()->heal(surfaces, -1.))
+          yymsg(0, "Could not heal shapes");
+      }
+#endif
+      else {
+        yymsg(0, "HealShapes only available with OpenCASCADE and Discrete "
+              "geometry kernels");
+      }
+      List_Delete($3);
+    }
+  | tRecognizeShapes '{' ListOfShapes '}' tEND
+    {
+      DiscreteRecognize($3, -1.);
+      List_Delete($3);
+    }
+  | tRecognizeShapes '{' ListOfShapes '}' '{' FExpr '}' tEND
+    {
+      DiscreteRecognize($3, $6);
+      List_Delete($3);
+    }
   | tHealShapes tEND
     {
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()) {
@@ -4978,6 +5133,14 @@ Coherence :
            CTX::instance()->geom.occMakeSolids,
            CTX::instance()->geom.occFixTolerances);
       }
+#if defined(HAVE_DISCRETECAD)
+      else if(gmsh_yyfactory == "Discrete" &&
+              GModel::current()->getDiscreteCADInternals()) {
+        if(!GModel::current()->getDiscreteCADInternals()->heal
+           (std::vector<int>(), -1.))
+          yymsg(0, "Could not heal shapes");
+      }
+#endif
       else {
         yymsg(0, "HealShapes only available with OpenCASCADE geometry kernel");
       }
@@ -6946,6 +7109,52 @@ void DiscreteShapeFromFile(const char *fileName, double angle,
 #endif
   yymsg(0, "ShapeFromFile with angles only available with Discrete geometry "
         "kernel");
+}
+
+// the raw surfaces of the discrete CAD modeler (all of them if the list is
+// empty) replaced by their faces, split where the normals turn by more than
+// angle, curves split where they turn by more than curveAngle
+void DiscreteClassify(List_T *list, double angle, double curveAngle,
+                      List_T *shapes)
+{
+#if defined(HAVE_DISCRETECAD)
+  if(gmsh_yyfactory == "Discrete" &&
+     GModel::current()->getDiscreteCADInternals()){
+    std::vector<std::pair<int, int> > in, out;
+    ListOfShapes2VectorOfPairs(list, in);
+    std::vector<int> surfaces;
+    for(auto &p : in) {
+      if(p.first == 2) surfaces.push_back(p.second);
+      else yymsg(0, "ClassifySurfaces only classifies surfaces");
+    }
+    if(!GModel::current()->getDiscreteCADInternals()->classify
+       (surfaces, angle, curveAngle, out))
+      yymsg(0, "Could not classify surfaces");
+    VectorOfPairs2ListOfShapes(out, shapes);
+    return;
+  }
+#endif
+  yymsg(0, "ClassifySurfaces of shapes only available with Discrete geometry "
+        "kernel");
+}
+
+// the classified surfaces of the discrete CAD modeler given, and those of the
+// volumes given (all of them if the list is empty), built again on the planes,
+// spheres, cylinders, cones and tori within tolerance, made exact
+void DiscreteRecognize(List_T *list, double tolerance)
+{
+#if defined(HAVE_DISCRETECAD)
+  if(gmsh_yyfactory == "Discrete" &&
+     GModel::current()->getDiscreteCADInternals()) {
+    std::vector<std::pair<int, int> > in, out;
+    ListOfShapes2VectorOfPairs(list, in);
+    if(!GModel::current()->getDiscreteCADInternals()->recognize
+       (in, tolerance, out))
+      yymsg(0, "Could not recognize shapes");
+    return;
+  }
+#endif
+  yymsg(0, "RecognizeShapes only available with Discrete geometry kernel");
 }
 
 void yyerror(const char *s)

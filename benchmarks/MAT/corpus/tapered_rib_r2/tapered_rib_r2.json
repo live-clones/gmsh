@@ -1,0 +1,170 @@
+{
+ "name": "tapered_rib_r2",
+ "level": 2,
+ "family": "t_junction",
+ "params": {
+  "plate": [
+   80,
+   100
+  ],
+  "rib_height": [
+   30,
+   8
+  ],
+  "fillet": 2
+ },
+ "thickness": [
+  4.0,
+  4.0
+ ],
+ "junction_fillet": 2.0,
+ "free_edge_fillet": 0.0,
+ "volume": 38971.68146928206,
+ "midsurface_area": 9900.00000000001,
+ "face_role_counts": {
+  "skin": 5,
+  "edge": 5,
+  "fillet": 2
+ },
+ "midsurface_faces": [
+  {
+   "center": [
+    0.0,
+    40.350877192982225,
+    10.561403508771956
+   ],
+   "area": 1900.000000000011,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    -20.0,
+    50.0,
+    0.0
+   ],
+   "area": 3999.999999999999,
+   "thickness": 4.0
+  },
+  {
+   "center": [
+    20.0,
+    50.0,
+    0.0
+   ],
+   "area": 3999.999999999999,
+   "thickness": 4.0
+  }
+ ],
+ "representation": "analytic",
+ "face_roles": {
+  "1": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 7999.999999999998
+  },
+  "4": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 400.0
+  },
+  "6": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 400.0
+  },
+  "11": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 409.56562355744734
+  },
+  "15": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 433.7168146928206
+  },
+  "16": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 3600.0
+  },
+  "17": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 314.15926535897927
+  },
+  "18": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1500.0000000000095
+  },
+  "19": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 1500.0000000000095
+  },
+  "20": {
+   "role": "skin",
+   "votes": {
+    "skin": 16,
+    "edge": 0,
+    "fillet": 0
+   },
+   "area": 3600.0
+  },
+  "21": {
+   "role": "fillet",
+   "votes": {
+    "skin": 0,
+    "edge": 0,
+    "fillet": 16
+   },
+   "area": 314.15926535897927
+  },
+  "22": {
+   "role": "edge",
+   "votes": {
+    "skin": 0,
+    "edge": 16,
+    "fillet": 0
+   },
+   "area": 345.71681469282044
+  }
+ },
+ "volume_ratio": 0.9841333704364148
+}

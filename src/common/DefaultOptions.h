@@ -1089,6 +1089,11 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O, "CurveWidth" , opt_geometry_curve_width , 2. ,
     "Display width of lines (in pixels)" },
 
+  { F|O, "DiscreteCreaseLength" , opt_geometry_discrete_crease_length, 0. ,
+    "Minimum length of the chains of sharp edges inside a surface (creases that "
+    "separate nothing, e.g. the crest of a thread fading out at both ends) kept "
+    "as its embedded curves by the classification of the discrete CAD modeler: "
+    "the shorter ones, e.g. the spikes of a scan, are left out" },
   { F|O, "DiscreteTolerance" , opt_geometry_discrete_tolerance, 1.e-3 ,
     "Maximum distance between the triangulations of the discrete CAD modeler "
     "and the exact surfaces, relative to the size of the primitive, when no "
@@ -1281,7 +1286,8 @@ StringXNumber GeometryOptions_Number[] = {
   { F|O, "Tolerance" , opt_geometry_tolerance, 1.e-8 ,
     "Geometrical tolerance" },
   { F|O, "ToleranceBoolean" , opt_geometry_tolerance_boolean, 0. ,
-    "Geometrical tolerance for boolean operations" },
+    "Geometrical tolerance for boolean operations (with the Discrete kernel, "
+    "the pieces of fragments thinner than it are part of their neighbors)" },
   { F,   "Transform" , opt_geometry_transform , 0. ,
     "Transform model display coordinates" },
   { F,   "TransformXX" , opt_geometry_transform00 , 1. ,
@@ -1745,6 +1751,13 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "PartitionConvertMsh2" , opt_mesh_partition_convert_msh2 , 1 ,
     "When reading partitioned meshes in MSH2 format, create new partition "
     "entities"},
+#if defined(HAVE_MATGMSH)
+  { F|O, "PermasThicknessStep" , opt_mesh_permas_thickness_step , 0.1 ,
+    "Thickness step of the PERMAS export (.dat): the thickness of an element "
+    "(the mean of the first view of node or element data on the model, its "
+    "first one whose name holds \"thickness\") is rounded up to a multiple "
+    "of the step, which names its element set" },
+#endif
   { F|O|D, "Points" , opt_mesh_nodes , 0. ,
     "[Deprecated]" },
   { F|O|D, "PointNumbers" , opt_mesh_node_labels , 0. ,
@@ -2849,6 +2862,7 @@ std::map<std::string, std::vector<OptionChoice> > OptionChoices = {
      "delquad delaunayfrontalforquads"},
     {ALGO_2D_PACK_PRLGRMS, "Packing of parallelograms",
      "pack packingofparallelograms"},
+    {ALGO_2D_GRAZER, "Grazer (discrete surfaces, experimental)", "grazer"},
     {ALGO_2D_INITIAL_ONLY, "Initial Mesh Only", "initial2d"}}},
   {"Mesh.Algorithm3D",
    {{ALGO_3D_DELAUNAY, "Delaunay", "del3d gmsh3d"},
@@ -3040,6 +3054,9 @@ std::map<std::string, OptionRange> OptionRanges = {
   {"Mesh.Normals", {0, 500, 1}},
   {"Mesh.NumSubEdges", {1, 10, 1}},
   {"Mesh.Opacity", {0.0, 1.0, 0.01}},
+#if defined(HAVE_MATGMSH)
+  {"Mesh.PermasThicknessStep", {0.001, 100, 0.1}},
+#endif
   {"Mesh.PointSize", {0.1, 50, 0.1}},
   {"Mesh.QualityInf", {0, 1, 0.01}},
   {"Mesh.QualitySup", {0, 1, 0.01}},
