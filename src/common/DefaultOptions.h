@@ -1406,7 +1406,7 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "CreateEdges" , opt_mesh_create_edges, 0. ,
     "Create mesh edges before saving MSH files" },
   { F|O, "CreateFaces" , opt_mesh_create_faces, 0. ,
-    "Create mesh edges before saving MSH files" },
+    "Create mesh faces before saving MSH files" },
 
   { F|O, "DrawSkinEdgesOnly" , opt_mesh_draw_skin_edges_only , 0. ,
     "Draw only the edges of the boundary faces of 3D meshes?" },

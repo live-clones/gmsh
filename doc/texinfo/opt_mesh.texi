@@ -132,7 +132,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.CreateFaces
-Create mesh edges before saving MSH files@*
+Create mesh faces before saving MSH files@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
