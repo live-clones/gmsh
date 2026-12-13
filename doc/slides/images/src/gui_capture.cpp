@@ -1,5 +1,6 @@
 // Captures of the Gmsh 5 GUI for the overview slides (doc/slides): SCENE=boolean
-// (examples/boolean/boolean.geo, meshed, with its parameters) or
+// (examples/boolean/boolean.geo, meshed, with its parameters), SCENE=first
+// (file.geo of demos/first.zip, meshed) or
 // SCENE=inductor (the ONELAB inductor model solved by GetDP). Built like
 // doc/texinfo/images/make_gui_screenshots.cpp
 #include <chrono>
@@ -38,7 +39,14 @@ int main(int argc, char **argv)
   gmsh::option::setNumber("General.MessageHeight", 0);
   gmsh::option::setNumber("General.SmallAxes", 1);
   gmsh::option::setNumber("General.Trackball", 0);
-  if(scene == "boolean") {
+  if(scene == "first") {
+    gmsh::open("file.geo");
+    gmsh::model::mesh::generate(2);
+    gmsh::option::setNumber("Mesh.SurfaceFaces", 1);
+    gmsh::option::setNumber("Geometry.PointNumbers", 1);
+    gmsh::option::setNumber("Geometry.CurveNumbers", 1);
+  }
+  else if(scene == "boolean") {
     gmsh::open("boolean.geo");
     gmsh::model::mesh::generate(2);
     gmsh::option::setNumber("Mesh.SurfaceFaces", 1);
@@ -98,7 +106,7 @@ int main(int argc, char **argv)
     gmsh::merge("machine.opt");
     pumpFor(1.);
   }
-  else {
+  else if(scene != "first") {
     gmsh::option::setNumber("General.RotationX", 300);
     gmsh::option::setNumber("General.RotationY", 0);
     gmsh::option::setNumber("General.RotationZ", 330);

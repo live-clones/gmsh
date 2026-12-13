@@ -39,13 +39,14 @@ html, body, .reveal-viewport { background: #fff; }
   background: url(images/uliege.png) left bottom / auto 54px no-repeat,
               url(images/uclouvain.png) 118px 80% / auto 26px no-repeat; }
 
-/* the part slides: a large left-aligned title, numbered */
-.reveal .slides { counter-reset: part; }
-.reveal .slides > section.part { counter-increment: part; padding-left: 160px; }
+/* the part slides: a large left-aligned title, numbered by the data-part
+   attribute of the title (a CSS counter would not count: reveal.js hides the
+   other slides with display: none) */
+.reveal .slides > section.part { padding-left: 160px; }
 .reveal .part h1 { font-family: inherit; text-transform: none; letter-spacing: -0.01em;
   color: var(--ink); font-size: 2.3em; font-weight: 600; text-align: left; margin: 0;
   line-height: 1.15; }
-.reveal .part h1::before { content: "Part " counter(part); display: block; font-size: 0.32em;
+.reveal .part h1::before { content: "Part " attr(data-part); display: block; font-size: 0.32em;
   font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--blue);
   margin-bottom: 0.6em; }
 .reveal .part h1::after { content: ""; display: block; width: 96px; height: 5px;
@@ -145,3 +146,23 @@ html, body, .reveal-viewport { background: #fff; }
 .reveal .how code { color: var(--ink); background: #e9eef6; }
 /* the full-screen video slide: black, no logos (see the footer rule above) */
 .reveal video.gource { width: 100%; height: 92%; object-fit: contain; display: block; }
+
+/* a screenshot with numbered markers, and the list they refer to */
+.annot { position: relative; line-height: 0; }
+.annot img { width: 100%; border: 1px solid #c9d1dc; border-radius: 6px;
+  box-shadow: 0 8px 26px rgba(20, 40, 80, 0.16); }
+.annot .pin, .pins > li::before { display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%; background: var(--blue); color: #fff;
+  font-size: 22px; font-weight: 600; line-height: 1; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
+.annot .pin { position: absolute; transform: translate(-50%, -50%); border: 2px solid #fff; }
+.reveal ol.pins { list-style: none; counter-reset: pin; margin: 0; padding: 0; }
+.reveal ol.pins > li { counter-increment: pin; position: relative; padding-left: 52px;
+  margin-bottom: 0.55em; }
+.pins > li::before { content: counter(pin); position: absolute; left: 0; top: -2px;
+  width: 34px; height: 34px; font-size: 20px; }
+/* a second capture laid over a screenshot: a card of its own, overhanging it */
+.annot .inset { position: absolute; margin: 0; padding: 0 6px 6px; background: var(--blue);
+  border-radius: 8px; box-shadow: 0 14px 34px rgba(10, 25, 60, 0.45); line-height: 1.2; }
+.annot .inset figcaption { color: #fff; font-size: 18px; font-weight: 600; padding: 6px 4px;
+  text-align: left; }
+.annot .inset img { display: block; border: 0; border-radius: 3px; box-shadow: none; }

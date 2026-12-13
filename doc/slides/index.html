@@ -25,7 +25,7 @@
 </section>
 
 <!-- ============================================================ overview -->
-<section class="part"><h1>General overview of Gmsh</h1></section>
+<section class="part"><h1 data-part="1">General overview of Gmsh</h1></section>
 
 <section>
   <h2>What is Gmsh?</h2>
@@ -480,7 +480,7 @@
 </section>
 
 <!-- ============================================================ first model -->
-<section class="part"><h1>First model and mesh</h1></section>
+<section class="part"><h1 data-part="2">First model and mesh</h1></section>
 
 <section>
   <h2>First .geo script</h2>
@@ -509,13 +509,11 @@ Plane Surface(1) = {1};
 
 <section>
   <h2>First .geo script</h2>
-  <div class="body">
-    <div class="demo" style="height:720px" data-zip="demos/first.zip" data-open="file.geo">
-      <div><button>Load Gmsh in this page</button>
-        <p>The Gmsh web app (<a href="https://onelab.info/webapp">onelab.info/webapp</a>), with the script above,
-          <code>file.geo</code>: mesh it, edit it, run it again.<br>About 50 MB, then everything runs in
-          your browser.</p></div>
+  <div class="body center">
+    <div class="demo poster" style="height:640px;background-image:url(images/first.jpg)" data-zip="demos/first.zip" data-open="file.geo">
+      <div><button>Load Gmsh in this page</button></div>
     </div>
+    <p class="small" style="margin-top:0.7em"><code>file.geo</code>, the script above · mesh it, edit it, run it again</p>
   </div>
   <aside class="notes">Mesh with the 1D/2D buttons of the web app; the script can be edited in the app.</aside>
 </section>
@@ -668,7 +666,7 @@ int main(int argc, char **argv)
 </section>
 
 <!-- ============================================================ new in Gmsh 5 -->
-<section class="part"><h1>New in Gmsh 5</h1></section>
+<section class="part"><h1 data-part="3">New in Gmsh 5</h1></section>
 
 <section>
   <h2>New in Gmsh 5</h2>
@@ -688,6 +686,7 @@ int main(int argc, char **argv)
       <li>A CAD modeler for triangulations</li>
       <li>Shader-based graphics, headless rendering</li>
       <li>Large high-order data sets</li>
+      <li>A redesigned graphical interface</li>
     </ul>
   </div>
 </section>
@@ -897,6 +896,45 @@ int main(int argc, char **argv)
   <p class="small center" style="margin-top:0.4em">A field of order 6 on 405 tetrahedra, seven iso-surfaces</p>
   <p class="how"><code>View.AdaptVisualizationGrid = 1</code>, <code>View.MaxRecursionLevel</code>,
     <code>View.TargetError</code> · <a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/examples/api/view_adaptive_cube.py"><code>examples/api/view_adaptive_cube.py</code></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>A redesigned graphical interface</h2>
+  <div class="body cols top" style="gap:56px">
+    <div style="flex:0 0 70%">
+    <div class="annot">
+      <img src="images/gui.jpg" alt="">
+      <span class="pin" style="left:80.5%;top:6.6%">1</span>
+      <span class="pin" style="left:90%;top:11.7%">2</span>
+      <span class="pin" style="left:44%;top:49%">3</span>
+      <span class="pin" style="left:21%;top:53.5%">5</span>
+      <span class="pin" style="left:23.5%;top:62%">6</span>
+      <figure class="inset" style="left:58.5%;top:46%;width:43.5%">
+        <figcaption>4 · Query, from another click</figcaption>
+        <img src="images/gui-query.jpg" alt="">
+      </figure>
+    </div>
+    <p class="how" style="margin-top:1.2em"><code>General.ScriptingLanguages = "py"</code> ·
+      <code>General.ColorScheme = "system"</code></p>
+    </div>
+    <div class="small" style="font-size:0.74em">
+      <ol class="pins">
+        <li>Tools docked in the main window, as tabs: options, visibility, clipping, plugins...</li>
+        <li>Search through all the options</li>
+        <li>Measure: distance between two points</li>
+        <li>Query: entity, element and its quality, nodes, view values</li>
+        <li>A shallower module tree: the deeper levels in menus</li>
+        <li>Entities highlighted under the pointer, with their description</li>
+      </ol>
+      <ul style="margin-top:0.8em">
+        <li>Light and dark themes, following the system</li>
+        <li>Shapes placed with the mouse</li>
+        <li>Actions recorded as <code>.geo</code> commands and, on request, as Python, Julia, C++, C,
+          Fortran or JavaScript programs</li>
+        <li>The same interface in the browser</li>
+      </ul>
+    </div>
   </div>
 </section>
 
