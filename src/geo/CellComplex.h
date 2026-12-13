@@ -163,8 +163,6 @@ public:
                 int domain = 0);
   int getNumCells(int dim, int domain = 0);
   Cell *getACell(int dim, int domain = 0);
-  // std::set<Cell*, CellPtrLessThan> getOrigCells(int dim){ return
-  // _ocells[dim]; }
 
   // iterator for the cells of same dimension: skips the tombstones of
   // removed cells that remain in the container until compaction

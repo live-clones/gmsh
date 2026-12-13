@@ -79,7 +79,7 @@ void CTX::init()
   lock = 0; // very primitive locking
   fileread = false;
 
-  geom.autoExtrude = 0; // FIXME: temporary for auto-extrude testing
+  geom.autoExtrude = 0;
 
   glFontEnum = 0; // Helvetica
   guiDark = 0;
@@ -118,6 +118,7 @@ void CTX::init()
   mesh.toleranceEdgeLength = mesh.toleranceInitialDelaunay = 0;
   mesh.lcFromCurvature = mesh.lcFromPoints = mesh.lcExtendFromBoundary = 0;
   mesh.lcFromParametricPoints = 0;
+  mesh.lcFromCurvatureDeviation = 0;
   mesh.lcIntegrationPrecision = mesh.randFactor = 0;
   mesh.algo2d = mesh.algo3d = mesh.algoRecombine = mesh.recombineAll = 0;
   mesh.recombine3DAll = mesh.algoSubdivide = mesh.meshOnlyVisible = 0;

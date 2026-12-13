@@ -33,7 +33,6 @@ private:
                double *xn, double *yn, double *zn, double *valn);
 
 public:
-  // default constructor
   MakeSimplex(int numNodes, int numComponents, int numTimeSteps = 1);
   // the number of simplices into which the element is decomposed
   int numSimplices();

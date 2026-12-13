@@ -9,10 +9,6 @@
 #include "MElement.h"
 #include "BasisFactory.h"
 
-/*
- * MPoint
- *
- */
 class MPoint : public MElement {
 protected:
   MVertex *_v[1];

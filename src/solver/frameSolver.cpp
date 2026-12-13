@@ -48,11 +48,9 @@ void frameSolver2d::addBeamsOrBars(const std::vector<int> &modelEdges, double E,
                                    double I, double A, int r[2])
 {
   int r_middle[2] = {1, 1}, r_left[2] = {r[0], 1}, r_right[2] = {0, r[1]};
-  //  printf("adding %d beams\n",modelEdges.size());
   for(std::size_t i = 0; i < modelEdges.size(); i++) {
     GEdge *ge = _myModel->getEdgeByTag(modelEdges[i]);
     if(ge) {
-      //      printf("model edge %d found\n",ge->tag());
       for(std::size_t j = 0; j < ge->lines.size(); ++j) {
         MLine *l = ge->lines[j];
         if(j == 0 && j == ge->lines.size() - 1)
@@ -93,22 +91,15 @@ void frameSolver2d::addBars(const std::vector<int> &modelEdges, double E,
  */
 void frameSolver2d::createDofs()
 {
-  //  printf("coucou %d fixations\n",_fixations.size());
   for(std::size_t i = 0; i < _fixations.size(); ++i) {
     const gmshFixation &f = _fixations[i];
-    //    printf("f._vertex(%d) = %p %d
-    //    %g\n",i,f._vertex,f._direction,f._value);
     MVertex *v = f._vertex->mesh_vertices[0];
     Dof DOF(v->getNum(), f._direction);
     pAssembler->fixDof(DOF, f._value);
   }
 
-  //  printf("coucou2\n");
   computeRotationTags();
-  //  printf("coucou3\n");
   for(std::size_t i = 0; i < _beams.size(); i++) {
-    //    printf("beam[%d] rot %d
-    //    %d\n",i,_beams[i]._rotationTags[0],_beams[i]._rotationTags[1]);
     for(std::size_t j = 0; j < 2; j++) {
       MVertex *v = _beams[i]._element->getVertex(j);
       Dof theta(v->getNum(),
@@ -120,7 +111,6 @@ void frameSolver2d::createDofs()
       pAssembler->numberDof(V);
     }
   }
-  //  printf("%d dofs\n",pAssembler->sizeOfR());
 }
 
 void frameSolver2d::computeStiffnessMatrix(int iBeam, fullMatrix<double> &K)
@@ -243,9 +233,6 @@ void frameSolver2d::exportFrameData(const char *DISPL, const char *M)
     std::map<int, std::vector<double> > data;
     for(std::size_t i = 0; i < _beams.size(); i++) {
       std::vector<double> tmp;
-      // tmp.push_back(_beams[i]._e);
-      // tmp.push_back(_beams[i]._i);
-      // tmp.push_back(_beams[i]._a);
       tmp.reserve(6);
       for(int j = 0; j < 6; j++) {
         tmp.push_back(_beams[i]._displacement[j]);

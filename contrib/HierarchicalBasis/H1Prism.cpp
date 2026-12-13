@@ -67,11 +67,11 @@ void H1Prism::functions(const Dual *x, std::vector<Dual> &vertex,
   int n = 0;
   for(int i = 0; i < 3; i++) {
     const Dual &a = L[quadEdges[i][0]], &b = L[quadEdges[i][1]];
-    n += h1QuadrangleKernel(b - a, T - B, a * b * B * T, _order, &face[n]);
+    n += h1QuadrangleKernel(b - a, T - B, a * b * B * T, _order, face.data() + n);
   }
   if(_numTriFace) {
-    n += h1Triangle(L[0], L[1], L[2], B, _order, &face[n]);
-    h1Triangle(L[0], L[1], L[2], T, _order, &face[n]);
+    n += h1Triangle(L[0], L[1], L[2], B, _order, face.data() + n);
+    h1Triangle(L[0], L[1], L[2], T, _order, face.data() + n);
   }
   // the triangle functions times l_k(w), by increasing order max(order of
   // the triangle function, k), then in the order of the triangle functions
@@ -98,13 +98,13 @@ void H1Prism::faceFunctions(const Dual *x, int flag1, int flag2, int flag3,
     Dual s, t;
     quadrangleCoordinates(b - a, T - B, flag1, flag2, flag3, s, t);
     h1QuadrangleKernel(s, t, a * b * B * T, _order,
-                       &face[faceNumber * perQuad]);
+                       face.data() + faceNumber * perQuad);
   }
   else {
     const int *r = triangleRoles(flag1, flag2);
     int perTri = (_order - 2) * (_order - 1) / 2;
     h1Triangle(L[r[0]], L[r[1]], L[r[2]], faceNumber == 3 ? B : T, _order,
-               &face[3 * perQuad + (faceNumber - 3) * perTri]);
+               face.data() + 3 * perQuad + (faceNumber - 3) * perTri);
   }
 }
 

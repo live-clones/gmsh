@@ -93,7 +93,6 @@ opt(PRIVATE_API "Enable private API" OFF)
 opt(PRO "Enable PRO extensions" ${DEFAULT})
 opt(PROFILE "Enable profiling compiler flags" OFF)
 opt(QUADMESHINGTOOLS "Enable QuadMeshingTools extensions" ${DEFAULT})
-opt(QUADTRI "Enable QuadTri structured meshing extensions" ${DEFAULT})
 opt(RPATH "Use RPATH in dynamically linked targets" ON)
 opt(SLEPC "Enable SLEPc eigensolvers" OFF)
 opt(SOLVER "Enable built-in finite element solvers (required for reparametrization)" ${DEFAULT})
@@ -990,12 +989,6 @@ if(HAVE_MESH)
     set_config_option(HAVE_DISCRETECAD "DiscreteCAD")
   endif()
 
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/QuadTri AND ENABLE_QUADTRI)
-    add_subdirectory(contrib/QuadTri)
-    include_directories(contrib/QuadTri)
-    set_config_option(HAVE_QUADTRI "QuadTri")
-  endif()
-
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/blossom AND ENABLE_BLOSSOM)
     add_subdirectory(contrib/blossom)
     include_directories(contrib/blossom/MATCH contrib/blossom/concorde97
@@ -1823,7 +1816,9 @@ if(ENABLE_BUILD_LIB)
   add_library(lib STATIC ${GMSH_SRC})
   set_target_properties(lib PROPERTIES OUTPUT_NAME gmsh)
   if(MSVC)
-    set_target_properties(lib PROPERTIES DEBUG_POSTFIX d)
+    # the three targets are called gmsh: give their debug files different names
+    set_target_properties(lib PROPERTIES DEBUG_POSTFIX d
+      COMPILE_PDB_NAME gmsh_lib COMPILE_PDB_NAME_DEBUG gmsh_libd)
     if(ENABLE_MSVC_STATIC_RUNTIME)
       set_target_properties(lib PROPERTIES LINK_FLAGS_RELEASE "/nodefaultlib:LIBCMT")
     endif()
@@ -1839,6 +1834,11 @@ if(ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
   if(WIN32)
     set_target_properties(shared PROPERTIES PREFIX "" IMPORT_PREFIX ""
       IMPORT_SUFFIX ".dll.lib" COMPILE_FLAGS "-DGMSH_DLL -DGMSH_DLL_EXPORT")
+    if(MSVC)
+      # not gmsh.pdb and gmsh.ilk, which are those of the executable
+      set_target_properties(shared PROPERTIES PDB_NAME gmsh_dll
+        COMPILE_PDB_NAME gmsh_dll_compile LINK_FLAGS "/ILK:gmsh_dll.ilk")
+    endif()
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     if(NOT ENABLE_PRIVATE_API)
       # hide all symbols by default (if not exporting the private API); symbols to
@@ -2337,7 +2337,7 @@ if(MAKEINFO AND TEXI2PDF)
                     ${CMAKE_CURRENT_BINARY_DIR}/gmsh-${GMSH_VERSION}-doc.tgz
                     CREDITS.txt LICENSE.txt CHANGELOG.txt doc/gmsh.1 doc/gmsh.css
                     doc/texinfo/gmsh.html doc/texinfo/images doc/texinfo/gmsh.info
-                    doc/texinfo/gmsh.pdf doc/texinfo/gmsh.txt
+                    doc/texinfo/gmsh.pdf doc/texinfo/gmsh.txt doc/slides
                     COMMAND ${CMAKE_COMMAND} -E remove ${TEX_OBJ}
                     DEPENDS info txt html pdf
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
@@ -2601,6 +2601,8 @@ if(ENABLE_TESTS AND NOT DISABLE_GMSH_TESTS)
            benchmarks/misc/*.py benchmarks/occ/*.py benchmarks/step/*.py
            benchmarks/io_msh/wrong_counts.py
            benchmarks/extrude/extrude_merged_mesh.py
+           benchmarks/extrude/duplicata_extruded.py
+           benchmarks/extrude/pipe_points.py
            benchmarks/discreteCADModel/failed_operations.py)
       # need an external solver:
       list(FILTER ALLFILES EXCLUDE REGEX "api/onelab_run.*.py$")

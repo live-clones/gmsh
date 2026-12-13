@@ -7,6 +7,8 @@
 //   Brian Helenbrook
 //
 
+#include <algorithm>
+#include <set>
 #include "GModel.h"
 #include "HighOrder.h"
 #include "MLine.h"
@@ -462,8 +464,46 @@ static void Subdivide(GRegion *gr, bool splitIntoHexas,
   gr->deleteVertexArrays();
 }
 
+// Make the second order lines of a curve linear again, deleting their mid
+// nodes
+static void Unrefine(GEdge *ge)
+{
+  std::set<MVertex *> mid;
+  for(std::size_t i = 0; i < ge->lines.size(); i++) {
+    MLine *l = ge->lines[i];
+    if(l->getNumVertices() == 3) {
+      mid.insert(l->getVertex(2));
+      ge->lines[i] = new MLine(l->getVertex(0), l->getVertex(1));
+      delete l;
+    }
+  }
+  std::vector<MVertex *> keep;
+  for(MVertex *v : ge->mesh_vertices) {
+    if(mid.count(v))
+      delete v;
+    else
+      keep.push_back(v);
+  }
+  ge->mesh_vertices = keep;
+  ge->correspondingHighOrderVertices.clear();
+  ge->deleteVertexArrays();
+}
+
+// Is the curve transfinite, and neither on the boundary of nor embedded in a
+// surface?
+static bool freeTransfinite(GEdge *ge)
+{
+  if(ge->meshAttributes.method != MESH_TRANSFINITE) return false;
+  if(!ge->faces().empty()) return false;
+  for(GFace *gf : ge->model()->getFaces()) {
+    std::vector<GEdge *> const &emb = gf->embeddedEdges();
+    if(std::find(emb.begin(), emb.end(), ge) != emb.end()) return false;
+  }
+  return true;
+}
+
 void RefineMesh(GModel *m, bool linear, bool splitIntoQuads,
-                bool splitIntoHexas)
+                bool splitIntoHexas, bool keepFreeTransfinite)
 {
   Msg::StatusBar(true, "Refining mesh...");
   double t1 = Cpu(), w1 = TimeOfDay();
@@ -498,7 +538,12 @@ void RefineMesh(GModel *m, bool linear, bool splitIntoQuads,
 
   // Subdivide the second order elements to create the refined linear
   // mesh
-  for(auto it = m->firstEdge(); it != m->lastEdge(); ++it) Subdivide(*it);
+  for(auto it = m->firstEdge(); it != m->lastEdge(); ++it) {
+    if(keepFreeTransfinite && freeTransfinite(*it))
+      Unrefine(*it);
+    else
+      Subdivide(*it);
+  }
   std::map<MFace, MVertex *, MFaceLessThan> centers;
   for(auto it = m->firstFace(); it != m->lastFace(); ++it)
     Subdivide(*it, splitIntoQuads, splitIntoHexas, faceVertices, linear,

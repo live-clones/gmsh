@@ -520,10 +520,6 @@ public:
   }
 };
 
-/*
- * MPrismN
- */
-
 typedef std::vector<int> IndicesReversed;
 
 class MPrismN : public MPrism {

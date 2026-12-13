@@ -62,7 +62,7 @@ public:
   virtual MVertex *getVertex(int num) { return _v[num]; }
   virtual const MVertex *getVertex(int num) const { return _v[num]; }
   virtual void setVertex(int num, MVertex *v) { _v[num] = v; }
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const;
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const;
   virtual MVertex *getOtherVertex(MVertex *v1, MVertex *v2)
   {
     if(_v[0] != v1 && _v[0] != v2) return _v[0];
@@ -238,9 +238,9 @@ public:
     static const int map[6] = {0, 3, 1, 4, 2, 5};
     return getVertex(map[num]);
   }
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const
   {
-    MElement::xyz2uvw(xyz, uvw);
+    return MElement::xyz2uvw(xyz, uvw);
   }
   virtual int getNumEdgeVertices() const { return 3; }
   virtual int getNumEdgesRep(bool curved);
@@ -368,9 +368,9 @@ public:
     else
       return (_order - 1) * (_order - 2) / 2;
   }
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const
   {
-    MElement::xyz2uvw(xyz, uvw);
+    return MElement::xyz2uvw(xyz, uvw);
   }
   virtual int getNumEdgeVertices() const { return 3 * (_order - 1); }
   virtual int getNumEdgesRep(bool curved);

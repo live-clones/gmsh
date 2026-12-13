@@ -505,7 +505,6 @@ int CGNSZoneStruct<DIM>::readConnectivities(
   cgnsErr = cg_n1to1(fileIndex(), baseIndex(), index(), &nbConnect);
   if(cgnsErr != CG_OK) return cgnsError(__FILE__, __LINE__, fileIndex());
 
-  // sweep over interfaces
   for(int iConnect = 1; iConnect <= nbConnect; iConnect++) {
     int err;
     err = readOneInterface(iConnect, name2Zone, allZones);
@@ -554,76 +553,6 @@ int CGNSZoneStruct<DIM>::readOneInterface(
   }
 
   // TODO: fix periodicity in structured zones
-  // // range of IJK indices
-  // const cgsize_t ijkMin[3] = {range[0]-1, range[1]-1,
-  //                             (DIM == 3) ? range[2]-1 : 0};
-  // const cgsize_t ijkMax[3] = {range[DIM]-1, range[DIM+1]-1,
-  //                             (DIM == 3) ? range[5]-1 : 0};
-
-  // // identify donnor (master) zone
-  // auto itDN = name2Zone.find(donorName);
-  // if(itDN == name2Zone.end()) {
-  //   Msg::Error("Donnor zone '%s' not found in structured connectivity '%s' "
-  //              "of zone %i ('%s')", donorName, connectName, zone.index,
-  //              zone.name);
-  //   return 0;
-  // }
-  // const int iZoneD = itDN->second;
-  // zone.masterZone.push_back(iZoneD);
-
-  // // periodic transformation
-  // zone.perTransfo.push_back(std::vector<double>());
-  // computeAffineTransformation(rotCenter, rotAngle, translat,
-  //                             zone.perTransfo.back());
-
-  // // number of nodes and origin of donnor (master) interface
-  // cgsize_t nijk[3] = {0, 0, 0};
-  // for(int d = 0; d < DIM; d++) nijk[d] = ijkMax[d]-ijkMin[d]+1;
-  // const cgsize_t nbNode = nijk[0]*nijk[1]*nijk[2];
-
-  // // indexation in donnor zone
-  // ZoneInfo &zoneD = allZoneInfo[iZoneD];
-  // int errD = 1;
-  // StructuredInd<DIM> siD(iZoneD, zoneD.size, errD);
-  // if(errD == 0) return 0;
-  // const cgsize_t ijkMinD[3] = {rangeDonnor[0]-1, rangeDonnor[1]-1,
-  //                              (DIM == 3) ? rangeDonnor[2]-1 : 1};
-
-  // // IJK directions and sign for master-slave index transformation
-  // int dir[3] = {-1, -1, 2};
-  // for(int d = 0; d < DIM; d++) dir[d] = std::abs(indexTransfo[d])-1;
-  // bool signDir[3] = {true, true, true};
-  // for(int d = 0; d < DIM; d++) signDir[d] = (indexTransfo[d] > 0);
-
-  // // allocate storage for node correspondence
-  // zone.slaveNode.push_back(std::vector<cgsize_t>());
-  // std::vector<cgsize_t> &slaveNode = zone.slaveNode.back();
-  // slaveNode.reserve(nbNode);
-  // zone.slaveVert.push_back(std::vector<MVertex *>());
-  // zone.slaveVert.back().reserve(nbNode);
-  // zone.masterNode.push_back(std::vector<cgsize_t>());
-  // std::vector<cgsize_t> &masterNode = zone.masterNode.back();
-  // masterNode.reserve(nbNode);
-  // zone.masterVert.push_back(std::vector<MVertex *>());
-  // zone.masterVert.back().reserve(nbNode);
-
-  // // store periodic node correspondence
-  // int ijk[3], ijkD[3];
-  // for(int k = 0; k < nijk[2]; k++) {
-  //   ijk[2] = ijkMin[2] + k;
-  //   for(int j = 0; j < nijk[1]; j++) {
-  //     ijk[1] = ijkMin[1] + j;
-  //     for(int i = 0; i < nijk[0]; i++) {
-  //       ijk[0] = ijkMin[0] + i;
-  //       for(int d = 0; d < DIM; d++) ijkD[d] = ijkMinD[d];
-  //       ijkD[dir[0]] += signDir[dir[0]] ? i : -i;
-  //       ijkD[dir[1]] += signDir[dir[1]] ? j : -j;
-  //       ijkD[dir[2]] += signDir[dir[2]] ? k : -k;
-  //       slaveNode.push_back(si.Node(ijk));
-  //       masterNode.push_back(siD.Node(ijkD));
-  //     }
-  //   }
-  // }
 
   return 1;
 }

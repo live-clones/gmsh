@@ -9,20 +9,21 @@
 //
 
 #include <map>
+#include <set>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "meshGFace.h"
 #include "GFace.h"
 #include "GRegion.h"
+#include "GEdge.h"
+#include "GModel.h"
+#include "GModelIO_GEO.h"
 #include "MVertex.h"
 #include "MTetrahedron.h"
 #include "MHexahedron.h"
 #include "MPrism.h"
+#include "MFace.h"
 #include "Context.h"
-
-#if defined(HAVE_QUADTRI)
-#include "QuadTriTransfinite3D.h"
-#endif
 
 /*
   Transfinite volume meshes
@@ -55,122 +56,32 @@
     match.
 */
 
-#define CREATE_HEX                                                             \
-  new MHexahedron(tab[i][j][k], tab[i + 1][j][k], tab[i + 1][j + 1][k],        \
-                  tab[i][j + 1][k], tab[i][j][k + 1], tab[i + 1][j][k + 1],    \
-                  tab[i + 1][j + 1][k + 1], tab[i][j + 1][k + 1])
-
-#define CREATE_PRISM_1                                                         \
-  new MPrism(tab[i][j][k], tab[i + 1][j][k], tab[i][j + 1][k],                 \
-             tab[i][j][k + 1], tab[i + 1][j][k + 1], tab[i][j + 1][k + 1])
-
-#define CREATE_PRISM_2                                                         \
-  new MPrism(tab[i + 1][j + 1][k], tab[i][j + 1][k], tab[i + 1][j][k],         \
-             tab[i + 1][j + 1][k + 1], tab[i][j + 1][k + 1],                   \
-             tab[i + 1][j][k + 1])
-
-#define CREATE_PRISM_3                                                         \
-  new MPrism(tab[i][j][k], tab[i][j + 1][k], tab[i + 1][j + 1][k],             \
-             tab[i][j][k + 1], tab[i][j + 1][k + 1], tab[i + 1][j + 1][k + 1])
-
-#define CREATE_PRISM_4                                                         \
-  new MPrism(tab[i][j][k], tab[i + 1][j][k], tab[i + 1][j + 1][k],             \
-             tab[i][j][k + 1], tab[i + 1][j][k + 1], tab[i + 1][j + 1][k + 1])
-
-#define CREATE_SIM_1                                                           \
-  new MTetrahedron(tab[i][j][k], tab[i + 1][j][k], tab[i][j + 1][k],           \
-                   tab[i][j][k + 1])
-
-#define CREATE_SIM_2                                                           \
-  new MTetrahedron(tab[i + 1][j][k], tab[i][j + 1][k], tab[i][j][k + 1],       \
-                   tab[i + 1][j][k + 1])
-
-#define CREATE_SIM_3                                                           \
-  new MTetrahedron(tab[i][j][k + 1], tab[i + 1][j][k + 1], tab[i][j + 1][k],   \
-                   tab[i][j + 1][k + 1])
-
-#define CREATE_SIM_4                                                           \
-  new MTetrahedron(tab[i + 1][j][k], tab[i][j + 1][k], tab[i + 1][j][k + 1],   \
-                   tab[i + 1][j + 1][k])
-
-#define CREATE_SIM_5                                                           \
-  new MTetrahedron(tab[i][j + 1][k], tab[i][j + 1][k + 1],                     \
-                   tab[i + 1][j][k + 1], tab[i + 1][j + 1][k])
-
-#define CREATE_SIM_6                                                           \
-  new MTetrahedron(tab[i + 1][j][k + 1], tab[i][j + 1][k + 1],                 \
-                   tab[i + 1][j + 1][k + 1], tab[i + 1][j + 1][k])
-
-#define CREATE_SIM_7                                                           \
-  new MTetrahedron(tab[i][j][k], tab[i][j + 1][k], tab[i][j][k + 1],           \
-                   tab[i + 1][j + 1][k])
-
-#define CREATE_SIM_8                                                           \
-  new MTetrahedron(tab[i][j + 1][k], tab[i][j + 1][k + 1], tab[i][j][k + 1],   \
-                   tab[i + 1][j + 1][k])
-
-#define CREATE_SIM_9                                                           \
-  new MTetrahedron(tab[i][j][k + 1], tab[i][j + 1][k + 1],                     \
-                   tab[i + 1][j + 1][k + 1], tab[i + 1][j + 1][k])
-
-#define CREATE_SIM_10                                                          \
-  new MTetrahedron(tab[i][j][k], tab[i + 1][j][k], tab[i + 1][j + 1][k],       \
-                   tab[i][j][k + 1])
-
-#define CREATE_SIM_11                                                          \
-  new MTetrahedron(tab[i + 1][j][k], tab[i + 1][j + 1][k], tab[i][j][k + 1],   \
-                   tab[i + 1][j][k + 1])
-
-#define CREATE_SIM_12                                                          \
-  new MTetrahedron(tab[i][j][k + 1], tab[i + 1][j][k + 1],                     \
-                   tab[i + 1][j + 1][k], tab[i + 1][j + 1][k + 1])
-
-static double transfiniteHex(double f1, double f2, double f3, double f4,
-                             double f5, double f6, double c1, double c2,
-                             double c3, double c4, double c5, double c6,
-                             double c7, double c8, double c9, double c10,
-                             double c11, double c12, double s1, double s2,
-                             double s3, double s4, double s5, double s6,
-                             double s7, double s8, double u, double v, double w)
+// The transfinite interpolation at (u, v, w) in a hexahedron, from the nodes
+// at (u, v, w) on its faces f, at u, v or w on its edges c, and its corners s
+// (all numbered from 0 as in the figure)
+static MVertex *transfiniteHex(GRegion *gr, MVertex *const f[6],
+                               MVertex *const c[12], MVertex *const s[8],
+                               double u, double v, double w)
 {
-  return (1 - u) * f4 + u * f2 + (1 - v) * f1 + v * f3 + (1 - w) * f5 + w * f6 -
-         ((1 - u) * (1 - v) * c9 + (1 - u) * v * c12 + u * (1 - v) * c10 +
-          u * v * c11) -
-         ((1 - v) * (1 - w) * c1 + (1 - v) * w * c5 + v * (1 - w) * c3 +
-          v * w * c7) -
-         ((1 - u) * (1 - w) * c4 + (1 - w) * u * c2 + w * (1 - u) * c8 +
-          u * w * c6) +
-         (1 - u) * (1 - v) * (1 - w) * s1 + u * (1 - v) * (1 - w) * s2 +
-         u * v * (1 - w) * s3 + (1 - u) * v * (1 - w) * s4 +
-         (1 - u) * (1 - v) * w * s5 + u * (1 - v) * w * s6 + u * v * w * s7 +
-         (1 - u) * v * w * s8;
-}
-
-static MVertex *
-transfiniteHex(GRegion *gr, MVertex *f1, MVertex *f2, MVertex *f3, MVertex *f4,
-               MVertex *f5, MVertex *f6, MVertex *c1, MVertex *c2, MVertex *c3,
-               MVertex *c4, MVertex *c5, MVertex *c6, MVertex *c7, MVertex *c8,
-               MVertex *c9, MVertex *c10, MVertex *c11, MVertex *c12,
-               MVertex *s1, MVertex *s2, MVertex *s3, MVertex *s4, MVertex *s5,
-               MVertex *s6, MVertex *s7, MVertex *s8, double u, double v,
-               double w)
-{
-  double x = transfiniteHex(
-    f1->x(), f2->x(), f3->x(), f4->x(), f5->x(), f6->x(), c1->x(), c2->x(),
-    c3->x(), c4->x(), c5->x(), c6->x(), c7->x(), c8->x(), c9->x(), c10->x(),
-    c11->x(), c12->x(), s1->x(), s2->x(), s3->x(), s4->x(), s5->x(), s6->x(),
-    s7->x(), s8->x(), u, v, w);
-  double y = transfiniteHex(
-    f1->y(), f2->y(), f3->y(), f4->y(), f5->y(), f6->y(), c1->y(), c2->y(),
-    c3->y(), c4->y(), c5->y(), c6->y(), c7->y(), c8->y(), c9->y(), c10->y(),
-    c11->y(), c12->y(), s1->y(), s2->y(), s3->y(), s4->y(), s5->y(), s6->y(),
-    s7->y(), s8->y(), u, v, w);
-  double z = transfiniteHex(
-    f1->z(), f2->z(), f3->z(), f4->z(), f5->z(), f6->z(), c1->z(), c2->z(),
-    c3->z(), c4->z(), c5->z(), c6->z(), c7->z(), c8->z(), c9->z(), c10->z(),
-    c11->z(), c12->z(), s1->z(), s2->z(), s3->z(), s4->z(), s5->z(), s6->z(),
-    s7->z(), s8->z(), u, v, w);
-  return new MVertex(x, y, z, gr);
+  double xyz[3];
+  for(int d = 0; d < 3; d++) {
+    auto F = [&](int i) { return f[i]->point()[d]; };
+    auto C = [&](int i) { return c[i]->point()[d]; };
+    auto S = [&](int i) { return s[i]->point()[d]; };
+    xyz[d] = (1 - u) * F(3) + u * F(1) + (1 - v) * F(0) + v * F(2) +
+             (1 - w) * F(4) + w * F(5) -
+             ((1 - u) * (1 - v) * C(8) + (1 - u) * v * C(11) +
+              u * (1 - v) * C(9) + u * v * C(10)) -
+             ((1 - v) * (1 - w) * C(0) + (1 - v) * w * C(4) +
+              v * (1 - w) * C(2) + v * w * C(6)) -
+             ((1 - u) * (1 - w) * C(3) + (1 - w) * u * C(1) +
+              w * (1 - u) * C(7) + u * w * C(5)) +
+             (1 - u) * (1 - v) * (1 - w) * S(0) + u * (1 - v) * (1 - w) * S(1) +
+             u * v * (1 - w) * S(2) + (1 - u) * v * (1 - w) * S(3) +
+             (1 - u) * (1 - v) * w * S(4) + u * (1 - v) * w * S(5) +
+             u * v * w * S(6) + (1 - u) * v * w * S(7);
+  }
+  return new MVertex(xyz[0], xyz[1], xyz[2], gr);
 }
 
 class GOrientedTransfiniteFace {
@@ -253,14 +164,15 @@ public:
       for(int j = 0; j <= _hh; j++)
         _list.push_back(_gf->transfinite_vertices[i][j]);
   }
-  // returns the surface
   GFace *getSurface() { return _gf; }
   // returns the index of the face in the reference hexahedron
   int index() const { return _index; }
-  // returns true if the face is recombined
   int recombined() const
   {
-    return CTX::instance()->mesh.recombineAll || _gf->meshAttributes.recombine;
+    // a periodic copy has the mesh of its master
+    GFace *gf = dynamic_cast<GFace *>(_gf->getMeshMaster());
+    if(!gf) gf = _gf;
+    return CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine;
   }
   // returns the number or points in the transfinite mesh in both
   // parameter directions
@@ -349,6 +261,30 @@ void findTransfiniteCorners(GRegion *gr, std::vector<MVertex *> &corners)
   }
 }
 
+// The elements of a transfinite volume are split along fixed diagonals, which
+// need not be those of the triangles of its surfaces (they depend on the
+// arrangement of each surface): warn about the surfaces whose elements are not
+// faces of the volume elements
+static void checkBoundary(GRegion *gr)
+{
+  std::set<MFace, MFaceLessThan> faces;
+  for(std::size_t i = 0; i < gr->getNumMeshElements(); i++) {
+    MElement *e = gr->getMeshElement(i);
+    for(int j = 0; j < e->getNumFaces(); j++) faces.insert(e->getFace(j));
+  }
+  for(GFace *gf : gr->faces()) {
+    for(std::size_t i = 0; i < gf->getNumMeshElements(); i++) {
+      MElement *e = gf->getMeshElement(i);
+      if(!faces.count(e->getFace(0))) {
+        Msg::Warning("Transfinite volume %d does not match the mesh of surface "
+                     "%d: change its arrangement, or recombine it",
+                     gr->tag(), gf->tag());
+        break;
+      }
+    }
+  }
+}
+
 int MeshTransfiniteVolume(GRegion *gr)
 {
   if(gr->meshAttributes.method != MESH_TRANSFINITE) return 0;
@@ -376,9 +312,10 @@ int MeshTransfiniteVolume(GRegion *gr)
 
   std::vector<MVertex *> corners;
   findTransfiniteCorners(gr, corners);
-  if(corners.size() != 6 && corners.size() != 8) {
-    Msg::Error("Volume %d is transfinite but has %d corners", gr->tag(),
-               corners.size());
+  // (6 corners for 5 faces, 8 for 6)
+  if(corners.size() != 2 * faces.size() - 4) {
+    Msg::Error("Transfinite volume %d has %zu surfaces but %zu corners",
+               gr->tag(), faces.size(), corners.size());
     return 0;
   }
 
@@ -430,15 +367,23 @@ int MeshTransfiniteVolume(GRegion *gr)
 
   // create points using transfinite interpolation
 
-  MVertex *s0 = orientedFaces[4].getVertex(0, 0);
-  MVertex *s1 = orientedFaces[4].getVertex(N_i - 1, 0);
-  MVertex *s2 = orientedFaces[4].getVertex(N_i - 1, N_j - 1);
-  MVertex *s3 = orientedFaces[4].getVertex(0, N_j - 1);
+  // the triangular faces of a 5-face volume meshed with the 3-sided surface
+  // algorithm (Mesh.TransfiniteTri) only have nodes (i, j) with j < i, the
+  // node (i, i) of the slanted side standing for all j >= i
+  bool tri = false;
+  for(int f = 0; f < 6; f++)
+    if(faces.size() == 5 && orientedFaces[f].getSurface() &&
+       orientedFaces[f].getSurface()->meshAttributes.transfinite3)
+      tri = true;
 
-  MVertex *s4 = orientedFaces[5].getVertex(0, 0);
-  MVertex *s5 = orientedFaces[5].getVertex(N_i - 1, 0);
-  MVertex *s6 = orientedFaces[5].getVertex(N_i - 1, N_j - 1);
-  MVertex *s7 = orientedFaces[5].getVertex(0, N_j - 1);
+  MVertex *const sv[8] = {orientedFaces[4].getVertex(0, 0),
+                          orientedFaces[4].getVertex(N_i - 1, 0),
+                          orientedFaces[4].getVertex(N_i - 1, N_j - 1),
+                          orientedFaces[4].getVertex(0, N_j - 1),
+                          orientedFaces[5].getVertex(0, 0),
+                          orientedFaces[5].getVertex(N_i - 1, 0),
+                          orientedFaces[5].getVertex(N_i - 1, N_j - 1),
+                          orientedFaces[5].getVertex(0, N_j - 1)};
 
   std::vector<std::vector<std::vector<MVertex *> > > &tab(
     gr->transfinite_vertices);
@@ -454,366 +399,292 @@ int MeshTransfiniteVolume(GRegion *gr)
     for(int j = 0; j < N_j; j++) {
       double v = lengths_j[j] / L_j;
 
-      MVertex *c0 = orientedFaces[4].getVertex(i, 0);
-      MVertex *c1 = orientedFaces[4].getVertex(N_i - 1, j);
-      MVertex *c2 = orientedFaces[4].getVertex(i, N_j - 1);
-      MVertex *c3 = orientedFaces[4].getVertex(0, j);
-
-      MVertex *c4 = orientedFaces[5].getVertex(i, 0);
-      MVertex *c5 = orientedFaces[5].getVertex(N_i - 1, j);
-      MVertex *c6 = orientedFaces[5].getVertex(i, N_j - 1);
-      MVertex *c7 = orientedFaces[5].getVertex(0, j);
-
-      MVertex *f4 = orientedFaces[4].getVertex(i, j);
-      MVertex *f5 = orientedFaces[5].getVertex(i, j);
+      MVertex *c[12], *f[6];
+      c[0] = orientedFaces[4].getVertex(i, 0);
+      c[1] = orientedFaces[4].getVertex(N_i - 1, j);
+      c[2] = orientedFaces[4].getVertex(i, N_j - 1);
+      c[3] = orientedFaces[4].getVertex(0, j);
+      c[4] = orientedFaces[5].getVertex(i, 0);
+      c[5] = orientedFaces[5].getVertex(N_i - 1, j);
+      c[6] = orientedFaces[5].getVertex(i, N_j - 1);
+      c[7] = orientedFaces[5].getVertex(0, j);
+      f[4] = orientedFaces[4].getVertex(i, j);
+      f[5] = orientedFaces[5].getVertex(i, j);
 
       for(int k = 0; k < N_k; k++) {
         double w = lengths_k[k] / L_k;
 
-        MVertex *c8 = orientedFaces[0].getVertex(0, k);
-        MVertex *c9 = orientedFaces[0].getVertex(N_i - 1, k);
-        MVertex *c10 = orientedFaces[2].getVertex(N_i - 1, k);
-        MVertex *c11 = orientedFaces[2].getVertex(0, k);
+        c[8] = orientedFaces[0].getVertex(0, k);
+        c[9] = orientedFaces[0].getVertex(N_i - 1, k);
+        c[10] = orientedFaces[2].getVertex(N_i - 1, k);
+        c[11] = orientedFaces[2].getVertex(0, k);
+        f[0] = orientedFaces[0].getVertex(i, k);
+        f[1] = orientedFaces[1].getVertex(j, k);
+        f[2] = orientedFaces[2].getVertex(i, k);
+        // (the degenerate face of a 5-face volume is the edge s0 s4)
+        f[3] = (corners.size() == 8) ? orientedFaces[3].getVertex(j, k) : c[8];
 
-        MVertex *f0 = orientedFaces[0].getVertex(i, k);
-        MVertex *f1 = orientedFaces[1].getVertex(j, k);
-        MVertex *f2 = orientedFaces[2].getVertex(i, k);
-        MVertex *f3;
-        if(corners.size() == 8)
-          f3 = orientedFaces[3].getVertex(j, k);
-        else
-          f3 = c8;
-
-        if(i && j && k && i != N_i - 1 && j != N_j - 1 && k != N_k - 1) {
-          MVertex *newv = transfiniteHex(
-            gr, f0, f1, f2, f3, f4, f5, c0, c1, c2, c3, c4, c5, c6, c7, c8, c9,
-            c10, c11, s0, s1, s2, s3, s4, s5, s6, s7, u, v, w);
+        if(tri && j >= i && i && k && k != N_k - 1 && i != N_i - 1)
+          tab[i][j][k] = f[2]; // (on the slanted lateral face)
+        else if(i && j && k && i != N_i - 1 && j != N_j - 1 && k != N_k - 1) {
+          MVertex *newv = transfiniteHex(gr, f, c, sv, u, v, w);
           gr->mesh_vertices.push_back(newv);
           tab[i][j][k] = newv;
         }
-        else if(!i) {
-          tab[i][j][k] = f3;
-        }
-        else if(!j) {
-          tab[i][j][k] = f0;
-        }
-        else if(!k) {
-          tab[i][j][k] = f4;
-        }
-        else if(i == N_i - 1) {
-          tab[i][j][k] = f1;
-        }
-        else if(j == N_j - 1) {
-          tab[i][j][k] = f2;
-        }
-        else if(k == N_k - 1) {
-          tab[i][j][k] = f5;
-        }
+        else if(!i)
+          tab[i][j][k] = f[3];
+        else if(!j)
+          tab[i][j][k] = f[0];
+        else if(!k)
+          tab[i][j][k] = f[4];
+        else if(i == N_i - 1)
+          tab[i][j][k] = f[1];
+        else if(j == N_j - 1)
+          tab[i][j][k] = f[2];
+        else
+          tab[i][j][k] = f[5];
       }
     }
   }
 
-#if defined(HAVE_QUADTRI)
-  // for QuadTri, get external boundary diagonals for element subdivision
-  // purposes
-  std::set<std::pair<MVertex *, MVertex *> > boundary_diags;
-  if(gr->meshAttributes.QuadTri) {
-    if(!getTransfiniteBoundaryDiags(gr, &boundary_diags)) {
-      Msg::Error("Could not get surface diagonals during transfinite meshing "
-                 "of volume %d", gr->tag());
-      return 0;
+  // create elements: the nodes of cell (i, j, k) are numbered as the corners
+  // of a hexahedron (0 to 3 at k, 4 to 7 at k + 1, see the figure), and each
+  // pattern lists the elements of a cell by their nodes in the cell
+  using pattern = std::vector<std::vector<int>>;
+  static const pattern hex = {{0, 1, 2, 3, 4, 5, 6, 7}};
+  static const pattern prisms01 = {{0, 1, 3, 4, 5, 7}, {2, 3, 1, 6, 7, 5}};
+  static const pattern prisms02 = {{0, 1, 4, 3, 2, 7}, {5, 4, 1, 6, 7, 2}};
+  static const pattern prisms13 = {{1, 2, 5, 0, 3, 4}, {6, 5, 2, 7, 4, 3}};
+  static const pattern prism4 = {{0, 1, 2, 4, 5, 6}};
+  static const pattern prisms34 = {{0, 3, 2, 4, 7, 6}, {0, 1, 2, 4, 5, 6}};
+  static const pattern tets6 = {{0, 1, 3, 4}, {1, 3, 4, 5}, {4, 5, 3, 7},
+                                {1, 3, 5, 2}, {3, 7, 5, 2}, {5, 7, 6, 2}};
+  static const pattern tets3 = {{0, 1, 2, 4}, {1, 2, 4, 5}, {4, 6, 5, 2}};
+  static const pattern tets3b = {{0, 1, 2, 4}, {1, 2, 4, 5}, {4, 5, 2, 6}};
+  static const pattern tets6b = {{0, 3, 4, 2}, {3, 7, 4, 2}, {4, 7, 6, 2},
+                                 {0, 1, 2, 4}, {1, 2, 4, 5}, {4, 5, 2, 6}};
+  auto addCell = [&](const pattern &p, int i, int j, int k) {
+    MVertex *n[8] = {tab[i][j][k],
+                     tab[i + 1][j][k],
+                     tab[i + 1][j + 1][k],
+                     tab[i][j + 1][k],
+                     tab[i][j][k + 1],
+                     tab[i + 1][j][k + 1],
+                     tab[i + 1][j + 1][k + 1],
+                     tab[i][j + 1][k + 1]};
+    for(auto &e : p) {
+      if(e.size() == 8)
+        gr->hexahedra.push_back(new MHexahedron(n[e[0]], n[e[1]], n[e[2]],
+                                                n[e[3]], n[e[4]], n[e[5]],
+                                                n[e[6]], n[e[7]]));
+      else if(e.size() == 6)
+        gr->prisms.push_back(
+          new MPrism(n[e[0]], n[e[1]], n[e[2]], n[e[3]], n[e[4]], n[e[5]]));
+      else
+        gr->tetrahedra.push_back(
+          new MTetrahedron(n[e[0]], n[e[1]], n[e[2]], n[e[3]]));
     }
-  }
-#endif
+  };
 
-  // create elements
+  // which faces are recombined (face 3 is missing in a 5-face volume)
+  bool r[6];
+  for(int f = 0; f < 6; f++)
+    r[f] = orientedFaces[f].getSurface() && orientedFaces[f].recombined();
+  const bool all = r[0] && r[1] && r[2] && r[4] && r[5];
+  const bool none = !r[0] && !r[1] && !r[2] && !r[4] && !r[5];
+  const bool sides = r[0] && r[1] && r[2] && !r[4] && !r[5];
 
+  const pattern *p = nullptr, *first = nullptr;
   if(faces.size() == 6) {
-    for(int i = 0; i < N_i - 1; i++) {
-      for(int j = 0; j < N_j - 1; j++) {
-        for(int k = 0; k < N_k - 1; k++) {
-#if defined(HAVE_QUADTRI)
-          if(gr->meshAttributes.QuadTri) {
-            // create vertex array
-            std::vector<MVertex *> verts;
-            verts.resize(8);
-            verts[0] = tab[i][j][k];
-            verts[1] = tab[i + 1][j][k];
-            verts[2] = tab[i + 1][j + 1][k];
-            verts[3] = tab[i][j + 1][k];
-            verts[4] = tab[i][j][k + 1];
-            verts[5] = tab[i + 1][j][k + 1];
-            verts[6] = tab[i + 1][j + 1][k + 1];
-            verts[7] = tab[i][j + 1][k + 1];
-            if((!orientedFaces[3].recombined() && i == 0) ||
-               (!orientedFaces[1].recombined() && i == N_i - 2) ||
-               (!orientedFaces[0].recombined() && j == 0) ||
-               (!orientedFaces[2].recombined() && j == N_j - 2) ||
-               (!orientedFaces[4].recombined() && k == 0) ||
-               (!orientedFaces[5].recombined() && k == N_k - 2)) {
-              // make subdivided element
-              meshTransfElemWithInternalVertex(gr, verts, &boundary_diags);
-            }
-            // if not adjacent to unrecombined edge
-            else
-              gr->hexahedra.push_back(
-                new MHexahedron(verts[0], verts[1], verts[2], verts[3],
-                                verts[4], verts[5], verts[6], verts[7]));
-            // continue, skipping the rest which is for non-divided elements
-            continue;
-          }
-#endif
-          if(orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
-             orientedFaces[2].recombined() && orientedFaces[3].recombined() &&
-             orientedFaces[4].recombined() && orientedFaces[5].recombined()) {
-            gr->hexahedra.push_back(CREATE_HEX);
-          }
-          else if(!orientedFaces[0].recombined() &&
-                  orientedFaces[1].recombined() &&
-                  !orientedFaces[2].recombined() &&
-                  orientedFaces[3].recombined() &&
-                  orientedFaces[4].recombined() &&
-                  orientedFaces[5].recombined()) {
-            gr->prisms.push_back(new MPrism(
-              tab[i][j][k], tab[i + 1][j][k], tab[i][j][k + 1],
-              tab[i][j + 1][k], tab[i + 1][j + 1][k], tab[i][j + 1][k + 1]));
-            gr->prisms.push_back(
-              new MPrism(tab[i + 1][j][k + 1], tab[i][j][k + 1],
-                         tab[i + 1][j][k], tab[i + 1][j + 1][k + 1],
-                         tab[i][j + 1][k + 1], tab[i + 1][j + 1][k]));
-          }
-          else if(orientedFaces[0].recombined() &&
-                  !orientedFaces[1].recombined() &&
-                  orientedFaces[2].recombined() &&
-                  !orientedFaces[3].recombined() &&
-                  orientedFaces[4].recombined() &&
-                  orientedFaces[5].recombined()) {
-            gr->prisms.push_back(new MPrism(
-              tab[i + 1][j][k], tab[i + 1][j + 1][k], tab[i + 1][j][k + 1],
-              tab[i][j][k], tab[i][j + 1][k], tab[i][j][k + 1]));
-            gr->prisms.push_back(
-              new MPrism(tab[i + 1][j + 1][k + 1], tab[i + 1][j][k + 1],
-                         tab[i + 1][j + 1][k], tab[i][j + 1][k + 1],
-                         tab[i][j][k + 1], tab[i][j + 1][k]));
-          }
-          else if(orientedFaces[0].recombined() &&
-                  orientedFaces[1].recombined() &&
-                  orientedFaces[2].recombined() &&
-                  orientedFaces[3].recombined() &&
-                  !orientedFaces[4].recombined() &&
-                  !orientedFaces[5].recombined()) {
-            gr->prisms.push_back(CREATE_PRISM_1);
-            gr->prisms.push_back(CREATE_PRISM_2);
-          }
-          else if(!orientedFaces[0].recombined() &&
-                  !orientedFaces[1].recombined() &&
-                  !orientedFaces[2].recombined() &&
-                  !orientedFaces[3].recombined() &&
-                  !orientedFaces[4].recombined() &&
-                  !orientedFaces[5].recombined()) {
-            gr->tetrahedra.push_back(CREATE_SIM_1);
-            gr->tetrahedra.push_back(CREATE_SIM_2);
-            gr->tetrahedra.push_back(CREATE_SIM_3);
-            gr->tetrahedra.push_back(CREATE_SIM_4);
-            gr->tetrahedra.push_back(CREATE_SIM_5);
-            gr->tetrahedra.push_back(CREATE_SIM_6);
-          }
-          else {
-            Msg::Error("Wrong surface recombination in transfinite volume %d",
-                       gr->tag());
-            return 0;
-          }
-        }
+    if(all && r[3])
+      p = &hex;
+    else if(!r[0] && r[1] && !r[2] && r[3] && r[4] && r[5])
+      p = &prisms02;
+    else if(r[0] && !r[1] && r[2] && !r[3] && r[4] && r[5])
+      p = &prisms13;
+    else if(sides && r[3])
+      p = &prisms01;
+    else if(none && !r[3])
+      p = &tets6;
+    first = p;
+  }
+  else {
+    // the first column of cells (i = 0, or on the diagonal i = j with the
+    // 3-sided surface algorithm), whose nodes s0 and s4 are degenerate
+    if(!tri) {
+      if(all || sides) {
+        first = &prism4;
+        p = all ? &hex : &prisms01;
+      }
+      else if(none) {
+        first = &tets3;
+        p = &tets6;
       }
     }
+    else {
+      // (recombined, the triangular faces have quadrangles away from their
+      // slanted side only with the Right arrangement)
+      auto right = [&](int f) {
+        return orientedFaces[f]
+                 .getSurface()
+                 ->meshAttributes.transfiniteArrangement == 1;
+      };
+      if(r[0] && r[1] && r[2] && !r[4] && !r[5]) {
+        first = &prism4;
+        p = &prisms34;
+      }
+      else if(r[0] && r[1] && r[2] && r[4] && r[5]) {
+        if(!right(4) || !right(5)) {
+          Msg::Error("Transfinite volume %d: its recombined 3-sided surfaces "
+                     "need the Right arrangement",
+                     gr->tag());
+          return 0;
+        }
+        first = &prism4;
+        p = &hex;
+      }
+      else if(none) {
+        first = &tets3b;
+        p = &tets6b;
+      }
+    }
+    if(tri && p) {
+      for(int i = 0; i < N_i - 1; i++)
+        for(int k = 0; k < N_k - 1; k++) addCell(*first, i, i, k);
+      for(int i = 1; i < N_i - 1; i++)
+        for(int j = 0; j < i; j++)
+          for(int k = 0; k < N_k - 1; k++) addCell(*p, i, j, k);
+      checkBoundary(gr);
+      return 1;
+    }
   }
-  else if(faces.size() == 5) {
-    bool standard_algo = true;
-    for(int i = 0; i < 5; i++) {
-      if(orientedFaces[i].getSurface() &&
-         orientedFaces[i].getSurface()->meshAttributes.transfinite3) {
-        standard_algo = false;
+  if(!p) {
+    Msg::Error("Wrong surface recombination in transfinite volume %d",
+               gr->tag());
+    return 0;
+  }
+  for(int i = 0; i < N_i - 1; i++)
+    for(int j = 0; j < N_j - 1; j++)
+      for(int k = 0; k < N_k - 1; k++) addCell(i ? *p : *first, i, j, k);
+  checkBoundary(gr);
+  return 1;
+}
+
+// the Euler characteristic of the boundary of a volume (2 for a ball)
+static int eulerCharacteristic(GRegion *gr)
+{
+  std::set<GVertex *> vertices;
+  std::set<GEdge *> edges;
+  for(GFace *gf : gr->faces()) {
+    for(GEdge *ge : gf->edges()) {
+      edges.insert(ge);
+      vertices.insert(ge->getBeginVertex());
+      vertices.insert(ge->getEndVertex());
+    }
+  }
+  return int(vertices.size()) - int(edges.size()) + int(gr->faces().size());
+}
+
+void MeshSetTransfiniteAutomatic(
+  GModel *m, const std::vector<std::pair<int, int>> &dimTags,
+  double cornerAngle, bool recombine)
+{
+  Msg::Info("Setting automatic transfinite constraints (corner angle=%.3f,"
+            " recombine=%i)...",
+            cornerAngle, int(recombine));
+
+  // the 4-sided surfaces, given or of the given volumes (all if none given)
+  std::set<GFace *> faces;
+  if(dimTags.empty()) {
+    for(auto it = m->firstFace(); it != m->lastFace(); ++it)
+      if((*it)->edges().size() == 4) faces.insert(*it);
+  }
+  for(auto &dt : dimTags) {
+    if(dt.first == 2) {
+      GFace *gf = m->getFaceByTag(dt.second);
+      if(!gf) {
+        Msg::Error("Unknown surface %d", dt.second);
+        continue;
+      }
+      if(gf->edges().size() == 4) faces.insert(gf);
+    }
+    else if(dt.first == 3) {
+      GRegion *gr = m->getRegionByTag(dt.second);
+      if(!gr) {
+        Msg::Error("Unknown volume %d", dt.second);
+        continue;
+      }
+      for(GFace *gf : gr->faces())
+        if(gf->edges().size() == 4) faces.insert(gf);
+    }
+  }
+
+  std::set<GRegion *> regions;
+  if(dimTags.empty()) {
+    for(auto it = m->firstRegion(); it != m->lastRegion(); ++it)
+      regions.insert(*it);
+  }
+  for(auto &dt : dimTags) {
+    if(dt.first != 3) continue;
+    GRegion *gr = m->getRegionByTag(dt.second);
+    if(gr) regions.insert(gr);
+  }
+
+  // the entities already transfinite, i.e. set by the user, are left alone
+  std::set<GEntity *> user;
+  for(GFace *gf : faces) {
+    if(gf->meshAttributes.method == MESH_TRANSFINITE) user.insert(gf);
+    for(GEdge *ge : gf->edges())
+      if(ge->meshAttributes.method == MESH_TRANSFINITE) user.insert(ge);
+  }
+  for(GRegion *gr : regions)
+    if(gr->meshAttributes.method == MESH_TRANSFINITE) user.insert(gr);
+
+  // the chords, the averaged number of points on each chord and the
+  // transfinite attributes of the surfaces; then the 6-sided volumes (balls)
+  // whose surfaces are all transfinite
+  MeshSetTransfiniteFacesAutomatic(faces, cornerAngle, recombine);
+  std::size_t nr = 0;
+  for(GRegion *gr : regions) {
+    if(user.count(gr)) continue;
+    if(gr->faces().size() != 6 || eulerCharacteristic(gr) != 2) continue;
+    bool transfinite = true;
+    for(GFace *gf : gr->faces()) {
+      if(gf->meshAttributes.method != MESH_TRANSFINITE) {
+        transfinite = false;
         break;
       }
     }
-    if(standard_algo) {
-      for(int j = 0; j < N_j - 1; j++) {
-        for(int k = 0; k < N_k - 1; k++) {
-#if defined(HAVE_QUADTRI)
-          if(gr->meshAttributes.QuadTri) {
-            std::vector<MVertex *> verts;
-            verts.resize(6);
-            verts[0] = tab[0][j][k];
-            verts[1] = tab[1][j][k];
-            verts[2] = tab[1][j + 1][k];
-            verts[3] = tab[0][j][k + 1];
-            verts[4] = tab[1][j][k + 1];
-            verts[5] = tab[1][j + 1][k + 1];
-            if((!orientedFaces[0].recombined() && j == 0) ||
-               (!orientedFaces[2].recombined() && j == N_j - 2) ||
-               (!orientedFaces[4].recombined() && k == 0) ||
-               (!orientedFaces[5].recombined() && k == N_k - 2)) {
-              // make subdivided element
-              meshTransfElemWithInternalVertex(gr, verts, &boundary_diags);
-            }
-            else
-              gr->prisms.push_back(new MPrism(verts[0], verts[1], verts[2],
-                                              verts[3], verts[4], verts[5]));
-            // continue, skipping the rest which is for non-divided elements
-            continue;
-          }
-#endif
-          if((orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
-              orientedFaces[2].recombined() && orientedFaces[4].recombined() &&
-              orientedFaces[5].recombined()) ||
-             (orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
-              orientedFaces[2].recombined() && !orientedFaces[4].recombined() &&
-              !orientedFaces[5].recombined())) {
-            gr->prisms.push_back(new MPrism(
-              tab[0][j][k], tab[1][j][k], tab[1][j + 1][k], tab[0][j][k + 1],
-              tab[1][j][k + 1], tab[1][j + 1][k + 1]));
-          }
-          else if(!orientedFaces[0].recombined() &&
-                  !orientedFaces[1].recombined() &&
-                  !orientedFaces[2].recombined() &&
-                  !orientedFaces[4].recombined() &&
-                  !orientedFaces[5].recombined()) {
-            gr->tetrahedra.push_back(new MTetrahedron(
-              tab[0][j][k], tab[1][j][k], tab[1][j + 1][k], tab[0][j][k + 1]));
-            gr->tetrahedra.push_back(
-              new MTetrahedron(tab[1][j][k], tab[1][j + 1][k], tab[0][j][k + 1],
-                               tab[1][j][k + 1]));
-            gr->tetrahedra.push_back(
-              new MTetrahedron(tab[0][j][k + 1], tab[1][j + 1][k + 1],
-                               tab[1][j][k + 1], tab[1][j + 1][k]));
-          }
-          else {
-            Msg::Error("Wrong surface recombination in transfinite volume %d",
-                       gr->tag());
-            return 0;
-          }
-        }
-      }
-      for(int i = 1; i < N_i - 1; i++) {
-        for(int j = 0; j < N_j - 1; j++) {
-          for(int k = 0; k < N_k - 1; k++) {
-#if defined(HAVE_QUADTRI)
-            if(gr->meshAttributes.QuadTri) {
-              // create vertex array
-              std::vector<MVertex *> verts;
-              verts.resize(8);
-              verts[0] = tab[i][j][k];
-              verts[1] = tab[i + 1][j][k];
-              verts[2] = tab[i + 1][j + 1][k];
-              verts[3] = tab[i][j + 1][k];
-              verts[4] = tab[i][j][k + 1];
-              verts[5] = tab[i + 1][j][k + 1];
-              verts[6] = tab[i + 1][j + 1][k + 1];
-              verts[7] = tab[i][j + 1][k + 1];
-              if((!orientedFaces[1].recombined() && i == N_i - 2) ||
-                 (!orientedFaces[0].recombined() && j == 0) ||
-                 (!orientedFaces[2].recombined() && j == N_j - 2) ||
-                 (!orientedFaces[4].recombined() && k == 0) ||
-                 (!orientedFaces[5].recombined() && k == N_k - 2)) {
-                // make subdivided element
-                meshTransfElemWithInternalVertex(gr, verts, &boundary_diags);
-              }
-              else
-                gr->hexahedra.push_back(
-                  new MHexahedron(verts[0], verts[1], verts[2], verts[3],
-                                  verts[4], verts[5], verts[6], verts[7]));
-              // continue, skipping the rest which is for non-divided elements
-              continue;
-            }
-#endif
-            if(orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
-               orientedFaces[2].recombined() && orientedFaces[4].recombined() &&
-               orientedFaces[5].recombined()) {
-              gr->hexahedra.push_back(CREATE_HEX);
-            }
-            else if(orientedFaces[0].recombined() &&
-                    orientedFaces[1].recombined() &&
-                    orientedFaces[2].recombined() &&
-                    !orientedFaces[4].recombined() &&
-                    !orientedFaces[5].recombined()) {
-              gr->prisms.push_back(CREATE_PRISM_1);
-              gr->prisms.push_back(CREATE_PRISM_2);
-            }
-            else if(!orientedFaces[0].recombined() &&
-                    !orientedFaces[1].recombined() &&
-                    !orientedFaces[2].recombined() &&
-                    !orientedFaces[4].recombined() &&
-                    !orientedFaces[5].recombined()) {
-              gr->tetrahedra.push_back(CREATE_SIM_1);
-              gr->tetrahedra.push_back(CREATE_SIM_2);
-              gr->tetrahedra.push_back(CREATE_SIM_3);
-              gr->tetrahedra.push_back(CREATE_SIM_4);
-              gr->tetrahedra.push_back(CREATE_SIM_5);
-              gr->tetrahedra.push_back(CREATE_SIM_6);
-            }
-            else {
-              Msg::Error("Wrong surface recombination in transfinite volume %d",
-                         gr->tag());
-              return 0;
-            }
-          }
-        }
-      }
-    }
-    else { // if surfaces meshed with specific algo for 3-sided surfaces
-      for(int i = 0; i < N_i - 1; i++) {
-        int j = i;
-        for(int k = 0; k < N_k - 1; k++) {
-          if(orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
-             orientedFaces[2].recombined()) {
-            gr->prisms.push_back(CREATE_PRISM_4);
-          }
-          else if(!orientedFaces[0].recombined() &&
-                  !orientedFaces[1].recombined() &&
-                  !orientedFaces[2].recombined() &&
-                  !orientedFaces[4].recombined() &&
-                  !orientedFaces[5].recombined()) {
-            gr->tetrahedra.push_back(CREATE_SIM_10);
-            gr->tetrahedra.push_back(CREATE_SIM_11);
-            gr->tetrahedra.push_back(CREATE_SIM_12);
-          }
-          else {
-            Msg::Error("Wrong surface recombination in transfinite volume %d",
-                       gr->tag());
-            return 0;
-          }
-        }
-      }
-      for(int i = 1; i < N_i - 1; i++) {
-        for(int j = 0; j < i; j++) {
-          for(int k = 0; k < N_k - 1; k++) {
-            if(orientedFaces[0].recombined() && orientedFaces[1].recombined() &&
-               orientedFaces[2].recombined()) {
-              gr->prisms.push_back(CREATE_PRISM_3);
-              gr->prisms.push_back(CREATE_PRISM_4);
-            }
-            else if(!orientedFaces[0].recombined() &&
-                    !orientedFaces[1].recombined() &&
-                    !orientedFaces[2].recombined() &&
-                    !orientedFaces[4].recombined() &&
-                    !orientedFaces[5].recombined()) {
-              gr->tetrahedra.push_back(CREATE_SIM_7);
-              gr->tetrahedra.push_back(CREATE_SIM_8);
-              gr->tetrahedra.push_back(CREATE_SIM_9);
-              gr->tetrahedra.push_back(CREATE_SIM_10);
-              gr->tetrahedra.push_back(CREATE_SIM_11);
-              gr->tetrahedra.push_back(CREATE_SIM_12);
-            }
-            else {
-              Msg::Error("Wrong surface recombination in transfinite volume %d",
-                         gr->tag());
-              return 0;
-            }
-          }
-        }
-      }
+    if(transfinite) {
+      gr->meshAttributes.method = MESH_TRANSFINITE;
+      nr += 1;
     }
   }
+  if(nr > 0) Msg::Info("Transfinite constraints set on %lu volumes", nr);
 
-  return 1;
+  // the constraints of the entities of the built-in kernel are also stored
+  // in its internals, which set them again when synchronized (e.g. at the
+  // end of a .geo file)
+  GEO_Internals *geo = m->getGEOInternals();
+  for(GFace *gf : faces) {
+    if(user.count(gf) || gf->meshAttributes.method != MESH_TRANSFINITE ||
+       gf->getNativeType() != GEntity::GmshModel)
+      continue;
+    for(GEdge *ge : gf->edges())
+      if(!user.count(ge) && ge->meshAttributes.method == MESH_TRANSFINITE &&
+         ge->getNativeType() == GEntity::GmshModel)
+        geo->setTransfiniteLine(ge->tag(),
+                                ge->meshAttributes.nbPointsTransfinite,
+                                ge->meshAttributes.typeTransfinite,
+                                ge->meshAttributes.coeffTransfinite);
+    geo->setTransfiniteSurface(
+      gf->tag(), gf->meshAttributes.transfiniteArrangement, std::vector<int>());
+    if(gf->meshAttributes.recombine)
+      geo->setRecombine(2, gf->tag(), gf->meshAttributes.recombineAngle);
+  }
+  for(GRegion *gr : regions)
+    if(!user.count(gr) && gr->meshAttributes.method == MESH_TRANSFINITE &&
+       gr->getNativeType() == GEntity::GmshModel)
+      geo->setTransfiniteVolume(gr->tag(), std::vector<int>());
+  Msg::Info("Done setting automatic transfinite constraints");
 }

@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <sstream>
+#include <unordered_set>
 #include "GmshConfig.h"
 #include "GmshMessage.h"
 #include "GModel.h"
@@ -36,6 +37,17 @@
 #include "qmtMeshUtils.h"
 #include "qmtCrossField.h"
 #endif
+
+int transfiniteSurfaceArrangement(const std::string &name)
+{
+  if(name == "Left") return -1;
+  if(name == "Right") return 1;
+  if(name == "AlternateRight" || name == "Alternate") return 2;
+  if(name == "AlternateLeft") return -2;
+  Msg::Warning("Unknown transfinite arrangement '%s': using 'Left'",
+               name.c_str());
+  return -1;
+}
 
 GFace::GFace(GModel *model, int tag)
   : GEntity(model, tag), r1(nullptr), r2(nullptr), stl_from_mesh(false),
@@ -205,6 +217,7 @@ void GFace::deleteMesh()
   mesh_vertices.clear();
   transfinite_vertices.clear();
   removeElements(true);
+  _columns.clearData();
   correspondingVertices.clear();
   correspondingHighOrderVertices.clear();
   deleteVertexArrays();
@@ -619,7 +632,6 @@ void GFace::writePY(FILE *fp)
     fprintf(fp, "], %d)\n", tag());
   }
   else {
-    // TODO
     Msg::Warning("Skipping surface %d in export", tag());
   }
 }
@@ -1427,7 +1439,6 @@ bool GFace::normalToPlanarMesh(SVector3 &normal, bool orient) const
   samplingPnts[samplingPnts.size() - 2].position(p0);
   samplingPnts[samplingPnts.size() - 1].position(p1);
   normal.point().position(n);
-  //samplingPnts[1].position(p1);
   double sumAngle = 0;
   for (const auto &P : samplingPnts) {
     P.position(p2);
@@ -2072,6 +2083,20 @@ void GFace::mesh(bool verbose)
   // packing of parallelograms would need a guiding field following the
   // curves inside the compound)
   const int algorithm = meshAttributes.algorithm;
+  // only compounds of surfaces use the mesh of a compound curve
+  if(compound.empty()) {
+    std::vector<GEdge *> curves = edges();
+    for(GEdge *ge : embedded_edges) curves.push_back(ge);
+    for(GEdge *ge : curves) {
+      if(ge->compoundCurve) {
+        Msg::Error("Curve %d is part of a compound curve, but surface %d is "
+                   "not part of a compound surface: their meshes will not "
+                   "conform (add the surface to a compound surface or remove "
+                   "the compound curve)", ge->tag(), tag());
+        break;
+      }
+    }
+  }
   if(compound.size()) {
     meshAttributes.meshSizeFactor = CTX::instance()->mesh.compoundLcFactor;
     if(getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS) {
@@ -2485,7 +2510,7 @@ void GFace::setMeshMaster(GFace *master, const std::map<int, int> &edgeCopies)
     }
   }
 
-  // --- find out the transformation
+  // find out the transformation
 
   bool translation = true;
   SVector3 DX;
@@ -2610,8 +2635,8 @@ void GFace::setMeshMaster(GFace *master, const std::map<int, int> &edgeCopies)
     }
   }
 
-  // --- now check and encode the transformation
-  // --- including for edges and vertices
+  // now check and encode the transformation, including for edges and
+  // vertices
 
   setMeshMaster(master, tfo);
 }
@@ -2629,6 +2654,8 @@ void GFace::addElement(MElement *e)
 
 void GFace::removeElement(MElement *e, bool del)
 {
+  if(_columns._toFirst.count(e))
+    _columns.removeElements([&](MElement *other) { return other == e; });
   switch(e->getType()) {
   case TYPE_TRI: {
     auto it = std::find(triangles.begin(), triangles.end(),
@@ -2669,6 +2696,28 @@ void GFace::removeElements(bool del)
   triangles.clear();
   quadrangles.clear();
   polygons.clear();
+  _columns.clearElementData();
+}
+
+std::size_t GFace::removeElements(const std::function<bool(MElement *)> &pick,
+                                  bool del)
+{
+  if(_columns._toFirst.empty())
+    return _removeElements(triangles, pick, del) +
+           _removeElements(quadrangles, pick, del) +
+           _removeElements(polygons, pick, del);
+  // the boundary layer columns forget the elements that are removed
+  std::unordered_set<MElement *> removed;
+  auto p = [&](MElement *e) {
+    if(!pick(e)) return false;
+    removed.insert(e);
+    return true;
+  };
+  std::size_t n = _removeElements(triangles, p, del) +
+                  _removeElements(quadrangles, p, del) +
+                  _removeElements(polygons, p, del);
+  _columns.removeElements([&](MElement *e) { return removed.count(e) > 0; });
+  return n;
 }
 
 bool GFace::reorder(const int elementType,

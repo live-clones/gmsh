@@ -20,6 +20,7 @@ class MTriangle;
 class MEdge;
 
 void buildMetric(GFace *gf, double *uv, double *metric);
+void buildTangentFrame(GFace *gf, const double *uv, double *J);
 int inCircumCircleAniso(GFace *gf, double *p1, double *p2, double *p3,
                         double *p4, double *metric);
 void bowyerWatson(

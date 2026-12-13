@@ -75,8 +75,6 @@ void OCCRegion::_setup()
             CTX::instance()->geom.occAutoEmbed) {
       Msg::Debug("Adding embedded curve %d in volume %d", e->tag(), tag());
       embedded_edges.push_back(e);
-      // OCCEdge *occe = (OCCEdge*)e;
-      // occe->setTrimmed(this);
     }
   }
 

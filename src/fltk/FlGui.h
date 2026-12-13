@@ -278,6 +278,7 @@ public:
   void openglModeChanged() override;
   void shadersChanged() override;
   void tooltipsChanged() override;
+  void optionSectionsChanged() override;
   void mouseSelectionChanged() override;
   void graphicSizeChanged() override;
   void messageFontSizeChanged() override;

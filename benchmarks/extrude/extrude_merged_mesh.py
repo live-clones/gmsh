@@ -7,6 +7,8 @@ import tempfile
 # kernel, which gets their boundary from the model (it used to need
 # CreateTopology first), and the extruded mesh can be set to second order
 # without warnings (the extruded copies of discrete curves have no geometry).
+# The copies of a discrete curve made by the same extrusion are merged, so that
+# the top and lateral surfaces, and neighbouring volumes, conform (#1728).
 # A second-order mesh, or a mesh saved without the elements of its curves,
 # cannot be extruded: an error says so (the former used to overrun the stack)
 
@@ -56,11 +58,21 @@ with tempfile.TemporaryDirectory() as tmp:
     hexes = len(gmsh.model.mesh.getElementsByType(5)[0])
     if hexes != 5 * quads:
         errors.append("%d hexahedra instead of %d" % (hexes, 5 * quads))
-    # (2 sources, 2 tops, and the lateral surfaces of their 8 curves)
-    if len(gmsh.model.getEntities(3)) != 2 or len(gmsh.model.getEntities(2)) != 12:
-        errors.append("%d volumes and %d surfaces instead of 2 and 12" %
+    # (2 sources, 2 tops, and the lateral surfaces of their 7 curves: the one
+    # of the common curve is shared by the 2 volumes)
+    if len(gmsh.model.getEntities(3)) != 2 or len(gmsh.model.getEntities(2)) != 11:
+        errors.append("%d volumes and %d surfaces instead of 2 and 11" %
                       (len(gmsh.model.getEntities(3)),
                        len(gmsh.model.getEntities(2))))
+    xyz = [round(x, 9) for x in gmsh.model.mesh.getNodes()[1]]
+    dup = len(xyz) // 3 - len(set(zip(xyz[0::3], xyz[1::3], xyz[2::3])))
+    if dup:
+        errors.append("%d duplicate nodes" % dup)
+    b = [set(gmsh.model.getBoundary([v], oriented=False))
+         for v in gmsh.model.getEntities(3)]
+    if len(b) == 2 and len(b[0] & b[1]) != 1:
+        errors.append("the 2 volumes share %d surfaces instead of 1" %
+                      len(b[0] & b[1]))
     gmsh.logger.start()
     gmsh.model.mesh.setOrder(2)
     log = [l for l in gmsh.logger.get() if l.startswith("Warning")]

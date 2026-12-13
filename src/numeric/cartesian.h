@@ -214,7 +214,6 @@ public:
     vals[5] = it6->second.first;
     vals[6] = it7->second.first;
     vals[7] = it8->second.first;
-    // for (int i= 0; i< 8; i++) printf("vals %d = %g \n", i, vals[i]);
 
     SPoint3 p1 = getNodeCoordinates(it1->first);
     SPoint3 p2 = getNodeCoordinates(it2->first);
@@ -238,7 +237,6 @@ public:
     double uvw[3];
     double xyz[3] = {x, y, z};
     newElem->xyz2uvw(xyz, uvw);
-    // printf("uvw =%g %g %g \n", uvw[0],uvw[1],uvw[2]);
     double val = newElem->interpolate(vals, uvw[0], uvw[1], uvw[2]);
 
     delete newElem;

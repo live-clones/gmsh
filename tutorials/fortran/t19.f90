@@ -84,9 +84,7 @@ call gmsh%model%occ%rotate(reshape([2, 1000], [2, 1]), 0d0, 0d0, 0d0, 1d0, 0d0, 
 call gmsh%model%occ%addPipe(reshape([2, 1000], [2, 1]), 1000, out, 'DiscreteTrihedron')
 deallocate(out)
 
-! We delete the source surface, and increase the number of sub-edges for a
-! nicer display of the geometry:
-call gmsh%model%occ%remove(reshape([2, 1000], [2, 1]))
+! We increase the number of sub-edges for a nicer display of the geometry:
 call gmsh%option%setNumber("Geometry.NumSubEdges", 1000d0)
 
 call gmsh%model%occ%synchronize()

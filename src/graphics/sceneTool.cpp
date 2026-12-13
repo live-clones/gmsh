@@ -203,7 +203,9 @@ bool pickedModelPoint(const drawContext *ctx, const scenePicks &p,
   }
   if(!ctx->pickPoint(xyz)) return false;
   SPoint3 pc(xyz[0], xyz[1], xyz[2]);
+  // (anything else, e.g. a view or a volume, keeps the point of the pick)
   GPoint gp;
+  gp.setNoSuccess();
   if(p.edges.size()) {
     double t;
     gp = p.edges[0]->closestPoint(pc, t);

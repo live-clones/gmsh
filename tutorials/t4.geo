@@ -18,7 +18,11 @@ Lc2 = 0.003;
 // We can use all the usual mathematical functions (note the capitalized first
 // letters), plus some useful functions like Hypot(a, b) := Sqrt(a^2 + b^2):
 
-ccos = (-h5*R1 + e2 * Hypot(h5, Hypot(e2, R1))) / (h5^2 + e2^2);
+// The circle arc of radius R1 centered on (0, h5) (curve 3 below) is tangent
+// to the lines going to (e2, 0) and (-e2, 0): the cosine and the sine of the
+// angle of its end points from the vertical solve e2 * ssin = R1 + h5 * ccos:
+
+ccos = (-h5*R1 + e2 * Sqrt(Hypot(h5, e2)^2 - R1^2)) / (h5^2 + e2^2);
 ssin = Sqrt(1 - ccos^2);
 
 // Then we define some points and some lines using these variables:
@@ -31,9 +35,9 @@ Point(9) = { e3+r , h1+r , 0, Lc2}; Point(10)= { e3+r , h1   , 0, Lc2};
 Point(11)= { e1+e2, h1   , 0, Lc1}; Point(12)= { e1+e2, 0    , 0, Lc1};
 Point(13)= { e2   , 0    , 0, Lc1};
 
-Point(14)= { R1 / ssin, h5+R1*ccos, 0, Lc2};
+Point(14)= { R1 * ssin, h5+R1*ccos, 0, Lc2};
 Point(15)= { 0        , h5        , 0, Lc2};
-Point(16)= {-R1 / ssin, h5+R1*ccos, 0, Lc2};
+Point(16)= {-R1 * ssin, h5+R1*ccos, 0, Lc2};
 Point(17)= {-e2       , 0.0       , 0, Lc1};
 
 Point(18)= {-R2 , h1+h3   , 0, Lc2}; Point(19)= {-R2 , h1+h3+h4, 0, Lc2};

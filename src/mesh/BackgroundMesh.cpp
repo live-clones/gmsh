@@ -193,7 +193,6 @@ static void propagateValuesOnFace(GFace *_gf,
     l.addToMatrix(myAssembler, &se);
   }
 
-  // Solve
   if(myAssembler.sizeOfR()) { _lsys->systemSolve(); }
 
   // save solution
@@ -288,7 +287,6 @@ void backgroundMesh::propagateCrossFieldByDistance(GFace *_gf)
         t1.normalize();
         t2.normalize();
         double _angle = angle(t1, t2);
-        //        double angle = atan2 ( p1.y()-p2.y() , p1.x()-p2.x() );
         crossField2d::normalizeAngle(_angle);
         for(int i = 0; i < 2; i++) {
           auto itc = _cosines4.find(v[i]);
@@ -345,7 +343,6 @@ double backgroundMesh::getSmoothness(MElement *e)
   e->interpolateGrad(a, 0, 0, 0, f);
   const double gradcos = sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
   e->interpolateGrad(b, 0, 0, 0, f);
-  // const double gradsin = sqrt (f[0]*f[0]+f[1]*f[1]+f[2]*f[2]);
   const double h = e->maxEdge();
   return (gradcos /*+ gradsin*/) * h;
 }
@@ -367,7 +364,6 @@ double backgroundMesh::getSmoothness(double u, double v, double w)
   e->interpolateGrad(a, 0, 0, 0, f);
   const double gradcos = sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
   e->interpolateGrad(b, 0, 0, 0, f);
-  // const double gradsin = sqrt (f[0]*f[0]+f[1]*f[1]+f[2]*f[2]);
   const double h = e->maxEdge();
   return (gradcos /*+ gradsin*/) * h;
 }
@@ -378,22 +374,16 @@ void backgroundMesh::propagateCrossField(GFace *_gf)
   // solve the non liear problem
   constantPerElement<double> C;
   int ITER = 0;
-  //  int NSMOOTH = _gf->triangles.size();
   while(0) {
-    // int NSMOOTH_NOW = 0;
     for(std::size_t i = 0; i < _gf->triangles.size(); i++) {
       double smoothness = getSmoothness(_gf->triangles[i]);
-      double val = smoothness < .5 ? 1.0 : 1.e-3; // exp(-absf/10);
+      double val = smoothness < .5 ? 1.0 : 1.e-3;
       C.set(_gf->triangles[i], val);
     }
-    // if(NSMOOTH_NOW == NSMOOTH) break;
-    // NSMOOTH = NSMOOTH_NOW;
-    // break;
     _angles.clear();
     propagateCrossField(_gf, &C);
     if(++ITER > 0) break;
   }
-  // printf("converged in %d iterations\n", ITER);
 #if 0
   char name[256];
   sprintf(name, "cross-%d-%d.pos", _gf->tag(), ITER);
@@ -551,7 +541,7 @@ double backgroundMesh::operator()(double u, double v, double w) const
     e = _octree->find(pnew.x(), pnew.y(), 0.0, 2, true);
     if(!e) {
       Msg::Error("BGM octree: cannot find UVW=%g %g %g", u, v, w);
-      return -1000.0; // 0.4;
+      return -1000.0;
     }
   }
   e->xyz2uvw(uv, uv2);
@@ -582,16 +572,6 @@ double backgroundMesh::getAngle(double u, double v, double w) const
     crossField2d::normalizeAngle(angle);
     return angle;
   }
-
-  // HACK FOR LEWIS
-  // h = 1+30(y-x^2)^2  + (1-x)^2
-  //  double x = u;
-  //  double y = v;
-  //  double dhdx = 30 * 2 * (y-x*x) * (-2*x) - 2 * (1-x);
-  //  double dhdy = 30 * 2 * (y-x*x);
-  //  double angles = atan2(y,x*x);
-  //  crossField2d::normalizeAngle (angles);
-  //  return angles;
 
   double uv[3] = {u, v, w};
   double uv2[3];
@@ -685,7 +665,6 @@ MElement *backgroundMesh::getMeshElementByCoord(double u, double v, double w,
   return _octree->find(u, v, w, 2, strict);
 }
 
-/* Global variable instanciation */
 std::vector<std::unique_ptr<GlobalBackgroundMesh> > global_bmeshes;
 
 bool backgroudMeshExists(const std::string &name)

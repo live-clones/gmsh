@@ -52,19 +52,12 @@ int MeshExtrudedSurface(
 
 // Automatically set transfinite constraints on the curves and faces of
 // candidate_faces, where possible. Curves on opposite sides of rectangular
-// faces are constrained to receive the same number of points. Returns true on
-// success.
+// faces are constrained to receive the same number of points.
 //
 // cornerAngle: threshold on the angle (viewed from the face) at corners
 // setRecombine: build quadrangles instead of triangles when meshing
-// maxDiffRel: reject the constraints if the relative difference on the initial
-//   number of lines (from the sizing constraints) on opposite sides is larger
-//   than this
-// ignoreEmbedded: ignore embedded curves and points in the faces
-bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
+void MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
                                       double cornerAngle = 2.35,
-                                      bool setRecombine = true,
-                                      double maxDiffRel = 1.,
-                                      bool ignoreEmbedded = false);
+                                      bool setRecombine = true);
 
 #endif

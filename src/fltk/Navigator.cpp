@@ -653,11 +653,8 @@ void Navigator::move()
   azimut = -(ax0_cur) * (2. * ctx->camera.aperture * 0.01745329);
   elevation = (ax1_cur) * (2. * ctx->camera.aperture * 0.01745329);
 
-  //========================================================
-
   switch(mode) {
   case PEDESTRIAN:
-    //------------------------------------------
     // accelaration
     if(!pad->button[pad->button_map[4]]) {
       if(pad->axe[pad->axe_map[1]] != 0.) {
@@ -668,11 +665,6 @@ void Navigator::move()
         }
         speed = std::max(speed, (frequency * ctx->camera.Lc / 1000.));
         reference_speed = std::min(speed, (frequency * (ctx->camera.Lc)));
-        /*
-          std::cout<<"acc: "<< acc << std::endl;
-          std::cout<<"lc: "<< ctx->camera.Lc << std::endl;
-          std::cout<<"vitesse: "<< reference_speed << std::endl;
-        */
       }
     }
     lift = -.25 * pad->axe[pad->axe_map[5]] * reference_speed;
@@ -687,12 +679,10 @@ void Navigator::move()
     }
     ctx->camera.move_and_look(speed, lateral, lift, 0., 0., angular_lat, azimut,
                               elevation);
-    //-------------------------------------
 
-    break; // end of mode PESDESTRIAN
+    break;
 
   case DIVER:
-    //-------------------------------------
     // accelaration
     //    pad->affiche();
     if(!pad->button[pad->button_map[4]]) {
@@ -719,14 +709,12 @@ void Navigator::move()
 
     ctx->camera.move_and_look(speed, lateral, lift, angular_fr, angular_up,
                               angular_lat, azimut, elevation);
-    //-------------------------------------
-    break; // end of mode DIVER
+    break;
 
-  case PLANE: break; // end of mode PLANE
+  case PLANE: break;
 
-  case CAR: break; // end of mode CAR
+  case CAR: break;
 
   default: break;
-
-  } // end of switch(mode)
+  }
 }

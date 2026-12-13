@@ -66,11 +66,9 @@ public:
   void lookAtCg();
   void init();
   void rotate(double *q);
-  //
   void move_and_look(double _movfront, double _movright, double _movup,
                      double _rotfront, double _rotright, double _rotup,
                      double _azimut, double _elevation);
-  //
   void moveRight(double &theta);
   void moveUp(double &theta);
   void zoom(double &factor);

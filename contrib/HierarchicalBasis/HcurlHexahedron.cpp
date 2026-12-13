@@ -69,14 +69,14 @@ void HcurlHexahedron::functions(const Dual *x, std::vector<DualVector> &vertex,
   int n = 0;
   for(int e = 0; e < 12; e++) {
     const int *h = hexahedronEdges[e];
-    n += hcurlEdge(a[h[1]] * a[h[2]] * grad(x[h[0]]), &he[e * _order], _order,
-                   &edge[n]);
+    n += hcurlEdge(a[h[1]] * a[h[2]] * grad(x[h[0]]), he.data() + e * _order, _order,
+                   edge.data() + n);
   }
   n = 0;
   for(int f = 0; f < 6; f++) {
     const int *h = hexahedronFaces[f];
-    n += hcurlQuadrangle(x[h[0]], x[h[1]], a[h[2]], &hf[f * _order * _order],
-                         _order, &face[n]);
+    n += hcurlQuadrangle(x[h[0]], x[h[1]], a[h[2]], hf.data() + f * _order * _order,
+                         _order, face.data() + n);
   }
   std::vector<Dual> lob[3] = {lobattos(_order + 1, x[0]),
                               lobattos(_order + 1, x[1]),
@@ -85,7 +85,7 @@ void HcurlHexahedron::functions(const Dual *x, std::vector<DualVector> &vertex,
   for(int l = 1; l <= _order; l++) {
     for(int k = (l - 1) * (l - 1) * (l - 1); k < l * l * l; k++)
       bubble[n++] = grad(hb[k]);
-    n += rotationalBubbles(x, lob, l, &bubble[n]);
+    n += rotationalBubbles(x, lob, l, bubble.data() + n);
   }
 }
 
@@ -100,8 +100,8 @@ void HcurlHexahedron::faceFunctions(const Dual *x, int flag1, int flag2,
   std::vector<Dual> hf;
   h1FaceFunctions(_h1, x, flag1, flag2, flag3, faceNumber, hf);
   int perFace = _numQuadFaceFunction / 6;
-  hcurlQuadrangle(s, t, a[h[2]], &hf[faceNumber * _order * _order], _order,
-                  &face[faceNumber * perFace]);
+  hcurlQuadrangle(s, t, a[h[2]], hf.data() + faceNumber * _order * _order, _order,
+                  face.data() + faceNumber * perFace);
 }
 
 void HcurlHexahedron::functionInfo(std::vector<FunctionInfo> &info)

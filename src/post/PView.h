@@ -38,9 +38,7 @@ private:
   int _aliasOf;
   // eye position (for transparency sorting)
   SPoint3 _eye;
-  // the options
   PViewOptions *_options;
-  // the data
   PViewData *_data;
   // for a view whose skin alone is refined, the elements the clipping planes
   // cut, refined apart (and read in place of its adaptive data while what
@@ -74,7 +72,6 @@ public:
   // add a new step to a list-based scalar point dataset
   void addStep(std::vector<double> &y);
 
-  // default destructor
   ~PView();
 
   // set/get global tag

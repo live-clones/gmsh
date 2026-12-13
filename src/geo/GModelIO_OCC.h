@@ -236,9 +236,9 @@ private:
                               double y, double z, double dx, double dy,
                               double dz, double ax, double ay, double az,
                               double angle);
-  void _copyExtrudedAttributes(TopoDS_Edge edge, GEdge *ge);
-  void _copyExtrudedAttributes(TopoDS_Face face, GFace *gf);
-  void _copyExtrudedAttributes(TopoDS_Solid solid, GRegion *gr);
+  bool _copyExtrudedAttributes(TopoDS_Edge edge, GEdge *ge);
+  bool _copyExtrudedAttributes(TopoDS_Face face, GFace *gf);
+  bool _copyExtrudedAttributes(TopoDS_Solid solid, GRegion *gr);
 
   // bounding box
   bool _getBoundingBox(const TopoDS_Shape &s, double &xmin, double &ymin,
@@ -351,6 +351,9 @@ public:
   bool addThickSolid(int tag, int solidTag,
                      const std::vector<int> &excludeFaceTags, double offset,
                      std::vector<std::pair<int, int> > &outDimTags);
+  bool offset(const std::vector<std::pair<int, int>> &inDimTags,
+              double thickness, std::vector<std::pair<int, int>> &outDimTags,
+              ExtrudeParams *e = nullptr);
 
   // extrude and revolve
   bool extrude(const std::vector<std::pair<int, int> > &inDimTags, double dx,
@@ -361,9 +364,9 @@ public:
                double y, double z, double ax, double ay, double az,
                double angle, std::vector<std::pair<int, int> > &outDimTags,
                ExtrudeParams *e = nullptr);
-  bool addPipe(const std::vector<std::pair<int, int> > &inDimTags, int wireTag,
-               std::vector<std::pair<int, int> > &outDimTags,
-               const std::string &trihedron = "");
+  bool addPipe(const std::vector<std::pair<int, int>> &inDimTags, int wireTag,
+               std::vector<std::pair<int, int>> &outDimTags,
+               const std::string &trihedron = "", ExtrudeParams *e = nullptr);
 
   // fillet
   bool fillet(const std::vector<int> &volumeTags,
@@ -762,6 +765,10 @@ public:
   {
     return _error("add thick solid");
   }
+  bool offset(const std::vector<std::pair<int, int>> &inDimTags,
+              double thickness, std::vector<std::pair<int, int>> &outDimTags,
+              ExtrudeParams *e = nullptr)
+  { return _error("offset"); }
   bool extrude(const std::vector<std::pair<int, int> > &inDimTags, double dx,
                double dy, double dz,
                std::vector<std::pair<int, int> > &outDimTags,
@@ -776,9 +783,9 @@ public:
   {
     return _error("revolve");
   }
-  bool addPipe(const std::vector<std::pair<int, int> > &inDimTags, int wireTag,
-               std::vector<std::pair<int, int> > &outDimTags,
-               const std::string &trihedron = "")
+  bool addPipe(const std::vector<std::pair<int, int>> &inDimTags, int wireTag,
+               std::vector<std::pair<int, int>> &outDimTags,
+               const std::string &trihedron = "", ExtrudeParams *e = nullptr)
   {
     return _error("add pipe");
   }

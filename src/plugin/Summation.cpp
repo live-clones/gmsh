@@ -88,7 +88,6 @@ PView *GMSH_SummationPlugin::execute(PView *view)
     }
     timeEnd = std::max(timeEnd, pviewsdata[i]->getNumTimeSteps());
   }
-  // Init result
   PView *v2 = new PView();
   PViewDataList *data2 = getDataList(v2);
 

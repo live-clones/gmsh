@@ -164,7 +164,7 @@ int GModel::writeNEU(const std::string &name, bool saveAll,
 
   unsigned numElements = numTetrahedra + numHexahedra + numPrisms + numPyramids;
   // known problem : all the volumes have to be set as Physical Volumes
-  // otherwise set saveAll = true (20.10.2023)
+  // otherwise set saveAll = true
   indexMeshVertices(saveAll, 0, false);
   // create association map for vertices and faces
   hashMap<unsigned, std::vector<unsigned>>::_ vertmap;
@@ -616,7 +616,7 @@ int GModel::readNEU(const std::string &name)
       return 0;
     }
     char phys_name[80] = "XXX";
-    if(sscanf(str, "%s ", phys_name) != 1) {
+    if(sscanf(str, "%79s ", phys_name) != 1) {
       fclose(fp);
       return 0;
     }
@@ -678,7 +678,7 @@ int GModel::readNEU(const std::string &name)
     }
     char phys_name[80] = "XXX";
     int neb = -1;
-    if(sscanf(str, "%s %*d %d", phys_name, &neb) != 2) {
+    if(sscanf(str, "%79s %*d %d", phys_name, &neb) != 2) {
       fclose(fp);
       return 0;
     }

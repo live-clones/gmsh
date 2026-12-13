@@ -14,9 +14,12 @@ class MElement;
 void SetOrder1(GModel *m, bool onlyVisible = false, bool skipDiscrete = false);
 void SetOrderN(GModel *m, int order, bool linear = true,
                bool incomplete = false, bool onlyVisible = false);
-void checkHighOrderTriangles(const char *cc, GModel *m,
-                             std::vector<MElement *> &bad, double &minJGlob);
-void checkHighOrderTetrahedron(const char *cc, GModel *m,
+// report the distortion of the curved triangles and quadrangles, and of the
+// curved tetrahedra, hexahedra, prisms and pyramids; `bad' gets the invalid
+// ones
+void checkHighOrderSurfaceMesh(const char *cc, GModel *m,
                                std::vector<MElement *> &bad, double &minJGlob);
+void checkHighOrderVolumeMesh(const char *cc, GModel *m,
+                              std::vector<MElement *> &bad, double &minJGlob);
 
 #endif

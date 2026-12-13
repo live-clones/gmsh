@@ -70,7 +70,16 @@ static void computeMeshMetricsForBamg(GFace *gf, int numV,
 void meshGFaceBamg(GFace *gf)
 {
   std::vector<GEdge *> const &edges = gf->edges();
-  std::set<MVertex *> bcVertex;
+  for(auto ge : edges) {
+    if(ge->isSeam(gf)) {
+      Msg::Error("BAMG cannot mesh surface %d: it has a seam (curve %d); use "
+                 "another 2D algorithm or split the surface",
+                 gf->tag(), ge->tag());
+      return;
+    }
+  }
+
+  std::set<MVertex *, MVertexPtrLessThan> bcVertex;
   for(auto it = edges.begin(); it != edges.end(); it++) {
     for(std::size_t i = 0; i < (*it)->lines.size(); i++) {
       bcVertex.insert((*it)->lines[i]->getVertex(0));
@@ -79,7 +88,8 @@ void meshGFaceBamg(GFace *gf)
   }
 
   // fill mesh data fo bamg (bamgVertices, bamgTriangles, bamgBoundary)
-  std::set<MVertex *> all;
+  // (ordered by node number: the order of the nodes changes the mesh)
+  std::set<MVertex *, MVertexPtrLessThan> all;
   std::map<int, MVertex *> recover;
   for(std::size_t i = 0; i < gf->triangles.size(); i++) {
     for(std::size_t j = 0; j < 3; j++)
@@ -99,7 +109,6 @@ void meshGFaceBamg(GFace *gf)
       (*it)->setIndex(index++);
     }
   }
-  // exit(1);
   int nbFixedVertices = index;
   for(auto it = all.begin(); it != all.end(); ++it) {
     // FIXME : SEAMS should have to be taken into account here !!!
@@ -168,7 +177,6 @@ void meshGFaceBamg(GFace *gf)
     for(int i = 0; i < 256; i++) args[i] = -1.1e100;
     args[16] = CTX::instance()->mesh.anisoMax;
     args[7] = CTX::instance()->mesh.smoothRatio;
-    // args[ 21] = 90.0;//cutoffrad = 90 degree
     computeMeshMetricsForBamg(gf, nbVert, bamgMesh->vertices, mm11, mm12, mm22);
 
     try {
@@ -196,10 +204,6 @@ void meshGFaceBamg(GFace *gf)
     Vertex2 &v = refinedBamgMesh->vertices[i];
     if(i >= nbFixedVertices) {
       GPoint gp = gf->point(SPoint2(v[0], v[1]));
-      // if (gp.x() > 2.){
-      //  printf("wrong vertex index=%d %g %g %g (%g %g)\n",
-      //         i, gp.x(), gp.y(), gp.z(), v[0], v[1]);
-      // }
       MFaceVertex *x = new MFaceVertex(gp.x(), gp.y(), gp.z(), gf, v[0], v[1]);
       yetAnother[i] = x;
       gf->mesh_vertices.push_back(x);
@@ -224,7 +228,6 @@ void meshGFaceBamg(GFace *gf)
                                           yetAnother[(*refinedBamgMesh)(v3)]));
   }
 
-  // delete pointers
   if(refinedBamgMesh) delete refinedBamgMesh;
   for(auto it = myParamElems.begin(); it != myParamElems.end(); it++)
     delete *it;

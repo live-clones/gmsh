@@ -600,7 +600,6 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
 #endif
   help = new helpWindow();
 
-  // draw
   for(std::size_t i = 0; i < graph.size(); i++)
     for(std::size_t j = 0; j < graph[i]->gl.size(); j++)
       graph[i]->gl[j]->redraw();
@@ -1256,6 +1255,11 @@ void FlGui::tooltipsChanged()
     Fl_Tooltip::enable();
   else
     Fl_Tooltip::disable();
+}
+
+void FlGui::optionSectionsChanged()
+{
+  if(options) options->layout(true);
 }
 
 void FlGui::mouseSelectionChanged() { updateModeButtons(); }

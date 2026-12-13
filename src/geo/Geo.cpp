@@ -15,6 +15,7 @@
 #include "GeoInterpolation.h"
 #include "Context.h"
 #include "MVertexRTree.h"
+#include "MElement.h"
 #include "fullMatrix.h"
 
 #if defined(HAVE_MESH)
@@ -395,9 +396,8 @@ bool EndCurve(Curve *c)
       else {
         f1 = sqrt(1. / sol[0]);
         f2 = sqrt(1. / sol[1]);
-        // myasin() permet de contourner les problemes de precision
-        // sur y1/f2 ou y3/f2, qui peuvent legerement etre hors de
-        // [-1,1]
+        // myasin() works around precision problems on y1/f2 or y3/f2, which can
+        // be slightly outside [-1,1]
         if(x1 < 0)
           A1 = -myasin(y1 / f2) + A4 + M_PI;
         else
@@ -637,7 +637,6 @@ Volume *CreateVolume(int Num, int Typ)
     3, std::max(GModel::current()->getGEOInternals()->getMaxTag(3), Num));
   pV->Typ = Typ;
   pV->Method = MESH_UNSTRUCTURED;
-  pV->QuadTri = NO_QUADTRI;
   pV->TrsfPoints = List_Create(6, 6, sizeof(Vertex *));
   pV->Surfaces = List_Create(1, 2, sizeof(Surface *));
   pV->SurfacesOrientations = List_Create(1, 2, sizeof(int));
@@ -941,7 +940,6 @@ static void CopyVolume(Volume *v, Volume *vv)
   vv->Typ = v->Typ;
   if(CTX::instance()->geom.copyMeshingMethod) {
     vv->Method = v->Method;
-    vv->QuadTri = v->QuadTri;
     vv->Recombine3D = v->Recombine3D;
     if(List_Nbr(v->TrsfPoints))
       Msg::Warning(
@@ -964,6 +962,93 @@ Volume *DuplicateVolume(Volume *v)
     List_Write(pv->Surfaces, i, &news);
   }
   return pv;
+}
+
+// with Geometry.CopyMeshingMethod, a copy keeps the extrusions of the copied
+// entities whose source was copied too (e.g. all of them for an extruded
+// volume): the extrusion then starts from the copy of the source
+struct copiedEntities {
+  std::map<int, int> points, curves, surfaces;
+  std::vector<std::pair<Curve *, Curve *> > c;
+  std::vector<std::pair<Surface *, Surface *> > s;
+  void add(Curve *o, Curve *n)
+  {
+    if(o->beg && n->beg) points[o->beg->Num] = n->beg->Num;
+    if(o->end && n->end) points[o->end->Num] = n->end->Num;
+    Curve *po = FindCurve(-o->Num), *r = FindCurve(-n->Num);
+    if(o->Num < 0 && po && po->Extrude && r) {
+      // the copy of a reversed curve is reversed: swap its tags so that the
+      // copied extrusion goes in the same direction as the original
+      Tree_T *t = GModel::current()->getGEOInternals()->Curves;
+      Tree_Suppress(t, &n);
+      Tree_Suppress(t, &r);
+      std::swap(n->Num, r->Num);
+      Tree_Insert(t, &n);
+      Tree_Insert(t, &r);
+      o = po;
+      n = r;
+    }
+    curves[o->Num] = n->Num;
+    curves[-o->Num] = -n->Num;
+    if(o->Num > 0) c.push_back(std::make_pair(o, n));
+  }
+  void add(Surface *o, Surface *n)
+  {
+    surfaces[o->Num] = n->Num;
+    surfaces[-o->Num] = -n->Num;
+    for(int i = 0; i < List_Nbr(o->Generatrices); i++)
+      add(*(Curve **)List_Pointer(o->Generatrices, i),
+          *(Curve **)List_Pointer(n->Generatrices, i));
+    s.push_back(std::make_pair(o, n));
+  }
+};
+
+static ExtrudeParams *CopyExtrusion(ExtrudeParams *e, std::map<int, int> &src)
+{
+  if(!e) return nullptr;
+  auto it = src.find(e->geo.Source);
+  if(it == src.end()) return nullptr;
+  ExtrudeParams *ne = new ExtrudeParams(*e);
+  ne->geo.Source = it->second;
+  return ne;
+}
+
+void CopyExtrusions(int dim, int tag, int newTag)
+{
+  copiedEntities m;
+  Volume *v = nullptr, *nv = nullptr;
+  if(dim == 1) {
+    // (the copy of a reversed curve keeps its positive tag, without extrusion)
+    Curve *o = FindCurve(tag), *n = FindCurve(newTag);
+    if(o && n && tag > 0) m.add(o, n);
+  }
+  else if(dim == 2) {
+    Surface *o = FindSurface(tag), *n = FindSurface(newTag);
+    if(o && n) m.add(o, n);
+  }
+  else if(dim == 3) {
+    v = FindVolume(tag);
+    nv = FindVolume(newTag);
+    if(!v || !nv || List_Nbr(v->Surfaces) != List_Nbr(nv->Surfaces)) return;
+    for(int i = 0; i < List_Nbr(v->Surfaces); i++)
+      m.add(*(Surface **)List_Pointer(v->Surfaces, i),
+            *(Surface **)List_Pointer(nv->Surfaces, i));
+  }
+  for(auto &p : m.c) {
+    Curve *o = p.first, *n = p.second;
+    if(n->Extrude || !o->Extrude) continue;
+    n->Extrude = CopyExtrusion(o->Extrude, o->Extrude->geo.Mode == COPIED_ENTITY ?
+                                             m.curves : m.points);
+    Curve *r = FindCurve(-n->Num);
+    if(r && n->Extrude) r->Extrude = new ExtrudeParams(*n->Extrude);
+  }
+  for(auto &p : m.s) {
+    Surface *o = p.first, *n = p.second;
+    if(n->Extrude || !o->Extrude) continue;
+    n->Extrude = CopyExtrusion(o->Extrude, o->Extrude->geo.Mode == COPIED_ENTITY ?
+                                             m.surfaces : m.curves);
+  }
+  if(v && nv && !nv->Extrude) nv->Extrude = CopyExtrusion(v->Extrude, m.surfaces);
 }
 
 void DeletePoint(int ip, bool recursive)
@@ -1460,6 +1545,69 @@ static void ApplyTransformationToVolume(double matrix[4][4], Volume *v)
   }
 }
 
+// the extrusion of a transformed entity follows it: vectors are transformed by
+// the linear part of the matrix, the point on the axis by the whole matrix,
+// and a symmetry reverses the rotation
+static void ApplyTransformationToExtrusion(double m[4][4], ExtrudeParams *e,
+                                           int dim, int tag)
+{
+  if(!e || e->geo.Type == BOUNDARY_LAYER) return;
+  double *vec[3] = {e->geo.trans, e->geo.axe, e->geo.pt};
+  for(int k = 0; k < 3; k++) {
+    double r[3];
+    for(int i = 0; i < 3; i++)
+      r[i] = m[i][0] * vec[k][0] + m[i][1] * vec[k][1] + m[i][2] * vec[k][2] +
+             (k == 2 ? m[i][3] : 0.);
+    for(int i = 0; i < 3; i++) vec[k][i] = r[i];
+  }
+  if(e->geo.Type == TRANSLATE) return;
+  double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+               m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+               m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  if(det < 0) e->geo.angle = -e->geo.angle;
+  // a rotation stays a rotation if the columns are orthogonal and of the same
+  // length
+  double g[3][3];
+  for(int i = 0; i < 3; i++)
+    for(int j = 0; j < 3; j++)
+      g[i][j] = m[0][i] * m[0][j] + m[1][i] * m[1][j] + m[2][i] * m[2][j];
+  double tol = 1e-12 * (g[0][0] + g[1][1] + g[2][2]);
+  if(std::abs(g[0][1]) > tol || std::abs(g[0][2]) > tol ||
+     std::abs(g[1][2]) > tol || std::abs(g[0][0] - g[1][1]) > tol ||
+     std::abs(g[0][0] - g[2][2]) > tol)
+    Msg::Warning("The extrusion by rotation of %s %d cannot follow a "
+                 "non-uniform transformation",
+                 dim == 1 ? "curve" : (dim == 2 ? "surface" : "volume"), tag);
+}
+
+static void ApplyTransformationToExtrusions(double matrix[4][4],
+                                            std::set<Curve *> &curves,
+                                            std::set<Surface *> &surfaces,
+                                            std::set<Volume *> &volumes)
+{
+  for(Curve *c : curves) {
+    ApplyTransformationToExtrusion(matrix, c->Extrude, 1, c->Num);
+    Curve *r = FindCurve(-c->Num);
+    if(r && r->Extrude != c->Extrude)
+      ApplyTransformationToExtrusion(matrix, r->Extrude, 1, c->Num);
+  }
+  for(Surface *s : surfaces)
+    ApplyTransformationToExtrusion(matrix, s->Extrude, 2, s->Num);
+  for(Volume *v : volumes)
+    ApplyTransformationToExtrusion(matrix, v->Extrude, 3, v->Num);
+}
+
+static void AddShapeEntities(Surface *s, std::set<Curve *> &curves,
+                             std::set<Surface *> &surfaces)
+{
+  if(!surfaces.insert(s).second) return;
+  for(int i = 0; i < List_Nbr(s->Generatrices); i++) {
+    Curve *c;
+    List_Read(s->Generatrices, i, &c);
+    if(Curve *cc = FindCurve(std::abs(c->Num))) curves.insert(cc);
+  }
+}
+
 static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
 {
   Vertex *v;
@@ -1467,6 +1615,9 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
   Surface *s;
   Volume *vol;
   bool ok = true;
+  std::set<Curve *> curves;
+  std::set<Surface *> surfaces;
+  std::set<Volume *> volumes;
 
   List_Reset(ListOfTransformedPoints);
 
@@ -1493,8 +1644,10 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
     case MSH_SEGM_ELLI_INV:
     case MSH_SEGM_NURBS:
       c = FindCurve(O.Num);
-      if(c)
+      if(c) {
         ApplyTransformationToCurve(matrix, c);
+        if(Curve *cc = FindCurve(std::abs(O.Num))) curves.insert(cc);
+      }
       else {
         Msg::Error("Unknown GEO curve with tag %d", O.Num);
         ok = false;
@@ -1504,8 +1657,10 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
     case MSH_SURF_TRIC:
     case MSH_SURF_PLAN:
       s = FindSurface(O.Num);
-      if(s)
+      if(s) {
         ApplyTransformationToSurface(matrix, s);
+        AddShapeEntities(s, curves, surfaces);
+      }
       else {
         Msg::Error("Unknown GEO surface with tag %d", O.Num);
         ok = false;
@@ -1513,8 +1668,13 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
       break;
     case MSH_VOLUME:
       vol = FindVolume(O.Num);
-      if(vol)
+      if(vol) {
         ApplyTransformationToVolume(matrix, vol);
+        volumes.insert(vol);
+        for(int j = 0; j < List_Nbr(vol->Surfaces); j++)
+          AddShapeEntities(*(Surface **)List_Pointer(vol->Surfaces, j), curves,
+                           surfaces);
+      }
       else {
         Msg::Error("Unknown GEO volume with tag %d", O.Num);
         ok = false;
@@ -1527,6 +1687,8 @@ static bool ApplicationOnShapes(double matrix[4][4], List_T *shapes)
       break;
     }
   }
+
+  ApplyTransformationToExtrusions(matrix, curves, surfaces, volumes);
 
   // recompute curve parameters if control points have been transformed.
   // Warning: in theory we should always redo these checks; but in practice this
@@ -1654,10 +1816,29 @@ static int CompareTwoCurves(const void *a, const void *b)
   Curve *c2 = *(Curve **)b;
   int comp;
 
-  // if two curves are discrete, assume that they are different if their tags
-  // are different
+  // two discrete curves are different if their tags are different, unless
+  // both are copies of the same curve by the same extrusion: the top of an
+  // extruded discrete surface and of its lateral surfaces
   if(c1->Typ == MSH_SEGM_DISCRETE && c2->Typ == MSH_SEGM_DISCRETE) {
-    return c1->Num - c2->Num;
+    bool copy1 = c1->Extrude && c1->Extrude->geo.Mode == COPIED_ENTITY;
+    bool copy2 = c2->Extrude && c2->Extrude->geo.Mode == COPIED_ENTITY;
+    if(copy1 != copy2) return copy1 - copy2;
+    if(!copy1) return c1->Num - c2->Num;
+    if((c1->Num > 0) != (c2->Num > 0)) return (c1->Num > 0) - (c2->Num > 0);
+    auto &g1 = c1->Extrude->geo, &g2 = c2->Extrude->geo;
+    if(std::abs(g1.Source) != std::abs(g2.Source))
+      return std::abs(g1.Source) - std::abs(g2.Source);
+    if(g1.Type != g2.Type) return g1.Type - g2.Type;
+    for(int i = 0; i < 3; i++) {
+      if(g1.trans[i] != g2.trans[i]) return g1.trans[i] < g2.trans[i] ? -1 : 1;
+      if(g1.axe[i] != g2.axe[i]) return g1.axe[i] < g2.axe[i] ? -1 : 1;
+      if(g1.pt[i] != g2.pt[i]) return g1.pt[i] < g2.pt[i] ? -1 : 1;
+    }
+    if(g1.angle != g2.angle) return g1.angle < g2.angle ? -1 : 1;
+    if(!c1->beg || !c2->beg || !c1->end || !c2->end) return c1->Num - c2->Num;
+    comp = CompareVertex(&c1->beg, &c2->beg);
+    if(comp) return comp;
+    return CompareVertex(&c1->end, &c2->end);
   }
 
   if(c1->Typ != c2->Typ) {
@@ -1773,7 +1954,6 @@ static void ReplaceDuplicatePointsNew(double tol = -1.)
   Msg::Info("New Coherence...");
   if(tol < 0) tol = CTX::instance()->geom.tolerance * CTX::instance()->lc;
 
-  // create rtree
   MVertexRTree pos(tol);
   std::map<MVertex *, Vertex *> v2V;
   std::vector<MVertex *> used, unused;
@@ -2291,15 +2471,10 @@ static void RemoveDegenerateCurves()
       List_Read(All, i, &s);
       List_T *ll = s->Generatrices;
       s->Generatrices = List_Create(4, 1, sizeof(Curve *));
-      // List_Delete(s->GeneratricesByTag);
-      // s->GeneratricesByTag = List_Create(4, 1, sizeof(int));
       for(int j = 0; j < List_Nbr(ll); j++) {
         Curve *c;
         List_Read(ll, j, &c);
-        if(!c->degenerate()) {
-          List_Add(s->Generatrices, &c);
-          // List_Add(s->GeneratricesByTag, &c->Num);
-        }
+        if(!c->degenerate()) { List_Add(s->Generatrices, &c); }
       }
       if(List_Nbr(ll) != List_Nbr(s->Generatrices))
         Msg::Info("Coherence: surface %d goes from %d to %d bounding curves",
@@ -2388,15 +2563,10 @@ static void RemoveDegenerateSurfaces()
 
     List_T *ll = s->Generatrices;
     s->Generatrices = List_Create(4, 1, sizeof(Curve *));
-    // List_Delete(s->GeneratricesByTag);
-    // s->GeneratricesByTag = List_Create(4, 1, sizeof(int));
     for(int j = 0; j < List_Nbr(ll); j++) {
       Curve *c;
       List_Read(ll, j, &c);
-      if(unique.find(c->Num) != unique.end()) {
-        List_Add(s->Generatrices, &c);
-        // List_Add(s->GeneratricesByTag, &c->Num);
-      }
+      if(unique.find(c->Num) != unique.end()) { List_Add(s->Generatrices, &c); }
     }
     List_Delete(ll);
 
@@ -2624,32 +2794,42 @@ void ReplaceAllDuplicatesNew(double tol)
   ReplaceDuplicateSurfaces(nullptr);
 }
 
-void ProtudeXYZ(double &x, double &y, double &z, ExtrudeParams *e)
+// The motion of an extrusion as successive transformations: a rotation of
+// angle alpha around the axis (A0, A1, A2) through (X0, X1, X2), as a
+// translation to the axis, the rotation and the translation back, then the
+// translation (T0, T1, T2) (TRANSLATE_ROTATE does both); returns their number
+static int extrusionMatrices(int type, double T0, double T1, double T2,
+                             double A0, double A1, double A2, double X0,
+                             double X1, double X2, double alpha,
+                             double m[4][4][4])
 {
-  double matrix[4][4];
-  double T[3];
+  int n = 0;
+  if(type == ROTATE || type == TRANSLATE_ROTATE) {
+    double T[3] = {-X0, -X1, -X2}, Ax[3] = {A0, A1, A2};
+    SetTranslationMatrix(m[n++], T);
+    SetRotationMatrix(m[n++], Ax, alpha);
+    double X[3] = {X0, X1, X2};
+    SetTranslationMatrix(m[n++], X);
+  }
+  if(type == TRANSLATE || type == TRANSLATE_ROTATE) {
+    double T[3] = {T0, T1, T2};
+    SetTranslationMatrix(m[n++], T);
+  }
+  return n;
+}
+
+void ProtudeXYZ(double &x, double &y, double &z, const ExtrudeParams *e,
+                double angle)
+{
+  double m[4][4][4];
+  int n = extrusionMatrices(ROTATE, 0., 0., 0., e->geo.axe[0], e->geo.axe[1],
+                            e->geo.axe[2], e->geo.pt[0], e->geo.pt[1],
+                            e->geo.pt[2], angle, m);
   Vertex v(x, y, z);
-
-  T[0] = -e->geo.pt[0];
-  T[1] = -e->geo.pt[1];
-  T[2] = -e->geo.pt[2];
-  SetTranslationMatrix(matrix, T);
-  ApplyTransformationToPointAlways(matrix, &v);
-
-  SetRotationMatrix(matrix, e->geo.axe, e->geo.angle);
-  ApplyTransformationToPointAlways(matrix, &v);
-
-  T[0] = -T[0];
-  T[1] = -T[1];
-  T[2] = -T[2];
-  SetTranslationMatrix(matrix, T);
-  ApplyTransformationToPointAlways(matrix, &v);
-
+  for(int i = 0; i < n; i++) ApplyTransformationToPointAlways(m[i], &v);
   x = v.Pos.X;
   y = v.Pos.Y;
   z = v.Pos.Z;
-
-  List_Reset(ListOfTransformedPoints);
 }
 
 int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
@@ -2657,7 +2837,16 @@ int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
                  double alpha, Curve **pc, Curve **prc, int final,
                  ExtrudeParams *e)
 {
-  double matrix[4][4], T[3], Ax[3], d;
+  // the extrusion constraint of an entity made by this extrusion, with the
+  // layers of e if mesh is set
+  auto newExtrusion = [&](int mode, int source, bool mesh) {
+    ExtrudeParams *x = new ExtrudeParams(mode);
+    x->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
+    x->geo.Source = source;
+    if(e && mesh) x->mesh = e->mesh;
+    return x;
+  };
+  double T[3], Ax[3], d;
 
   *pc = *prc = nullptr;
 
@@ -2684,22 +2873,28 @@ int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
   Vertex *newp = nullptr;
   Curve *c = nullptr;
 
+  // (by the fraction 1 / f of the motion)
+  auto moveChapeau = [&](double f) {
+    double m[4][4][4];
+    int n = extrusionMatrices(type, T0 / f, T1 / f, T2 / f, A0, A1, A2, X0, X1,
+                              X2, alpha / f, m);
+    for(int i = 0; i < n; i++) {
+      List_Reset(ListOfTransformedPoints);
+      ApplyTransformationToPoint(m[i], chapeau);
+    }
+  };
+
   switch(type) {
   case TRANSLATE:
-    T[0] = T0;
-    T[1] = T1;
-    T[2] = T2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToPoint(matrix, chapeau);
-    if(!ComparePosition(&pv, &chapeau)) return pv->Num;
+    moveChapeau(1.);
+    if(!ComparePosition(&pv, &chapeau)) { // (the point does not move)
+      DeletePoint(chapeau->Num);
+      return pv->Num;
+    }
     c = CreateCurve(NEWCURVE(), MSH_SEGM_LINE, 1, nullptr, nullptr, -1, -1, 0.,
                     1., ok);
     c->Control_Points = List_Create(2, 1, sizeof(Vertex *));
-    c->Extrude = new ExtrudeParams;
-    c->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-    c->Extrude->geo.Source = pv->Num;
-    if(e) c->Extrude->mesh = e->mesh;
+    c->Extrude = newExtrusion(EXTRUDED_ENTITY, pv->Num, true);
     List_Add(c->Control_Points, &pv);
     List_Add(c->Control_Points, &chapeau);
     c->beg = pv;
@@ -2711,10 +2906,7 @@ int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
     c = CreateCurve(NEWCURVE(), MSH_SEGM_BND_LAYER, 1, nullptr, nullptr, -1, -1,
                     0., 1., ok);
     c->Control_Points = List_Create(2, 1, sizeof(Vertex *));
-    c->Extrude = new ExtrudeParams;
-    c->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-    c->Extrude->geo.Source = pv->Num;
-    if(e) c->Extrude->mesh = e->mesh;
+    c->Extrude = newExtrusion(EXTRUDED_ENTITY, pv->Num, true);
     List_Add(c->Control_Points, &pv);
     List_Add(c->Control_Points, &chapeau);
     c->beg = pv;
@@ -2722,32 +2914,15 @@ int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
     c->end = chapeau;
     break;
   case ROTATE:
-    T[0] = -X0;
-    T[1] = -X1;
-    T[2] = -X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToPoint(matrix, chapeau);
-    Ax[0] = A0;
-    Ax[1] = A1;
-    Ax[2] = A2;
-    SetRotationMatrix(matrix, Ax, alpha);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToPoint(matrix, chapeau);
-    T[0] = X0;
-    T[1] = X1;
-    T[2] = X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToPoint(matrix, chapeau);
-    if(!ComparePosition(&pv, &chapeau)) return pv->Num;
+    moveChapeau(1.);
+    if(!ComparePosition(&pv, &chapeau)) { // (the point does not move)
+      DeletePoint(chapeau->Num);
+      return pv->Num;
+    }
     c = CreateCurve(NEWCURVE(), MSH_SEGM_CIRC, 1, nullptr, nullptr, -1, -1, 0.,
                     1., ok);
     c->Control_Points = List_Create(3, 1, sizeof(Vertex *));
-    c->Extrude = new ExtrudeParams;
-    c->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-    c->Extrude->geo.Source = pv->Num;
-    if(e) c->Extrude->mesh = e->mesh;
+    c->Extrude = newExtrusion(EXTRUDED_ENTITY, pv->Num, true);
     List_Add(c->Control_Points, &pv);
     // compute circle center
     newp = DuplicateVertex(pv);
@@ -2774,38 +2949,12 @@ int ExtrudePoint(int type, int ip, double T0, double T1, double T2, double A0,
                     1., ok);
     c->Control_Points = List_Create(
       CTX::instance()->geom.extrudeSplinePoints + 1, 1, sizeof(Vertex *));
-    c->Extrude = new ExtrudeParams;
-    c->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-    c->Extrude->geo.Source = pv->Num;
-    if(e) c->Extrude->mesh = e->mesh;
+    c->Extrude = newExtrusion(EXTRUDED_ENTITY, pv->Num, true);
     List_Add(c->Control_Points, &pv);
     c->beg = pv;
     for(int i = 0; i < CTX::instance()->geom.extrudeSplinePoints; i++) {
       if(i) chapeau = DuplicateVertex(chapeau);
-      T[0] = -X0;
-      T[1] = -X1;
-      T[2] = -X2;
-      SetTranslationMatrix(matrix, T);
-      List_Reset(ListOfTransformedPoints);
-      ApplyTransformationToPoint(matrix, chapeau);
-      Ax[0] = A0;
-      Ax[1] = A1;
-      Ax[2] = A2;
-      SetRotationMatrix(matrix, Ax, alpha / d);
-      List_Reset(ListOfTransformedPoints);
-      ApplyTransformationToPoint(matrix, chapeau);
-      T[0] = X0;
-      T[1] = X1;
-      T[2] = X2;
-      SetTranslationMatrix(matrix, T);
-      List_Reset(ListOfTransformedPoints);
-      ApplyTransformationToPoint(matrix, chapeau);
-      T[0] = T0 / d;
-      T[1] = T1 / d;
-      T[2] = T2 / d;
-      SetTranslationMatrix(matrix, T);
-      List_Reset(ListOfTransformedPoints);
-      ApplyTransformationToPoint(matrix, chapeau);
+      moveChapeau(d);
       List_Add(c->Control_Points, &chapeau);
     }
     c->end = chapeau;
@@ -2843,7 +2992,15 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
                  double A1, double A2, double X0, double X1, double X2,
                  double alpha, Surface **ps, int final, ExtrudeParams *e)
 {
-  double matrix[4][4], T[3], Ax[3];
+  // the extrusion constraint of an entity made by this extrusion, with the
+  // layers of e if mesh is set
+  auto newExtrusion = [&](int mode, int source, bool mesh) {
+    ExtrudeParams *x = new ExtrudeParams(mode);
+    x->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
+    x->geo.Source = source;
+    if(e && mesh) x->mesh = e->mesh;
+    return x;
+  };
 
   *ps = nullptr;
 
@@ -2863,7 +3020,9 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
       Msg::Error("Cannot extrude curve with no begin or end point");
       return 0;
     }
-    if(pc->beg == pc->end && type != BOUNDARY_LAYER) {
+    // the extruded mesh of a discrete curve does not need the geometry
+    bool meshOnly = pc->Typ == MSH_SEGM_DISCRETE && e && e->mesh.ExtrudeMesh;
+    if(pc->beg == pc->end && type != BOUNDARY_LAYER && !meshOnly) {
       Msg::Warning("Extrusion of periodic curves is not supported with the "
                    "built-in kernel");
     }
@@ -2890,20 +3049,9 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
   else
     chapeau = DuplicateCurve(ge);
 
-  chapeau->Extrude = new ExtrudeParams(COPIED_ENTITY);
-  chapeau->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-  chapeau->Extrude->geo.Source = ic;
-  if(e) chapeau->Extrude->mesh = e->mesh;
+  chapeau->Extrude = newExtrusion(COPIED_ENTITY, ic, true);
 
   switch(type) {
-  case TRANSLATE:
-    T[0] = T0;
-    T[1] = T1;
-    T[2] = T2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    break;
   case BOUNDARY_LAYER:
     chapeau->Typ = MSH_SEGM_BND_LAYER;
     if(chapeau->beg) {
@@ -2928,55 +3076,30 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
       }
     }
     break;
+  case TRANSLATE:
   case ROTATE:
-    T[0] = -X0;
-    T[1] = -X1;
-    T[2] = -X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    Ax[0] = A0;
-    Ax[1] = A1;
-    Ax[2] = A2;
-    SetRotationMatrix(matrix, Ax, alpha);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    T[0] = X0;
-    T[1] = X1;
-    T[2] = X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    break;
-  case TRANSLATE_ROTATE:
-    T[0] = -X0;
-    T[1] = -X1;
-    T[2] = -X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    Ax[0] = A0;
-    Ax[1] = A1;
-    Ax[2] = A2;
-    SetRotationMatrix(matrix, Ax, alpha);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    T[0] = X0;
-    T[1] = X1;
-    T[2] = X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    T[0] = T0;
-    T[1] = T1;
-    T[2] = T2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToCurve(matrix, chapeau);
-    break;
+  case TRANSLATE_ROTATE: {
+    double m[4][4][4];
+    int n =
+      extrusionMatrices(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha, m);
+    for(int i = 0; i < n; i++) {
+      List_Reset(ListOfTransformedPoints);
+      ApplyTransformationToCurve(m[i], chapeau);
+    }
+  } break;
   default:
     Msg::Error("Unknown extrusion type");
     return ic;
+  }
+
+  // a discrete copy is identified by its extrusion (see CompareTwoCurves),
+  // in both orientations
+  if(chapeau->Typ == MSH_SEGM_DISCRETE) {
+    revpc = FindCurve(-chapeau->Num);
+    if(revpc && !revpc->Extrude) {
+      revpc->Extrude = new ExtrudeParams;
+      revpc->Extrude->geo = chapeau->Extrude->geo;
+    }
   }
 
   int ibeg, iend;
@@ -3011,10 +3134,7 @@ int ExtrudeCurve(int type, int ic, double T0, double T1, double T2, double A0,
 
   s->Generatrices = List_Create(4, 1, sizeof(Curve *));
   s->GeneratricesByTag = List_Create(4, 1, sizeof(int));
-  s->Extrude = new ExtrudeParams;
-  s->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-  s->Extrude->geo.Source = ic;
-  if(e) s->Extrude->mesh = e->mesh;
+  s->Extrude = newExtrusion(EXTRUDED_ENTITY, ic, true);
 
   Curve *ReverseChapeau = FindCurve(-chapeau->Num);
 
@@ -3073,6 +3193,15 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
                    double A1, double A2, double X0, double X1, double X2,
                    double alpha, Volume **pv, ExtrudeParams *e)
 {
+  // the extrusion constraint of an entity made by this extrusion, with the
+  // layers of e if mesh is set
+  auto newExtrusion = [&](int mode, int source, bool mesh) {
+    ExtrudeParams *x = new ExtrudeParams(mode);
+    x->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
+    x->geo.Source = source;
+    if(e && mesh) x->mesh = e->mesh;
+    return x;
+  };
   *pv = nullptr;
 
   // 'is' can be negative, to signify that the surface orientation should be
@@ -3092,8 +3221,25 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
   // after a mesh is read) would be extruded without lateral surfaces
   if(ps && ps->Typ == MSH_SURF_DISCRETE && !List_Nbr(ps->Generatrices)) {
     GFace *f = GModel::current()->getFaceByTag(std::abs(is));
-    if(f && f->edges().size() &&
-       !GModel::current()->exportDiscreteGEOBoundary(std::abs(is))) {
+    // the mesh can have its boundary nodes on curves the surface does not
+    // know about (as in MSH2 files)
+    bool nodesOnCurves = false;
+    if(f && f->edges().empty()) {
+      for(std::size_t i = 0; i < f->getNumMeshElements() && !nodesOnCurves;
+          i++) {
+        MElement *el = f->getMeshElement(i);
+        for(std::size_t j = 0; j < el->getNumVertices(); j++) {
+          GEntity *ge = el->getVertex(j)->onWhat();
+          if(ge && ge->dim() < 2) {
+            nodesOnCurves = true;
+            break;
+          }
+        }
+      }
+    }
+    if(f && (nodesOnCurves ||
+             (f->edges().size() &&
+              !GModel::current()->exportDiscreteGEOBoundary(std::abs(is))))) {
       Msg::Error("The boundary of discrete surface %d is not known by the "
                  "built-in kernel: use CreateTopology before the extrusion",
                  std::abs(is));
@@ -3109,16 +3255,12 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
     chapeau = DuplicateSurface(ps);
   else
     chapeau = DuplicateSurface(gf, source);
-  chapeau->Extrude = new ExtrudeParams(COPIED_ENTITY);
-  chapeau->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-  chapeau->Extrude->geo.Source = is; // not ps->Num: we need the sign info
-  if(e) chapeau->Extrude->mesh = e->mesh;
+  chapeau->Extrude =
+    newExtrusion(COPIED_ENTITY, is, true); // not ps->Num: we need the sign info
 
   for(int i = 0; i < List_Nbr(chapeau->Generatrices); i++) {
     Curve *c, *c2;
     List_Read(chapeau->Generatrices, i, &c);
-    c->Extrude = new ExtrudeParams(COPIED_ENTITY);
-    c->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
     int c2num = 0;
     if(ps) {
       List_Read(ps->Generatrices, i, &c2);
@@ -3129,18 +3271,16 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
     else {
       c2num = source[c->Num];
     }
-    c->Extrude->geo.Source = c2num;
-    if(e) c->Extrude->mesh = e->mesh;
+    c->Extrude = newExtrusion(COPIED_ENTITY, c2num, true);
 
     Curve *revc = FindCurve(-c->Num);
     if(!revc) {
       Msg::Error("Unknown GEO curve with tag %d", -c->Num);
       return ps ? ps->Num : gf->tag();
     }
-    revc->Extrude = new ExtrudeParams(COPIED_ENTITY);
-    revc->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-    revc->Extrude->geo.Source = c2num;
-    if(e) c->Extrude->mesh = e->mesh;
+    // (no layers on the reversed curve: they would replace those of the curve,
+    // with a source of the wrong sign)
+    revc->Extrude = newExtrusion(COPIED_ENTITY, c2num, false);
   }
 
   // FIXME: this is a really ugly hack for backward compatibility, so that we
@@ -3156,10 +3296,7 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
   Volume *v = CreateVolume(NEWVOLUME(), MSH_VOLUME);
   CTX::instance()->geom.oldNewreg = tmp;
 
-  v->Extrude = new ExtrudeParams;
-  v->Extrude->fill(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha);
-  v->Extrude->geo.Source = is;
-  if(e) v->Extrude->mesh = e->mesh;
+  v->Extrude = newExtrusion(EXTRUDED_ENTITY, is, true);
   int ori = -1;
   if(ps) {
     List_Add(v->Surfaces, &ps);
@@ -3202,17 +3339,7 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
     }
   }
 
-  double matrix[4][4], T[3], Ax[3];
-
   switch(type) {
-  case TRANSLATE:
-    T[0] = T0;
-    T[1] = T1;
-    T[2] = T2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    break;
   case BOUNDARY_LAYER:
     chapeau->Typ = MSH_SURF_BND_LAYER;
     for(int i = 0; i < List_Nbr(chapeau->Generatrices); i++) {
@@ -3236,52 +3363,17 @@ int ExtrudeSurface(int type, int is, double T0, double T1, double T2, double A0,
       }
     }
     break;
+  case TRANSLATE:
   case ROTATE:
-    T[0] = -X0;
-    T[1] = -X1;
-    T[2] = -X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    Ax[0] = A0;
-    Ax[1] = A1;
-    Ax[2] = A2;
-    SetRotationMatrix(matrix, Ax, alpha);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    T[0] = X0;
-    T[1] = X1;
-    T[2] = X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    break;
-  case TRANSLATE_ROTATE:
-    T[0] = -X0;
-    T[1] = -X1;
-    T[2] = -X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    Ax[0] = A0;
-    Ax[1] = A1;
-    Ax[2] = A2;
-    SetRotationMatrix(matrix, Ax, alpha);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    T[0] = X0;
-    T[1] = X1;
-    T[2] = X2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    T[0] = T0;
-    T[1] = T1;
-    T[2] = T2;
-    SetTranslationMatrix(matrix, T);
-    List_Reset(ListOfTransformedPoints);
-    ApplyTransformationToSurface(matrix, chapeau);
-    break;
+  case TRANSLATE_ROTATE: {
+    double m[4][4][4];
+    int n =
+      extrusionMatrices(type, T0, T1, T2, A0, A1, A2, X0, X1, X2, alpha, m);
+    for(int i = 0; i < n; i++) {
+      List_Reset(ListOfTransformedPoints);
+      ApplyTransformationToSurface(m[i], chapeau);
+    }
+  } break;
   default: Msg::Error("Unknown extrusion type"); break;
   }
 
@@ -3320,6 +3412,15 @@ void ExtrudeShapes(int type, List_T *list_in, double T0, double T1, double T2,
                    double A0, double A1, double A2, double X0, double X1,
                    double X2, double alpha, ExtrudeParams *e, List_T *list_out)
 {
+  // (circle arcs of the built-in kernel are smaller than Pi)
+  if(type == ROTATE && std::abs(alpha) > M_PI + 1e-12)
+    Msg::Error("Rotation angle %g larger than Pi in built-in kernel extrusion: "
+               "use several extrusions or the OpenCASCADE kernel",
+               alpha);
+  // (the geometry is extruded without its mesh if the layers are wrong)
+  if(e && type != BOUNDARY_LAYER && e->mesh.ExtrudeMesh &&
+     !ExtrudeParams::checkLayers(e->mesh.NbElmLayer, e->mesh.hLayer, true))
+    e = nullptr;
   for(int i = 0; i < List_Nbr(list_in); i++) {
     Shape shape;
     List_Read(list_in, i, &shape);

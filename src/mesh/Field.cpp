@@ -147,7 +147,6 @@ void FieldManager::deleteField(int id)
   for(auto &f : *this) f.second->updateNeeded = true;
 }
 
-// StructuredField
 class StructuredField : public Field {
 private:
   double _o[3], _d[3];
@@ -688,8 +687,10 @@ public:
       new FieldOptionDouble(_lcMax, "Mesh size when value > DistMax");
     options["Sigmoid"] = new FieldOptionBool(
       _sigmoid,
-      "True to interpolate between SizeMin and SizeMax using a sigmoid, "
-      "false to interpolate linearly");
+      "True to interpolate between SizeMin and SizeMax using the sigmoid "
+      "1 / (1 + exp(6 - 12 r)), r going from 0 at DistMin to 1 at DistMax "
+      "(the size jumps by 0.25% of SizeMax - SizeMin at both ends), false to "
+      "interpolate linearly");
     options["StopAtDistMax"] = new FieldOptionBool(
       _stopAtDistMax, "True to not impose mesh size outside DistMax (i.e., "
                       "F = a very big value if Field[InField] > DistMax)");
@@ -1448,7 +1449,7 @@ public:
       }
       if(!_pipes.write((void *)xyz, 3 * sizeof(double)) ||
          !_pipes.read((void *)&f, sizeof(double))) {
-        f = 1e22; // std::numeric_limits<double>::max();
+        f = 1e22;
       }
     }
     return f;
@@ -2608,6 +2609,25 @@ public:
             }
           }
           int NNN = _sampling - e->mesh_vertices.size();
+          if(!e->haveParametrization()) {
+            // (e.g. a discrete curve read from a mesh file: point(t) would
+            // return the origin) sample its mesh lines instead
+            std::size_t nl = e->lines.size();
+            int perLine = nl ? std::max(1, (int)((NNN + nl - 1) / nl)) : 0;
+            for(std::size_t l = 0; l < nl; l++) {
+              MVertex *v0 = e->lines[l]->getVertex(0);
+              MVertex *v1 = e->lines[l]->getVertex(1);
+              for(int i = 0; i <= perLine; i++) {
+                if(i == perLine && l + 1 < nl) break;
+                double u = (double)i / perLine;
+                _pc.pts.push_back(SPoint3((1 - u) * v0->x() + u * v1->x(),
+                                          (1 - u) * v0->y() + u * v1->y(),
+                                          (1 - u) * v0->z() + u * v1->z()));
+                _infos.push_back(AttractorInfo(*it, 1, 0, 0));
+              }
+            }
+            continue;
+          }
           for(int i = 1; i < NNN - 1; i++) {
             double u = (double)i / (NNN - 1);
             Range<double> b = e->parBounds(0);
@@ -2911,11 +2931,18 @@ BoundaryLayerField::BoundaryLayerField()
     tgtAnisoRatio, "Threshold angle for creating a mesh fan in the boundary "
                    "layer");
   options["BetaLaw"] = new FieldOptionInt(
-    betaLaw, "Use Beta Law instead of geometric progression ");
-  options["Beta"] =
-    new FieldOptionDouble(beta, "Beta coefficient of the Beta Law");
+    betaLaw,
+    "Place the nodes of the layers with the one-sided stretching function of "
+    "Roberts instead of a geometric progression: layer i = 1, ..., NbLayers "
+    "is at the distance Size * t(i / NbLayers) / t(1 / NbLayers) from the "
+    "curve, with t(e) = ((Beta + 1) - (Beta - 1) p) / (p + 1) and "
+    "p = ((Beta + 1) / (Beta - 1))^(1 - e) (Ratio and Thickness are then not "
+    "used to place them)");
+  options["Beta"] = new FieldOptionDouble(
+    beta, "Coefficient of the beta law (> 1): the closer to 1, the more the "
+          "layers are clustered near the curve");
   options["NbLayers"] =
-    new FieldOptionInt(nb_divisions, "Number of Layers in theBeta Law");
+    new FieldOptionInt(nb_divisions, "Number of layers of the beta law");
   options["ExcludedSurfacesList"] =
     new FieldOptionList(_excludedSurfaceTags,
                         "Tags of surfaces in the geometric model where the "
@@ -2965,7 +2992,18 @@ void BoundaryLayerField::setupFor1d(int iE)
 
   if(!found) {
     GEdge *ge = GModel::current()->getEdgeByTag(iE);
-    if(ge) {
+    // a curve that only bounds excluded surfaces is not refined near the
+    // boundary layer points
+    bool excluded = false;
+    if(ge && !_excludedSurfaceTags.empty() && !ge->faces().empty()) {
+      excluded = true;
+      for(auto gf : ge->faces()) {
+        if(std::find(_excludedSurfaceTags.begin(), _excludedSurfaceTags.end(),
+                     gf->tag()) == _excludedSurfaceTags.end())
+          excluded = false;
+      }
+    }
+    if(ge && !excluded) {
       GVertex *gv0 = ge->getBeginVertex();
       if(gv0) {
         found = std::find(_pointTagsSaved.begin(), _pointTagsSaved.end(),
@@ -2979,7 +3017,7 @@ void BoundaryLayerField::setupFor1d(int iE)
         if(found) _pointTags.push_back(gv1->tag());
       }
     }
-    else {
+    else if(!ge) {
       Msg::Warning("Unknown curve %d", iE);
     }
   }
@@ -3081,11 +3119,8 @@ double BoundaryLayerField::operator()(double x, double y, double z, GEntity *ge)
 
   if(dist > thickness * ratio) return 1.e22;
   currentDistance = dist;
-  // const double dist = (*field) (x, y, z);
-  // currentDistance = dist;
   double lc = dist * (ratio - 1) + hWallN;
 
-  // double lc =  hWallN;
   return std::min(hFar, lc);
 }
 
@@ -3445,7 +3480,6 @@ double GenericField::operator()(double x, double y, double z, GEntity *ge)
     if(!ok) { Msg::Warning("GenericField error from callback"); }
   }
 
-  // Take minimum value
   return (*std::min_element(sizes.begin(), sizes.end()));
 }
 

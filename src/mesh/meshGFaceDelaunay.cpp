@@ -58,10 +58,6 @@ static bool isActive(MTri3 *t, double limit_, int &active)
   for(active = 0; active < 3; active++) {
     MTri3 *neigh = t->getNeigh(active);
     if(!neigh || (neigh->getRadius() < limit_ && neigh->getRadius() > 0)) {
-      // int ip1 = active - 1 < 0 ? 2 : active - 1;
-      // int ip2 = active;
-      // if(distance(t->tri()->getVertex(ip1), t->tri()->getVertex(ip2))
-      // > 1.e-12)
       return true;
     }
   }
@@ -122,9 +118,7 @@ static void circumCenterMetric(double *pa, double *pb, double *pc,
            d * (pa[1] * pa[1] - pc[1] * pc[1]) +
            2. * b * (pa[0] * pa[1] - pc[0] * pc[1]);
 
-  if(!sys2x2(sys, rhs, x)) {
-    // printf("%g %g %g\n",a,b,d);
-  }
+  if(!sys2x2(sys, rhs, x)) {}
 
   Radius2 = (x[0] - pa[0]) * (x[0] - pa[0]) * a +
             (x[1] - pa[1]) * (x[1] - pa[1]) * d +
@@ -151,6 +145,28 @@ void buildMetric(GFace *gf, double *uv, double *metric)
   metric[0] = dot(der.first, der.first);
   metric[1] = dot(der.second, der.first);
   metric[2] = dot(der.second, der.second);
+}
+
+// Matrix that takes a (u,v) vector to its coordinates in the orthonormal frame
+// of the tangent plane whose first axis is dX/du, i.e. the frame in which the
+// cross field angle is measured. Lengths in that frame are lengths on the
+// surface, whatever the parametrization.
+void buildTangentFrame(GFace *gf, const double *uv, double *J)
+{
+  std::pair<SVector3, SVector3> der = gf->firstDer(SPoint2(uv[0], uv[1]));
+  SVector3 e1 = der.first;
+  SVector3 n = crossprod(der.first, der.second);
+  const double l1 = e1.normalize(), ln = n.normalize();
+  if(l1 == 0. || ln == 0.) { // singular point of the parametrization
+    J[0] = J[3] = 1.;
+    J[1] = J[2] = 0.;
+    return;
+  }
+  SVector3 e2 = crossprod(n, e1);
+  J[0] = l1;
+  J[1] = dot(der.second, e1);
+  J[2] = 0.;
+  J[3] = dot(der.second, e2);
 }
 
 static double computeTolerance(const double radius)
@@ -243,23 +259,21 @@ MTri3::MTri3(MTriangle *t, double lc, bidimMeshData *data, GFace *gf)
           backgroundMesh::current()->getAngle(midpoint[0], midpoint[1], 0) :
           0.0;
 
-      double x0 = p1[0] * std::cos(quadAngle) + p1[1] * std::sin(quadAngle);
-      double y0 = -p1[0] * std::sin(quadAngle) + p1[1] * std::cos(quadAngle);
-      double x1 = p2[0] * std::cos(quadAngle) + p2[1] * std::sin(quadAngle);
-      double y1 = -p2[0] * std::sin(quadAngle) + p2[1] * std::cos(quadAngle);
-      double x2 = p3[0] * std::cos(quadAngle) + p3[1] * std::sin(quadAngle);
-      double y2 = -p3[0] * std::sin(quadAngle) + p3[1] * std::cos(quadAngle);
-      double xmax = std::max(std::max(x0, x1), x2);
-      double ymax = std::max(std::max(y0, y1), y2);
-      double xmin = std::min(std::min(x0, x1), x2);
-      double ymin = std::min(std::min(y0, y1), y2);
+      double J[4];
+      buildTangentFrame(gf, midpoint, J);
+      const double ca = std::cos(quadAngle), sa = std::sin(quadAngle);
+      double xmin = 1e200, xmax = -1e200, ymin = 1e200, ymax = -1e200;
+      for(const double *q : {p1, p2, p3}) {
+        const double X = J[0] * q[0] + J[1] * q[1];
+        const double Y = J[2] * q[0] + J[3] * q[1];
+        const double x = X * ca + Y * sa, y = -X * sa + Y * ca;
+        xmin = std::min(xmin, x);
+        xmax = std::max(xmax, x);
+        ymin = std::min(ymin, y);
+        ymax = std::max(ymax, y);
+      }
 
-      double metric[3];
-      buildMetric(gf, midpoint, metric);
-      double RATIO =
-        std::pow(metric[0] * metric[2] - metric[1] * metric[1], -0.25);
-
-      circum_radius = std::max(xmax - xmin, ymax - ymin) / (RATIO * lc);
+      circum_radius = std::max(xmax - xmin, ymax - ymin) / lc;
     }
   }
 
@@ -564,8 +578,7 @@ static int insertVertexB(std::vector<edgeXface> &shell,
     }
 
     if((d1 < LL * .5 || d2 < LL * .5 || d4 < LL * .4 || cosv < -.9999) &&
-       !force) { // d4 < LL * .01
-      //printf("%g %g %g %g (LL=%g, cosv=%g)\n", d1, d2, d3, d4, LL, cosv);
+       !force) {
       onePointIsTooClose = true;
     }
 
@@ -676,7 +689,6 @@ static MTri3 *search4Triangle(MTri3 *t, double pt[2], bidimMeshData &data,
                               std::set<MTri3 *, compareTri3Ptr> &AllTris,
                               double uv[2], bool force = false)
 {
-  // bool inside = t->inCircumCircle(pt);
   bool inside = invMapUV(t->tri(), pt, data, uv, 1.e-8);
 
   if(inside) return t;
@@ -716,7 +728,6 @@ static MTri3 *search4Triangle(MTri3 *t, double pt[2], bidimMeshData &data,
       if(inside) { return *itx; }
     }
   }
-  //  printf("argh %g %g!!!!\n", pt[0], pt[1]);
   return nullptr;
 }
 
@@ -740,9 +751,8 @@ insertAPoint(GFace *gf, std::set<MTri3 *, compareTri3Ptr>::iterator it,
     worst = *it;
 
   MTri3 *ptin = nullptr;
-  // reused across insertions: the cavity walk used to allocate one list node
-  // per shell edge and per cavity triangle. One buffer pair per thread, as
-  // faces are meshed in parallel.
+  // reused across insertions; one buffer pair per thread, as faces are meshed
+  // in parallel
   static thread_local std::vector<edgeXface> shell;
   static thread_local std::vector<MTri3 *> cavity;
   shell.clear();
@@ -1080,7 +1090,7 @@ static void transferDataStructure(GFace *gf,
         normal3points(v0->x(), v0->y(), v0->z(), v1->x(), v1->y(), v1->z(),
                       v2->x(), v2->y(), v2->z(), n2);
       }
-      // orient the bignou
+      // orient the triangle
       if(prosca(n1, n2) < 0.0) t->reverse();
     }
   }
@@ -1105,14 +1115,12 @@ void bowyerWatson(GFace *gf, int MAXPNT,
   }
 
   int ITER = 0;
-  //int NBDELETED = 0;
   while(1) {
     MTri3 *worst = *AllTris.begin();
     if(worst->isDeleted()) {
       delete worst->tri();
       delete worst;
       AllTris.erase(AllTris.begin());
-      //NBDELETED++;
     }
     else {
       if(ITER++ % 5000 == 0) {
@@ -1148,43 +1156,6 @@ void bowyerWatson(GFace *gf, int MAXPNT,
 // Let's try a frontal delaunay approach now that the delaunay mesher is stable.
 // We use the approach of Rebay (JCP 1993) that we extend to anisotropic
 // metrics. The point isertion is done on the Voronoi Edges.
-
-static double lengthInfniteNorm(const double p[2], const double q[2],
-                                const double quadAngle)
-{
-  double const xp = p[0] * std::cos(quadAngle) + p[1] * std::sin(quadAngle);
-  double const yp = -p[0] * std::sin(quadAngle) + p[1] * std::cos(quadAngle);
-  double const xq = q[0] * std::cos(quadAngle) + q[1] * std::sin(quadAngle);
-  double const yq = -q[0] * std::sin(quadAngle) + q[1] * std::cos(quadAngle);
-  double const xmax = std::max(xp, xq);
-  double const xmin = std::min(xp, xq);
-  double const ymax = std::max(yp, yq);
-  double const ymin = std::min(yp, yq);
-  return std::max(xmax - xmin, ymax - ymin);
-}
-
-static void circumCenterInfinite(MTriangle *base, double quadAngle,
-                                 bidimMeshData &data, double *x)
-{
-  int const index0 = data.getIndex(base->getVertex(0));
-  int const index1 = data.getIndex(base->getVertex(1));
-  int const index2 = data.getIndex(base->getVertex(2));
-  double const pa[2] = {data.Us[index0], data.Vs[index0]};
-  double const pb[2] = {data.Us[index1], data.Vs[index1]};
-  double const pc[2] = {data.Us[index2], data.Vs[index2]};
-  double const xa = pa[0] * std::cos(quadAngle) - pa[1] * std::sin(quadAngle);
-  double const ya = pa[0] * std::sin(quadAngle) + pa[1] * std::cos(quadAngle);
-  double const xb = pb[0] * std::cos(quadAngle) - pb[1] * std::sin(quadAngle);
-  double const yb = pb[0] * std::sin(quadAngle) + pb[1] * std::cos(quadAngle);
-  double const xc = pc[0] * std::cos(quadAngle) - pc[1] * std::sin(quadAngle);
-  double const yc = pc[0] * std::sin(quadAngle) + pc[1] * std::cos(quadAngle);
-  double const xmax = std::max(std::max(xa, xb), xc);
-  double const ymax = std::max(std::max(ya, yb), yc);
-  double const xmin = std::min(std::min(xa, xb), xc);
-  double const ymin = std::min(std::min(ya, yb), yc);
-  x[0] = 0.5 * (xmax - xmin);
-  x[1] = 0.5 * (ymax - ymin);
-}
 
 static double lengthMetric(const double p[2], const double q[2],
                            const double metric[3])
@@ -1253,10 +1224,8 @@ static double optimalPointFrontal(GFace *gf, MTri3 *worst, int active_edge,
     std::sqrt(dir[0] * dir[0] * metric[0] + 2 * dir[1] * dir[0] * metric[1] +
               dir[1] * dir[1] * metric[2]);
 
-  const double rhoM1 =
-    0.5 * (data.vSizes[index0] + data.vSizes[index1]); // * RATIO;
-  const double rhoM2 =
-    0.5 * (data.vSizesBGM[index0] + data.vSizesBGM[index1]); // * RATIO;
+  const double rhoM1 = 0.5 * (data.vSizes[index0] + data.vSizes[index1]);
+  const double rhoM2 = 0.5 * (data.vSizesBGM[index0] + data.vSizesBGM[index1]);
   const double rhoM =
     Extend1dMeshIn2dSurfaces(gf) ? std::min(rhoM1, rhoM2) : rhoM2;
   const double rhoM_hat = rhoM;
@@ -1321,7 +1290,6 @@ static bool optimalPointFrontalB(
   // we look for a point that is
   // P = d * (n1 std::cos(t) + n2 std::sin(t)) that is on the surface
   // so we have to find t, starting with t = 0
-  //  return true;
 
 #if defined(HAVE_HXT)
   if(gf->geomType() == GEntity::DiscreteSurface) {
@@ -1370,9 +1338,6 @@ void bowyerWatsonFrontal(GFace *gf, std::map<MVertex *, MVertex *> *equivalence,
 
   Range<double> RU = gf->parBounds(0);
   Range<double> RV = gf->parBounds(1);
-  // THIS WAS ACTUALLY WRONG IF high is 0 !!!
-  //  SPoint2 FAR(2 * RU.high(), 2 * RV.high());
-  /// This is better !
   SPoint2 FAR(RU.high() + (RU.high()-RU.low()), RV.high() + (RV.high()-RV.low()));
   // the parametric domain test of the new points
   std::function<bool(double, double)> inside = nullptr;
@@ -1398,7 +1363,6 @@ void bowyerWatsonFrontal(GFace *gf, std::map<MVertex *, MVertex *> *equivalence,
     //   _printTris (name, ActiveTris.begin(), ActiveTris.end(), &DATA);
     // }
 
-    //    printf("%d active tris \n",ActiveTris.size());
     if(!ActiveTris.size()) break;
     MTri3 *worst = (*ActiveTris.begin());
     ActiveTris.erase(ActiveTris.begin());
@@ -1447,42 +1411,46 @@ static void optimalPointFrontalQuad(GFace *gf, MTri3 *worst, int active_edge,
   double O[2] = {data.Us[index3], data.Vs[index3]};
   double midpoint[2] = {0.5 * (P[0] + Q[0]), 0.5 * (P[1] + Q[1])};
 
-  // compute background mesh data
+  buildMetric(gf, midpoint, metric);
+
+  // work in the frame of the cross field, centered on the middle of the edge:
+  // x and y are lengths on the surface along the two directions of the cross
   double quadAngle =
     backgroundMesh::current()->getAngle(midpoint[0], midpoint[1], 0);
-  double center[2];
-  circumCenterInfinite(base, quadAngle, data, center);
+  const double ca = std::cos(quadAngle), sa = std::sin(quadAngle);
+  double J[4];
+  buildTangentFrame(gf, midpoint, J);
+  auto toCross = [&](const double uv[2], double &x, double &y) {
+    const double du = uv[0] - midpoint[0], dv = uv[1] - midpoint[1];
+    const double X = J[0] * du + J[1] * dv, Y = J[2] * du + J[3] * dv;
+    x = X * ca + Y * sa;
+    y = -X * sa + Y * ca;
+  };
+  double xp, yp, xq, yq, xo, yo;
+  toCross(P, xp, yp);
+  toCross(Q, xq, yq);
+  toCross(O, xo, yo);
 
-  // rotate the points with respect to the angle
-  double XP1 = 0.5 * (Q[0] - P[0]);
-  double YP1 = 0.5 * (Q[1] - P[1]);
-  double xp = XP1 * std::cos(quadAngle) + YP1 * std::sin(quadAngle);
-  double yp = -XP1 * std::sin(quadAngle) + YP1 * std::cos(quadAngle);
-  // ensure xp > yp
+  // half of the edge, with xp > yp
+  xp = 0.5 * (xq - xp);
+  yp = 0.5 * (yq - yp);
   bool exchange = false;
   if(std::abs(xp) < std::abs(yp)) {
-    double temp = xp;
-    xp = yp;
-    yp = temp;
+    std::swap(xp, yp);
     exchange = true;
   }
 
-  buildMetric(gf, midpoint, metric);
-  double RATIO = std::pow(metric[0] * metric[2] - metric[1] * metric[1], -0.25);
-
-  const double p = 0.5 * lengthInfniteNorm(P, Q, quadAngle);
-  const double q = lengthInfniteNorm(center, midpoint, quadAngle);
+  // half length of the edge in the infinity norm
+  const double p = std::abs(xp);
 
   const double rhoM1 =
-    0.5 * RATIO * (data.vSizes[index1] + data.vSizes[index2]) / std::sqrt(3.0);
-  const double rhoM2 = 0.5 * RATIO *
-                       (data.vSizesBGM[index1] + data.vSizesBGM[index2]) /
-                       std::sqrt(3.);
+    0.5 * (data.vSizes[index1] + data.vSizes[index2]) / std::sqrt(3.0);
+  const double rhoM2 =
+    0.5 * (data.vSizesBGM[index1] + data.vSizesBGM[index2]) / std::sqrt(3.);
   const double rhoM =
     Extend1dMeshIn2dSurfaces(gf) ? std::min(rhoM1, rhoM2) : rhoM2;
 
-  const double rhoM_hat =
-    std::min(std::max(rhoM, p), (p * p + q * q) / (2 * q));
+  const double rhoM_hat = std::max(rhoM, p);
   const double factor =
     (rhoM_hat + std::sqrt(std::max(rhoM_hat * rhoM_hat - p * p, 0.))) /
     (std::sqrt(3.) * p);
@@ -1496,25 +1464,19 @@ static void optimalPointFrontalQuad(GFace *gf, MTri3 *worst, int active_edge,
     npx = std::abs(xp) * factor;
     npy = (1. + factor) * std::abs(xp) - std::abs(yp);
   }
-  if(exchange) {
-    double temp = npx;
-    npx = npy;
-    npy = temp;
+  if(exchange) std::swap(npx, npy);
+
+  // on the side of the third node of the triangle
+  if(npx * xo + npy * yo < 0) {
+    npx = -npx;
+    npy = -npy;
   }
 
-  newPoint[0] =
-    midpoint[0] + std::cos(quadAngle) * npx - std::sin(quadAngle) * npy;
-  newPoint[1] =
-    midpoint[1] + std::sin(quadAngle) * npx + std::cos(quadAngle) * npy;
-
-  if((midpoint[0] - newPoint[0]) * (midpoint[0] - O[0]) +
-       (midpoint[1] - newPoint[1]) * (midpoint[1] - O[1]) <
-     0) {
-    newPoint[0] =
-      midpoint[0] - std::cos(quadAngle) * npx + std::sin(quadAngle) * npy;
-    newPoint[1] =
-      midpoint[1] - std::sin(quadAngle) * npx - std::cos(quadAngle) * npy;
-  }
+  // back to (u,v)
+  const double X = npx * ca - npy * sa, Y = npx * sa + npy * ca;
+  const double det = J[0] * J[3] - J[1] * J[2];
+  newPoint[0] = midpoint[0] + (J[3] * X - J[1] * Y) / det;
+  newPoint[1] = midpoint[1] + (-J[2] * X + J[0] * Y) / det;
 }
 
 void buildBackgroundMesh(GFace *gf, bool crossFieldClosestPoint,
@@ -1537,11 +1499,14 @@ void buildBackgroundMesh(GFace *gf, bool crossFieldClosestPoint,
 
     // disable curvature control
     int CurvControl = CTX::instance()->mesh.lcFromCurvature;
+    double CurvDeviation = CTX::instance()->mesh.lcFromCurvatureDeviation;
     CTX::instance()->mesh.lcFromCurvature = 0;
+    CTX::instance()->mesh.lcFromCurvatureDeviation = 0;
     // do a background mesh
     bowyerWatson(gf, 40000, equivalence, parametricCoordinates);
     // re-enable curv control if asked
     CTX::instance()->mesh.lcFromCurvature = CurvControl;
+    CTX::instance()->mesh.lcFromCurvatureDeviation = CurvDeviation;
     // apply this to the BGM
     if(crossFieldClosestPoint)
       backgroundMesh::setCrossFieldsByDistance(gf); // faster for delquad
@@ -1568,7 +1533,6 @@ void bowyerWatsonFrontalLayers(
 
   if(quad) {
     LIMIT_ = std::sqrt(2.0) * 0.99;
-    // LIMIT_ = 4./3.;//std::sqrt(2.) * .99;
     MTri3::radiusNorm = -1;
   }
 
@@ -1605,8 +1569,6 @@ void bowyerWatsonFrontalLayers(
 
     std::set<MTri3 *, compareTri3Ptr> ActiveTrisNotInFront;
 
-    // printf("%d active triangles\n",ActiveTris.size());
-
     while(1) {
       if(!ActiveTris.size()) break;
 
@@ -1625,9 +1587,6 @@ void bowyerWatsonFrontalLayers(
             isActive(worst, LIMIT_, active_edge) :
             isActive(worst, LIMIT_, active_edge, &_front)) &&
          worst->getRadius() > LIMIT_) {
-        // for (active_edge = 0 ; active_edge < 0 ; active_edge ++){
-        //   if (active_edges[active_edge])break;
-        // }
         if(ITER++ % 5000 == 0)
           Msg::Debug(
             "%7d points created -- Worst tri infinite radius is %8.3f -- "
@@ -1644,9 +1603,6 @@ void bowyerWatsonFrontalLayers(
 
         insertAPoint(gf, AllTris.end(), newPoint, nullptr, DATA, AllTris,
                      &ActiveTris, worst);
-        // else if (!worst->isDeleted() && worst->getRadius() > LIMIT_){
-        //   ActiveTrisNotInFront.insert(worst);
-        // }
 
         /*
          if(ITER % 1== 0){
@@ -1713,7 +1669,6 @@ void bowyerWatsonParallelograms(
     return;
   }
 
-  // std::sort(packed.begin(), packed.end(), MVertexPtrLessThanLexicographic());
   SortHilbert(packed);
   Msg::Debug("bowyerWatsonParallelograms: %li candidate points to insert in "
              "the triangulation",
@@ -1961,8 +1916,6 @@ bool swapedge(MVertex *v1, MVertex *v2, MVertex *v3, MVertex *v4, MTri3 *t1,
   MTriangle *t2b = new MTriangle(v4, v3, v1);
   double BEFORE = t1->tri()->getVolume() + t2->tri()->getVolume();
   double AFTER = t1b->getVolume() + t2b->getVolume();
-  // printf("swapping %d %d %d %d %g %g\n",
-  //        v1->getNum(),v2->getNum(),v3->getNum(),v4->getNum(),BEFORE,AFTER);
   if(std::abs(BEFORE - AFTER) / BEFORE > 1.e-8) {
     delete t1b;
     delete t2b;
@@ -2011,10 +1964,6 @@ static bool recoverEdgeBySwaps(std::vector<MTri3 *> &t, MVertex *mv1,
         SPoint3 po(o->x(), o->y(), 0);
         if(diffend(v1, v2, mv1, mv2)) {
           if(intersection_segments(p1, p2, pv1, pv2, xcc)) {
-            // if
-            // (std::binary_search(edges.begin(),edges.end(),MEdge(v1,v2),MEdgeLessThan)){
-            //  Msg::Error("1D mesh self intersects");
-            //	    }
             if(!intersection_segments(po, p3, pv1, pv2, xcc) ||
                (v3 == mv1 || o == mv1 || v3 == mv2 || o == mv2)) {
               if(swapedge(v1, v2, v3, o, t[i], j)) return true;
@@ -2028,7 +1977,6 @@ static bool recoverEdgeBySwaps(std::vector<MTri3 *> &t, MVertex *mv1,
 }
 
 // recover the edges by edge swapping in the triangulation.
-// edges are not supposed to
 
 void recoverEdges(std::vector<MTri3 *> &t, std::vector<MEdge> &edges)
 {

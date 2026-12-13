@@ -33,7 +33,6 @@
 
 #include "meshPartition.h"
 
-// Forward declarations of some callbacks
 void partition_defaults_cb(Fl_Widget *widget, void *data);
 void partition_partition_cb(Fl_Widget *widget, void *data);
 void partition_cancel_cb(Fl_Widget *widget, void *data);

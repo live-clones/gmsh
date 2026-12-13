@@ -9,19 +9,6 @@
 // contain anything except the MElement). More advanced solvers will
 // derive and/or add containers for additional storage
 
-/*
-class SFunctionSpace{
-
-}
-
-class SFunctionSpaceXFEM : class SFunctionSpace{
-
-}
-
-etc.
-
- */
-
 simpleFunction<double> *SElement::_enrichement_s = nullptr,
                        *SElement::_enrichement_t = nullptr;
 

@@ -30,12 +30,12 @@ typedef struct {
 #define COLORTABLE_NUMBER 0 // predefined curve index
 #define COLORTABLE_INVERT 1 // invert (rbg<->255-rgb)
 #define COLORTABLE_SWAP 2 // swap (min<->max)
-#define COLORTABLE_ROTATION 3 // rotation
+#define COLORTABLE_ROTATION 3
 #define COLORTABLE_MODE 4 // mode (rgb, hsv)
 
 // double parameters indices
 
-#define COLORTABLE_CURVATURE 0 // curvature
+#define COLORTABLE_CURVATURE 0
 #define COLORTABLE_BIAS 1 // offset
 #define COLORTABLE_ALPHA 2 // alpha channel value
 #define COLORTABLE_BETA 3 // beta coeff for brighten

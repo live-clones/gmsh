@@ -67,8 +67,6 @@ public:
   /// instantiated in derived classes
   virtual V &operator+=(const V &v) = 0;
   virtual V &operator*=(const S &s) = 0;
-  // virtual V& zero() = 0;
-  /// ---------------------
 
   friend V operator+(const V &v1, const V &v2)
   {

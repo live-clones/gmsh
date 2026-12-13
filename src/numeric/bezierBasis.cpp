@@ -15,13 +15,11 @@
 
 namespace {
 
-  // Exponents:
   void generateExponents(FuncSpaceData data, fullMatrix<double> &exp)
   {
     gmshGenerateOrderedMonomials(data, exp);
   }
 
-  // Matrices generation
   int nChoosek(int n, int k)
   {
     if(n < k || k < 0) {
@@ -1045,7 +1043,6 @@ void bezierCoeff::_subdivideTriangle(const bezierCoeff &coeff, int start,
   }
 
   _copy(sub1, start, (n + 1) * n / 2, sub2);
-  //
   // TODO: consider precompute vector<tuple<int, int, int>> for this
   for(int iter = 1; iter < n; ++iter) {
     for(int j = 0; j < n - iter; ++j) {
@@ -1249,7 +1246,6 @@ void bezierCoeff::_subdivideTetrahedron(const bezierCoeff &coeff,
   _subdivideTet(node3CrossEdge12, n, sub6);
   _subdivideTet(node3CrossEdge12, n, sub7);
   _subdivideTet(node0CrossEdge12, n, sub8);
-  // node 3 cross edge 1-2
 }
 
 void bezierCoeff::_subdivideLine(const bezierCoeff &coeff,

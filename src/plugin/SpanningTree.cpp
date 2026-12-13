@@ -55,17 +55,14 @@ string GMSH_SpanningTreePlugin::getAuthor() const { return "N. Marsic"; }
 
 int GMSH_SpanningTreePlugin::run()
 {
-  // Get data
   double time = Cpu(), w = TimeOfDay();
   int output = (int)option(0);
   // physical tags, by dimension
   vector<vector<int>> physical = {optionIntList(2), optionIntList(1),
                                   optionIntList(0)};
 
-  // Dimensions
   int dim[3] = {1, 2, 3};
 
-  // Get model
   GModel *model = GModel::current();
 
   // Get all elements in physicals for each dimension
@@ -96,7 +93,6 @@ int GMSH_SpanningTreePlugin::run()
 
   addToModel(*model, tree, output);
 
-  // Done
   Msg::Info("Spanning tree built (Wall %gs, CPU %gs)", TimeOfDay() - w,
             Cpu() - time);
   return 0;
@@ -107,7 +103,6 @@ void GMSH_SpanningTreePlugin::spanningTree(EdgeSet &edge, DSU &vertex,
 {
   // Kruskal's algorithm, without edge sorting, since we don't weight them
 
-  // Iterate on edges
   for(auto it = edge.begin(); it != edge.end(); it++) { // Loop on edges:
     if(vertex.find(it->first) != vertex.find(it->second)) { // if the current
       tree.push_back(*it); // edge connects two
@@ -122,7 +117,6 @@ void GMSH_SpanningTreePlugin::getAllMElement(GModel &model, int physical,
 {
   std::map<int, std::vector<GEntity *>> group;
 
-  // Get groups
   model.getPhysicalGroups(dim, group);
 
   // Get entities, if any
@@ -153,7 +147,6 @@ void GMSH_SpanningTreePlugin::addToModel(GModel &model, Tree &tree, int tag)
   // Future MElements
   std::vector<MElement *> line(tree.size());
 
-  // Populate
   auto end = tree.end();
   auto it = tree.begin();
 
@@ -194,7 +187,6 @@ void GMSH_SpanningTreePlugin::addToModel(GModel &model, Tree &tree, int tag)
   std::map<int, std::map<int, std::string>> physicalMap;
   physicalMap[entityNum] = physicalInfo;
 
-  // Add in GModel
   model.storeChain(1, entityMap, physicalMap);
   model.setPhysicalName(name, 1, physicalNum);
   CTX::instance()->meshChanged();
@@ -236,7 +228,6 @@ void GMSH_SpanningTreePlugin::DSU::join(int a, int b)
 {
   // Union by rank
 
-  // Get roots
   int aRoot = find(a);
   int bRoot = find(b);
 

@@ -254,16 +254,6 @@ int GFace2PolyMesh(int faceTag, PolyMesh **pm)
         he[j]->next = he[(j + 1) % nNod];
         he[j]->prev = he[(j - 1 + nNod) % nNod];
         he[j]->f = ff;
-        //	size_t n0 = v[j]->data;
-        //	size_t n1 = v[(j+1)%nNod]->data;
-        //	std::pair<size_t, size_t> pj =
-        //	  std::make_pair(std::min(n0,n1),std::max(n0,n1));
-        //	auto itj = opposites.find(pj);
-        //	if(itj == opposites.end()) opposites[pj] = he[j];
-        //	else {
-        //	  he[j]->opposite = itj->second;
-        //	  itj->second->opposite = he[j];
-        //	}
       }
     }
   }
@@ -358,38 +348,6 @@ static double faceQuality(PolyMesh::HalfEdge *he, GFace *gf)
   return qmTriangle::gamma(p0.x(), p0.y(), p0.z(), p1.x(), p1.y(), p1.z(),
                            p2.x(), p2.y(), p2.z());
 }
-
-/*
-static int qualityCriterion3D(PolyMesh::HalfEdge *he, void *p){
-  if (he->data > 0) return -1;
-  if (he->opposite == nullptr) return -1;
-  if (p == nullptr) return -1;
-
-  GFace *gf = (GFace*)p;
-
-  PolyMesh::Vertex *v0 = he->v;
-  PolyMesh::Vertex *v1 = he->next->v;
-  PolyMesh::Vertex *v2 = he->next->next->v;
-  PolyMesh::Vertex *v3 = he->opposite->next->next->v;
-
-  GPoint p0 = gf->point (v0->position.x(),v0->position.y());
-  GPoint p1 = gf->point (v1->position.x(),v1->position.y());
-  GPoint p2 = gf->point (v2->position.x(),v2->position.y());
-  GPoint p3 = gf->point (v3->position.x(),v3->position.y());
-
-  double q1 = qmTriangle::gamma
-(p0.x(),p0.y(),p0.z(),p1.x(),p1.y(),p1.z(),p2.x(),p2.y(),p2.z()); double q2 =
-qmTriangle::gamma
-(p2.x(),p2.y(),p2.z(),p3.x(),p3.y(),p3.z(),p0.x(),p0.y(),p0.z());
-
-  double o1 = qmTriangle::gamma
-(p1.x(),p1.y(),p1.z(),p2.x(),p2.y(),p2.z(),p3.x(),p3.y(),p3.z()); double o2 =
-qmTriangle::gamma
-(p3.x(),p3.y(),p3.z(),p0.x(),p0.y(),p0.z(),p1.x(),p1.y(),p1.z());
-
-  return std::max(fabs(q1),fabs(q2)) > std::max(fabs(o1),fabs(o2)) ? 0 : 1;
-}
-*/
 
 // is (pos[0], pos[1]) in f (on its boundary included)?
 static bool inFace(PolyMesh::Face *f, const double *pos)
@@ -715,8 +673,6 @@ struct nodeCopies {
   }
 };
 
-// INITIAL MESH --------- colored
-
 static void getNodeCopies(GFace *gf,
                           std::unordered_map<size_t, nodeCopies> &copies)
 {
@@ -760,7 +716,6 @@ static void getNodeCopies(GFace *gf,
           param = e->reparamOnFace(gf, t, direction);
         }
         else {
-          // Hmm...
           if(!gf->haveParametrization() &&
              gf->geomType() == GEntity::DiscreteSurface) {
             param = SPoint2(v->x(), v->y());

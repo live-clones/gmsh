@@ -152,6 +152,12 @@ void quadMeshRemoveHalfOfOneDMesh::_restore()
     ge->lines = b.second;
     ge->mesh_vertices = _backupv[ge];
   }
+  for(auto &p : _positions) {
+    p.first->x() = p.second.x();
+    p.first->y() = p.second.y();
+    p.first->z() = p.second.z();
+  }
+  _positions.clear();
 }
 
 // remove one point every two and remember middle points
@@ -201,6 +207,7 @@ quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
         MVertex *v1 = (*ite)->lines[i]->getVertex(0);
         MVertex *v2 = (*ite)->lines[i]->getVertex(1);
         MVertex *v3 = (*ite)->lines[i + 1]->getVertex(1);
+        _positions.push_back(std::make_pair(v2, v2->point()));
         v2->x() = 0.5 * (v1->x() + v3->x());
         v2->y() = 0.5 * (v1->y() + v3->y());
         v2->z() = 0.5 * (v1->z() + v3->z());

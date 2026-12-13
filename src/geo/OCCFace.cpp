@@ -112,10 +112,6 @@ void OCCFace::_setup()
               CTX::instance()->geom.occAutoEmbed) {
         Msg::Debug("Adding embedded curve %d in surface %d", e->tag(), tag());
         embedded_edges.push_back(e);
-        /*
-        if(e->getBeginVertex()) embedded_vertices.insert(e->getBeginVertex());
-        if(e->getEndVertex()) embedded_vertices.insert(e->getEndVertex());
-        */
       }
       else {
         int ori = edge.Orientation() ? -1 : 1;
@@ -253,7 +249,6 @@ void OCCFace::_setup()
   for(std::size_t i = 0; i < embedded_edges.size(); i++) {
     GEdge *e = embedded_edges[i];
     // should not addFace(), as the edge is not on the boundary
-    // e->addFace(this);
     OCCEdge *occe = dynamic_cast<OCCEdge *>(e);
     if(occe && !e->is3D()) occe->setTrimmed(this);
   }

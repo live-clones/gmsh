@@ -24,9 +24,6 @@ static void writeElementsTOCHNOG(FILE *fp, GEntity *ge,
   if(elements.size() && (saveAll || ge->physicals.size())) {
     const char *typ = elements[0]->getStringForTOCHNOG();
     if(typ) {
-      // const char *str = (ge->dim() == 3) ? " 3 " : (ge->dim() == 2) ?
-      //  " 2 " : (ge->dim() == 1) ? " 1 " : "Point";
-      // fprintf(fp, "( 'number_of_space_dimensions   %s)\n", str);
       for(std::size_t i = 0; i < elements.size(); i++)
         elements[i]->writeTOCHNOG(fp, elements[i]->getNum());
     }
@@ -76,8 +73,6 @@ int GModel::writeTOCHNOG(const std::string &name, bool saveAll,
               "options_element_dof -yes  \n");
   fprintf(fp, "\n");
 
-  // Nodes
-  /* Save vertices */
   fprintf(fp, "(----------------Nodes----------------)\n");
   fprintf(fp, "\n");
   int dim = getDim();
@@ -91,8 +86,6 @@ int GModel::writeTOCHNOG(const std::string &name, bool saveAll,
     for(std::size_t j = 0; j < entities[i]->mesh_vertices.size(); j++)
       entities[i]->mesh_vertices[j]->writeTOCHNOG(fp, dim, scalingFactor);
   fprintf(fp, "\n");
-  // Nodes
-  // Elements
   fprintf(fp, "(++++++++++++++ E L E M E N T S ++++++++++++++)\n");
   fprintf(fp, "\n");
   for(auto it = firstVertex(); it != lastVertex(); ++it) {
@@ -118,8 +111,6 @@ int GModel::writeTOCHNOG(const std::string &name, bool saveAll,
   }
 
   fprintf(fp, "\n");
-
-  // Elements
 
   std::map<int, std::vector<GEntity *> > groups[4];
   getPhysicalGroups(groups);

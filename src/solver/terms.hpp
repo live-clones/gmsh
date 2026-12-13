@@ -7,8 +7,6 @@
 //   Eric Bechet
 //
 
-//#include "terms.h"
-
 template<class T2> void LinearTermBase<T2>::get(MElement *ele, int npts, IntPt *GP, fullVector<T2> &vec) const
 {
   std::vector<fullVector<T2> > vv;
@@ -151,30 +149,7 @@ template<class T2> void BilinearTermContractWithLaw<T2>::get(MElement *ele, int 
 }
 
 template<class T2> PlusTerm<T2> LinearTermBase<T2>::operator +(const LinearTermBase<T2>& other)
-{
-  return PlusTerm<T2>(*this,other);
-}
-/*
-template<class T1> void GradTerm<T1>::get(MElement *ele, int npts, IntPt *GP, fullVector<typename TensorialTraits<T1>::GradType > &vec) const
-{
-  int nbFF = LinearTerm<T1,typename TensorialTraits<T1>::GradType>::space1.getNumKeys(ele);
-  double jac[3][3];
-  vec.resize(nbFF);
-  vec.setAll(typename TensorialTraits<T1>::GradType());
-  for(int i = 0; i < npts; i++)
-  {
-    std::vector<typename TensorialTraits<T1>::GradType> Grads;
-    const double u = GP[i].pt[0]; const double v = GP[i].pt[1]; const double w = GP[i].pt[2];
-    const double weight = GP[i].weight; const double detJ = ele->getJacobian(u, v, w, jac);
-    LinearTerm<T1,typename TensorialTraits<T1>::GradType>::space1.gradf(ele, u, v, w, Grads);
-    for(int j = 0; j < nbFF; j++)
-    {
-      double contrib = weight * detJ;
-      vec(j) += contrib*Grads[j];
-    }
-  }
-}
-*/
+{ return PlusTerm<T2>(*this, other); }
 template<class T1> void GradTerm<T1>::get(MElement *ele, int npts, IntPt *GP, std::vector<fullVector<typename TensorialTraits<T1>::GradType > > &vvec) const
 {
   int nbFF = LinearTerm<T1,typename TensorialTraits<T1>::GradType>::space1.getNumKeys(ele);

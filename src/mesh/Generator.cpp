@@ -637,7 +637,8 @@ static void Mesh1D(GModel *m)
   if(m->getFields()->getNumBoundaryLayerFields()) nthreads = 1;
 
   for(auto it = m->firstEdge(); it != m->lastEdge(); ++it) {
-    // Extruded meshes are not yet fully thread-safe (not sure why!)
+    // (extruded meshes are meshed in sequence: copies and lateral entities
+    // read the meshes of their sources, which another thread can be making)
     if((*it)->meshAttributes.extrude &&
        (*it)->meshAttributes.extrude->mesh.ExtrudeMesh)
       nthreads = 1;
@@ -858,7 +859,7 @@ static void Mesh2D(GModel *m)
        CTX::instance()->mesh.packPatterns)
       nthreads = 1;
 
-    // Extruded meshes are not yet fully thread-safe (not sure why!)
+    // (extruded meshes are not thread-safe: see Mesh1D)
     if((*it)->meshAttributes.extrude &&
        (*it)->meshAttributes.extrude->mesh.ExtrudeMesh)
       nthreads = 1;
@@ -898,6 +899,24 @@ static void Mesh2D(GModel *m)
       // compound job reads and replaces the meshes of the others
       std::vector<GFace *> temp, members;
       for(GFace *gf : f) (gf->compound.empty() ? temp : members).push_back(gf);
+      if(nthreads > 1) {
+        // start with the most expensive surfaces, so that a large one does not
+        // end up alone on one thread at the end; the cost grows as the square
+        // of the number of boundary elements
+        std::vector<std::pair<std::size_t, GFace *>> cost;
+        for(GFace *gf : temp) {
+          std::size_t n = 0;
+          for(GEdge *ge : gf->edges()) n += ge->lines.size();
+          for(GEdge *ge : gf->embeddedEdges()) n += ge->lines.size();
+          cost.push_back({n, gf});
+        }
+        std::stable_sort(cost.begin(), cost.end(),
+                         [](const std::pair<std::size_t, GFace *> &a,
+                            const std::pair<std::size_t, GFace *> &b) {
+                           return a.first > b.first;
+                         });
+        for(std::size_t i = 0; i < cost.size(); i++) temp[i] = cost[i].second;
+      }
       auto meshOne = [&](GFace *gf) {
         if(exceptions) return;
         int localPending = 0;
@@ -949,7 +968,6 @@ static void FindConnectedRegions(const std::vector<GRegion *> &del,
                                  std::vector<std::vector<GRegion *>> &connected)
 {
   std::vector<GRegion *> delaunay = del;
-  // test: connected.resize(1); connected[0] = delaunay; return;
 
   const std::size_t nbVolumes = delaunay.size();
   if(!nbVolumes) return;
@@ -987,59 +1005,6 @@ static void FindConnectedRegions(const std::vector<GRegion *> &del,
             connected.size() > 1 ? "s" : "");
 }
 
-// JFR : use hex-splitting to resolve non conformity
-//     : if howto == 1 ---> split hexes
-//     : if howto == 2 ---> create transition elements
-
-/*
- v3        v2
-  x--------x
-  |\       |
-  |  \     |
-  |    \   |
-  |      \ |
-  x--------x
-  v0       v1
- */
-
-#if defined(HAVE_DOMHEX)
-/*
-static void TestConformity(GModel *gm)
-{
-  fs_cont search;
-  buildFaceSearchStructure(gm, search);
-  int count = 0;
-  for(auto rit = gm->firstRegion(); rit != gm->lastRegion(); ++rit) {
-    GRegion *gr = *rit;
-    std::set<MFace, MFaceLessThan> bnd;
-    double vol = 0.0;
-    for(std::size_t i = 0; i < gr->getNumMeshElements(); i++) {
-      MElement *e = gr->getMeshElement(i);
-      vol += fabs(e->getVolume());
-      for(int j = 0; j < e->getNumFaces(); j++) {
-        MFace f = e->getFace(j);
-        auto it = bnd.find(f);
-        if(it == bnd.end())
-          bnd.insert(f);
-        else
-          bnd.erase(it);
-      }
-    }
-    Msg::Info("vol(%d) = %12.5E", gr->tag(), vol);
-
-    for(auto itf = bnd.begin(); itf != bnd.end(); ++itf) {
-      GFace *gfound = findInFaceSearchStructure(*itf, search);
-      if(!gfound) { count++; }
-    }
-  }
-  if(!count)
-    Msg::Info("Mesh Conformity: OK");
-  else
-    Msg::Error("Mesh is not conforming (%d hanging faces)!", count);
-}
-*/
-#endif
-
 static void Mesh3D(GModel *m)
 {
   if(CTX::instance()->abortOnError && Msg::GetErrorCount()) return;
@@ -1071,15 +1036,22 @@ static void Mesh3D(GModel *m)
   std::vector<std::vector<GRegion *>> connected;
   FindConnectedRegions(delaunay, connected);
 
-  // remove quads elements for volumes that are recombined
+  // remove quads elements for volumes that are recombined, except on the
+  // surfaces shared with a volume already meshed (e.g. extruded with hexahedra
+  // or prisms), which the tetrahedra must then join with pyramids
   for(std::size_t i = 0; i < connected.size(); i++) {
     for(std::size_t j = 0; j < connected[i].size(); j++) {
       GRegion *gr = connected[i][j];
       if(CTX::instance()->mesh.recombine3DAll ||
          gr->meshAttributes.recombine3D) {
         std::vector<GFace *> f = gr->faces();
-        for(auto it = f.begin(); it != f.end(); ++it)
+        for(auto it = f.begin(); it != f.end(); ++it) {
+          GRegion *other =
+            ((*it)->getRegion(0) == gr) ? (*it)->getRegion(1) :
+                                          (*it)->getRegion(0);
+          if(other && other != gr && other->getNumMeshElements()) continue;
           quadsToTriangles(*it, 1000000);
+        }
       }
     }
   }
@@ -1167,12 +1139,10 @@ static void deleteVolumeMeshBefore(GModel *m, const char *what)
   }
 }
 
-// Create the elements of order `order' and optimize them as set by the options
-static void MeshHighOrder(GModel *m, int order)
+void MeshHighOrder(GModel *m, int order, bool linear, bool incomplete,
+                   bool onlyVisible)
 {
-  SetOrderN(m, order, CTX::instance()->mesh.secondOrderLinear,
-            CTX::instance()->mesh.secondOrderIncomplete,
-            CTX::instance()->mesh.meshOnlyVisible);
+  SetOrderN(m, order, linear, incomplete, onlyVisible);
 
   if(CTX::instance()->mesh.hoOptimize == 2 ||
      CTX::instance()->mesh.hoOptimize == 3)
@@ -1240,7 +1210,6 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter,
     for(auto it = m->firstRegion(); it != m->lastRegion(); it++) {
       optimizeMeshGRegion opt;
       opt(*it, force);
-      // RelocateVerticesOfPyramids(*it, 10, 1.e-6);
     }
     m->setAllVolumesPositive();
   }
@@ -1393,7 +1362,10 @@ void OptimizeMesh(GModel *m, const std::string &how, bool force, int niter,
   // elements were deleted or replaced
   m->destroyMeshCaches();
 
-  if(order > 1) MeshHighOrder(m, order);
+  if(order > 1)
+    MeshHighOrder(m, order, CTX::instance()->mesh.secondOrderLinear,
+                  CTX::instance()->mesh.secondOrderIncomplete,
+                  CTX::instance()->mesh.meshOnlyVisible);
 
   double t2 = Cpu(), w2 = TimeOfDay();
   Msg::StatusBar(true, "Done optimizing mesh (Wall %gs, CPU %gs)", w2 - w1,
@@ -1767,6 +1739,29 @@ void FixPeriodicMesh(GModel *m)
 
 // #include <google/profiler.h>
 
+// Mesh the extruded curves again, after their sources (a copy can be the
+// source of another one)
+static void meshExtrudedCurvesAgain(GModel *m)
+{
+  std::vector<GEdge *> todo;
+  for(GEdge *ge : m->getEdges()) {
+    if(!ge->meshAttributes.extrude ||
+       !ge->meshAttributes.extrude->mesh.ExtrudeMesh)
+      continue;
+    ge->meshStatistics.status = GEdge::PENDING;
+    todo.push_back(ge);
+  }
+  for(std::size_t pass = 0; pass <= todo.size() && !todo.empty(); pass++) {
+    std::vector<GEdge *> left;
+    for(GEdge *ge : todo) {
+      meshGEdge mge;
+      mge(ge);
+      if(ge->meshStatistics.status != GEdge::DONE) left.push_back(ge);
+    }
+    todo.swap(left);
+  }
+}
+
 // The curves of a surface recombined into quadrangles only need an even
 // number of elements each: those the user did not constrain are meshed again
 // with one more; the masters, then their periodic copies, then the extruded
@@ -1805,12 +1800,7 @@ static bool makeCurveMeshesEven(GModel *m)
     if(changed) any = true;
     if(pass && !changed) break;
   }
-  if(any)
-    for(GEdge *ge : m->getEdges())
-      if(extruded(ge)) {
-        meshGEdge mge;
-        mge(ge);
-      }
+  if(any) meshExtrudedCurvesAgain(m);
   return any;
 }
 
@@ -1827,12 +1817,17 @@ static bool quantize1DIfNeeded(GModel *m)
     std::vector<int> N;
     quantizeCurvesForEvenSurfaceSubdivision(C, N);
 
-    // the masters, then their periodic copies (and the copies of copies)
+    // the masters, then their periodic copies (and the copies of copies),
+    // then the extruded curves (the copies of their sources)
+    bool any = false;
     for(int pass = 0; pass < 10; pass++) {
       bool changed = false;
       for(std::size_t i = 0; i < C.size(); i++) {
         GEdge *ge = m->getEdgeByTag(C[i]);
         if(!ge || (int)ge->lines.size() == N[i]) continue;
+        if(ge->meshAttributes.extrude &&
+           ge->meshAttributes.extrude->mesh.ExtrudeMesh)
+          continue;
         if((pass == 0) != (ge->getMeshMaster() == ge)) continue;
         Msg::Debug("Remeshing Curve %d for Even Quantization", C[i]);
         meshGEdge mge;
@@ -1840,8 +1835,10 @@ static bool quantize1DIfNeeded(GModel *m)
         mge(ge);
         changed = true;
       }
+      if(changed) any = true;
       if(pass && !changed) break;
     }
+    if(any) meshExtrudedCurvesAgain(m);
     //    for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
     //      auto ed = (*it)->edges();
     //      int count = 0;
@@ -1900,6 +1897,43 @@ public:
       entry.first->meshAttributes.minimumMeshSegments = entry.second;
   }
 };
+
+// true if the meshing steps leave the mesh of the entity as it is
+// (Mesh.MeshOnlyVisible, Mesh.MeshOnlyEmpty)
+static bool keepsItsMesh(GEntity *ge)
+{
+  return ge->isFullyDiscrete() ||
+         (CTX::instance()->mesh.meshOnlyVisible && !ge->getVisibility()) ||
+         (CTX::instance()->mesh.meshOnlyEmpty && ge->getNumMeshElements());
+}
+
+// deletes the meshes of the surfaces (if dim == 1) and of the volumes that will
+// be meshed again from dimension dim, or whose boundary will be
+static void deleteMeshesMeshedAgain(GModel *m, int dim)
+{
+  std::set<GFace *> keptFaces;
+  for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
+    GFace *gf = *it;
+    bool keep = keepsItsMesh(gf);
+    if(keep && dim == 1) {
+      for(GEdge *ge : gf->edges()) keep = keep && keepsItsMesh(ge);
+      for(GEdge *ge : gf->getEmbeddedEdges()) keep = keep && keepsItsMesh(ge);
+    }
+    if(keep)
+      keptFaces.insert(gf);
+    else if(dim == 1)
+      deMeshGFace()(gf);
+  }
+  for(auto it = m->firstRegion(); it != m->lastRegion(); ++it) {
+    GRegion *gr = *it;
+    bool keep = keepsItsMesh(gr);
+    for(GFace *gf : gr->faces()) keep = keep && keptFaces.count(gf);
+    for(GFace *gf : gr->embeddedFaces()) keep = keep && keptFaces.count(gf);
+    if(dim == 1)
+      for(GEdge *ge : gr->embeddedEdges()) keep = keep && keepsItsMesh(ge);
+    if(!keep) deMeshGRegion()(gr);
+  }
+}
 
 bool GenerateMesh(GModel *m, int ask, bool nested)
 {
@@ -1973,8 +2007,7 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   // 1D mesh
   if(ask == 1 || (ask > 1 && old < 1)) {
     const double w = TimeOfDay(), c = Cpu();
-    std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
-    std::for_each(m->firstFace(), m->lastFace(), deMeshGFace());
+    deleteMeshesMeshedAgain(m, 1);
     Mesh0D(m);
     Mesh1D(m);
     quantize1DIfNeeded(m);
@@ -1985,7 +2018,7 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   // 2D mesh
   if(ask == 2 || (ask > 2 && old < 2)) {
     const double w = TimeOfDay(), c = Cpu();
-    std::for_each(m->firstRegion(), m->lastRegion(), deMeshGRegion());
+    deleteMeshesMeshedAgain(m, 2);
     // (the curves may have been meshed before the recombination into
     // quadrangles only was asked for; the surfaces, which are all meshed
     // again, must not keep the nodes of the curves that change)
@@ -1997,9 +2030,6 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
     Mesh2D(m);
     if(generateMeshDepth == 1)
       AddMeshStageTime("2D mesh", TimeOfDay() - w, Cpu() - c);
-    // if two passes --> juste fait le ...
-    //    createSizeFieldFromExistingMesh (m, false);
-    // Mesh2D(m);
   }
 
   if(m->getMeshStatus() >= 2 && CTX::instance()->mesh.optimizePyramids < 0.) {
@@ -2053,14 +2083,17 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
 
   // Subdivide into quads or hexas
   if(m->getMeshStatus() == 2 && CTX::instance()->mesh.algoSubdivide == 1)
-    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, true);
+    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, true, false, true);
   else if(m->getMeshStatus() == 3 && CTX::instance()->mesh.algoSubdivide == 2)
-    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, false, true);
+    RefineMesh(m, CTX::instance()->mesh.secondOrderLinear, false, true, true);
   else if(m->getMeshStatus() >= 2 && CTX::instance()->mesh.algoSubdivide == 3)
     BarycentricRefineMesh(m);
 
   if(m->getMeshStatus() && CTX::instance()->mesh.order > 1) {
-    MeshHighOrder(m, CTX::instance()->mesh.order);
+    MeshHighOrder(m, CTX::instance()->mesh.order,
+                  CTX::instance()->mesh.secondOrderLinear,
+                  CTX::instance()->mesh.secondOrderIncomplete,
+                  CTX::instance()->mesh.meshOnlyVisible);
   }
 
   // make sure periodic meshes are actually periodic and store periodic node
@@ -2078,7 +2111,6 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
 
   Msg::PrintErrorCounter("Mesh generation error summary");
 
-  // FIXME TEST
   if(backgroundMeshAndGuidingFieldExists(m)) {
     removeAllMeshEntitiesThatHaveSmallEdges();
   }

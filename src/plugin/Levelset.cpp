@@ -320,7 +320,6 @@ void GMSH_LevelsetPlugin::_cutAndAddElements(
     getSimplexDec(numNodes, numEdges, type, simplex, n[0], n[1], n[2], n[3],
                   nsn, nse);
 
-    // loop over time steps
     std::vector<double> *list = nullptr;
     for(int step = stepmin; step < stepmax; step++) {
       // check which edges cut the iso and interpolate the value

@@ -16,8 +16,8 @@ struct xyzv {
   double x, y, z, *vals;
   int nbvals;
   int nboccurrences;
-  // Added by Trevor Strickler for scaling last element layer in quadtri
-  // boundary layer to make better quality interfaces
+  // for scaling last element layer in quadtri boundary layer to make better
+  // quality interfaces
   double scaleValue;
   int scale_numvals;
   static double eps;

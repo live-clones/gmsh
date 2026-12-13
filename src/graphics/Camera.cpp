@@ -270,10 +270,6 @@ void Camera::move_and_look(double _movfront, double _movright, double _movup,
   target = position + distance * newlook;
 }
 
-////////////////////////////////////////////////////////////////
-//                 QUATERNION and XYZ functions
-////////////////////////////////////////////////////////////////
-
 double length(Quaternion &q)
 {
   return sqrt(q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w);

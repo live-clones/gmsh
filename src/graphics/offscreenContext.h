@@ -16,6 +16,10 @@ namespace offscreenContext {
   // function one) can draw with, creating it the first time; false if there
   // is none to be had
   bool makeCurrent(bool shaders);
+  // draw with the context the caller made current instead (see
+  // gmsh::graphics::drawInCurrentContext()): a single one, whose objects are
+  // kept as long as no other context is made current in between
+  void useCurrent();
   // the context made current last, which the objects of glShader are kept
   // for (see glShader::setContext())
   const void *id();

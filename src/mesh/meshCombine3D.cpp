@@ -237,8 +237,6 @@ int meshCombine3D(GRegion *gr, const CombineFrames *frames)
   std::vector<MVertex *> c2v;
   HXTCombine::MeshStore ms;
   createMeshStore(gr, ms, c2v);
-  // ----------------- I D E N T I F Y   H E X E S
-  // -------------------------------------
   Msg::Debug("Identifying Hexes for region %d", gr->tag());
   HXTCombine::TetMeshForCombining tm4c(&ms);
   HXTCombine::HXTCombineCellStore ccs(tm4c);
@@ -287,8 +285,6 @@ int meshCombine3D(GRegion *gr, const CombineFrames *frames)
   if(enablePrisms)
     Msg::Debug("%d Prisms selected", ccs.nbSelectedPrisms());
 
-  // ----------------- C R E A T I N G  V O L U M E    E L E M E N T S
-  // --------------------
   for(auto t : gr->tetrahedra) delete t;
   gr->tetrahedra.clear();
 

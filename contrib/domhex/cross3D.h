@@ -13,17 +13,6 @@
 #include <iostream>
 using std::ostream;
 
-/* Defined in SVector3.h */
-/* double angle(const SVector3 v, const SVector3 w) { */
-/*   /\* returns the angle (in radian) between the vectors v and w */
-/*      the return value is between 0 and pi/2                      *\/ */
-/*   double val = atan2(crossprod(v, w).norm(), dot(v, w)); */
-/*   if((val < 0) || (val > M_PI)){ */
-/*     std::cout << "This should not happen 1" << std::endl; exit(1); */
-/*   } */
-/*   return val; */
-/* } */
-
 class Qtn {
 public:
   double v[4];
@@ -307,7 +296,6 @@ Qtn cross3D::rotationDirectTo(const cross3D &y) const
   cross3D xx = *this;
   cross3D yy = y;
 
-  // ind1 = 0; jmin=0; dmin = angle(xx.get(kmin).frst, vect[jmin]);
   dmin = angle(xx.frst, yy.frst);
 
   th1 = dmin;
@@ -337,9 +325,8 @@ Qtn cross3D::rotationDirectTo(const cross3D &y) const
   Rxy2 = Qtn(axis, th2);
   Qtn R = Rxy2 * Rxy1;
 
-  // test
   double theta = eulerAngleFromQtn(R);
-  if(theta > 1.07 /*0.988*/) { //
+  if(theta > 1.07 /*0.988*/) {
     std::cout << "Ouch! th1 = " << th1 << " th2 = " << th2 << std::endl;
     std::cout << "x = " << *this << std::endl;
     std::cout << "y = " << y << std::endl;
@@ -366,7 +353,6 @@ Qtn cross3D::rotationTo(const cross3D &y) const
   cross3D xx = *this;
   cross3D yy = y;
 
-  // ind1 = 0; jmin=0; dmin = angle(xx.get(kmin).frst, vect[jmin]);
   dmin = M_PI;
   jmin = kmin = 0;
   for(int j = 0; j < 24; j = j + 4) {
@@ -422,9 +408,8 @@ Qtn cross3D::rotationTo(const cross3D &y) const
   Rxy2 = Qtn(axis, th2);
   Qtn R = Rxy2 * Rxy1;
 
-  // test
   double theta = eulerAngleFromQtn(R);
-  if(theta > 1.07 /*0.988*/) { //
+  if(theta > 1.07 /*0.988*/) {
     std::cout << "Ouch! th1 = " << th1 << " th2 = " << th2 << std::endl;
     std::cout << "x = " << *this << std::endl;
     std::cout << "y = " << y << std::endl;
@@ -526,12 +511,11 @@ double computeSetSmoothness(std::vector<cross3D> S)
   cross3D cInit = (*it1);
   Qtn qInit = cInit.correspQuat();
   for(it1 = S.begin(); it1 != S.end(); it1++) {
-    // pour chaque element du set
     cross3D cTmp = (*it1);
     Qtn qTmp = cTmp.correspQuat();
     double prodVecMin = 0.0;
     for(unsigned int i = 1; i < 24; i++) {
-      // on trouve la cross appropriee
+      // find the matching cross
       Qtn qTmpi = cTmp.get(i).correspQuat();
       double prodVeci = 0.0;
       for(unsigned int j = 0; j < 4; j++) {
@@ -552,7 +536,7 @@ double computeSetSmoothness(std::vector<cross3D> S)
         }
       }
     }
-    // on a trouve le quat approprie
+    // the matching quaternion is found
     for(unsigned int j = 0; j < 4; j++) {
       qmean[j] += qTmp[j];
     }
@@ -565,12 +549,11 @@ double computeSetSmoothness(std::vector<cross3D> S)
     }
   }
   for(it1 = S.begin(); it1 != S.end(); it1++) {
-    // pour chaque element du set
     cross3D cTmp = (*it1);
     Qtn qTmp = cTmp.correspQuat();
     double prodVecMin = 0.0;
     for(unsigned int i = 0; i < 24; i++) {
-      // on trouve la cross appropriee
+      // find the matching cross
       Qtn qTmpi = cTmp.get(i).correspQuat();
       double prodVeci = 0.0;
       for(unsigned int j = 0; j < 4; j++) {
@@ -591,7 +574,7 @@ double computeSetSmoothness(std::vector<cross3D> S)
         }
       }
     }
-    // on a trouve le quat approprie
+    // the matching quaternion is found
     if(prodVecMin < result) {
       result = prodVecMin;
     }

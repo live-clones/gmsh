@@ -25,7 +25,7 @@
 static int assembleColmapStr(const int num, const int intType, int &samples,
                              std::string &ret)
 {
-  GmshColorTable *ct = GetColorTable(num); // i
+  GmshColorTable *ct = GetColorTable(num);
   ret.assign("\\pgfplotsset{\ncolormap={gmshcolormap}{%% note: "
              "Only needed once if colorbars do not change\n");
 
@@ -48,7 +48,6 @@ static int assembleColmapStr(const int num, const int intType, int &samples,
   char tmp[265];
   for(unsigned int j = 0; j < (unsigned int)samples - 1; j++ /*j+=4*/) {
     idx = (unsigned int)j * step;
-    // printf("j=%d, idx=%d step=%f\n", j, idx, step);
     r = CTX::instance()->unpackRed(ct->table[idx]);
     g = CTX::instance()->unpackGreen(ct->table[idx]);
     b = CTX::instance()->unpackBlue(ct->table[idx]);
@@ -371,7 +370,6 @@ static int assemble2d(const int num, const int exportAxis, std::string &axisstr,
     else {
       Msg::Error("Cannot infer orientation from Euler angles...");
       // this should not happen
-      // error=true;
       return 2;
     }
     if(fabs(xmax - xmin) < 1e-8 || fabs(ymax - ymin) < 1e-8) {
@@ -408,8 +406,6 @@ static int assemble2d(const int num, const int exportAxis, std::string &axisstr,
               "a factor %g",
               factor);
       Msg::Warning(tmp);
-      // sprintf(tmp, "$\\times 10^{%d}$},",(int)(log10(factor)+0.5));
-      // std::string repl = tmp;
       // replace two labels
       std::size_t foundy = axisstr.rfind("},");
       if(foundy != std::string::npos)
@@ -460,7 +456,7 @@ static int assemble3d(const int num, const int exportAxis, std::string &axisstr,
     axisstr.append("\txlabel={" + xlab + "}, %%\n\tylabel={" + ylab +
                    "},\n\tzlabel={" + zlab + "},\n");
 
-    axisstr.append("\tzlabel style={rotate=-90},\n"); // bug?
+    axisstr.append("\tzlabel style={rotate=-90},\n");
   }
   else {
     if(opt_general_orthographic(0, GMSH_GET, 0) == 0) {
@@ -500,9 +496,6 @@ static int assemble3d(const int num, const int exportAxis, std::string &axisstr,
     // accept if they are in the screen range.
 
     glMatrix::project(axPts[j], model, proj, viewport, axViewPt[j]);
-    // printf("x=%f, y=%f, z=%f\n", axPts[j][0], axPts[j][1], axPts[j][2]);
-    // printf("xprn=%f, yprn=%f, zprn=%f\n",
-    //        axViewPt[j][0], axViewPt[j][1], axViewPt[j][2]);
     if((int)(axViewPt[j][0] + 0.5) <= xpix &&
        (int)(axViewPt[j][1] + 0.5) <= ypix) {
       acceptableAnchors.push_back(j);
@@ -512,7 +505,6 @@ static int assemble3d(const int num, const int exportAxis, std::string &axisstr,
     if(j > 0) {
       // respecting TeXs range limts (1e-4 relative precision)
       minlen = norm3(axPts[j]);
-      // fprintf(stderr,"j=%d, vec length %f:\n", j, minlen);
       if(minlen < 1e-5) {
         factor = 1e6;
         suffix.assign("/$\\mu$m");
@@ -750,7 +742,7 @@ int print_pgf(const std::string &name, const int num, const int cnt,
         Msg::Warning(tmp);
       }
     }
-    else { // exit (EXIT_FAILURE);
+    else {
       Msg::Warning("Cannot automatically add transparency to output png.");
       sprintf(tmp,
               "One should now manually add a transparent layer in "

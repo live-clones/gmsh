@@ -156,7 +156,6 @@ void GRegion::resetMeshAttributes()
   meshAttributes.recombine3D = 0;
   meshAttributes.method = MESH_UNSTRUCTURED;
   meshAttributes.extrude = nullptr;
-  meshAttributes.QuadTri = NO_QUADTRI;
   meshAttributes.meshSize = MAX_LC;
   meshAttributes.outwardOrientation = false;
 }
@@ -438,9 +437,6 @@ void GRegion::writeGEO(FILE *fp)
       fprintf(fp, "}");
     }
     fprintf(fp, ";\n");
-
-    if(meshAttributes.QuadTri != NO_QUADTRI)
-      fprintf(fp, "TransfQuadTri {%d};\n", tag());
   }
 }
 
@@ -704,6 +700,17 @@ void GRegion::removeElements(bool del)
   pyramids.clear();
   trihedra.clear();
   polyhedra.clear();
+}
+
+std::size_t GRegion::removeElements(const std::function<bool(MElement *)> &pick,
+                                    bool del)
+{
+  return _removeElements(tetrahedra, pick, del) +
+         _removeElements(hexahedra, pick, del) +
+         _removeElements(prisms, pick, del) +
+         _removeElements(pyramids, pick, del) +
+         _removeElements(trihedra, pick, del) +
+         _removeElements(polyhedra, pick, del);
 }
 
 bool GRegion::reorder(const int elementType,

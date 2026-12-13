@@ -178,10 +178,6 @@ bool CurvatureRusinkiewicz(
 
   nodalCurvatures.resize(nVertices);
 
-  // for(int i = 0; i < nodes.size(); ++i){
-  //   nodalCurvatures[i] = std::make_pair(0.0,0.0);
-  // }
-
   std::vector<std::size_t> node2tri(3 * 2 * nTriangles);
 
   // first compute node normals and node-to-triangle connectivity
@@ -333,7 +329,7 @@ bool CurvatureRusinkiewicz(
                   fabs(lambda2) * (v2x * uP[1] + v2y * vP[1]),
                   fabs(lambda2) * (v2x * uP[2] + v2y * vP[2]));
     nodalCurvatures[iVert] = std::make_pair(cMax, cMin);
-  } // for iVert
+  }
 
   return true;
 }
@@ -348,15 +344,10 @@ bool CurvatureRusinkiewicz(
 
   nodalCurvatures.resize(nVertices);
 
-  // for(int i = 0; i < nodes.size(); ++i){
-  //   nodalCurvatures[i] = std::make_pair(0.0,0.0);
-  // }
-
   std::vector<std::size_t> node2tri(3 * 2 * nTriangles);
 
   // first compute node normals and node-to-triangle connectivity
 
-  // std::vector<double> nodeNormals(3 * nVertices, 0.);
   std::size_t counter = 0;
   double n[3], surf;
 
@@ -503,7 +494,7 @@ bool CurvatureRusinkiewicz(
                   fabs(lambda2) * (v2x * uP[1] + v2y * vP[1]),
                   fabs(lambda2) * (v2x * uP[2] + v2y * vP[2]));
     nodalCurvatures[iVert] = std::make_pair(cMax, cMin);
-  } // for iVert
+  }
 
   return true;
 }

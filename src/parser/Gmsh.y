@@ -7,6 +7,7 @@
 #include <sstream>
 #include <map>
 #include <string.h>
+#include <ctype.h>
 #include <stdarg.h>
 #include <time.h>
 #include "GmshConfig.h"
@@ -41,6 +42,7 @@
 #include "Field.h"
 #include "BackgroundMesh.h"
 #include "HighOrder.h"
+#include "meshGRegion.h"
 #endif
 
 #if defined(HAVE_POST)
@@ -193,6 +195,30 @@ static void syncCAD(bool geo = true)
     m->getGEOInternals()->synchronize(m);
 }
 
+// the QuadTri structured/unstructured coupling was removed in Gmsh 5: the
+// default 3D mesh algorithm makes the interface conformal with pyramids
+// the result of an extrusion, in the list of its input shapes
+static List_T *extrudeOutput(bool r, List_T *shapes,
+                             const std::vector<std::pair<int, int> > &out)
+{
+  if(extr.mesh.Size > 0.)
+    yymsg(0, "MeshSize{} only applies to the automatic extrusion of volumes");
+  if(!r) yymsg(0, "Could not extrude shapes");
+  List_Reset(shapes);
+  VectorOfPairs2ListOfShapes(out, shapes);
+  return shapes;
+}
+
+static void quadTriIgnored()
+{
+  static bool done = false;
+  if(done) return;
+  done = true;
+  yymsg(1, "QuadTriAddVerts, QuadTriNoNewVerts and TransfQuadTri are ignored "
+        "since Gmsh 5: structured and unstructured volumes are connected by "
+        "pyramids");
+}
+
 // the center of the sphere of a built-in surface filling: {-2, center} for
 // "In Sphere", or a single point (as "In Sphere" was parsed before)
 static int surfaceSphereCenter(List_T *constraints)
@@ -274,10 +300,10 @@ static int surfaceSphereCenter(List_T *constraints)
 
 %type <d> FExpr FExpr_Single DefineStruct NameStruct_Arg GetForced_Default
 %type <d> LoopOptions
-%type <v> VExpr VExpr_Single CircleOptions TransfiniteType
+%type <v> VExpr VExpr_Single CircleOptions TransfiniteType ExtrudeUsing
 %type <i> NumericAffectation NumericIncrement BooleanOperator BooleanOption
 %type <i> PhysicalId_per_dim_entity GeoEntity GeoEntity123 GeoEntity12 GeoEntity012
-%type <i> TransfiniteArrangement RecombineAngle
+%type <i> TransfiniteArrangement RecombineAngle OptExtrudeParameters
 %type <i> Append AppendOrNot
 %type <u> ColorExpr
 %type <c> StringExpr StringExprVar SendToFile HomologyCommand
@@ -315,6 +341,9 @@ static int surfaceSphereCenter(List_T *constraints)
 %left    '(' ')' '[' ']' '{' '}' '.' '#'
 %left    '~'
 %left    tSCOPE
+// (an extrusion followed by "Using" takes it as its pipe or offset)
+%nonassoc NOUSING
+%nonassoc tUsing
 
 %start All
 
@@ -889,7 +918,6 @@ Affectation :
       List_Delete($8);
     }
 
-  //+++ TO FIX
   // lists of numbers with bracket notation
   | String__Index '[' FExpr ']' NumericAffectation FExpr tEND
     {
@@ -2822,7 +2850,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -2862,7 +2890,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -2903,7 +2931,7 @@ ListOfShapes :
 	double d;
 	List_Read(tmp, i, &d);
  	Shape s;
-	s.Num = (int)d; // FIXME
+	s.Num = (int)d;
         switch ($3) {
         case 0: s.Type = MSH_POINT    ; break;
         case 1: s.Type = MSH_SEGM_LINE; break;
@@ -3763,120 +3791,57 @@ Loop :
 //  E X T R U D E
 
 Extrude :
-    tExtrude VExpr '{' ListOfShapes '}'
+    tExtrude VExpr '{' ListOfShapes
+    {
+      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
+    }
+                       OptExtrudeParameters '}'
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($4, inDimTags);
+      ExtrudeParams *e = $6 ? &extr : nullptr;
       bool r = true;
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         r = GModel::current()->getOCCInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags);
+          (inDimTags, $2[0], $2[1], $2[2], outDimTags, e);
       }
       else{
         r = GModel::current()->getGEOInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags);
+          (inDimTags, $2[0], $2[1], $2[2], outDimTags, e);
       }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $4;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
-    }
-  | tExtrude '{' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes '}'
-    {
-      std::vector<std::pair<int, int> > inDimTags, outDimTags;
-      ListOfShapes2VectorOfPairs($10, inDimTags);
-      bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
-        r = GModel::current()->getOCCInternals()->revolve
-          (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags);
-      }
-      else{
-        r = GModel::current()->getGEOInternals()->revolve
-          (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags);
-      }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $10;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
-    }
-  | tExtrude '{' VExpr ',' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes '}'
-    {
-      std::vector<std::pair<int, int> > inDimTags, outDimTags;
-      ListOfShapes2VectorOfPairs($12, inDimTags);
-      bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
-        yymsg(0, "Twisting extrude not available with OpenCASCADE geometry kernel");
-      }
-      else{
-        r = GModel::current()->getGEOInternals()->twist
-          (inDimTags, $7[0], $7[1], $7[2], $3[0], $3[1], $3[2], $5[0], $5[1], $5[2],
-           $9, outDimTags);
-      }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $12;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
-    }
-  | tExtrude VExpr '{' ListOfShapes
-    {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
-      extr.mesh.ScaleLast = false;
-    }
-                       ExtrudeParameters '}'
-    {
-      std::vector<std::pair<int, int> > inDimTags, outDimTags;
-      ListOfShapes2VectorOfPairs($4, inDimTags);
-      bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
-        r = GModel::current()->getOCCInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags, &extr);
-      }
-      else{
-        r = GModel::current()->getGEOInternals()->extrude
-          (inDimTags, $2[0], $2[1], $2[2], outDimTags, &extr);
-      }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $4;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
+      $$ = extrudeOutput(r, $4, outDimTags);
     }
   | tExtrude '{' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
-      extr.mesh.ScaleLast = false;
+      extr = ExtrudeParams();
     }
-                                                   ExtrudeParameters '}'
+                                                   OptExtrudeParameters '}'
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($10, inDimTags);
+      ExtrudeParams *e = $12 ? &extr : nullptr;
       bool r = true;
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         r = GModel::current()->getOCCInternals()->revolve
           (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags,
-           &extr);
+           e);
       }
       else{
         r = GModel::current()->getGEOInternals()->revolve
           (inDimTags, $5[0], $5[1], $5[2], $3[0], $3[1], $3[2], $7, outDimTags,
-           &extr);
+           e);
       }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $10;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
+      $$ = extrudeOutput(r, $10, outDimTags);
     }
   | tExtrude '{' VExpr ',' VExpr ',' VExpr ',' FExpr '}' '{' ListOfShapes
     {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
-      extr.mesh.ScaleLast = false;
+      extr = ExtrudeParams();
     }
-                                                             ExtrudeParameters '}'
+                                                             OptExtrudeParameters '}'
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($12, inDimTags);
+      ExtrudeParams *e = $14 ? &extr : nullptr;
       bool r = true;
       if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         yymsg(0, "Twisting extrude not available with OpenCASCADE geometry kernel");
@@ -3884,30 +3849,77 @@ Extrude :
       else{
         r = GModel::current()->getGEOInternals()->twist
           (inDimTags, $7[0], $7[1], $7[2], $3[0], $3[1], $3[2], $5[0], $5[1], $5[2],
-           $9,  outDimTags, &extr);
+           $9, outDimTags, e);
       }
-      if(!r) yymsg(0, "Could not extrude shapes");
-      $$ = $12;
-      List_Reset($$);
-      VectorOfPairs2ListOfShapes(outDimTags, $$);
+      $$ = extrudeOutput(r, $12, outDimTags);
     }
   | tExtrude '{' ListOfShapes
     {
-      extr.mesh.ExtrudeMesh = extr.mesh.Recombine = false;
-      extr.mesh.QuadToTri = NO_QUADTRI;
-      extr.mesh.ScaleLast = false;
+      extr = ExtrudeParams(); // (nothing kept from a previous extrusion)
     }
-                       ExtrudeParameters '}'
+                       ExtrudeParameters '}' ExtrudeUsing
     {
       std::vector<std::pair<int, int> > inDimTags, outDimTags;
       ListOfShapes2VectorOfPairs($3, inDimTags);
       bool r = true;
-      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+      std::vector<int> regions, sources;
+      for(auto &dt : inDimTags) {
+        if(dt.first == 3) regions.push_back(dt.second);
+        else if(dt.first == 2) sources.push_back(dt.second);
+      }
+      if($7[0] == 0 && !regions.empty()){
+        // volumes: mesh by extrusion those that are sweeps of one of their
+        // surfaces, from the given surfaces if they can be
+        syncCAD();
+        std::vector<int> n, tags;
+        std::vector<double> h;
+        if(extr.mesh.ExtrudeMesh) {
+          n = extr.mesh.NbElmLayer;
+          h = extr.mesh.hLayer;
+        }
+        tags = GModel::current()->addAutomaticExtrusionConstraints
+          (regions, sources, n, h, extr.mesh.Recombine, extr.mesh.Size);
+        for(auto t : tags) outDimTags.push_back(std::make_pair(3, t));
+      }
+      else if(extr.mesh.Size > 0.){
+        yymsg(0, "MeshSize{} only applies to the automatic extrusion of volumes");
+      }
+      else if($7[0] == 1 || $7[0] == 2){ // pipe or offset, with extruded meshes
+        if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+          if($7[0] == 1)
+            r = GModel::current()->getOCCInternals()->addPipe
+              (inDimTags, (int)$7[1], outDimTags, "", &extr);
+          else
+            r = GModel::current()->getOCCInternals()->offset
+              (inDimTags, $7[1], outDimTags, &extr);
+        }
+        else{
+          yymsg(0, "%s only available with OpenCASCADE geometry kernel",
+                $7[0] == 1 ? "Pipe" : "Offset");
+        }
+      }
+      else if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
         yymsg(0, "Boundary layer extrusion not available with OpenCASCADE geometry kernel");
       }
       else{
         r = GModel::current()->getGEOInternals()->boundaryLayer
           (inDimTags, outDimTags, &extr);
+      }
+      if(!r) yymsg(0, "Could not extrude shapes");
+      $$ = $3;
+      List_Reset($$);
+      VectorOfPairs2ListOfShapes(outDimTags, $$);
+    }
+  | tExtrude '{' ListOfShapes '}' tUsing tNormal '{' FExpr '}'
+    {
+      std::vector<std::pair<int, int> > inDimTags, outDimTags;
+      ListOfShapes2VectorOfPairs($3, inDimTags);
+      bool r = true;
+      if(gmsh_yyfactory == "OpenCASCADE" && GModel::current()->getOCCInternals()){
+        r = GModel::current()->getOCCInternals()->offset(inDimTags, $8, outDimTags);
+      }
+      else{
+        yymsg(0, "Offset only available with OpenCASCADE geometry kernel");
       }
       if(!r) yymsg(0, "Could not extrude shapes");
       $$ = $3;
@@ -4027,6 +4039,22 @@ Extrude :
     }
 ;
 
+ExtrudeUsing :
+    // nothing: boundary layer
+    %prec NOUSING
+    {
+      $$[0] = 0.; $$[1] = 0.;
+    }
+  | tUsing tWire '{' FExpr '}'
+    {
+      $$[0] = 1.; $$[1] = $4;
+    }
+  | tUsing tNormal '{' FExpr '}'
+    {
+      $$[0] = 2.; $$[1] = $4;
+    }
+;
+
 ExtrudeParameters :
     ExtrudeParameter
     {
@@ -4036,38 +4064,50 @@ ExtrudeParameters :
     }
 ;
 
+OptExtrudeParameters :
+    {
+      $$ = 0;
+    }
+  | ExtrudeParameters
+    {
+      $$ = 1;
+    }
+;
+
 ExtrudeParameter :
     tLayers '{' FExpr '}' tEND
     {
-      int n = (int)fabs($3);
-      if(n){ // we accept n==0 to easily disable layers
-        extr.mesh.ExtrudeMesh = true;
-        extr.mesh.NbLayer = 1;
-        extr.mesh.NbElmLayer.clear();
-        extr.mesh.hLayer.clear();
-        extr.mesh.NbElmLayer.push_back((int)fabs($3));
-        extr.mesh.hLayer.push_back(1.);
-      }
+      // (Layers{0} disables the layers)
+      if(!(int)$3)
+        extr.mesh.ExtrudeMesh = false;
+      else if(!extr.setLayers({(int)$3}, {}))
+        yymsg(0, "Wrong layer definition");
     }
   | tLayers '{' ListOfDouble ',' ListOfDouble '}' tEND
     {
-      extr.mesh.ExtrudeMesh = true;
-      extr.mesh.NbLayer = List_Nbr($3);
-      if(List_Nbr($3) == List_Nbr($5)){
-	extr.mesh.NbElmLayer.clear();
-	extr.mesh.hLayer.clear();
-	for(int i = 0; i < List_Nbr($3); i++){
-	  double d;
-	  List_Read($3, i, &d);
-	  extr.mesh.NbElmLayer.push_back((d > 0) ? (int)d : 1);
-	  List_Read($5, i, &d);
-	  extr.mesh.hLayer.push_back(d);
-	}
+      std::vector<int> n;
+      std::vector<double> h;
+      for(int i = 0; i < List_Nbr($3); i++){
+        double d;
+        List_Read($3, i, &d);
+        n.push_back((int)d);
       }
-      else
-	yymsg(0, "Wrong layer definition {%d, %d}", List_Nbr($3), List_Nbr($5));
+      for(int i = 0; i < List_Nbr($5); i++){
+        double d;
+        List_Read($5, i, &d);
+        h.push_back(d);
+      }
+      if(h.empty() || !extr.setLayers(n, h))
+        yymsg(0, "Wrong layer definition");
       List_Delete($3);
       List_Delete($5);
+    }
+  | tMeshSize '{' FExpr '}' tEND
+    {
+      if($3 <= 0.)
+        yymsg(0, "Wrong extrusion element size %g", $3);
+      else
+        extr.mesh.Size = $3;
     }
   | tScaleLast tEND
     {
@@ -4081,21 +4121,13 @@ ExtrudeParameter :
     {
       extr.mesh.Recombine = $2 ? true : false;
     }
-  | tQuadTriAddVerts tEND
+  | QuadTriKeyword tEND
     {
-      extr.mesh.QuadToTri = QUADTRI_ADDVERTS_1;
+      quadTriIgnored();
     }
-  | tQuadTriAddVerts tRecombLaterals tEND
+  | QuadTriKeyword tRecombLaterals tEND
     {
-      extr.mesh.QuadToTri = QUADTRI_ADDVERTS_1_RECOMB;
-    }
-  | tQuadTriNoNewVerts tEND
-    {
-      extr.mesh.QuadToTri = QUADTRI_NOVERTS_1;
-    }
-  | tQuadTriNoNewVerts tRecombLaterals tEND
-    {
-      extr.mesh.QuadToTri = QUADTRI_NOVERTS_1_RECOMB;
+      quadTriIgnored();
     }
   | tHole '(' FExpr ')' tAFFECT ListOfDouble tUsing FExpr tEND
     {
@@ -4297,19 +4329,15 @@ TransfiniteArrangement :
     }
   | tSTRING
     {
-      if(!strcmp($1, "Right"))
-        $$ = 1;
-      else if(!strcmp($1, "Left"))
-	$$ = -1;
-      else if(!strcmp($1, "AlternateRight"))
-	$$ = 2;
-      else if(!strcmp($1, "AlternateLeft"))
-	$$ = -2;
-      else // "Alternate" -> "Alternate Right"
-	$$ = 2;
+      $$ = transfiniteSurfaceArrangement($1);
       Free($1);
     }
 ;
+
+QuadTriKeyword :
+    tQuadTriAddVerts
+  | tQuadTriNoNewVerts
+  ;
 
 TransfiniteCorners :
    {
@@ -4390,6 +4418,7 @@ Constraints :
       syncCAD(false);
       int type = (int)$6[0];
       double coef = $6[1];
+      transfiniteCurveLaw(type, coef);
       int npoints = ((int)$5 < 2) ? 2 : (int)$5;
       if(!$3){
         GModel::current()->getGEOInternals()->setTransfiniteLine
@@ -4511,28 +4540,30 @@ Constraints :
       }
       List_Delete($4);
     }
+  | tTransfinite '{' ListOfShapes '}' TransfiniteCorners tEND
+    {
+      // automatic constraints on the 4-sided surfaces of the entities (of the
+      // whole model if none) and on the 6-sided volumes, with the corner angle
+      // and the recombination given after the braces
+      std::vector<std::pair<int, int> > dimTags;
+      ListOfShapes2VectorOfPairs($3, dimTags);
+      double angle = 2.35, recombine = 1.;
+      if(List_Nbr($5) > 0) List_Read($5, 0, &angle);
+      if(List_Nbr($5) > 1) List_Read($5, 1, &recombine);
+      syncCAD();
+#if defined(HAVE_MESH)
+      MeshSetTransfiniteAutomatic(GModel::current(), dimTags, angle,
+                                  recombine != 0.);
+#else
+      yymsg(0, "Automatic transfinite constraints require the mesh module");
+#endif
+      List_Delete($3);
+      List_Delete($5);
+    }
   | tTransfQuadTri ListOfDoubleOrAll tEND
     {
-      // transfinite constraints are stored in GEO internals in addition to
-      // GModel, as they can be copied around during GEO operations
-      syncCAD(false);
-      if(!$2){
-        GModel::current()->getGEOInternals()->setTransfiniteVolumeQuadTri(0);
-        for(GModel::riter it = GModel::current()->firstRegion();
-            it != GModel::current()->lastRegion(); it++)
-          (*it)->meshAttributes.QuadTri = TRANSFINITE_QUADTRI_1;
-      }
-      else{
-        for(int i = 0; i < List_Nbr($2); i++){
-          double d;
-          List_Read($2, i, &d);
-          int tag = (int)d;
-          GModel::current()->getGEOInternals()->setTransfiniteVolumeQuadTri(tag);
-          GRegion *gr = GModel::current()->getRegionByTag(tag);
-          if(gr) gr->meshAttributes.QuadTri = TRANSFINITE_QUADTRI_1;
-        }
-        List_Delete($2);
-      }
+      quadTriIgnored();
+      if($2) List_Delete($2);
     }
   | tSetTag GeoEntity '(' FExpr ',' FExpr ')' tEND
     {
@@ -5247,7 +5278,7 @@ FExpr :
   | tMin    LP FExpr ',' FExpr RP  { $$ = std::min($3, $5); }
 ;
 
-// FIXME: add +=, -=, *= et /=
+// FIXME: add +=, -=, *= and /=
 
 FExpr_Single :
 
@@ -5294,12 +5325,10 @@ FExpr_Single :
       $$ = treat_Struct_FullName_Float($1.char1, $1.char2);
     }
   | String__Index '[' FExpr ']'
-    //  | Struct_FullName '[' FExpr ']'
     {
       $$ = treat_Struct_FullName_Float(nullptr, $1, 2, (int)$3);
     }
   | String__Index '(' FExpr ')'
-    //  | Struct_FullName '(' FExpr ')'
     {
       $$ = treat_Struct_FullName_Float(nullptr, $1, 2, (int)$3);
     }
@@ -5749,7 +5778,7 @@ FExpr_Multi :
   | FExpr tDOTS FExpr tDOTS FExpr
     {
       $$ = List_Create(2, 1, sizeof(double));
-      if(!$5){  //|| ($1 < $3 && $5 < 0) || ($1 > $3 && $5 > 0)
+      if(!$5){
         yymsg(0, "Wrong increment in '%g:%g:%g'", $1, $3, $5);
       }
       else
@@ -6845,6 +6874,45 @@ void incrementVariable(const std::string &name, int index, double value)
   }
 }
 
+// format one number with `spec', a format starting with a conversion
+// specification and possibly followed by text: only the floating-point and
+// integer conversions are accepted (an integer conversion gets the number
+// truncated), other specifications (strings, pointers, widths given as
+// arguments...) would read memory that is not there
+static void printDouble(const std::string &spec, double d, std::string &buffer)
+{
+  if(spec.size() > 1 && spec[1] == '%') { // literal %
+    buffer += spec.substr(1);
+    return;
+  }
+  std::size_t c = 1;
+  while(c < spec.size() && strchr("-+ #0'", spec[c])) c++;
+  while(c < spec.size() && (isdigit(spec[c]) || spec[c] == '.')) c++;
+  std::size_t m = c; // length modifiers, dropped
+  while(c < spec.size() && strchr("hlLqjzt", spec[c])) c++;
+  char conv = (c < spec.size()) ? spec[c] : '\0';
+  std::string fmt = spec.substr(0, m);
+  bool isInt = conv && strchr("diouxXc", conv);
+  if(isInt) fmt += (conv == 'c') ? "" : "ll";
+  else if(!conv || !strchr("eEfFgGaA", conv)) {
+    yymsg(0, "Unsupported format '%s' for a number", spec.c_str());
+    buffer += spec;
+    return;
+  }
+  fmt += spec.substr(c);
+  int n = isInt ? ((conv == 'c') ? snprintf(nullptr, 0, fmt.c_str(), (int)d) :
+                   snprintf(nullptr, 0, fmt.c_str(), (long long)d)) :
+                  snprintf(nullptr, 0, fmt.c_str(), d);
+  if(n < 0) return;
+  std::vector<char> tmp(n + 1);
+  if(isInt && conv == 'c') snprintf(tmp.data(), tmp.size(), fmt.c_str(), (int)d);
+  else if(isInt)
+    snprintf(tmp.data(), tmp.size(), fmt.c_str(), (long long)d);
+  else
+    snprintf(tmp.data(), tmp.size(), fmt.c_str(), d);
+  buffer += tmp.data();
+}
+
 int printListOfDouble(const char *format, List_T *list, std::string &buffer)
 {
   buffer = format;
@@ -6867,7 +6935,6 @@ int printListOfDouble(const char *format, List_T *list, std::string &buffer)
     return 0;
   }
 
-  char tmp1[256], tmp2[256];
   int j = 0, k = 0;
 
   while(j < (int)strlen(format) && format[j] != '%') j++;
@@ -6882,12 +6949,9 @@ int printListOfDouble(const char *format, List_T *list, std::string &buffer)
 	j++;
       }
       while(j < (int)strlen(format) && format[j] != '%') j++;
-      if(k != j){
-	strncpy(tmp1, &(format[k]), j-k);
-	tmp1[j-k] = '\0';
-	sprintf(tmp2, tmp1, *(double*)List_Pointer(list, i));
-	buffer += tmp2;
-      }
+      if(k != j)
+        printDouble(std::string(&format[k], j - k),
+                    *(double*)List_Pointer(list, i), buffer);
     }
     else
       return List_Nbr(list) - i;
@@ -7639,7 +7703,7 @@ char* treat_Struct_FullName_dot_tSTRING_String
 {
   std::string string_default(val_default? val_default : std::string(""));
   const std::string * out = nullptr;
-  std::string out_tmp; // PD: we should avoid that -> StringOption() to be changed
+  std::string out_tmp; // we should avoid that -> StringOption() to be changed
   std::string struct_namespace(c1? c1 : std::string("")), struct_name(c2);
   std::string key_member(c3);
   switch (gmsh_yynamespaces.getMember

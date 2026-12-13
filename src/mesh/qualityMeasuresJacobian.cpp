@@ -888,7 +888,6 @@ namespace jacobianBasedQuality {
     return 3 * std::pow(boundFraction * boundFraction, 1. / 3);
   }
 
-  // Miscellaneous
   template <typename Comp>
   void _subdivideDomainsMinOrMax(std::vector<_coeffData *> &domains,
                                  double &minL, double &maxL, bool debug)

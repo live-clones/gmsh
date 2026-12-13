@@ -87,15 +87,6 @@ namespace {
     dNCJ[8] = dot(dvndz2, normal); // dNCJ/dz2
   }
 
-  //// Revert vector and gradients
-  // inline void revertVG(const fullMatrix<double> &vg, fullMatrix<double> &res)
-  //{
-  //  res(0, 0) = -vg(0, 3); res(0, 1) = -vg(0, 4); res(0, 2) = -vg(0, 5);
-  //  res(0, 6) = -vg(0, 6); res(1, 0) = -vg(1, 3); res(1, 1) = -vg(1, 4);
-  //  res(1, 2) = -vg(1, 5); res(1, 6) = -vg(1, 6); res(2, 0) = -vg(2, 3);
-  //  res(2, 1) = -vg(2, 4); res(2, 2) = -vg(2, 5); res(2, 6) = -vg(2, 6);
-  //}
-
   // Scatter the NCJ gradients at vertex iV w.r.t vertices i0, i1 and i2
   // in the vector of gradients for 2D element of nV vertices
   template <int iV, int nV, int i0, int i1, int i2>
@@ -224,7 +215,6 @@ double qmTriangle::angles(MTriangle *e)
   rot[2][2] = 1;
   double tmp[3][3];
 
-  // double minAngle = 120.0;
   for(std::size_t i = 0; i < e->getNumPrimaryVertices(); i++) {
     const double u = i == 1 ? 1 : 0;
     const double v = i == 2 ? 1 : 0;
@@ -256,17 +246,10 @@ double qmTriangle::angles(MTriangle *e)
 
     double const c = prosca(v1, v2);
     double x = std::acos(c) - M_PI / 3;
-    // double angle = (x+M_PI/3)/M_PI*180;
     double quality =
       (std::atan(a * (x + M_PI / 9)) + std::atan(a * (M_PI / 9 - x))) / den;
     worst_quality = std::min(worst_quality, quality);
-
-    // minAngle = std::min(angle, minAngle);
-    // printf("Angle %g ", angle);
-    // printf("Quality %g\n",quality);
   }
-  // printf("MinAngle %g \n", minAngle);
-  // return minAngle;
 
   return worst_quality;
 }
@@ -349,9 +332,6 @@ void qmTriangle::NCJAndGradients(const SPoint3 &p0, const SPoint3 &p1,
   std::vector<double> dNCJ0(9);
   NCJAndGrad2D(v01n, dv01ndp0, dv01ndp1, v02n, dv02ndp0, dv02ndp2, normal,
                NCJ[0], dNCJ0);
-  //  dNCJ[0] = dNCJ0[0]; dNCJ[1] = dNCJ0[1]; dNCJ[2] = dNCJ0[2];
-  //  dNCJ[3] = dNCJ0[3]; dNCJ[4] = dNCJ0[4]; dNCJ[5] = dNCJ0[5];
-  //  dNCJ[6] = dNCJ0[6]; dNCJ[7] = dNCJ0[7]; dNCJ[8] = dNCJ0[8];
   scatterNCJGrad<0, 3, 0, 1, 2>(dNCJ0, dNCJ);
 
   // Compute NCJ at vertex 1 as 0.5*||u12^u10||/A_triEqui
@@ -359,20 +339,13 @@ void qmTriangle::NCJAndGradients(const SPoint3 &p0, const SPoint3 &p1,
   std::vector<double> dNCJ1(9);
   NCJAndGrad2D(v12n, dv12ndp1, dv12ndp2, v10n, dv10ndp1, dv10ndp0, normal,
                NCJ[1], dNCJ1);
-  //  dNCJ[9] = dNCJ1[6]; dNCJ[10] = dNCJ1[7]; dNCJ[11] = dNCJ1[8];
-  //  dNCJ[10] = dNCJ1[0]; dNCJ[11] = dNCJ1[1]; dNCJ[12] = dNCJ1[2];
-  //  dNCJ[13] = dNCJ1[3]; dNCJ[14] = dNCJ1[4]; dNCJ[15] = dNCJ1[5];
   scatterNCJGrad<1, 3, 1, 2, 0>(dNCJ1, dNCJ);
 
   // Compute NCJ at vertex 2 as 0.5*||u20^u21||/A_triEqui
-  // Compute NCJ at vertex 2 and gradients w.r.t. x2, y2, z2, x0, y0, z0, x1,
-  // y1, z1
+  // and gradients w.r.t. x2, y2, z2, x0, y0, z0, x1, y1, z1
   std::vector<double> dNCJ2(9);
   NCJAndGrad2D(v20n, dv20ndp2, dv20ndp0, v21n, dv21ndp2, dv21ndp1, normal,
                NCJ[2], dNCJ2);
-  //  dNCJ[16] = dNCJ2[3]; dNCJ[17] = dNCJ2[4]; dNCJ[18] = dNCJ2[5];
-  //  dNCJ[19] = dNCJ2[6]; dNCJ[20] = dNCJ2[7]; dNCJ[21] = dNCJ2[8];
-  //  dNCJ[22] = dNCJ2[0]; dNCJ[23] = dNCJ2[1]; dNCJ[24] = dNCJ2[2];
   scatterNCJGrad<2, 3, 2, 0, 1>(dNCJ2, dNCJ);
 
   for(int i = 0; i < 3; i++) NCJ[i] *= fact;
@@ -396,7 +369,7 @@ void qmTriangle::NCJAndGradients(const SPoint3 &p0, const SPoint3 &p1,
 
 double qmQuadrangle::eta(MQuadrangle *el)
 {
-  double AR = 1; // pow(el->minEdge()/el->maxEdge(),.25);
+  double AR = 1;
 
   MVertex *_v[4] = {el->getVertex(0), el->getVertex(1), el->getVertex(2),
                     el->getVertex(3)};
@@ -417,8 +390,6 @@ double qmQuadrangle::eta(MQuadrangle *el)
 
   double sign = 1.0;
   if(dot(a, b) < 0 || dot(a, c) < 0 || dot(a, d) < 0) sign = -1;
-  // FIXME ...
-  //  if (a.z() > 0 || b.z() > 0 || c.z() > 0 || d.z() > 0) sign = -1;
 
   double a1 = 180 * angle3Vertices(_v[0], _v[1], _v[2]) / M_PI;
   double a2 = 180 * angle3Vertices(_v[1], _v[2], _v[3]) / M_PI;
@@ -445,24 +416,12 @@ double qmQuadrangle::angles(MQuadrangle *e)
   double mat2[3][3];
   double den = atan(a * (M_PI / 4)) + atan(a * (2 * M_PI / 4 - (M_PI / 4)));
 
-  // This matrix is used to "rotate" the triangle to get each vertex
-  // as the "origin" of the mapping in turn
-  // double rot[3][3];
-  // rot[0][0]=-1; rot[0][1]=1; rot[0][2]=0;
-  // rot[1][0]=-1; rot[1][1]=0; rot[1][2]=0;
-  // rot[2][0]= 0; rot[2][1]=0; rot[2][2]=1;
-  // double tmp[3][3];
-
   const double u[9] = {-1, -1, 1, 1, 0, 0, 1, -1, 0};
   const double v[9] = {-1, 1, 1, -1, -1, 1, 0, 0, 0};
 
   for(int i = 0; i < 9; i++) {
     e->getJacobian(u[i], v[i], 0, mat);
     e->getPrimaryJacobian(u[i], v[i], 0, mat2);
-    // for (int j = 0; j < i; j++) {
-    //  matmat(rot,mat,tmp);
-    //  memcpy(mat, tmp, sizeof(mat));
-    //}
 
     // get angle
     double v1[3] = {mat[0][0], mat[0][1], mat[0][2]};
@@ -479,14 +438,8 @@ double qmQuadrangle::angles(MQuadrangle *e)
     norme(v12);
     norme(v34);
 
-    // If the if the triangle is "flipped" it's no good
-    // double const orientation = prosca(v12, v34);
-    //    if (orientation < 0)
-    //      return -std::numeric_limits<double>::max();
-
     double const c = prosca(v1, v2);
     double const x = std::abs(std::acos(c)) - M_PI / 2;
-    // double angle = std::fabs(std::acos(c))*180/M_PI;
     double const quality = (std::atan(a * (x + M_PI / 4)) +
                             std::atan(a * (2 * M_PI / 4 - (x + M_PI / 4)))) /
                            den;
@@ -752,7 +705,6 @@ double qmTetrahedron::cond(const double &x1, const double &y1, const double &z1,
   return normS * normINVS;
 }
 
-// TODO: Replace this
 static double prismNCJ(const MVertex *a, const MVertex *b, const MVertex *c,
                        const MVertex *d)
 {
@@ -786,28 +738,6 @@ double qmPrism::minNCJ(const MPrism *el)
   return result;
 }
 
-// void qmPrism::NCJ(const double &x0, const double &y0, const double &z0,
-//                  const double &x1, const double &y1, const double &z1,
-//                  const double &x2, const double &y2, const double &z2,
-//                  const double &x3, const double &y3, const double &z3,
-//                  const double &x4, const double &y4, const double &z4,
-//                  fullVector<double> &ncj)
-//{
-//  // Compute unit vectors for each edge
-//  double x01n, y01n, z01n, x12n, y12n, z12n, x23n, y23n, z23n, x30n, y30n,
-//  z30n; unitVec(x0, y0, z0, x1, y1, z1, x01n, y01n, z01n); unitVec(x1, y1, z1,
-//  x2, y2, z2, x12n, y12n, z12n); unitVec(x2, y2, z2, x3, y3, z3, x23n, y23n,
-//  z23n); unitVec(x3, y3, z3, x0, y0, z0, x30n, y30n, z30n);
-//
-//  // Compute NCJ at vertex from unit vectors a and b as
-//  0.5*||a^b||/A_equilateral
-//  // Factor = 2./sqrt(3.) = 0.5/A_equilateral
-//  static const double fact = 1.1547005383792517;
-//  ncj(0) = triArea(fact, x01n, y01n, z01n, -x20n, -y20n, -z20n);
-//  ncj(1) = triArea(fact, x12n, y12n, z12n, -x01n, -y01n, -z01n);
-//  ncj(2) = triArea(fact, x20n, y20n, z20n, -x12n, -y12n, -z12n);
-//}
-
 // TODO: Remove this (useless as quality measure)
 double qmHexahedron::angles(MHexahedron *el)
 {
@@ -820,10 +750,6 @@ double qmHexahedron::angles(MHexahedron *el)
     vv.push_back(el->getFace(i).getVertex(1));
     vv.push_back(el->getFace(i).getVertex(2));
     vv.push_back(el->getFace(i).getVertex(3));
-    // MVertex *v0 = new MVertex(0, 0, 0); vv.push_back(v0);
-    // MVertex *v1 = new MVertex(1., 0, 0);vv.push_back(v1);
-    // MVertex *v2 = new MVertex(2., 1., 0);vv.push_back(v2);
-    // MVertex *v3 = new MVertex(1, 1., 0);vv.push_back(v3);
     for(int j = 0; j < 4; j++) {
       SVector3 a(vv[(j + 2) % 4]->x() - vv[(j + 1) % 4]->x(),
                  vv[(j + 2) % 4]->y() - vv[(j + 1) % 4]->y(),
@@ -831,7 +757,7 @@ double qmHexahedron::angles(MHexahedron *el)
       SVector3 b(vv[(j + 1) % 4]->x() - vv[(j) % 4]->x(),
                  vv[(j + 1) % 4]->y() - vv[(j) % 4]->y(),
                  vv[(j + 1) % 4]->z() - vv[(j) % 4]->z());
-      double angle = acos(dot(a, b) / (norm(a) * norm(b))); //*180/M_PI;
+      double angle = acos(dot(a, b) / (norm(a) * norm(b)));
       angleMax = std::max(angleMax, angle);
       angleMin = std::min(angleMin, angle);
     }

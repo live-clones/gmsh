@@ -271,6 +271,26 @@ double PViewDataGModel::getTime(int step)
   return _steps[step]->getTime();
 }
 
+// A step of an MSH file with a second real tag holds an eigenvector: its time
+// value and its second real tag are the real and imaginary parts of its
+// eigenvalue, and a third real tag, for a complex eigenvector, says which part
+// of it the step holds (0 for the real part, 1 for the imaginary part)
+bool PViewDataGModel::getEigenvalue(int step, double &re, double &im, int &part)
+{
+  if(step < 0 || step >= (int)_steps.size()) return false;
+  const std::vector<double> &tags = _steps[step]->getRealTags();
+  if(tags.empty()) return false;
+  re = _steps[step]->getTime();
+  im = tags[0];
+  part = (tags.size() > 1) ? (int)tags[1] : -1;
+  return true;
+}
+
+void PViewDataGModel::setRealTags(int step, const std::vector<double> &tags)
+{
+  if(step >= 0 && step < (int)_steps.size()) _steps[step]->setRealTags(tags);
+}
+
 double PViewDataGModel::getMin(int step, bool onlyVisible, int tensorRep,
                                int forceNumComponents, int componentMap[9])
 {
@@ -751,6 +771,7 @@ void PViewDataGModel::smooth()
     int numComp = _steps[step]->getNumComponents();
     _steps2.push_back(new stepData<double>(
       m, numComp, _steps[step]->getFileName(), _steps[step]->getTime()));
+    _steps2.back()->setRealTags(_steps[step]->getRealTags());
     _steps2.back()->fillEntities();
     _steps2.back()->computeBoundingBox();
 

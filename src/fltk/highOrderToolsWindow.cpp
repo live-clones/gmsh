@@ -281,9 +281,6 @@ highOrderToolsWindow::highOrderToolsWindow(int deltaFontSize)
   butt[0] = new Fl_Check_Button(x, y, width - 4 * WB, BH,
                                 "Generate incomplete elements");
   butt[0]->value(!complete);
-  // AJ: This is bad a design. Add a proper Fl_Button to toggle between
-  // completeness if needed. Plus: only 2d version implemented for now
-  //  butt[0]->callback(change_completeness_cb);
 
   y += BH;
 

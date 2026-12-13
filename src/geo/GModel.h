@@ -217,6 +217,11 @@ protected:
   void _storeVerticesInEntities(TagMap<MVertex *> &vertices);
   void _storeVerticesInEntities(std::vector<MVertex *> &vertices);
 
+  // delete nodes that no element uses and no entity stores any more, and
+  // forget them in the periodic node maps, the node arrays of the transfinite
+  // meshes, the boundary layer columns and the mesh caches
+  void _deleteMeshVertices(std::vector<MVertex *> &nodes);
+
   // store the physical tags in the geometrical entities
   void
   _storePhysicalTagsInEntities(int dim,
@@ -357,6 +362,11 @@ public:
   void createMFaces(const std::vector<std::pair<int, int>> &dimTags =
                     std::vector<std::pair<int, int>>());
 
+  // remove all the mesh edges or faces (their numbering restarts at 1); they
+  // refer to mesh nodes, so they must be cleared before the nodes are deleted
+  void clearMEdges() { _meshEdges.clear(); }
+  void clearMFaces() { _meshFaces.clear(); }
+
   // add a mesh edge or face with the global number "num", or the next number
   // if num == 0; return its number (the one it already has if it is there)
   std::size_t addMEdge(MEdge &&edge, std::size_t num = 0)
@@ -385,14 +395,6 @@ public:
   const MEdgeSet &getMEdges() const { return _meshEdges; }
   const MFaceSet &getMFaces() const { return _meshFaces; }
 
-  // Invalidate explicitly numbered mesh edges/faces after a topology change.
-  // These maps contain vertex pointers and must be cleared before deletion.
-  void clearMeshEdgeAndFaceMaps()
-  {
-    _meshEdges.clear();
-    _meshFaces.clear();
-  }
-
   // renumber mesh vertices and elements in a continuous sequence (this
   // invalidates the mesh caches)
   void renumberMeshVertices(const std::map<std::size_t, std::size_t> &mapping =
@@ -413,7 +415,9 @@ public:
 
   // remove all mesh vertex associations to geometrical entities and remove
   // vertices from geometrical entities, then _associateEntityWithMeshVertices
-  // and _storeVerticesInEntities are called to rebuild the associations
+  // and _storeVerticesInEntities are called to rebuild the associations; the
+  // nodes that no element uses any more (other than those of the model
+  // points) are deleted
   void pruneMeshVertexAssociations();
 
   // access internal CAD representations
@@ -758,6 +762,10 @@ public:
   // elements
   std::size_t removeElements(const std::set<GEntity *> &entities,
                              const std::set<MElement *> &elements);
+  // delete the mesh elements of an entity for which pick() is true, in one
+  // pass over its elements
+  std::size_t removeElements(GEntity *ge,
+                             const std::function<bool(MElement *)> &pick);
   std::size_t reverseElements(const std::set<GEntity *> &entities,
                               const std::set<MElement *> &elements);
 
@@ -900,11 +908,14 @@ public:
     return _curvatures;
   }
 
-  // reverse engineering of extruded shapes
-  bool addAutomaticExtrusionConstraints(const std::vector<int> &numElements,
-                                        const std::vector<double> &heights,
-                                        const bool recombine,
-                                        const std::vector<int> &regionTag);
+  // mesh by extrusion the volumes (all if regionTags is empty) that are sweeps
+  // of one of their faces, preferably one of sourceTags, with numElements
+  // layers (if empty, from the element size along the sweeps if size > 0,
+  // otherwise from the mesh sizes); return the tags of these volumes
+  std::vector<int> addAutomaticExtrusionConstraints(
+    const std::vector<int> &regionTags, const std::vector<int> &sourceTags,
+    const std::vector<int> &numElements, const std::vector<double> &heights,
+    bool recombine, double size = 0.);
 
   // get additional attributes
   std::map<std::string, std::vector<std::string>> &getAttributes()
@@ -1005,6 +1016,8 @@ public:
   int readPLY(const std::string &name);
   int readPLY2(const std::string &name);
   int writePLY2(const std::string &name);
+  int writePLY(const std::string &name, bool binary = false,
+               bool saveAll = false, double scalingFactor = 1.0);
 
   // Inventor/VRML format
   int readVRML(const std::string &name);

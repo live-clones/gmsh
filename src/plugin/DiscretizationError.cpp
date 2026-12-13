@@ -9,7 +9,6 @@
 #include <GModel.h>
 #include <Context.h>
 
-// only temp for syntax higlighting
 #include <MQuadrangle.h>
 #include <MTriangle.h>
 
@@ -139,8 +138,6 @@ PView *GMSH_DiscretizationErrorPlugin::execute(PView *v)
         }
       }
     }
-
-    // viusalize stuff
   }
 
   data2->setName("Discretization Error");

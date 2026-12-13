@@ -67,14 +67,6 @@ template <class T> struct dofTraits<fullMatrix<T> > {
   }
 };
 
-/*
-template<> struct dofTraits<fullVector<std::complex<double> > >
-{
-  typedef fullVector<std::complex<double> > VecType;
-  typedef fullMatrix<std::complex<double> > MatType;
-};
-*/
-
 template <class T> class DofAffineConstraint {
 public:
   std::vector<std::pair<Dof, typename dofTraits<T>::MatType> > linear;
@@ -274,14 +266,13 @@ public:
   {
     {      
       auto it = associatedWith.find(key);
-      if (it != associatedWith.end()){
-	//	  printf("ass to %d\n",it->second.getEntity());
-	auto itx = unknown.find(it->second);
-	if(itx != unknown.end()) {
-	  _current->getFromSolution(itx->second, val);
-	  return;
-	}
-	key = it->second;
+      if(it != associatedWith.end()) {
+        auto itx = unknown.find(it->second);
+        if(itx != unknown.end()) {
+          _current->getFromSolution(itx->second, val);
+          return;
+        }
+        key = it->second;
       }
     }
     {
@@ -312,9 +303,6 @@ public:
         dataVec tmp(val);
         val = it->second.shift;
         for(unsigned i = 0; i < (it->second).linear.size(); i++) {
-          /* gcc: warning: variable ‘itu’ set but not used
-          std::map<Dof, int>::const_iterator itu = unknown.find
-            (((it->second).linear[i]).first);*/
           getDofValue(((it->second).linear[i]).first, tmp);
           dofTraits<T>::gemm(val, ((it->second).linear[i]).second, tmp, 1, 1);
         }
@@ -634,10 +622,7 @@ public:
   }
   virtual inline void
   setLinearConstraint(Dof key, DofAffineConstraint<dataVec> &affineconstraint)
-  {
-    constraints[key] = affineconstraint;
-    // constraints.insert(std::make_pair(key, affineconstraint));
-  }
+  { constraints[key] = affineconstraint; }
 
   virtual inline bool
   getLinearConstraint(Dof key, DofAffineConstraint<dataVec> &affineconstraint)

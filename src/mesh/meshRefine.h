@@ -8,8 +8,11 @@
 
 class GModel;
 
+// keepFreeTransfinite: do not split the transfinite curves that bound no
+// surface (the subdivision of Mesh.SubdivisionAlgorithm only needs to keep
+// the mesh conforming)
 void RefineMesh(GModel *m, bool linear, bool splitIntoQuads = false,
-                bool splitIntoHexas = false);
+                bool splitIntoHexas = false, bool keepFreeTransfinite = false);
 void BarycentricRefineMesh(GModel *m);
 
 #endif

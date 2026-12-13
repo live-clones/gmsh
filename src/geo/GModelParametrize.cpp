@@ -108,8 +108,6 @@ static bool breakForLargeAngle(MVertex *vprev, MVertex *vmid, MVertex *vpos,
 
 #endif
 
-// extern void discoverQuadrics(GModel *gm);
-
 void classifyFaces(GModel *gm, double curveAngleThreshold)
 {
   auto splitMap = std::map<int, std::vector<int>>();
@@ -140,9 +138,6 @@ void classifyFaces(GModel *gm, double curveAngleThreshold,
     Msg::Warning("Reverting to first order mesh for classification");
     gm->setOrderN(1, 0, 0, 0);
   }
-
-  // First Detect quadrics and subdivide the faces
-  //  discoverQuadrics(gm);
 
   // create a structure from mesh edges to geometrical curves, and remove curves
   // from the model
@@ -325,10 +320,12 @@ void classifyFaces(GModel *gm, double curveAngleThreshold,
           MVertex *v2 = vs_[i][j + 1];
           if(forceSplit.find(v1) != forceSplit.end() ||
              breakForLargeAngle(v0, v1, v2, curveAngleThreshold)) {
+            // start the closed chain at the corner: rotate the N - 1 distinct
+            // vertices (the last one repeats the first), then close it again
+            const size_t n = vs_[i].size() - 1;
             std::vector<MVertex *> temp;
-            for(size_t k = j; k < vs_[i].size() + j; k++) {
-              temp.push_back(vs_[i][k % vs_[i].size()]);
-            }
+            for(size_t k = j; k < n + j; k++) temp.push_back(vs_[i][k % n]);
+            temp.push_back(temp[0]);
             vs_[i] = temp;
             break;
           }
@@ -347,16 +344,13 @@ void classifyFaces(GModel *gm, double curveAngleThreshold,
       }
       cuts_.push_back(vs_[i].size() - 1);
 
-      MVertex *first = vs_[i][cuts_[0]];
+      // (a closed chain already ends with its first vertex)
       for(size_t k = 1; k < cuts_.size(); k++) {
         std::vector<MVertex *> vv_;
         for(size_t j = cuts_[k - 1]; j <= cuts_[k]; j++) {
           if(j == cuts_[k - 1] || vs_[i][j] != vs_[i][j - 1]) {
             vv_.push_back(vs_[i][j]);
           }
-        }
-        if(periodic && k == cuts_.size() - 1 && cuts_.size() > 2) {
-          vv_.push_back(first);
         }
         vs.push_back(vv_);
       }
@@ -468,8 +462,6 @@ void classifyFaces(GModel *gm, double angleThreshold, bool includeBoundary,
                    bool forParametrization, double curveAngleThreshold,
                   std::map<int, std::vector<int>> &splitMap)
 {
-  //  bool _detectQuadrics = true;
-
 #if defined(HAVE_MESH)
   size_t MAX1 = gm->getMaxElementaryNumber(1);
 
@@ -503,9 +495,6 @@ void classifyFaces(GModel *gm, double angleThreshold, bool includeBoundary,
       edge->lines.push_back(new MLine(ea.v1, ea.v2));
     }
   }
-
-  //  std::vector<std::array<int,2> > q_detected;
-  //  if (_detectQuadrics)detectQuadrics (adj,q_detected);
 
   computeDiscreteCurvatures(gm);
   if(forParametrization)
@@ -656,7 +645,7 @@ bool computeParametrization(const std::vector<MTriangle *> &triangles,
     }
     if(!reverse) break;
   }
-  if(reverse) { std::reverse(vs[0].begin(), vs[0].end()); }
+  if(reverse) { std::reverse(vs[loop].begin(), vs[loop].end()); }
 
   std::vector<double> u(nodes.size(), 0.), v(nodes.size(), 0.);
 
@@ -911,8 +900,11 @@ public:
   }
 };
 
-bool makePartitionSimplyConnected(std::vector<MTriangle *> &t,
-                                  std::vector<std::vector<MTriangle *>> &ts)
+// split t into its connected components, not connected through the edges in
+// cut
+static void connectedComponents(const std::vector<MTriangle *> &t,
+                                std::vector<std::vector<MTriangle *>> &ts,
+                                const std::set<MEdge, MEdgeLessThan> &cut)
 {
   std::map<MEdge, twoT, MEdgeLessThan> conn;
   for(std::size_t i = 0; i < t.size(); i++) {
@@ -922,43 +914,42 @@ bool makePartitionSimplyConnected(std::vector<MTriangle *> &t,
       twoT twt(t[i]);
       if(it == conn.end())
         conn.insert(std::make_pair(e, twt));
-      else
+      else if(cut.find(e) == cut.end())
         it->second.t2 = t[i];
     }
   }
 
-  while(!t.empty()) {
+  std::set<MTriangle *, MElementPtrLessThan> touch;
+  for(auto t0 : t) {
+    if(!touch.insert(t0).second) continue;
+    std::vector<MTriangle *> part(1, t0);
     std::stack<MTriangle *> _s;
-    _s.push(t[0]);
-    std::set<MTriangle *, MElementPtrLessThan> touch;
+    _s.push(t0);
     while(!_s.empty()) {
       MTriangle *x = _s.top();
-      touch.insert(x);
       _s.pop();
       for(int j = 0; j < 3; j++) {
-        MEdge e = x->getEdge(j);
-        auto it = conn.find(e);
-        if(it->second.t2) {
-          MTriangle *tt = it->second.other(x);
-          if(tt && touch.find(tt) == touch.end()) _s.push(tt);
+        MTriangle *tt = conn.find(x->getEdge(j))->second.other(x);
+        if(tt && touch.insert(tt).second) {
+          part.push_back(tt);
+          _s.push(tt);
         }
       }
     }
-    std::vector<MTriangle *> _part;
-    _part.insert(_part.begin(), touch.begin(), touch.end());
-    ts.push_back(_part);
-    std::vector<MTriangle *> update;
-    for(std::size_t i = 0; i < t.size(); i++)
-      if(touch.find(t[i]) == touch.end()) update.push_back(t[i]);
-    t = update;
+    std::sort(part.begin(), part.end(), MElementPtrLessThan());
+    ts.push_back(part);
   }
-  return true;
 }
 
 void computeEdgeCut(GModel *gm, std::vector<MLine *> &cut,
                     int max_elems_per_cut)
 {
   Msg::Info("Splitting triangulations to make them parametrizable (max %d):",max_elems_per_cut);
+
+  // the curves already in cut (sharp edges, boundaries) also bound the
+  // surfaces: each triangulation they enclose must be parametrizable
+  std::set<MEdge, MEdgeLessThan> given;
+  for(auto l : cut) given.insert(l->getEdge(0));
 
   for(auto it = gm->firstFace(); it != gm->lastFace(); ++it) {
     int part = 0;
@@ -968,8 +959,14 @@ void computeEdgeCut(GModel *gm, std::vector<MLine *> &cut,
     std::map<MEdge, int, MEdgeLessThan> cuts;
     std::stack<std::vector<MTriangle *>> partitions;
     std::stack<int> _levels;
-    partitions.push((*it)->triangles);
-    _levels.push(0);
+    {
+      std::vector<std::vector<MTriangle *>> ts;
+      connectedComponents((*it)->triangles, ts, given);
+      for(auto &p : ts) {
+        partitions.push(p);
+        _levels.push(0);
+      }
+    }
     (*it)->triangles.clear();
 
     while(!partitions.empty()) {
@@ -1005,25 +1002,35 @@ void computeEdgeCut(GModel *gm, std::vector<MLine *> &cut,
       }
       else {
 #if defined(HAVE_MESH)
-        if(!PartitionFaceMinEdgeLength(*it, np)) {
-          std::vector<std::vector<MTriangle *>> t(np);
-          for(std::size_t i = 0; i < (*it)->triangles.size(); i++) {
-            int p = (*it)->triangles[i]->getPartition();
-            if(p >= 0 && p < np)
-              t[p].push_back((*it)->triangles[i]);
-            else
-              Msg::Error("Invalid partition index");
-          }
-          for(std::size_t i = 0; i < t.size(); i++) {
-            std::vector<std::vector<MTriangle *>> ts;
-            if(!makePartitionSimplyConnected(t[i], ts)) {
-              Msg::Warning("Could not make partition simply connected");
-              break;
-            }
-            for(std::size_t j = 0; j < ts.size(); j++) {
-              _levels.push(level + 1);
-              partitions.push(ts[j]);
-            }
+        if(PartitionFaceMinEdgeLength(*it, np)) {
+          Msg::Error("Could not split surface %d to parametrize it",
+                     (*it)->tag());
+          break;
+        }
+        std::vector<std::vector<MTriangle *>> t(np);
+        for(std::size_t i = 0; i < (*it)->triangles.size(); i++) {
+          int p = (*it)->triangles[i]->getPartition();
+          if(p >= 0 && p < np)
+            t[p].push_back((*it)->triangles[i]);
+          else
+            Msg::Error("Invalid partition index");
+        }
+        // each part must be smaller than the triangulation it comes from, or
+        // the splitting would never end
+        bool smaller = true;
+        for(std::size_t i = 0; i < t.size(); i++)
+          if(t[i].size() >= (*it)->triangles.size()) smaller = false;
+        if(!smaller) {
+          Msg::Error("Could not split surface %d to parametrize it",
+                     (*it)->tag());
+          break;
+        }
+        for(std::size_t i = 0; i < t.size(); i++) {
+          std::vector<std::vector<MTriangle *>> ts;
+          connectedComponents(t[i], ts, given);
+          for(std::size_t j = 0; j < ts.size(); j++) {
+            _levels.push(level + 1);
+            partitions.push(ts[j]);
           }
         }
 #else

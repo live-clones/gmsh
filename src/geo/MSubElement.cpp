@@ -10,8 +10,6 @@
 #include "Numeric.h"
 #include "GModel.h"
 
-// MSubTetrahedron
-
 MSubTetrahedron::~MSubTetrahedron()
 {
   if(_pts) delete[] _pts;
@@ -111,9 +109,9 @@ MVertex *MSubTetrahedron::getShapeFunctionNode(int i)
   return nullptr;
 }
 
-void MSubTetrahedron::xyz2uvw(double xyz[3], double uvw[3]) const
+bool MSubTetrahedron::xyz2uvw(double xyz[3], double uvw[3]) const
 {
-  if(_orig) _orig->xyz2uvw(xyz, uvw);
+  return _orig && _orig->xyz2uvw(xyz, uvw);
 }
 
 void MSubTetrahedron::movePointFromParentSpaceToElementSpace(double &u,
@@ -218,8 +216,6 @@ void MSubTetrahedron::getIntegrationPoints(int pOrder, int *npts, IntPt **pts)
   *npts = _npts;
   *pts = _pts;
 }
-
-// MSubTriangle
 
 MSubTriangle::~MSubTriangle()
 {
@@ -371,9 +367,9 @@ MVertex *MSubTriangle::getShapeFunctionNode(int i)
   return nullptr;
 }
 
-void MSubTriangle::xyz2uvw(double xyz[3], double uvw[3]) const
+bool MSubTriangle::xyz2uvw(double xyz[3], double uvw[3]) const
 {
-  if(_orig) _orig->xyz2uvw(xyz, uvw);
+  return _orig && _orig->xyz2uvw(xyz, uvw);
 }
 
 void MSubTriangle::movePointFromParentSpaceToElementSpace(double &u, double &v,
@@ -475,8 +471,6 @@ void MSubTriangle::getIntegrationPoints(int pOrder, int *npts, IntPt **pts)
   *npts = _npts;
   *pts = _pts;
 }
-
-// MSubLine
 
 MSubLine::~MSubLine()
 {
@@ -617,9 +611,9 @@ MVertex *MSubLine::getShapeFunctionNode(int i)
   return nullptr;
 }
 
-void MSubLine::xyz2uvw(double xyz[3], double uvw[3]) const
+bool MSubLine::xyz2uvw(double xyz[3], double uvw[3]) const
 {
-  if(_orig) _orig->xyz2uvw(xyz, uvw);
+  return _orig && _orig->xyz2uvw(xyz, uvw);
 }
 
 void MSubLine::movePointFromParentSpaceToElementSpace(double &u, double &v,
@@ -723,8 +717,6 @@ void MSubLine::getIntegrationPoints(int pOrder, int *npts, IntPt **pts)
   *pts = _pts;
 }
 
-// MSubPoint
-
 MSubPoint::~MSubPoint()
 {
   if(_pts) delete[] _pts;
@@ -822,9 +814,9 @@ MVertex *MSubPoint::getShapeFunctionNode(int i)
   return nullptr;
 }
 
-void MSubPoint::xyz2uvw(double xyz[3], double uvw[3]) const
+bool MSubPoint::xyz2uvw(double xyz[3], double uvw[3]) const
 {
-  if(_orig) _orig->xyz2uvw(xyz, uvw);
+  return _orig && _orig->xyz2uvw(xyz, uvw);
 }
 
 void MSubPoint::movePointFromParentSpaceToElementSpace(double &u, double &v,

@@ -151,7 +151,6 @@ public:
   bool setTransfiniteSurface(int tag, int arrangement,
                              const std::vector<int> &cornerTags);
   bool setTransfiniteVolume(int tag, const std::vector<int> &cornerTags);
-  void setTransfiniteVolumeQuadTri(int tag);
   void setRecombine(int dim, int tag, double angle);
   void setSmoothing(int tag, int val);
   void setReverseMesh(int dim, int tag, bool val = 1);

@@ -23,11 +23,13 @@ int GModel::readOFF(const std::string &name)
   int numVertices, numFaces, numEdges;
   if(fscanf(fp, "OFF %d %d %d", &numVertices, &numFaces, &numEdges) != 3) {
     Msg::Error("Invalid OFF header");
+    fclose(fp);
     return 0;
   }
 
-  if(!numVertices || !numFaces) {
+  if(numVertices <= 0 || numFaces <= 0) {
     Msg::Info("Empty OFF mesh");
+    fclose(fp);
     return 1;
   }
 
@@ -39,6 +41,7 @@ int GModel::readOFF(const std::string &name)
     double x, y, z;
     if(fscanf(fp, "%lf %lf %lf", &x, &y, &z) != 3) {
       Msg::Error("Could not read vertex");
+      fclose(fp);
       return 0;
     }
     vertices[i] = new MVertex(x, y, z, gf);
@@ -48,43 +51,33 @@ int GModel::readOFF(const std::string &name)
     int n;
     if(fscanf(fp, "%d", &n) != 1) {
       Msg::Error("Could not read face");
+      fclose(fp);
+      return 0;
     }
-    int v[4] = {-1, -1, -1, -1};
-    if(n == 3) {
-      if(fscanf(fp, "%d %d %d", &v[0], &v[1], &v[2]) != 3) {
-        Msg::Error("Could not read face");
-        return 0;
-      }
-      gf->triangles.push_back(new MTriangle(vertices[v[0]], vertices[v[1]],
-                                            vertices[v[2]]));
-    }
-    else if(n == 4) {
-      if(fscanf(fp, "%d %d %d %d", &v[0], &v[1], &v[2], &v[3]) != 4) {
-        Msg::Error("Could not read face");
-        return 0;
-      }
-      gf->quadrangles.push_back(new MQuadrangle(vertices[v[0]], vertices[v[1]],
-                                                vertices[v[2]], vertices[v[3]]));
-    }
-    else if(n > 4) {
-      std::vector<MVertex *> nodes(n);
-      for(int j = 0; j < n; j++) {
-        int k;
-        if(fscanf(fp, "%d", &k) != 1 || k < 0 || k >= numVertices) {
-          Msg::Error("Could not read face");
-          return 0;
-        }
-        nodes[j] = vertices[k];
-      }
-      gf->polygons.push_back(new MPolygon(nodes));
-    }
-    else{
+    if(n < 3) {
       char buffer[4096];
       if(!fgets(buffer, sizeof(buffer), fp))
         Msg::Error("Could not read line");
       Msg::Warning("Ignoring %d-node face", n);
       continue;
     }
+    std::vector<MVertex *> nodes(n);
+    for(int j = 0; j < n; j++) {
+      int k;
+      if(fscanf(fp, "%d", &k) != 1 || k < 0 || k >= numVertices) {
+        Msg::Error("Could not read face");
+        fclose(fp);
+        return 0;
+      }
+      nodes[j] = vertices[k];
+    }
+    if(n == 3)
+      gf->triangles.push_back(new MTriangle(nodes[0], nodes[1], nodes[2]));
+    else if(n == 4)
+      gf->quadrangles.push_back(
+        new MQuadrangle(nodes[0], nodes[1], nodes[2], nodes[3]));
+    else
+      gf->polygons.push_back(new MPolygon(nodes));
   }
 
   _associateEntityWithMeshVertices();

@@ -61,6 +61,7 @@
 #if defined(HAVE_MESH)
 #include "Field.h"
 #include "meshGFace.h"
+#include "meshGRegion.h"
 #include "meshGFaceDelaunay.h"
 #include "robustPredicates.h"
 #include "meshGFaceOptimize.h"
@@ -87,6 +88,7 @@
 
 #if defined(HAVE_OPENGL)
 #include "drawContext.h"
+#include "drawContextOffscreen.h"
 #endif
 
 #if defined(HAVE_FLTK)
@@ -1997,19 +1999,25 @@ gmsh::model::mesh::removeElements(const int dim, const int tag,
     Msg::Error("%s does not exist", _getEntityName(dim, tag).c_str());
     return;
   }
-  if(elementTags.empty()) { ge->removeElements(true); }
-  else {
-    for(auto t : elementTags) {
-      MElement *e = GModel::current()->getMeshElementByTag(t);
-      if(!e) { Msg::Error("Unknown element %zu", t); }
-      else {
-        ge->removeElement(e, true);
-      }
-    }
-  }
-  ge->deleteVertexArrays();
-  GModel::current()->destroyMeshCaches();
+  // one pass over the elements of the entity, which takes the tags that are
+  // found out of the set
+  std::unordered_set<std::size_t> tags(elementTags.begin(), elementTags.end());
+  const bool all = tags.empty();
+  GModel::current()->removeElements(
+    ge, [&](MElement *e) { return all || tags.erase(e->getNum()) > 0; });
   // we leave the user to call reclassifyNodes()
+
+  // the tags that are left are not in the entity: an error if no element has
+  // this tag, or if its element is of a type that the entity cannot hold
+  if(tags.empty()) return;
+  for(auto t : elementTags) {
+    if(!tags.erase(t)) continue;
+    MElement *e = GModel::current()->getMeshElementByTag(t);
+    if(!e)
+      Msg::Error("Unknown element %zu", t);
+    else if(e->getDim() != dim)
+      ge->removeElement(e); // (removes nothing: reports the unsupported type)
+  }
 }
 
 GMSH_API void gmsh::model::mesh::reverse(const vectorpair &dimTags)
@@ -4207,7 +4215,7 @@ GMSH_API void gmsh::model::mesh::getFaces(
   }
   if(!numFaces) return;
   faceTags.resize(numFaces);
-  orientations.resize(numFaces, 0); // TODO
+  orientations.resize(numFaces, 0);
   GModel *m = GModel::current();
   std::vector<MVertex *> v;
   std::size_t idx = 0;
@@ -4237,6 +4245,18 @@ GMSH_API void gmsh::model::mesh::createFaces(const vectorpair &dimTags)
 {
   if(!_checkInit()) return;
   GModel::current()->createMFaces(dimTags);
+}
+
+GMSH_API void gmsh::model::mesh::clearEdges()
+{
+  if(!_checkInit()) return;
+  GModel::current()->clearMEdges();
+}
+
+GMSH_API void gmsh::model::mesh::clearFaces()
+{
+  if(!_checkInit()) return;
+  GModel::current()->clearMFaces();
 }
 
 GMSH_API void
@@ -5320,6 +5340,14 @@ gmsh::model::mesh::setTransfiniteCurve(const int tag, const int numNodes,
                                        const double coef)
 {
   if(!_checkInit()) return;
+  int type = transfiniteCurveType(meshType);
+  double c = coef;
+  if(!type) {
+    Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
+    type = 1;
+    c = 1.;
+  }
+  transfiniteCurveLaw(type, c);
   // for compatibility with geo files, try both tag and -tag
   for(int sig = -1; sig <= 1; sig += 2) {
     int t = sig * tag;
@@ -5327,17 +5355,8 @@ gmsh::model::mesh::setTransfiniteCurve(const int tag, const int numNodes,
     if(ge) {
       ge->meshAttributes.method = MESH_TRANSFINITE;
       ge->meshAttributes.nbPointsTransfinite = numNodes;
-      int type = transfiniteCurveType(meshType);
-      if(!type) {
-        Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
-        type = 1;
-      }
       ge->meshAttributes.typeTransfinite = type;
-      ge->meshAttributes.coeffTransfinite =
-        ge->meshAttributes.typeTransfinite > 4 ? coef : std::abs(coef);
-      // in .geo file we use a negative tag to do this trick; it's a bad idea
-      if(coef < 0 && ge->meshAttributes.typeTransfinite < 4)
-        ge->meshAttributes.typeTransfinite *= -1;
+      ge->meshAttributes.coeffTransfinite = c;
     }
     else {
       if(t > 0) {
@@ -5361,12 +5380,7 @@ gmsh::model::mesh::setTransfiniteSurface(const int tag,
   }
   gf->meshAttributes.method = MESH_TRANSFINITE;
   gf->meshAttributes.transfiniteArrangement =
-    (arrangement == "Right")          ? 1 :
-    (arrangement == "Left")           ? -1 :
-    (arrangement == "AlternateRight") ? 2 :
-    (arrangement == "AlternateLeft")  ? -2 :
-    (arrangement == "Alternate")      ? 2 :
-                                        -1;
+    transfiniteSurfaceArrangement(arrangement);
   gf->meshAttributes.corners.clear();
   if(cornerTags.empty() || cornerTags.size() == 3 || cornerTags.size() == 4) {
     for(std::size_t j = 0; j < cornerTags.size(); j++) {
@@ -5396,121 +5410,40 @@ gmsh::model::mesh::setTransfiniteVolume(const int tag,
   }
 }
 
-int _eulerCharacteristic(GRegion *gr)
-{
-  std::set<GVertex *> vertices;
-  std::set<GEdge *> edges;
-  for(std::size_t _i = 0; _i < gr->faces().size(); ++_i) {
-    GFace *gf = gr->faces()[_i];
-    for(std::size_t j = 0; j < gf->edges().size(); ++j) {
-      GEdge *ge = gf->edges()[j];
-      edges.insert(ge);
-      vertices.insert(ge->getBeginVertex());
-      vertices.insert(ge->getEndVertex());
-    }
-  }
-  int X = int(vertices.size()) - int(edges.size()) + int(gr->faces().size());
-  return X;
-}
-
 GMSH_API void gmsh::model::mesh::setTransfiniteAutomatic(
   const vectorpair &dimTags, const double cornerAngle, const bool recombine)
 {
 #if defined(HAVE_MESH)
   if(!_checkInit()) return;
-  Msg::Debug("setTransfiniteAutomatic() with cornerAngle=%.3f, recombine=%i",
-             cornerAngle, int(recombine));
-
-  // Collect all quad 4-sided faces (from given faces and volumes)
-  std::set<GFace *> faces;
-  if(dimTags.size() == 0) { // Empty dimTag => all faces
-    std::vector<GEntity *> entities;
-    GModel::current()->getEntities(entities, 2);
-    for(std::size_t i = 0; i < entities.size(); i++) {
-      GFace *gf = static_cast<GFace *>(entities[i]);
-      if(gf->edges().size() == 4) { faces.insert(gf); }
-    }
-  }
-  else {
-    for(std::size_t i = 0; i < dimTags.size(); ++i) {
-      if(dimTags[i].first == 2) {
-        int tag = dimTags[i].second;
-        GFace *gf = GModel::current()->getFaceByTag(tag);
-        if(!gf) {
-          Msg::Error("%s does not exist", _getEntityName(2, tag).c_str());
-          return;
-        }
-        if(gf->edges().size() == 4) { faces.insert(gf); }
-      }
-      else if(dimTags[i].first == 3) {
-        int tag = dimTags[i].second;
-        GRegion *gr = GModel::current()->getRegionByTag(tag);
-        if(!gr) {
-          Msg::Error("%s does not exist", _getEntityName(3, tag).c_str());
-          return;
-        }
-        for(GFace *gf : gr->faces()) {
-          if(gf->edges().size() == 4) { faces.insert(gf); }
-        }
-      }
-    }
-  }
-
-  // Build the chords, compute the averaged number of points on each chord,
-  // assign the transfinite attributes
-  bool okf = MeshSetTransfiniteFacesAutomatic(faces, cornerAngle, recombine);
-  if(!okf) {
-    Msg::Error("failed to automatically set transfinite faces");
-    return;
-  }
-
-  // Collect the 6-sided volumes with Euler characteristic equal to 2 (ie ball)
-  std::set<GRegion *> regions;
-  if(dimTags.size() == 0) { // Empty dimTag => all faces
-    std::vector<GEntity *> entities;
-    GModel::current()->getEntities(entities, 3);
-    for(std::size_t i = 0; i < entities.size(); i++) {
-      GRegion *gr = static_cast<GRegion *>(entities[i]);
-      if(gr->faces().size() == 6 && _eulerCharacteristic(gr) == 2) {
-        regions.insert(gr);
-      }
-    }
-  }
-  else {
-    for(std::size_t i = 0; i < dimTags.size(); ++i) {
-      if(dimTags[i].first == 3) {
-        int tag = dimTags[i].second;
-        GRegion *gr = GModel::current()->getRegionByTag(tag);
-        if(!gr) {
-          Msg::Error("%s does not exist", _getEntityName(3, tag).c_str());
-          return;
-        }
-        if(gr->faces().size() == 6 && _eulerCharacteristic(gr) == 2) {
-          regions.insert(gr);
-        }
-      }
-    }
-  }
-
-  std::size_t nr = 0;
-  for(GRegion *gr : regions) {
-    bool transfinite = true;
-    for(GFace *gf : gr->faces()) {
-      if(gf->meshAttributes.method != MESH_TRANSFINITE) {
-        transfinite = false;
-        break;
-      }
-    }
-    if(transfinite) {
-      gr->meshAttributes.method = MESH_TRANSFINITE;
-      nr += 1;
-    }
-  }
-  if(nr > 0)
-    Msg::Debug("transfinite automatic: transfinite set on %li volumes", nr);
+  MeshSetTransfiniteAutomatic(GModel::current(), dimTags, cornerAngle,
+                              recombine);
 #else
-  Msg::Error("setTransfiniteAutomatic requires the mesh module");
+  Msg::Error("Automatic transfinite constraints require the mesh module");
 #endif
+}
+
+GMSH_API void gmsh::model::mesh::setExtrudedAutomatic(
+  std::vector<int> &tags, const vectorpair &dimTags,
+  const std::vector<int> &numElements, const std::vector<double> &heights,
+  const bool recombine, const double size)
+{
+  if(!_checkInit()) return;
+  tags.clear();
+  std::vector<int> regions, sources;
+  for(auto &dt : dimTags) {
+    if(dt.first == 3)
+      regions.push_back(dt.second);
+    else if(dt.first == 2)
+      sources.push_back(dt.second);
+  }
+  // only surfaces: all the volumes, swept from them when they can be
+  if(!dimTags.empty() && regions.empty()) {
+    for(auto it = GModel::current()->firstRegion();
+        it != GModel::current()->lastRegion(); ++it)
+      regions.push_back((*it)->tag());
+  }
+  tags = GModel::current()->addAutomaticExtrusionConstraints(
+    regions, sources, numElements, heights, recombine, size);
 }
 
 GMSH_API void gmsh::model::mesh::setRecombine(const int dim, const int tag,
@@ -6655,7 +6588,6 @@ gmsh::model::geo::addPointOnGeometry(const int geometryTag, const double x,
   int outTag = tag;
   double xx = CTX::instance()->geom.scalingFactor * x;
   double yy = CTX::instance()->geom.scalingFactor * y;
-  // double zz = CTX::instance()->geom.scalingFactor * z;
   double lc = CTX::instance()->geom.scalingFactor * meshSize;
   gmshSurface *s = gmshSurface::getSurface(geometryTag);
   if(s) {
@@ -6671,23 +6603,13 @@ static ExtrudeParams *_getExtrudeParams(const std::vector<int> &numElements,
                                         const std::vector<double> &heights,
                                         const bool recombine)
 {
-  ExtrudeParams *e = nullptr;
-  if(numElements.size()) {
-    e = new ExtrudeParams();
-    e->mesh.ExtrudeMesh = true;
-    e->mesh.NbElmLayer = numElements;
-    e->mesh.hLayer = heights;
-    if(e->mesh.hLayer.empty()) {
-      e->mesh.NbLayer = numElements.size();
-      for(int i = 0; i < e->mesh.NbLayer; i++) {
-        e->mesh.hLayer.push_back((i + 1.) / e->mesh.NbLayer);
-      }
-    }
-    else {
-      e->mesh.NbLayer = heights.size();
-    }
-    e->mesh.Recombine = recombine;
+  if(numElements.empty()) return nullptr;
+  ExtrudeParams *e = new ExtrudeParams();
+  if(!e->setLayers(numElements, heights)) {
+    delete e;
+    return nullptr;
   }
+  e->mesh.Recombine = recombine;
   return e;
 }
 
@@ -6727,7 +6649,7 @@ GMSH_API void gmsh::model::geo::twist(
   const std::vector<int> &numElements, const std::vector<double> &heights,
   const bool recombine)
 {
-  _checkInit();
+  if(!_checkInit()) return;
   outDimTags.clear();
   ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
   GModel::current()->getGEOInternals()->twist(dimTags, x, y, z, dx, dy, dz, ax,
@@ -6744,7 +6666,8 @@ GMSH_API void gmsh::model::geo::extrudeBoundaryLayer(
   outDimTags.clear();
   ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
   if(!e) {
-    Msg::Error("Element layers are required for boundary layer extrusion");
+    if(numElements.empty())
+      Msg::Error("Element layers are required for boundary layer extrusion");
     return;
   }
   e->mesh.BoundaryLayerIndex = second ? 1 : 0;
@@ -6874,6 +6797,12 @@ GMSH_API void gmsh::model::geo::synchronize()
   GModel::current()->getGEOInternals()->synchronize(GModel::current());
 }
 
+GMSH_API int gmsh::model::geo::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+  return GModel::current()->getGEOInternals()->getChanged() ? 0 : 1;
+}
+
 // gmsh::model::geo::mesh
 
 GMSH_API void
@@ -6883,14 +6812,13 @@ gmsh::model::geo::mesh::setTransfiniteCurve(const int tag, const int nPoints,
 {
   if(!_checkInit()) return;
   int type = transfiniteCurveType(meshType);
+  double c = coef;
   if(!type) {
     Msg::Warning("Unknown transfinite mesh type '%s'", meshType.c_str());
     type = 1;
+    c = 1.;
   }
-  // the sign of the coefficient of laws 1 to 3 reverses them, as a negative
-  // tag in a .geo file; the one of the size laws stays in the coefficient
-  double c = (type > 4) ? coef : std::abs(coef);
-  if(coef < 0 && type < 4) type = -type;
+  transfiniteCurveLaw(type, c);
 
   // for compatibility with geo files, try both tag and -tag
   bool found = false;
@@ -6906,12 +6834,7 @@ GMSH_API void gmsh::model::geo::mesh::setTransfiniteSurface(
   const std::vector<int> &cornerTags)
 {
   if(!_checkInit()) return;
-  int t = (arrangement == "Right")          ? 1 :
-          (arrangement == "Left")           ? -1 :
-          (arrangement == "AlternateRight") ? 2 :
-          (arrangement == "AlternateLeft")  ? -2 :
-          (arrangement == "Alternate")      ? 2 :
-                                              -1;
+  int t = transfiniteSurfaceArrangement(arrangement);
   if(!GModel::current()->getGEOInternals()->setTransfiniteSurface(tag, t,
                                                                   cornerTags))
     Msg::Warning("Unknown GEO surface %d", tag);
@@ -7399,16 +7322,34 @@ GMSH_API void gmsh::model::occ::revolve(
   if(e) delete e;
 }
 
-GMSH_API void gmsh::model::occ::addPipe(const vectorpair &dimTags,
-                                        const int wireTag,
-                                        vectorpair &outDimTags,
-                                        const std::string &trihedron)
+GMSH_API void gmsh::model::occ::offset(const vectorpair &dimTags,
+                                       const double thickness,
+                                       vectorpair &outDimTags,
+                                       const std::vector<int> &numElements,
+                                       const std::vector<double> &heights,
+                                       const bool recombine)
 {
   if(!_checkInit()) return;
   _createOcc();
   outDimTags.clear();
+  ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
+  GModel::current()->getOCCInternals()->offset(dimTags, thickness, outDimTags,
+                                               e);
+  if(e) delete e;
+}
+
+GMSH_API void gmsh::model::occ::addPipe(
+  const vectorpair &dimTags, const int wireTag, vectorpair &outDimTags,
+  const std::string &trihedron, const std::vector<int> &numElements,
+  const std::vector<double> &heights, const bool recombine)
+{
+  if(!_checkInit()) return;
+  _createOcc();
+  outDimTags.clear();
+  ExtrudeParams *e = _getExtrudeParams(numElements, heights, recombine);
   GModel::current()->getOCCInternals()->addPipe(dimTags, wireTag, outDimTags,
-                                                trihedron);
+                                                trihedron, e);
+  if(e) delete e;
 }
 
 GMSH_API void gmsh::model::occ::fillet(const std::vector<int> &volumeTags,
@@ -7795,6 +7736,13 @@ GMSH_API void gmsh::model::occ::synchronize()
   if(!_checkInit()) return;
   _createOcc();
   GModel::current()->getOCCInternals()->synchronize(GModel::current());
+}
+
+GMSH_API int gmsh::model::occ::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+  OCC_Internals *occ = GModel::current()->getOCCInternals();
+  return (occ && occ->getChanged()) ? 0 : 1;
 }
 
 // gmsh::model::occ::mesh
@@ -8199,6 +8147,17 @@ GMSH_API void gmsh::model::discrete::synchronize()
     _discreteCAD()->synchronize(GModel::current());
 #else
   Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API int gmsh::model::discrete::isSynchronized()
+{
+  if(!_checkInit()) return -1;
+#if defined(HAVE_DISCRETECAD)
+  return _discreteCAD()->getChanged() ? 0 : 1;
+#else
+  Msg::Error("Discrete CAD modeler not available");
+  return -1;
 #endif
 }
 
@@ -9393,6 +9352,25 @@ GMSH_API void gmsh::graphics::draw()
 {
 #if defined(HAVE_OPENGL)
   drawContext::global()->draw(false); // not rate-limited
+#endif
+}
+
+GMSH_API void gmsh::graphics::drawInCurrentContext(const int width,
+                                                   const int height,
+                                                   const double scale)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_OPENGL)
+  static drawContextOffscreen *view = new drawContextOffscreen();
+  view->resetView(); // the view of the options, at each call
+  if(!view->begin(width, height, scale > 0. ? scale : 1., true, true)) {
+    Msg::Error("Could not draw in the current OpenGL context");
+    return;
+  }
+  view->drawCurrentOpenglWindow(false);
+  view->end();
+#else
+  Msg::Error("Gmsh was built without OpenGL");
 #endif
 }
 

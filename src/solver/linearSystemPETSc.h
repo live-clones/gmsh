@@ -98,9 +98,6 @@ public:
   virtual int systemSolve();
   Mat getMatrix() { return _a; }
   virtual int matMult();
-// std::vector<scalar> getData();
-// std::vector<int> getRowPointers();
-// std::vector<int> getColumnsIndices();
 #ifndef SWIG
   linearSystemPETSc(MPI_Comm com);
   MPI_Comm getComm() const { return _comm; }

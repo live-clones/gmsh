@@ -19,7 +19,6 @@
 #include "OS.h"
 
 // for a beta law -- transform h_wall to beta
-//
 
 static double f_beta(double beta, double t, int n)
 {
@@ -40,7 +39,6 @@ double bissection_get_beta(double beta0, double hw, double length, int n)
     while(1) {
       double beta3 = (beta1 + beta2) * 0.5;
       double f3 = f_beta(beta3, t, n);
-      //      printf("%12.5E %12.5E %12.5E\n",f1,f2,f3);
       if(fabs(f3 - 1) < 1.e-8) return beta3;
       if(f3 > 1)
         beta1 = beta3;
@@ -82,7 +80,6 @@ double bissection_get_a(double r0, double hw, double length, int n)
     while(1) {
       double alpha3 = (alpha1 + alpha2) * 0.5;
       double f3 = f_bump(alpha3, t, n);
-      //      printf("%12.5E %12.5E %12.5E\n",f1,f2,f3);
       if(fabs(f3 - 1) < 1.e-8) return alpha3;
       if(f3 > 1)
         alpha1 = alpha3;
@@ -110,12 +107,10 @@ double newton_get_r /*bissection_get_r*/ (double r0, double hw, double length,
   double r2 = 4;
   double f1 = f_prog(r1, hw, length, n);
   double f2 = f_prog(r2, hw, length, n);
-  //  printf("%g %g\n",f1,f2);
   if(f1 < 1 && f2 > 1) {
     while(1) {
       double r3 = (r1 + r2) * 0.5;
       double f3 = f_prog(r3, hw, length, n);
-      //      printf("%22.15E %12.5E %12.5E\n",r1,r2,r3);
       if(fabs(f3 - 1) < 1.e-12) return r3;
       if(f3 < 1)
         r1 = r3;
@@ -136,14 +131,10 @@ double newton_get_2r(double r0, double hw, double length, int n)
     double slope =
       ((n - 1) * pow(r, n + 1) - n * pow(r, n) + r) / ((r - 1) * (r - 1) * r);
     double f = (pow(r, n) - 1) / (r - 1) - length / hw;
-    //    printf("%g %g\n",f,r);
     double dr = -f / slope;
     r = r + dr;
     if(fabs(f) < 1.e-12) { return r; }
-    if(it++ > 100) {
-      //      printf("convergence impossible %g\n",f);
-      break;
-    }
+    if(it++ > 100) { break; }
   }
   return r;
 }
@@ -239,7 +230,6 @@ struct F_Lc {
       lc_here = BGM_MeshSize(ge->getEndVertex(), t, 0, p.x(), p.y(), p.z());
 
     lc_here = std::min(lc_here, BGM_MeshSize(ge, t, 0, p.x(), p.y(), p.z()));
-    //    printf("%d LC HERE %g %g\n",ge->tag(),t,lc_here);
     SVector3 der = ge->firstDer(t);
     if(xp) *xp = der.norm();
     return norm(der) / lc_here;
@@ -281,13 +271,6 @@ struct F_Lc_aniso {
   }
 };
 
-// static double dfbeta2 (double t, double beta){
-//  double ratio = (1+beta)/(beta-1);
-//  double zlog  = log(ratio);
-//  return 1.-acosh(beta*zlog/t - 1.0)/zlog;
-//  return beta*zlog / (1+cosh(zlog*(1-t)));
-//}
-
 static double dfbeta(double t, double beta)
 {
   double ratio = (1 + beta) / (beta - 1);
@@ -295,22 +278,19 @@ static double dfbeta(double t, double beta)
   return 2 * beta / ((1 + beta - t) * (-1 + beta + t) * zlog);
 }
 
+// The density of the nodes of a transfinite curve; the law is set up once per
+// curve (the size laws 5 to 7 solve for their ratio or coefficient)
 struct F_Transfinite {
-  double operator()(GEdge *ge, double t_)
+  double length, coef, t_begin, t_end;
+  int type, atype, nbpt;
+  F_Transfinite(GEdge *ge)
   {
-    double length = ge->length();
-    if(length == 0.0) {
+    length = ge->length();
+    if(length == 0.0)
       Msg::Error("Zero-length curve %d in transfinite mesh", ge->tag());
-      return 1.;
-    }
-
-    SVector3 der = ge->firstDer(t_);
-    double d = norm(der);
-    double coef = ge->meshAttributes.coeffTransfinite;
-    int type = ge->meshAttributes.typeTransfinite;
-    int nbpt = ge->meshAttributes.nbPointsTransfinite;
-
-    //    printf("type = %d coef %g\n",type, coef);
+    coef = ge->meshAttributes.coeffTransfinite;
+    type = ge->meshAttributes.typeTransfinite;
+    nbpt = ge->meshAttributes.nbPointsTransfinite;
 
     // the size laws (5, 6, 7) give the size of the first element, at the end
     // of the curve if the coefficient is negative, which a negative tag in a
@@ -337,23 +317,28 @@ struct F_Transfinite {
       coef = bissection_get_beta(2, fabs(coef), length, nbpt);
       type = 3 * (sgn ? 1 : -1);
     }
-
-    int atype = std::abs(type);
+    atype = std::abs(type);
 
     if(CTX::instance()->mesh.flexibleTransfinite &&
        CTX::instance()->mesh.lcFactor)
       nbpt /= CTX::instance()->mesh.lcFactor;
 
     Range<double> bounds = ge->parBounds(0);
-    double t_begin = bounds.low();
-    double t_end = bounds.high();
+    t_begin = bounds.low();
+    t_end = bounds.high();
+  }
+  double operator()(GEdge *ge, double t_)
+  {
+    if(length == 0.0) return 1.;
+    SVector3 der = ge->firstDer(t_);
+    double d = norm(der);
     double t = (t_ - t_begin) / (t_end - t_begin);
 
     double val;
 
     if(coef <= 0.0 || coef == 1.0 || (atype == 3 && coef < 1.)) {
-      // coef < 0 should never happen
-      val = d * coef / ge->length();
+      // (uniform)
+      val = d / ge->length();
     }
     else {
       switch(atype) {
@@ -388,11 +373,6 @@ struct F_Transfinite {
           val = dfbeta(1. - t, coef);
         else
           val = dfbeta(t, coef);
-        break;
-      }
-      case 4: {
-        // standard boundary layer progression: TODO
-        val = d / (length * t);
         break;
       }
       default:
@@ -542,7 +522,6 @@ static void copyMesh(GEdge *from, GEdge *to, int direction)
       // Mesh.HighOrderPeriodic=2, which will do that
       newu = to->parFromPoint(p);
       gp = to->point(newu);
-      // gp = to->closestPoint(p, newu);
     }
     MEdgeVertex *vv = new MEdgeVertex(gp.x(), gp.y(), gp.z(), to, newu);
     to->mesh_vertices.push_back(vv);
@@ -659,7 +638,6 @@ static void filterPoints(GEdge *ge, int nMinimumPoints)
       t = 0.5 * (t + t0);
     }
     double lc = F_LcB()(ge, t);
-    // double lc = v->getLc();
     if(d < lc * .3) { lengths.push_back(std::make_pair(lc / d, v)); }
     else
       v0 = v;
@@ -706,7 +684,8 @@ static void createPoints(GVertex *gv, GEdge *ge, BoundaryLayerField *blf,
     }
     for(int i = 0; i < blf->nb_divisions; i++) {
       double L = hWall * t[i] / t[0];
-      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L, 0.0);
+      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L,
+                gv->z() + dir.z() * L);
       v.push_back(new MEdgeVertex(p.x(), p.y(), p.z(), ge, ge->parFromPoint(p),
                                   0, blf->hFar));
     }
@@ -715,7 +694,8 @@ static void createPoints(GVertex *gv, GEdge *ge, BoundaryLayerField *blf,
     while(1) {
       if(L > blf->thickness || L > LEdge * .4) { break; }
 
-      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L, 0.0);
+      SPoint3 p(gv->x() + dir.x() * L, gv->y() + dir.y() * L,
+                gv->z() + dir.z() * L);
       v.push_back(new MEdgeVertex(p.x(), p.y(), p.z(), ge, ge->parFromPoint(p),
                                   0, blf->hFar));
       int ith = v.size();
@@ -818,7 +798,6 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
                            CTX::instance()->lc);
   ge->setLength(length);
   Points.clear();
-  //  printf("length %12.5E\n",length);
 
   // Integrate detJ/lc du
   filterMinimumN = 1;
@@ -833,7 +812,7 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
     N = 1;
   }
   else if(ge->meshAttributes.method == MESH_TRANSFINITE &&
-          ge->meshAttributes.typeTransfinite == 4) {
+          std::abs(ge->meshAttributes.typeTransfinite) == 4) {
     // Transfinite (prescribed number of edges) but the points are positioned
     // according to the standard size constraints (size map, etc)
     a = Integration(ge, t_begin, t_end, F_Lc(), Points,
@@ -841,7 +820,7 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
     N = ge->meshAttributes.nbPointsTransfinite;
   }
   else if(ge->meshAttributes.method == MESH_TRANSFINITE) {
-    a = Integration(ge, t_begin, t_end, F_Transfinite(), Points,
+    a = Integration(ge, t_begin, t_end, F_Transfinite(ge), Points,
                     CTX::instance()->mesh.lcIntegrationPrecision);
     N = ge->meshAttributes.nbPointsTransfinite;
     if(CTX::instance()->mesh.flexibleTransfinite &&
@@ -867,30 +846,29 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
     N = std::max(filterMinimumN, (int)(a + 1.99));
   }
 
-  // force odd number of points if blossom is used for recombination
-  // only do it if recombination method is 2 (simple full quad) or 4
-  // bipartite labelling
-
+  // an odd number of points (an even number of segments) on the curves of
+  // the surfaces to recombine, with two different rules: with RecombineAll
+  // only for the full-quad algorithms 2 and 4 (with increaseN), for the
+  // surfaces asked to be recombined with any algorithm (Blossom included).
+  // The two cannot be merged without changing meshes: the first rule for
+  // Recombine Surface breaks recombined extrusions and Blossom on some models,
+  // the second for RecombineAll can leave Blossom more triangles
+  int algo = CTX::instance()->mesh.algoRecombine;
+  bool fullQuad = (algo == 2 || algo == 4);
   if((ge->meshAttributes.method != MESH_TRANSFINITE ||
       CTX::instance()->mesh.flexibleTransfinite) &&
-     CTX::instance()->mesh.algoRecombine != 0) {
-    std::vector<GFace *> const &faces = ge->faces();
+     algo != 0) {
     if(CTX::instance()->mesh.recombineAll) {
-      //            if(N == 2) N = 1;
-      if(CTX::instance()->mesh.algoRecombine == 2 ||
-         CTX::instance()->mesh.algoRecombine == 4){
-	if(N % 2 == 0) N++;
-      	N = increaseN(N);
+      if(fullQuad) {
+        if(N % 2 == 0) N++;
+        N = increaseN(N);
       }
     }
     else {
-      for(auto it = faces.begin(); it != faces.end(); it++) {
-        if((*it)->meshAttributes.recombine) {
-          if(CTX::instance()->mesh.algoRecombine == 2 ||
-             CTX::instance()->mesh.algoRecombine == 4)
-	    N = increaseN(N);
-            //	    printf("coucou %d\n",N);
-            if(N % 2 == 0) N++;
+      for(GFace *gf : ge->faces()) {
+        if(gf->meshAttributes.recombine) {
+          if(fullQuad) N = increaseN(N);
+          if(N % 2 == 0) N++;
           break;
         }
       }
@@ -930,7 +908,8 @@ void meshGEdge::operator()(GEdge *ge)
 
   if(MeshExtrudedCurve(ge)) {
     // if there is a periodic constraint, fill the corresponding node arrays
-    if(ge->getMeshMaster() != ge) {
+    // (once the curve is meshed: its source can still be pending)
+    if(ge->meshStatistics.status == GEdge::DONE && ge->getMeshMaster() != ge) {
       GEdge *gef = dynamic_cast<GEdge *>(ge->getMeshMaster());
       fillCorrespondingNodes(gef, ge, ge->masterOrientation);
     }
@@ -1108,7 +1087,6 @@ static void assign(GEdge *ge, double t, MVertex *v)
   GPoint gp = ge->point(t);
   double p;
   v->getParameter(0, p);
-  //  printf("FOUND --> vertex %d  = %g -> %g\n",v->getNum(),p,t);
   v->x() = gp.x();
   v->y() = gp.y();
   v->z() = gp.z();
@@ -1194,8 +1172,6 @@ int meshGEdgeInsertBoundaryLayer(GEdge *ge, double widthBegin, double widthEnd)
   meshGEdgeProcessing(ge, t_left, t_right, N, Points, a, filterMinimumN);
   N = ge->mesh_vertices.size() - diff + 2;
 
-  // printf("--> (%12.5E %12.5E) a = %12.5E\n", t_left, t_right, a);
-
   {
     int count = 1, NUMP = 1;
     const double b = a / static_cast<double>(N - 1);
@@ -1203,8 +1179,6 @@ int meshGEdgeInsertBoundaryLayer(GEdge *ge, double widthBegin, double widthEnd)
           start < ge->mesh_vertices.size()) {
       auto P1 = Points[count - 1];
       auto P2 = Points[count];
-      // printf("count %d %g -- (%12.5E %12.5E) (%12.5E %12.5E)\n",
-      //        count, b, P1.p, P1.t, P2.p, P2.t);
       const double d = (double)NUMP * b;
       if((std::abs(P2.p) >= std::abs(d)) && (std::abs(P1.p) < std::abs(d))) {
         double const dt = P2.t - P1.t;

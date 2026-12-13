@@ -33,6 +33,9 @@ namespace pdel3d {
     double sprQualityFactor = 0.5;
     int sprMaxPoints = 16;
     int sprMaxSearchNodes = 200;
+    // a point added inside the ring of an edge of the ill-shaped tets that
+    // are left, when the mesh may get new vertices
+    bool steinerPoints = true;
     int verbosity = 0;
   };
 

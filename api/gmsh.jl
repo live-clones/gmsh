@@ -221,9 +221,11 @@ const get_number = getNumber
 """
     gmsh.option.setString(name, value)
 
-Set a string option to `value`. `name` is of the form "Category.Option" or
-"Category[num].Option". Available categories and options are listed in the "Gmsh
-options" chapter of the Gmsh reference manual
+Set a string option to `value`; a numerical option that takes one of a few
+values can also be set by the name of the value, e.g. "delquad" for
+"Mesh.Algorithm". `name` is of the form "Category.Option" or
+"Category[num].Option". Available categories and options, with the names of the
+values, are listed in the "Gmsh options" chapter of the Gmsh reference manual
 (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options).
 
 Types:
@@ -1134,12 +1136,18 @@ const get_type = getType
 """
     gmsh.model.getEntityProperties(dim, tag)
 
-Get the properties of the entity of dimension `dim` and tag `tag`. The `reals`
-vector contains the 4 coefficients of the cartesian equation for a plane
-surface; the center coordinates, axis direction, major radius and minor radius
-for a torus; the center coordinates, axis direction and radius for a cylinder;
-the center coordinates, axis direction, radius and semi-angle for surfaces of
-revolution; the center coordinates and the radius for a sphere.
+Get the geometrical properties of the entity of dimension `dim` and tag `tag`.
+Only surfaces have properties at the moment, returned in `reals` (`integers` is
+empty): the 4 coefficients (a, b, c, d) of the equation a x + b y + c z + d = 0
+of a plane; the 3 coordinates of the center, the 3 components of the axis
+direction, the major and the minor radius (8 values) of a torus; the 3
+coordinates of a point on the axis, the 3 components of the axis direction and
+the radius (7 values) of a cylinder; the 3 coordinates of the reference point on
+the axis, the 3 components of the axis direction, the radius at the reference
+point and the semi-angle (8 values) of a cone; the 3 coordinates of the center
+and the radius (4 values) of a sphere. `reals` is empty for other surfaces (e.g.
+B-spline surfaces, as created by some transformations of OpenCASCADE entities)
+and for the surfaces of the built-in kernel other than planes.
 
 Return `integers`, `reals`.
 
@@ -2162,6 +2170,8 @@ end
     gmsh.model.mesh.setOrder(order)
 
 Change the order of the elements in the mesh of the current model to `order`.
+High-order elements are optimized according to the `Mesh.HighOrderOptimize`
+option.
 
 Types:
  - `order`: integer
@@ -3778,6 +3788,40 @@ end
 const create_faces = createFaces
 
 """
+    gmsh.model.mesh.clearEdges()
+
+Remove all the mesh edges, e.g. created by `createEdges()`, `getKeys()` or
+`addEdges()`, without changing the mesh. The edges created afterwards are
+numbered from 1 again.
+"""
+function clearEdges()
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshClearEdges, gmsh.lib), Cvoid,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const clear_edges = clearEdges
+
+"""
+    gmsh.model.mesh.clearFaces()
+
+Remove all the mesh faces, e.g. created by `createFaces()`, `getKeys()` or
+`addFaces()`, without changing the mesh. The faces created afterwards are
+numbered from 1 again.
+"""
+function clearFaces()
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshClearFaces, gmsh.lib), Cvoid,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const clear_faces = clearFaces
+
+"""
     gmsh.model.mesh.getAllEdges()
 
 Get the global unique identifiers `edgeTags` and the nodes `edgeNodes` of the
@@ -4492,6 +4536,56 @@ function setTransfiniteAutomatic(dimTags = Tuple{Cint,Cint}[], cornerAngle = 2.3
     return nothing
 end
 const set_transfinite_automatic = setTransfiniteAutomatic
+
+"""
+    gmsh.model.mesh.setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true, size = 0.)
+
+Set extrusion meshing constraints on the volumes in `dimTags`, given as a vector
+of (dim, tag) pairs (on all the volumes if `dimTags` is empty) that are sweeps
+of one of their surfaces to another one: volumes whose other surfaces all have 4
+sides, joining a part of the boundary of the first surface (the source) to a
+part of the boundary of the second (the target), whatever the motion between
+them (translation, rotation, twist, scaling or any deformation). The points
+imprinted on one of the surfaces only are accepted on the source, and on the
+target where they face points of the source; the other surfaces can also be cut
+along the sweep by sections (e.g. the side of a pipe along several curves).
+These volumes are then meshed in layers, the target surface with a copy of the
+mesh of the source. The surfaces in `dimTags` are used as sources when they can
+be; otherwise the source of a volume is chosen to agree with its neighbours,
+then to have the shortest sweep. Neighbours can be swept in different directions
+if their common surfaces get the same mesh both ways (with `recombine` and
+without `heights`: a surface swept by both, or the target of one that is swept
+by the other), their numbers of layers then being the same. If `numElements` is
+not empty, it gives the number of elements in each layer, and `heights` the
+cumulative heights of the layers (as in `extrude`); otherwise the number of
+elements follows the element size `size` along the sweep if it is positive, or
+the mesh sizes along the sweep. If `recombine` is set, the layers are made of
+prisms or hexahedra. Return the tags `tags` of the volumes meshed by extrusion.
+
+Return `tags`.
+
+Types:
+ - `tags`: vector of integers
+ - `dimTags`: vector of pairs of integers
+ - `numElements`: vector of integers
+ - `heights`: vector of doubles
+ - `recombine`: boolean
+ - `size`: double
+"""
+function setExtrudedAutomatic(dimTags = Tuple{Cint,Cint}[], numElements = Cint[], heights = Cdouble[], recombine = true, size = 0.)
+    api_tags_ = Ref{Ptr{Cint}}()
+    api_tags_n_ = Ref{Csize_t}()
+    api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
+    api_dimTags_n_ = length(api_dimTags_)
+    ierr = Ref{Cint}()
+    ccall((:gmshModelMeshSetExtrudedAutomatic, gmsh.lib), Cvoid,
+          (Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Cdouble, Ptr{Cint}),
+          api_tags_, api_tags_n_, api_dimTags_, api_dimTags_n_, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, size, ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    tags = unsafe_wrap(Array, api_tags_[], api_tags_n_[], own = true)
+    return tags
+end
+const set_extruded_automatic = setExtrudedAutomatic
 
 """
     gmsh.model.mesh.setRecombine(dim, tag, angle = 45.)
@@ -6584,6 +6678,26 @@ function synchronize()
 end
 
 """
+    gmsh.model.geo.isSynchronized()
+
+Check if the built-in CAD representation is synchronized with the current Gmsh
+model, i.e. if it has not been modified since the last call to `synchronize`.
+Return 1 if it is synchronized, and 0 if a call to `synchronize` is needed for
+the model to reflect the latest changes.
+
+Return an integer.
+"""
+function isSynchronized()
+    ierr = Ref{Cint}()
+    api_result_ = ccall((:gmshModelGeoIsSynchronized, gmsh.lib), Cint,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return api_result_
+end
+const is_synchronized = isSynchronized
+
+"""
     module gmsh.model.geo.mesh
 
 Built-in CAD kernel meshing constraints
@@ -7826,7 +7940,47 @@ function revolve(dimTags, x, y, z, ax, ay, az, angle, numElements = Cint[], heig
 end
 
 """
-    gmsh.model.occ.addPipe(dimTags, wireTag, trihedron = "")
+    gmsh.model.occ.offset(dimTags, thickness, numElements = Cint[], heights = Cdouble[], recombine = false)
+
+Offset the surfaces `dimTags` (given as a vector of (dim, tag) pairs) in the
+OpenCASCADE CAD representation along their normal, by `thickness`, creating one
+volume for each surface (the volumes of surfaces sharing a curve share the
+surface of the curve). Surfaces sharing curves are offset on the same side,
+along the normal of the first one. Return the offset entities in `outDimTags`,
+as for `extrude`: for each surface, the offset surface, the volume and the
+lateral surfaces (if `Geometry.ExtrudeReturnLateralEntities` is set). If the
+`numElements` vector is not empty, also extrude the mesh: the entries in
+`numElements` give the number of elements in each layer. If the `height` vector
+is not empty, it provides the (cumulative) height of the different layers,
+normalized to 1. If `recombine` is set, recombine the mesh in the layers.
+
+Return `outDimTags`.
+
+Types:
+ - `dimTags`: vector of pairs of integers
+ - `thickness`: double
+ - `outDimTags`: vector of pairs of integers
+ - `numElements`: vector of integers
+ - `heights`: vector of doubles
+ - `recombine`: boolean
+"""
+function offset(dimTags, thickness, numElements = Cint[], heights = Cdouble[], recombine = false)
+    api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
+    api_dimTags_n_ = length(api_dimTags_)
+    api_outDimTags_ = Ref{Ptr{Cint}}()
+    api_outDimTags_n_ = Ref{Csize_t}()
+    ierr = Ref{Cint}()
+    ccall((:gmshModelOccOffset, gmsh.lib), Cvoid,
+          (Ptr{Cint}, Csize_t, Cdouble, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Ptr{Cint}),
+          api_dimTags_, api_dimTags_n_, thickness, api_outDimTags_, api_outDimTags_n_, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    tmp_api_outDimTags_ = unsafe_wrap(Array, api_outDimTags_[], api_outDimTags_n_[], own = true)
+    outDimTags = [ (tmp_api_outDimTags_[i], tmp_api_outDimTags_[i+1]) for i in 1:2:length(tmp_api_outDimTags_) ]
+    return outDimTags
+end
+
+"""
+    gmsh.model.occ.addPipe(dimTags, wireTag, trihedron = "", numElements = Cint[], heights = Cdouble[], recombine = false)
 
 Add a pipe in the OpenCASCADE CAD representation, by extruding the entities
 `dimTags` (given as a vector of (dim, tag) pairs) along the wire `wireTag`. The
@@ -7837,7 +7991,13 @@ type of sweep can be specified with `trihedron` (possible values:
 assumed. Return the pipe in `outDimTags`, as for `extrude`: for each entity, the
 entity at the end of the wire, the swept entity and the lateral entities (if
 `Geometry.ExtrudeReturnLateralEntities` is set). For a curve or a point along a
-wire of several curves, only the swept entities are returned.
+wire of several curves, only the swept entities are returned. If the
+`numElements` vector is not empty, also extrude the mesh: the entries in
+`numElements` give the number of elements in each layer, the layers being
+measured along the length of the wire. If the `height` vector is not empty, it
+provides the (cumulative) height of the different layers, normalized to 1. If
+`recombine` is set, recombine the mesh in the layers. The mesh can only be
+extruded if the profile is at the start of the wire.
 
 Return `outDimTags`.
 
@@ -7846,16 +8006,19 @@ Types:
  - `wireTag`: integer
  - `outDimTags`: vector of pairs of integers
  - `trihedron`: string
+ - `numElements`: vector of integers
+ - `heights`: vector of doubles
+ - `recombine`: boolean
 """
-function addPipe(dimTags, wireTag, trihedron = "")
+function addPipe(dimTags, wireTag, trihedron = "", numElements = Cint[], heights = Cdouble[], recombine = false)
     api_dimTags_ = collect(Cint, Iterators.flatten(dimTags))
     api_dimTags_n_ = length(api_dimTags_)
     api_outDimTags_ = Ref{Ptr{Cint}}()
     api_outDimTags_n_ = Ref{Csize_t}()
     ierr = Ref{Cint}()
     ccall((:gmshModelOccAddPipe, gmsh.lib), Cvoid,
-          (Ptr{Cint}, Csize_t, Cint, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cchar}, Ptr{Cint}),
-          api_dimTags_, api_dimTags_n_, wireTag, api_outDimTags_, api_outDimTags_n_, trihedron, ierr)
+          (Ptr{Cint}, Csize_t, Cint, Ptr{Ptr{Cint}}, Ptr{Csize_t}, Ptr{Cchar}, Ptr{Cint}, Csize_t, Ptr{Cdouble}, Csize_t, Cint, Ptr{Cint}),
+          api_dimTags_, api_dimTags_n_, wireTag, api_outDimTags_, api_outDimTags_n_, trihedron, convert(Vector{Cint}, numElements), length(numElements), convert(Vector{Cdouble}, heights), length(heights), recombine, ierr)
     ierr[] != 0 && error(gmsh.logger.getLastError())
     tmp_api_outDimTags_ = unsafe_wrap(Array, api_outDimTags_[], api_outDimTags_n_[], own = true)
     outDimTags = [ (tmp_api_outDimTags_[i], tmp_api_outDimTags_[i+1]) for i in 1:2:length(tmp_api_outDimTags_) ]
@@ -8974,6 +9137,26 @@ function synchronize()
 end
 
 """
+    gmsh.model.occ.isSynchronized()
+
+Check if the OpenCASCADE CAD representation is synchronized with the current
+Gmsh model, i.e. if it has not been modified since the last call to
+`synchronize`. Return 1 if it is synchronized, and 0 if a call to `synchronize`
+is needed for the model to reflect the latest changes.
+
+Return an integer.
+"""
+function isSynchronized()
+    ierr = Ref{Cint}()
+    api_result_ = ccall((:gmshModelOccIsSynchronized, gmsh.lib), Cint,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return api_result_
+end
+const is_synchronized = isSynchronized
+
+"""
     module gmsh.model.occ.mesh
 
 OpenCASCADE CAD kernel meshing constraints
@@ -9927,6 +10110,26 @@ function synchronize()
     ierr[] != 0 && error(gmsh.logger.getLastError())
     return nothing
 end
+
+"""
+    gmsh.model.discrete.isSynchronized()
+
+Check if the discrete CAD representation is synchronized with the current Gmsh
+model, i.e. if it has not been modified since the last call to `synchronize`.
+Return 1 if it is synchronized, and 0 if a call to `synchronize` is needed for
+the model to reflect the latest changes.
+
+Return an integer.
+"""
+function isSynchronized()
+    ierr = Ref{Cint}()
+    api_result_ = ccall((:gmshModelDiscreteIsSynchronized, gmsh.lib), Cint,
+          (Ptr{Cint},),
+          ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return api_result_
+end
+const is_synchronized = isSynchronized
 
 end # end of module discrete
 
@@ -10910,6 +11113,36 @@ function draw()
     ierr[] != 0 && error(gmsh.logger.getLastError())
     return nothing
 end
+
+"""
+    gmsh.graphics.drawInCurrentContext(width, height, scale = 1.)
+
+Draw the scene in the OpenGL context that is current in the calling thread, in
+its currently bound framebuffer, without the graphical user interface of Gmsh:
+this allows to embed the Gmsh graphics in a window created by another toolkit.
+`width` and `height` give the size of the picture in pixels, and `scale` the
+number of pixels per unit of length of the interface (e.g. 2 on high-resolution
+displays). The view is taken from the options (e.g.
+"General.TrackballQuaternion0" or "General.ScaleX"). The context should be an
+OpenGL 3.3 (or OpenGL ES 3.0) or later context for the default shader-based
+rendering pipeline, or a compatibility context if "General.Shaders" is set to 0.
+The OpenGL state of the context is modified. A single such context can be drawn
+into at a time.
+
+Types:
+ - `width`: integer
+ - `height`: integer
+ - `scale`: double
+"""
+function drawInCurrentContext(width, height, scale = 1.)
+    ierr = Ref{Cint}()
+    ccall((:gmshGraphicsDrawInCurrentContext, gmsh.lib), Cvoid,
+          (Cint, Cint, Cdouble, Ptr{Cint}),
+          width, height, scale, ierr)
+    ierr[] != 0 && error(gmsh.logger.getLastError())
+    return nothing
+end
+const draw_in_current_context = drawInCurrentContext
 
 end # end of module graphics
 

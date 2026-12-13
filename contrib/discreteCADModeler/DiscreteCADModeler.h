@@ -172,8 +172,6 @@ private:
   // the vertices at the angles 0 and pi of a ring, and its two arcs: a from 0
   // to pi, b from pi to 2 pi
   void _addArcs(const std::vector<int> &ring, int &a, int &b);
-  // the rings filling the ellipse of radii rx, ry, from its boundary ring
-  // inwards, and their triangles, oriented along e[2]
   // the parameters of the corners of the triangles of a surface without seam,
   // from those of their nodes
   void _setUV(int surface,
@@ -216,6 +214,8 @@ private:
                std::set<int> &nodes);
   // remove the curves and vertices that no surface uses
   void _removeUnused();
+  // the rings filling the ellipse of radii rx, ry, from its boundary ring
+  // inwards, and their triangles, oriented along e[2]
   std::vector<std::array<int, 3> > _fillEllipse(const Frame &f, double rx,
                                                 double ry, double w,
                                                 const std::vector<int> &ring);

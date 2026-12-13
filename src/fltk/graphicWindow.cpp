@@ -1419,7 +1419,6 @@ void graphicWindow::copySelectedMessagesToClipboard()
       buff += std::string(withoutFormat(_browser->text(i))) + "\n";
     }
   }
-  // bof bof bof
   Fl::copy(buff.c_str(), buff.size(), 0);
   Fl::copy(buff.c_str(), buff.size(), 1);
 }

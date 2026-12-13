@@ -77,14 +77,14 @@ void HcurlTetrahedron::functions(const Dual *x, std::vector<DualVector> &vertex,
   for(int e = 0; e < 6; e++) {
     const int *v = tetrahedronEdges[e];
     n +=
-      hcurlEdge(whitney(L[v[0]], L[v[1]]), &he[e * _order], _order, &edge[n]);
+      hcurlEdge(whitney(L[v[0]], L[v[1]]), he.data() + e * _order, _order, edge.data() + n);
   }
   const int perH1Face = _order * (_order - 1) / 2;
   n = 0;
   for(int f = 0; f < 4; f++) {
     const int *v = tetrahedronFaces[f];
-    n += hcurlTriangle(L[v[0]], L[v[1]], L[v[2]], Dual(1.), &hf[f * perH1Face],
-                       _order, &face[n]);
+    n += hcurlTriangle(L[v[0]], L[v[1]], L[v[2]], Dual(1.), hf.data() + f * perH1Face,
+                       _order, face.data() + n);
   }
   // by increasing order l, the gradients of the H1 bubbles of order l + 1,
   // then the rotational functions of order l
@@ -94,7 +94,7 @@ void HcurlTetrahedron::functions(const Dual *x, std::vector<DualVector> &vertex,
     for(int k = d * (d + 1) * (d + 2) / 6; k < (d + 1) * (d + 2) * (d + 3) / 6;
         k++)
       bubble[n++] = grad(hb[k]);
-    n += rotationalBubbles(L, l, &bubble[n]);
+    n += rotationalBubbles(L, l, bubble.data() + n);
   }
 }
 
@@ -110,8 +110,8 @@ void HcurlTetrahedron::faceFunctions(const Dual *x, int flag1, int flag2,
   const int perH1Face = _order * (_order - 1) / 2,
             perFace = _numTriFaceFunction / 4;
   hcurlTriangle(L[v[r[0]]], L[v[r[1]]], L[v[r[2]]], Dual(1.),
-                &hf[faceNumber * perH1Face], _order,
-                &face[faceNumber * perFace]);
+                hf.data() + faceNumber * perH1Face, _order,
+                face.data() + faceNumber * perFace);
 }
 
 void HcurlTetrahedron::functionInfo(std::vector<FunctionInfo> &info)

@@ -49,8 +49,6 @@ static void meshPolygon(GRegion *gr, std::vector<MLine *> &poly,
   e.lines = poly;
   xyFace f(gr->model(), 1111, &e);
   f.mesh(true);
-  //  printf("mesh done %d triangles %d
-  //  size\n",f.triangles.size(),f.mesh_vertices.size());
   new_vertices = f.mesh_vertices;
   mesh = f.triangles;
   f.mesh_vertices.clear();
@@ -132,14 +130,12 @@ public:
     for(size_t i = 0; i < _f_per_normal.size(); i++) {
       if(gf == _f_per_normal[i]) return _v_per_face[i];
     }
-    // if (gf) printf("NONE for face %d\n",gf->tag());
     return nullptr;
   }
 
   SVector3 average_normal(GFace *gf = nullptr) const
   {
     SVector3 n(0, 0, 0);
-    //    printf("%d %d\n",_normals.size(),_f_per_normal.size());
     for(size_t i = 0; i < _normals.size(); i++) {
       if(!gf || gf == _gfaces[i]) n += _normals[i];
     }
@@ -206,8 +202,6 @@ public:
           t_normals.erase(it);
       }
     }
-
-    //    printf("%d triangles are ok\n",t_normals.size());
 
     _threshold_angle = M_PI / 6; // one normal per vertex for now
     // compute all vertices
@@ -523,20 +517,15 @@ public:
     std::map<int, MVertex *> plane_vertices_inv;
     for(auto it = plane_vertices.begin(); it != plane_vertices.end(); ++it)
       plane_vertices_inv[it->second->getNum()] = it->first;
-    //    printf("%d vertices there\n",plane_vertices_inv.size());
-    //    printf("%d triangles\n",mesh.size());
     for(size_t i = 0; i < mesh.size(); i++) {
       MVertex *v0 = plane_vertices_inv[mesh[i]->getVertex(0)->getNum()];
       MVertex *v1 = plane_vertices_inv[mesh[i]->getVertex(1)->getNum()];
       MVertex *v2 = plane_vertices_inv[mesh[i]->getVertex(2)->getNum()];
-      //
       v._triangles_at_corner.push_back(new MTriangle(v0, v1, v2));
       delete mesh[i];
     }
 
     for(size_t i = 0; i < new_vertices.size(); i++) delete new_vertices[i];
-
-    //    printf("%d new vertices\n",new_vertices.size());
   }
 
   void add_one_normal(const blyr_mvertex &v)
@@ -634,8 +623,6 @@ public:
     std::vector<blyr_mvertex> new_vertices;
     auto it = _vertices.begin();
     for(; it != _vertices.end(); ++it) {
-      //      printf ("%d has %d lines %d tris\n",it->_v->getNum(),
-      //      it->_lines.size(), it->_triangles.size());
       if(it->_lines.size() == 2) {
         GEdge *ge0 = it->_gedges[0];
         GEdge *ge1 = it->_gedges[1];
@@ -657,7 +644,6 @@ public:
         }
       }
     }
-    //    printf("-------------- %d new vertices \n",new_vertices.size());
     _vertices.insert(new_vertices.begin(), new_vertices.end());
   }
 
@@ -688,8 +674,6 @@ public:
         }
         size_t nINTERNAL = _internals.size();
         size_t nEXTERNAL = _externals.size();
-
-        //	printf("%d %d\n",nINTERNAL,nEXTERNAL);
 
         if(nINTERNAL == (it->_gedges.size() - 1) && nEXTERNAL == 1) {
           // add one normal on the face that is incident to the external ridge
@@ -802,9 +786,7 @@ public:
     for(; it != _vertices.end(); ++it) {
       if(it->_lines.empty()) {
         // simple vertex that is extruded along the average of face normals
-        //	printf("simple %d\n",it->_v->getNum());
         if(!it->_triangles.empty()) add_one_normal(*it);
-        //	printf("simple done\n");
       }
       else if(it->_lines.size() == 2) {
         // simple ridge, look if more than one normal is necessary
@@ -814,8 +796,6 @@ public:
         // normal case
         blyr_ridge *ridge0 = getRidge(ge0);
         blyr_ridge *ridge1 = getRidge(ge1);
-        //	printf("%d %d %g %g %d
-        //%d\n",ge0->tag(),ge1->tag(),ridge0->min_angle,ridge0->max_angle,ridge0->getType(),blyr_ridge::FLAT);
         if(ridge0 == nullptr && ridge1 == nullptr) { // not a ridge
           if(!it->_triangles.empty()) add_one_normal(*it);
         }
@@ -824,10 +804,7 @@ public:
             if(!it->_triangles.empty()) add_one_normal(*it);
           }
           else if(ridge0->getType() == blyr_ridge::EXTERNAL) {
-            //	    printf("verex %d has 2 lines (%d
-            //%d)\n",it->_v->getNum(),ge0->tag(), ge1->tag());
             if(!it->_triangles.empty()) add_one_normal(*it);
-            //	    add_fan (*it);
           }
         }
       }
@@ -851,9 +828,6 @@ public:
 
         if(nEXTERNAL == it->_gedges.size()) {
           if(!it->_triangles.empty()) add_one_normal(*it);
-          //    CAN BE DONE TOO BUT NOT SURE THIS "FAN" COMPLEXITY IS USEFUL
-          //	  add_fan (*it);
-          //	  add_external_corner(*it);
         }
         // internal corner
         else if(nINTERNAL == it->_gedges.size()) {
@@ -881,16 +855,10 @@ public:
         }
       }
     }
-    //    printf("done\n");
   }
 
-  //---------------+---------------+---------------+---------------+---------------+
-  //  I  N  T  E  R  N  A  L    C  O  R  N  E  R  S
-  //---------------+---------------+---------------+---------------+---------------+
-  // --------       extrude vertices on model edges
-  // --------------------------------
-  //  MOST COMPLICATED PART OF THAT CODE
-  // ------------------------------------------------------------------------------+
+  // internal corners: extrude vertices on model edges (the most complicated
+  // part of this code)
 
   void extrude_vertices_on_edges()
   {
@@ -977,8 +945,6 @@ public:
               GFace *gf = haveTowGEdges(_faces, gei, gej);
               if(gf) {
                 MVertex *vf = nullptr;
-                //		printf("s %d %d %d -- %d %d -- %d -- %p
-                //%p\n",v->getNum(),iGe,jGe,gei->tag(),gej->tag(),gf->tag(),vplus[iGe]._v,vplus[jGe]._v);
 
                 SVector3 dx1(vplus[iGe]._v->x() - v->x(),
                              vplus[iGe]._v->y() - v->y(),
@@ -1053,12 +1019,6 @@ public:
                   }
                 }
                 else if(vplus[jGe]._v == nullptr) {
-                  //		  printf("-------------------------------------->%d
-                  //%d %d -- %d %d -- %d -- %p
-                  //%p\n",v->getNum(),iGe,jGe,gei->tag(),gej->tag(),gf->tag(),vplus[iGe]._v,vplus[jGe]._v);
-                  //		  printf("-------------------------------------- >
-                  //%d -- %d %d -- %d %d\n",gf->tag(), gei->tag(),
-                  // gej->tag(),iGe,jGe);
                   vf = vplus[iGe]._v;
                 }
                 if(!vf || vf->onWhat() != _gr) {
@@ -1083,8 +1043,6 @@ public:
                     }
                   }
                 }
-                //		printf("AFTER2 %d %d %d -- %d %d -- %d -- %p
-                //%p\n",v->getNum(),iGe,jGe,gei->tag(),gej->tag(),gf->tag(),vplus[iGe]._v,vplus[jGe]._v);
               }
             }
           }
@@ -1133,10 +1091,6 @@ public:
         }
       }
 
-      //	it->_triangles.clear();
-      //	it->_gfaces.clear();
-      //	it->_normals.clear();
-
       it->_lines = update_lines;
       it->_gedges = update_gedges;
       for(size_t i = 0; i < vplus.size(); i++)
@@ -1145,12 +1099,9 @@ public:
         additional_vertices.insert(additional_vertices.end(), vplusf.begin(),
                                    vplusf.end());
     }
-    //    printf("%d additional vertices\n",additional_vertices.size());
 
     _vertices.insert(additional_vertices.begin(), additional_vertices.end());
-    //    printf("lous\n");
   }
-  //---------------+---------------+---------------+---------------+---------------+
 
   void extrude_triangles()
   {
@@ -1165,12 +1116,10 @@ public:
         MVertex *o0 = it0->extruded_vertex(_faces[i]);
         MVertex *o1 = it1->extruded_vertex(_faces[i]);
         MVertex *o2 = it2->extruded_vertex(_faces[i]);
-        //	printf("%p %p %p\n",o0,o1,o2);
         if(o0 && o1 && o2)
           _gr->prisms.push_back(new MPrism(v0, v1, v2, o0, o1, o2));
       }
     }
-    //    printf("a\n");
   }
 
   void extrude_ridges()
@@ -1181,8 +1130,6 @@ public:
       GFace *f1 = r._f[1];
       std::pair<GFace *, GFace *> pa_pos = std::make_pair(f0, f1);
       std::pair<GFace *, GFace *> pa_neg = std::make_pair(f1, f0);
-
-      //      printf("ridge %d %d\n",f0->tag(),f1->tag());
 
       if(r.N_SUBNORMALS) {
         for(size_t j = 0; j < r._ge->lines.size(); j++) {
@@ -1196,9 +1143,6 @@ public:
           MVertex *o01 = it0->extruded_vertex(f1);
           MVertex *o10 = it1->extruded_vertex(f0);
           MVertex *o11 = it1->extruded_vertex(f1);
-
-          //	  printf("%d %d %p %p %p
-          //%p\n",v0->getNum(),v1->getNum(),o00,o01,o10,o11);
 
           std::vector<MVertex *> fan0;
           std::vector<MVertex *> fan1;
@@ -1224,21 +1168,18 @@ public:
             }
           }
 
-          // printf("%d %d %d\n",fan0.size(),fan1.size(),r.N_SUBNORMALS);
           if(fan0.size() == r.N_SUBNORMALS && fan1.size() == r.N_SUBNORMALS) {
             for(std::size_t k = 0; k <= r.N_SUBNORMALS; k++) {
               MVertex *v00 = (k == 0 ? o00 : fan0[k - 1]);
               MVertex *v10 = (k == 0 ? o10 : fan1[k - 1]);
               MVertex *v01 = (k == r.N_SUBNORMALS ? o01 : fan0[k]);
               MVertex *v11 = (k == r.N_SUBNORMALS ? o11 : fan1[k]);
-              // printf("%p %p %p %p\n",v00,v01,v10,v11);
               _gr->prisms.push_back(new MPrism(v0, v00, v01, v1, v10, v11));
             }
           }
         }
       }
     }
-    //    printf("gasp\n");
   }
 
   void extrude_external_corners()
@@ -1249,8 +1190,6 @@ public:
       for(size_t j = 0; j < v._triangles_at_corner.size(); j++) {
         MTriangle *t = v._triangles_at_corner[j];
         /// TEMPORARY --> SHOULD BE A TET BUT I PREFER THAT FOR NOW FOR VIZU
-        //	printf("%p %p %p\n",
-        // t->getVertex(0),t->getVertex(1),t->getVertex(2));
         _gr->prisms.push_back(new MPrism(v._v, v._v, v._v, t->getVertex(0),
                                          t->getVertex(1), t->getVertex(2)));
       }
@@ -1268,10 +1207,7 @@ bool createBoundaryLayerOneLayer(GRegion *gr, std::vector<GFace *> &bls)
 
   blyr_manager mgr(gr, bls, 0.015);
 
-  //  for (size_t i=0;i<gr->tetrahedra.size();i++)delete gr->tetrahedra[i];
   gr->tetrahedra.clear();
-  //  for (size_t i=0;i<gr->mesh_vertices.size();i++)delete
-  //  gr->mesh_vertices[i];
   gr->mesh_vertices.clear();
 
   if(basic) { mgr.extrude_vertices_basic(); }

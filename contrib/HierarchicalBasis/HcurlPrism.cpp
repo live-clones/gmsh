@@ -104,18 +104,18 @@ void HcurlPrism::functions(const Dual *x, std::vector<DualVector> &vertex,
   int bottom[3] = {0, 1, 3}, top[3] = {6, 7, 8}, vertical[3] = {2, 4, 5};
   for(int i = 0; i < 3; i++) {
     DualVector w = whitney(L[quadEdges[i][0]], L[quadEdges[i][1]]);
-    hcurlEdge(B * w, &he[bottom[i] * p], p, &edge[bottom[i] * per]);
-    hcurlEdge(T * w, &he[top[i] * p], p, &edge[top[i] * per]);
-    hcurlEdge(L[i] * whitney(B, T), &he[vertical[i] * p], p,
-              &edge[vertical[i] * per]);
+    hcurlEdge(B * w, he.data() + bottom[i] * p, p, edge.data() + bottom[i] * per);
+    hcurlEdge(T * w, he.data() + top[i] * p, p, edge.data() + top[i] * per);
+    hcurlEdge(L[i] * whitney(B, T), he.data() + vertical[i] * p, p,
+              edge.data() + vertical[i] * per);
   }
   const int perH1Quad = p * p, perH1Tri = p * (p - 1) / 2;
   int n = 0;
   for(int f = 0; f < 3; f++)
-    n += _quadrangle(x, f, 1, 1, 1, &hf[f * perH1Quad], &face[n]);
+    n += _quadrangle(x, f, 1, 1, 1, hf.data() + f * perH1Quad, face.data() + n);
   for(int f = 0; f < _numTriFace; f++)
     n += hcurlTriangle(L[0], L[1], L[2], f == 0 ? B : T,
-                       &hf[3 * perH1Quad + f * perH1Tri], p, &face[n]);
+                       hf.data() + 3 * perH1Quad + f * perH1Tri, p, face.data() + n);
   // the interior, by increasing order l: the gradients of the H1 bubbles of
   // order l + 1, then R l_k, F grad(w) and F grad(l_k) - l_k grad(F)
   std::vector<DualVector> R(p * p);
@@ -151,14 +151,14 @@ void HcurlPrism::faceFunctions(const Dual *x, int flag1, int flag2, int flag3,
   const int p = _order, perQuad = 2 * p * (p + 1), perH1Quad = p * p,
             perTri = (p - 1) * (p + 1), perH1Tri = p * (p - 1) / 2;
   if(faceNumber < 3)
-    _quadrangle(x, faceNumber, flag1, flag2, flag3, &hf[faceNumber * perH1Quad],
-                &face[faceNumber * perQuad]);
+    _quadrangle(x, faceNumber, flag1, flag2, flag3, hf.data() + faceNumber * perH1Quad,
+                face.data() + faceNumber * perQuad);
   else {
     const int *r = triangleRoles(flag1, flag2);
     int f = faceNumber - 3;
     hcurlTriangle(L[r[0]], L[r[1]], L[r[2]], f == 0 ? B : T,
-                  &hf[3 * perH1Quad + f * perH1Tri], p,
-                  &face[3 * perQuad + f * perTri]);
+                  hf.data() + 3 * perH1Quad + f * perH1Tri, p,
+                  face.data() + 3 * perQuad + f * perTri);
   }
 }
 

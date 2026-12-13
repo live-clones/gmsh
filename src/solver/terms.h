@@ -261,7 +261,7 @@ public:
     return new LaplaceTerm<T1, T2>(BilinearTerm<T1, T2>::space1,
                                    BilinearTerm<T1, T2>::space2);
   }
-}; // class
+};
 
 template <class T1>
 class LaplaceTerm<T1, T1>
@@ -284,7 +284,7 @@ public:
   {
     return new LaplaceTerm<T1, T1>(BilinearTerm<T1, T1>::space1, diffusivity);
   }
-}; // class
+};
 
 class IsotropicElasticTerm : public BilinearTerm<SVector3, SVector3> {
 protected:
@@ -312,7 +312,7 @@ public:
                                     BilinearTerm<SVector3, SVector3>::space2, E,
                                     nu);
   }
-}; // class
+};
 
 template <class T1> class LoadTerm : public LinearTerm<T1> {
 protected:

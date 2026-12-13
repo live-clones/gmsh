@@ -108,6 +108,6 @@ viewButton::viewButton(int x, int y, int w, int h, int num, Fl_Color col)
   // (see Actions.cpp)
   addMenuItems(_popup, GetActionMenu("View"), num);
 
-  end(); // close the group
+  end();
   resizable(_toggle);
 }

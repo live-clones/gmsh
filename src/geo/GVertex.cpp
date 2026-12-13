@@ -230,6 +230,12 @@ void GVertex::removeElements(bool del)
   points.clear();
 }
 
+std::size_t GVertex::removeElements(const std::function<bool(MElement *)> &pick,
+                                    bool del)
+{
+  return _removeElements(points, pick, del);
+}
+
 bool GVertex::reorder(const int elementType,
                       const std::vector<std::size_t> &ordering)
 {

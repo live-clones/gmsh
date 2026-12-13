@@ -43,24 +43,6 @@ public:
     else
       return false;
   }
-  // std::vector<int> * getEnrichComp(){return _enrichComp;}
-
-  //    void SetEnrichedVertex(MElement *elep, std::vector<int> &
-  //    EnrichedVertex,int &nbdofs)
-  //    {
-  //      EnrichedVertex.clear();
-  //      nbdofs = 0;
-  //      for (int i=0 ;i<elep->getNumVertices();i++)
-  //      {
-  //        std::set<int>::iterator it;
-  //        it = _tagEnrichedVertex->find(elep->getVertex(i)->getNum());
-  //        if (it!=_tagEnrichedVertex->end())
-  //        {
-  //            EnrichedVertex.push_back(i);
-  //            nbdofs = nbdofs + 1*_enrichComp->size(); // enriched dof
-  //        }
-  //      }
-  //    }
 };
 
 #endif

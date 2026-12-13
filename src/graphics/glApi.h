@@ -89,6 +89,9 @@ typedef char GLchar;
 #define GL_DEPTH_ATTACHMENT 0x8D00
 #define GL_DEPTH_COMPONENT24 0x81A6
 #endif
+#if !defined(GL_FRAMEBUFFER_BINDING)
+#define GL_FRAMEBUFFER_BINDING 0x8CA6
+#endif
 #if !defined(GL_MAX_DRAW_BUFFERS)
 #define GL_MAX_DRAW_BUFFERS 0x8824
 #endif

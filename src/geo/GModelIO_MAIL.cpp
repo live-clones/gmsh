@@ -52,7 +52,6 @@ int GModel::writeMAIL(const std::string &name, bool saveAll,
   for(auto it = firstFace(); it != lastFace(); ++it) {
     if(saveAll || (*it)->physicals.size()) {
       for(std::size_t i = 0; i < (*it)->triangles.size(); i++) {
-        // MTriangle *t = (*it)->triangles[i];
         fprintf(fp, " %d %d %d\n", 0, 0, 0);
       }
     }

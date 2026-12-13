@@ -32,6 +32,7 @@ struct contextMeshOptions {
   double allowSwapEdgeAngle;
   double qualityInf, qualitySup, radiusInf, radiusSup;
   double lcMin, lcMax, toleranceEdgeLength, toleranceInitialDelaunay;
+  double lcFromCurvatureDeviation;
   double anisoMax, smoothRatio;
   int lcFromPoints, lcFromParametricPoints, lcFromCurvature, lcFromCurvatureIso;
   int lcExtendFromBoundary, checkSurfaceNormalValidity;
@@ -140,7 +141,8 @@ struct contextGeometryOptions {
   int extrudeSplinePoints, extrudeReturnLateral;
   std::string pipeDefaultTrihedron;
   int autoCoherence;
-  int autoExtrude; // FIXME: temporary for auto-extrude testing
+  // mesh by extrusion the volumes that are sweeps (-autoextrude)
+  int autoExtrude;
   double tolerance, toleranceBoolean, snap[3], transform[3][3], offset[3];
   double discreteTolerance, discreteCreaseLength;
   int occAutoFix, occAutoEmbed, occFastUnbind;
@@ -313,6 +315,8 @@ public:
     manipOffset[2], statOffset[2], ctxOffset[2], partOffset[2],
     reclassifyOffset[2];
   int pluginOffset[2], pluginSize[2], fieldOffset[2], fieldSize[2], optHeight;
+  // a single section of the option window open at a time
+  int optSingleSection;
   int fileChooserOffset[2], extraOffset[2], extraSize[2];
   int editorOffset[2], editorSize[2];
   // use the system menu bar on macOS?
@@ -571,10 +575,10 @@ public:
   } color;
   // is the machine big-endian?
   int bigEndian;
-  // how RGBA values are packed and unpacked into/from an unsigned integer to be
-  // fed to gmshColor4ubv (depends on machine byte ordering!):
   // the bound set by General.GraphicsCacheSize, or derived from the machine
   double graphicsCacheMB();
+  // how RGBA values are packed and unpacked into/from an unsigned integer to be
+  // fed to gmshColor4ubv (depends on machine byte ordering!):
   unsigned int packColor(int R, int G, int B, int A);
   int unpackRed(unsigned int X);
   int unpackGreen(unsigned int X);

@@ -399,6 +399,8 @@ doc_official_snapshot:
     - scp gmsh-*-doc.tgz geuzaine@gmsh.info:.wwwgmsh/doc/gmsh-git-doc.tgz
     - ssh geuzaine@gmsh.info "cd .wwwgmsh/dev && tar zxvf ../doc/gmsh-git-doc.tgz"
     - scp -r ../doc/news/* geuzaine@gmsh.info:.wwwgmsh/news/
+    - ssh geuzaine@gmsh.info "mkdir -p .wwwgmsh/user_meeting"
+    - scp -r ../doc/user_meeting/* geuzaine@gmsh.info:.wwwgmsh/user_meeting/
   tags:
     - linux64
     - docker

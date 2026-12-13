@@ -444,6 +444,93 @@ int GModel::readMED(const std::string &name, int meshIndex)
       eleTags.clear();
   };
 
+  // read family info
+  struct Family {
+    med_int num;
+    std::string name;
+    std::vector<std::string> groups;
+  };
+  std::vector<Family> families;
+  med_int numFamilies = MEDnFamily(fid, meshName);
+  if(numFamilies < 0) {
+    Msg::Error("Could not read MED families");
+    return 0;
+  }
+  for(int i = 0; i < numFamilies; i++) {
+    med_int numAttrib =
+      (vf[0] == 2) ? MEDnFamily23Attribute(fid, meshName, i + 1) : 0;
+    med_int numGroups = MEDnFamilyGroup(fid, meshName, i + 1);
+    if(numAttrib < 0 || numGroups < 0) {
+      Msg::Error("Could not read MED groups or attributes");
+      return 0;
+    }
+    std::vector<med_int> attribId(numAttrib + 1);
+    std::vector<med_int> attribVal(numAttrib + 1);
+    std::vector<char> attribDes(MED_COMMENT_SIZE * numAttrib + 1);
+    std::vector<char> groupNames(MED_LNAME_SIZE * numGroups + 1);
+    char familyName[MED_NAME_SIZE + 1];
+    med_int familyNum;
+    if(vf[0] == 2) { // MED2 file
+      if(MEDfamily23Info(fid, meshName, i + 1, familyName, &attribId[0],
+                         &attribVal[0], &attribDes[0], &familyNum,
+                         &groupNames[0]) < 0) {
+        Msg::Error("Could not read info for MED2 family %d", i + 1);
+        continue;
+      }
+    }
+    else {
+      if(MEDfamilyInfo(fid, meshName, i + 1, familyName, &familyNum,
+                       &groupNames[0]) < 0) {
+        Msg::Error("Could not read info for MED3 family %d", i + 1);
+        continue;
+      }
+    }
+    Family f;
+    f.num = familyNum;
+    f.name = familyName;
+    for(int j = 0; j < numGroups; j++)
+      f.groups.push_back(std::string(&groupNames[j * MED_LNAME_SIZE],
+                                     MED_LNAME_SIZE));
+    families.push_back(f);
+  }
+
+  // the tag of the entity of dimension dim holding the elements of family
+  // fam: -fam (element families are unique for all dimensions and <= 0;
+  // still, accept positive ones, as some codes do not export valid MED files);
+  // but the family numbers of a file merged in a model with the mesh of other
+  // files (e.g. a subdomain of a domain decomposition) are not those of the
+  // other files: its families go in the entity with the same name, or in a new
+  // one
+  std::map<std::pair<int, med_int>, int> familyTags;
+  std::map<int, int> nextTag;
+  auto familyTag = [&](int dim, med_int fam) {
+    fam = -std::abs(fam);
+    if(!merged || !fam) return (int)-fam;
+    auto key = std::make_pair(dim, fam);
+    auto it = familyTags.find(key);
+    if(it != familyTags.end()) return it->second;
+    std::string name;
+    for(auto &f : families)
+      if(f.num == fam) name = f.name;
+    int tag = 0;
+    if(name.size()) {
+      std::vector<GEntity *> ents;
+      getEntities(ents, dim);
+      for(auto ge : ents) {
+        if(getElementaryName(dim, ge->tag()) == name) {
+          tag = ge->tag();
+          break;
+        }
+      }
+    }
+    if(!tag) {
+      if(!nextTag.count(dim)) nextTag[dim] = getMaxElementaryNumber(dim) + 1;
+      tag = nextTag[dim]++;
+    }
+    familyTags[key] = tag;
+    return tag;
+  };
+
   // read elements (loop over all possible MSH element types)
   for(int mshType = 0; mshType < MSH_MAX_NUM + 1; mshType++) {
     med_geometry_type type = msh2medElementType(mshType);
@@ -482,11 +569,7 @@ int GModel::readMED(const std::string &name, int meshIndex)
       if(ok) {
         MElement *e =
           factory.create(mshType, v, eleTags.empty() ? 0 : eleTags[j]);
-        // according to the MED documentation, elementFamily[j] should be
-        // negative (positive families are reserved for node families); still,
-        // accept all family ids, even positive, as some codes do not export
-        // valid MED files
-        if(e) elements[std::abs(elementFamily[j])].push_back(e);
+        if(e) elements[familyTag(e->getDim(), elementFamily[j])].push_back(e);
       }
     }
     _storeElementsInEntities(elements);
@@ -540,7 +623,7 @@ int GModel::readMED(const std::string &name, int meshIndex)
         }
         MElement *e =
           factory.create(MSH_POLYG_, v, eleTags.empty() ? 0 : eleTags[j]);
-        if(e) elements[std::abs(elementFamily[j])].push_back(e);
+        if(e) elements[familyTag(2, elementFamily[j])].push_back(e);
       }
       _storeElementsInEntities(elements);
     }
@@ -585,7 +668,7 @@ int GModel::readMED(const std::string &name, int meshIndex)
           factory.create(MSH_POLYH_, v, eleTags.empty() ? 0 : eleTags[j]);
         if(!e) continue;
         static_cast<MPolyhedron *>(e)->setPolygonsAndTetrahedra(v, starts, {});
-        elements[std::abs(elementFamily[j])].push_back(e);
+        elements[familyTag(3, elementFamily[j])].push_back(e);
       }
       _storeElementsInEntities(elements);
     }
@@ -594,60 +677,30 @@ int GModel::readMED(const std::string &name, int meshIndex)
   _associateEntityWithMeshVertices();
   _storeVerticesInEntities(verts);
 
-  // read family info
-  med_int numFamilies = MEDnFamily(fid, meshName);
-  if(numFamilies < 0) {
-    Msg::Error("Could not read MED families");
-    return 0;
-  }
-  for(int i = 0; i < numFamilies; i++) {
-    med_int numAttrib =
-      (vf[0] == 2) ? MEDnFamily23Attribute(fid, meshName, i + 1) : 0;
-    med_int numGroups = MEDnFamilyGroup(fid, meshName, i + 1);
-    if(numAttrib < 0 || numGroups < 0) {
-      Msg::Error("Could not read MED groups or attributes");
-      return 0;
-    }
-    std::vector<med_int> attribId(numAttrib + 1);
-    std::vector<med_int> attribVal(numAttrib + 1);
-    std::vector<char> attribDes(MED_COMMENT_SIZE * numAttrib + 1);
-    std::vector<char> groupNames(MED_LNAME_SIZE * numGroups + 1);
-    char familyName[MED_NAME_SIZE + 1];
-    med_int familyNum;
-    if(vf[0] == 2) { // MED2 file
-      if(MEDfamily23Info(fid, meshName, i + 1, familyName, &attribId[0],
-                         &attribVal[0], &attribDes[0], &familyNum,
-                         &groupNames[0]) < 0) {
-        Msg::Error("Could not read info for MED2 family %d", i + 1);
-        continue;
+  for(auto &f : families) {
+    bool element = false;
+    for(int dim = 3; dim >= 0 && f.num <= 0; dim--) {
+      int tag;
+      if(merged) {
+        auto it = familyTags.find(std::make_pair(dim, f.num));
+        if(it == familyTags.end()) continue;
+        tag = it->second;
       }
-    }
-    else {
-      if(MEDfamilyInfo(fid, meshName, i + 1, familyName, &familyNum,
-                       &groupNames[0]) < 0) {
-        Msg::Error("Could not read info for MED3 family %d", i + 1);
-        continue;
+      else
+        tag = -f.num;
+      GEntity *ge = getEntityByTag(dim, tag);
+      if(!ge) continue;
+      element = true;
+      setElementaryName(dim, tag, f.name);
+      for(auto &g : f.groups) {
+        int pnum = groupPhysical(this, g.c_str(), dim);
+        if(std::find(ge->physicals.begin(), ge->physicals.end(), pnum) ==
+           ge->physicals.end())
+          ge->physicals.push_back(pnum);
       }
+      if(!merged) break;
     }
-
-    // element family tags are unique (for all dimensions!) and <= 0
-    GEntity *ge = getRegionByTag(-familyNum);
-    if(!ge) ge = getFaceByTag(-familyNum);
-    if(!ge) ge = getEdgeByTag(-familyNum);
-    if(!ge) ge = getVertexByTag(-familyNum);
-    if(ge) {
-      setElementaryName(ge->dim(), -familyNum, familyName);
-      if(numGroups > 0) {
-        for(int j = 0; j < numGroups; j++) {
-          int pnum =
-            groupPhysical(this, &groupNames[j * MED_LNAME_SIZE], ge->dim());
-          if(std::find(ge->physicals.begin(), ge->physicals.end(), pnum) ==
-             ge->physicals.end())
-            ge->physicals.push_back(pnum);
-        }
-      }
-    }
-    else if(familyNum > 0 && CTX::instance()->mesh.medImportGroupsOfNodes) {
+    if(!element && f.num > 0 && CTX::instance()->mesh.medImportGroupsOfNodes) {
       // the concept of node family does not exist in Gmsh, so we simply create
       // a geometrical point for each node (with a single point element); and we
       // classify the node on the geometrical point if the node is not already
@@ -655,7 +708,7 @@ int GModel::readMED(const std::string &name, int meshIndex)
       // for large groups of nodes.
       std::vector<GVertex *> newPoints;
       for(int j = 0; j < numNodes; j++) {
-        if(nodeFamily[j] == familyNum) {
+        if(nodeFamily[j] == f.num) {
           discreteVertex *gv =
             new discreteVertex(this, getMaxElementaryNumber(0) + 1,
                                verts[j]->x(), verts[j]->y(), verts[j]->z());
@@ -665,16 +718,14 @@ int GModel::readMED(const std::string &name, int meshIndex)
             gv->mesh_vertices.push_back(verts[j]);
           }
           gv->points.push_back(new MPoint(verts[j]));
-          setElementaryName(0, gv->tag(), familyName);
+          setElementaryName(0, gv->tag(), f.name);
           newPoints.push_back(gv);
         }
       }
-      if(numGroups > 0) {
-        for(int j = 0; j < numGroups; j++) {
-          int pnum = groupPhysical(this, &groupNames[j * MED_LNAME_SIZE], 0);
-          for(std::size_t k = 0; k < newPoints.size(); k++)
-            newPoints[k]->physicals.push_back(pnum);
-        }
+      for(auto &g : f.groups) {
+        int pnum = groupPhysical(this, g.c_str(), 0);
+        for(std::size_t k = 0; k < newPoints.size(); k++)
+          newPoints[k]->physicals.push_back(pnum);
       }
     }
   }

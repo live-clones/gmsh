@@ -95,6 +95,38 @@ public:
     _toFirst.clear();
     _elemColumns.clear();
   }
+  // forget the elements for which gone() is true, which leave the mesh (only
+  // their addresses are used: they may be deleted already)
+  template <class P> void removeElements(P gone)
+  {
+    blElemColumns columns;
+    _toFirst.clear();
+    for(auto &c : _elemColumns) {
+      std::vector<MElement *> left;
+      for(MElement *e : c.second)
+        if(!gone(e)) left.push_back(e);
+      if(left.empty()) continue;
+      MElement *first = left[0];
+      for(MElement *e : left) _toFirst[e] = first;
+      columns[first].swap(left);
+    }
+    _elemColumns.swap(columns);
+  }
+  // forget the nodes for which gone() is true, which are deleted (idem), with
+  // the columns that go through them
+  template <class P> void removeVertices(P gone)
+  {
+    for(auto it = _data.begin(); it != _data.end();) {
+      bool g = gone(it->first);
+      for(MVertex *v : it->second._column) g = g || gone(v);
+      it = g ? _data.erase(it) : std::next(it);
+    }
+    // (the rest is only used while the boundary layer is built)
+    _fans.clear();
+    _normals.clear();
+    _non_manifold_edges.clear();
+    _inverse_classification.clear();
+  }
   iter begin() { return _data.begin(); }
   iter end() { return _data.end(); }
   iterf beginf() { return _fans.begin(); }

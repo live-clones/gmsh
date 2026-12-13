@@ -179,6 +179,8 @@ Hide/show mesh surface edges
 Same as Alt+t, but with numeric mode included
 @item Alt+Shift+v
 Hide/show mesh volume edges
+@item Alt+Ctrl+c
+Clear all models and views
 @item Alt+Ctrl+t
 Show/hide menu
 @end table

@@ -572,7 +572,7 @@ tetrahedra are stored in flat arrays, and the points are inserted and
 the mesh is optimized by threads working on separate pieces of a
 space-filling curve.
 @item
-The ``Parallel Delaunay'' algorithm is an experimental parallel
+The ``Parallel Delaunay'' algorithm, used by default, is a parallel
 algorithm that follows the data layout and the parallelization strategy
 of HXT, with the point insertion strategy of the ``Delaunay''
 algorithm. The surface mesh is
@@ -596,9 +596,10 @@ The 3D algorithm is selected with the @code{Mesh.Algorithm3D} option
 del3d}, @code{front3d}, @code{mmg3d}, @code{hxt} or @code{pdel3d} on the
 command line (@pxref{Gmsh command-line interface}).
 
-The ``Delaunay'' algorithm is currently the most robust. It and the
-``Parallel Delaunay'' algorithm are the only ones that support the
-automatic generation of hybrid meshes with pyramids. Embedded model
+The ``Parallel Delaunay'' algorithm is the default; when it fails Gmsh
+falls back to the ``Delaunay'' algorithm. These two algorithms are the
+only ones that support the automatic generation of hybrid meshes with
+pyramids. Embedded model
 entities and general mesh size fields (@pxref{Specifying mesh element
 sizes}) are currently only supported by the ``Delaunay'', ``HXT'' and
 ``Parallel Delaunay'' algorithms. For large meshes, the ``HXT'' and
@@ -654,6 +655,13 @@ geometrical points;
 if @code{Mesh.MeshSizeFromCurvature} is positive, the mesh size based on
 the curvature of the curves and surfaces (the specified value is the
 number of elements per 2 Pi radians);
+@item
+if @code{Mesh.MeshSizeFromCurvatureDeviation} is positive, the mesh size
+based on the curvature of the curves and surfaces such that the mesh edges
+deviate from them by at most the specified distance: the size is the length of
+the chord whose distance to an arc of the local radius of curvature is the
+specified value (about @code{sqrt(8 * deviation / curvature)} for deviations
+small compared to the radius of curvature);
 @item
 the background mesh size field, expressed as a combination of mesh size
 fields (@pxref{Gmsh mesh size fields}):
@@ -2019,6 +2027,9 @@ set from the command line with the @code{-setnumber} and
 @example
 > gmsh t1.geo -setnumber Mesh.Nodes 1 -setnumber Geometry.SurfaceLabels 1
 @end example
+@noindent
+(numeric options that take one of a few values can also be set by the
+name of the value, e.g. @code{-setstring Mesh.Algorithm delquad}).
 
 The list of all command-line switches is given hereafter.
 
@@ -2171,8 +2182,8 @@ evaluated during the parsing of the script file:
   @var{real} |
   @var{string} |
   @var{string} ~ @{ @var{expression} @} |
-  @var{string} [ @var{expression} ] |
-  # @var{string} [ ] |
+  @var{string} ( @var{expression} ) |
+  # @var{string} ( ) |
   ( @var{expression} ) |
   @var{operator-unary-left} @var{expression} |
   @var{expression} @var{operator-unary-right} |
@@ -2213,8 +2224,8 @@ x_2 = 2;
 x_3 = 3;
 @end example
 
-The brackets @code{[]} extract one item from a list
-(parentheses can also be used instead of brackets). The @code{#} returns
+The parentheses @code{()} extract one item from a list
+(brackets can also be used instead of parentheses). The @code{#} returns
 the size of a list. The operators @var{operator-unary-left},
 @var{operator-unary-right}, @var{operator-binary},
 @var{operator-ternary-left} and @var{operator-ternary-right} are defined
@@ -2261,7 +2272,7 @@ with
   @var{expression} |
   @var{expression} : @var{expression} |
   @var{expression} : @var{expression} : @var{expression} |
-  @var{string} [ ] |  @var{string} ( ) |
+  @var{string} ( ) |  @var{string} [ ] |
   List [ @var{string} ] |
   List [ @var{expression-list-item} ] |
   List [ @{ @var{expression-list} @} ] |
@@ -2270,7 +2281,7 @@ with
   ListFromFile [ @var{expression-char} ] |
   LinSpace[ @var{expression}, @var{expression}, @var{expression} ] |
   LogSpace[ @var{expression}, @var{expression}, @var{expression} ] |
-  @var{string} [ @{ @var{expression-list} @} ] |
+  @var{string} ( @{ @var{expression-list} @} ) |
   Point @{ @var{expression} @} |
   @var{transform} |
   @var{extrude} |
@@ -2299,7 +2310,7 @@ also creates a list containing the range of numbers comprised
 between two @w{@var{expression}s}, but with a positive or negative
 increment equal to the third @var{expression}. The fourth,
 fifth and sixth cases reference an expression list
-(parentheses can also be used instead of brackets).  @code{Unique} sorts
+(brackets can also be used instead of parentheses).  @code{Unique} sorts
 the entries in the list and removes all duplicates.  @code{Abs} takes
 the absolute value of all entries in the list. @code{ListFromFile} reads
 a list of numbers from a file. @code{LinSpace} and @code{LogSpace}
@@ -2366,7 +2377,7 @@ String expressions are defined as:
 @example
 @var{string-expression}:
   "@var{string}" |
-  @var{string} | @var{string}[ @var{expression} ] |
+  @var{string} | @var{string}( @var{expression} ) |
   Today | OnelabAction | GmshExecutableName |
   CurrentDirectory | CurrentDir | CurrentFileName |
   StrPrefix ( @var{string-expression} ) |
@@ -2883,19 +2894,19 @@ compatibility purposes, the behavior of @code{newl}, @code{news},
 Create a new expression list identifier @code{@var{string}} with an
 empty list.
 
-@item @var{string}[] = @{ @var{expression-list} @};
+@item @var{string}() = @{ @var{expression-list} @};
 Create a new expression list identifier @code{@var{string}} with the
 list @var{expression-list}, or assign @var{expression-list} to an
-existing expression list identifier. Parentheses are also allowed
-instead of square brackets; although not recommended, brackets and
-parentheses can also be completely omitted.
+existing expression list identifier. Square brackets are also allowed
+instead of parentheses; although not recommended, parentheses and
+brackets can also be completely omitted.
 
-@item @var{string} [ @{ @var{expression-list} @} ] = @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) = @{ @var{expression-list} @};
 Assign each item in the right hand side @var{expression-list} to the
 elements (indexed by the left hand side @var{expression-list}) of an
 existing expression list identifier. The two @w{@var{expression-list}s}
-must contain the same number of items. Parentheses can also be used
-instead of brackets.
+must contain the same number of items. Brackets can also be used
+instead of parentheses.
 
 @item @var{string} += @var{expression};
 Add @var{expression} to an existing expression identifier.
@@ -2917,38 +2928,38 @@ new expression list with @var{expression-list}.
 Remove the items in @var{expression-list} from the existing expression
 list.
 
-@item @var{string} [ @{ @var{expression-list} @} ] += @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) += @{ @var{expression-list} @};
 Add and assign, item by item, the right hand side @var{expression-list}
-to an existing expression list identifier. Parentheses can also be used
-instead of brackets.
+to an existing expression list identifier. Brackets can also be used
+instead of parentheses.
 
-@item @var{string} [ @{ @var{expression-list} @} ] -= @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) -= @{ @var{expression-list} @};
 Subtract and assign, item by item, the right hand side
 @var{expression-list} to an existing expression list identifier.
-Parentheses can also be used instead of brackets.
+Brackets can also be used instead of parentheses.
 
-@item @var{string} [ @{ @var{expression-list} @} ] *= @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) *= @{ @var{expression-list} @};
 Multiply and assign, item by item, the right hand side
 @var{expression-list} to an existing expression list
-identifier. Parentheses can also be used instead of brackets.
+identifier. Brackets can also be used instead of parentheses.
 
-@item @var{string} [ @{ @var{expression-list} @} ] /= @{ @var{expression-list} @};
+@item @var{string} ( @{ @var{expression-list} @} ) /= @{ @var{expression-list} @};
 Divide and assign, item by item, the right hand side
 @var{expression-list} to an existing expression list
-identifier. Parentheses can also be used instead of brackets.
+identifier. Brackets can also be used instead of parentheses.
 
 @item @var{string} = @var{string-expression};
 Create a new string expression identifier @code{@var{string}} with a
 given @var{string-expression}.
 
-@item @var{string}[] = Str( @var{string-expression-list} ) ;
+@item @var{string}() = Str( @var{string-expression-list} ) ;
 Create a new string expression list identifier @code{@var{string}}
-with a given @var{string-expression-list}. Parentheses can also be used
-instead of brackets.
+with a given @var{string-expression-list}. Brackets can also be used
+instead of parentheses.
 
-@item @var{string}[] += Str( @var{string-expression-list} ) ;
-Append a string expression list to an existing list. Parentheses can
-also be used instead of brackets.
+@item @var{string}() += Str( @var{string-expression-list} ) ;
+Append a string expression list to an existing list. Brackets can
+also be used instead of parentheses.
 
 @item DefineConstant[ @var{string} = @var{expression}|@var{string-expression} <, ...>];
 Create a new expression identifier @var{string}, with value
@@ -2968,6 +2979,13 @@ Set the value of a string ONELAB variable @var{string-expression}.
 
 @item @var{number-option} = @var{expression};
 Assign @var{expression} to a real option.
+
+@item @var{number-option} = @var{string-expression};
+Assign one of its values, given by name, to a real option that takes one
+of a few values: for example @code{Mesh.Algorithm = "delquad";} is the
+same as @code{Mesh.Algorithm = 8;}. The names are listed with the values
+in the description of each option (@pxref{Gmsh options}), and are
+case-insensitive.
 
 @item @var{string-option} = @var{string-expression};
 Assign @var{string-expression} to a string option.
@@ -3506,8 +3524,15 @@ Same as @code{ThruSections}, but the surfaces created on the boundary
 are forced to be ruled. @code{Ruled ThruSections} is only available with
 the OpenCASCADE kernel.
 
-@c @item ThickSolid ( @var{expression} ) = @{ @var{expression-list} @};
-@c TODO: @code{ThickSolid} is only available with the OpenCASCADE kernel.
+@item ThickSolid ( @var{expression} ) = @{ @var{expression-list} @};
+Create a hollowed volume from a volume (the first expression in the
+list), with walls of thickness given by the second expression; the other
+expressions in the list are the tags of the surfaces of the volume to
+remove, which leave the openings of the hollowed volume. For example,
+@code{ThickSolid(2) = @{1, 0.1, 6@};} creates volume 2 by hollowing
+volume 1 (which is kept), with walls of thickness 0.1 and surface 6
+removed. @code{ThickSolid} is only available with the OpenCASCADE
+kernel.
 
 @item Physical Volume ( @var{expression} | @var{string-expression} <, @var{expression}> ) <+|->= @{ @var{expression-list} @};
 Create a physical volume. The @var{expression} inside the parentheses is
@@ -3578,6 +3603,13 @@ Extrude entities in @var{extrude-list} along the given wire, returning the
 same entities as the other extrusions. Only available with the OpenCASCADE
 geometry kernel.
 
+@item Extrude @{ @var{extrude-list} @} Using Normal @{ @var{expression} @}
+Offset the surfaces in @var{extrude-list} along their normal by the
+thickness @var{expression}, creating a volume for each surface (the volumes
+of surfaces sharing a curve share the surface of that curve, and are on the
+side of the normal of the first one), and returning the same entities as the
+other extrusions. Only available with the OpenCASCADE geometry kernel.
+
 @item ThruSections @{ @var{expression-list} @}
 Create surfaces through the given curve loops or
 wires. @code{ThruSections} is only available with the OpenCASCADE
@@ -3626,15 +3658,31 @@ extruded entity at indices 2, 3, etc.  For example:
   Point(1) = @{0,0,0@};
   Point(2) = @{1,0,0@};
   Line(1) = @{1, 2@};
-  out[] = Extrude@{0,1,0@}@{ Curve@{1@}; @};
-  Printf("top curve = %g", out[0]);
-  Printf("surface = %g", out[1]);
-  Printf("side curves = %g and %g", out[2], out[3]);
+  out() = Extrude@{0,1,0@}@{ Curve@{1@}; @};
+  Printf("top curve = %g", out(0));
+  Printf("surface = %g", out(1));
+  Printf("side curves = %g and %g", out(2), out(3));
 @end example
 
-This behavior can be changed with the
-@code{Geometry.ExtrudeReturnLateralEntities} option (@pxref{Geometry
-options}).
+When several entities are extruded, the list contains, for each entity in
+turn, its top, its extrusion and its sides. The sides follow the boundary of
+the extruded entity: for a surface, the curves of its exterior curve loop, in
+their order in the loop, then those of its holes; for a curve, its two end
+points. The order of the sides of a curve,
+and the direction in which the loops of the holes are traversed, can differ
+between the built-in and the OpenCASCADE kernels: to find a particular side,
+rather than counting on its position, look for the side touching a given
+curve (e.g. with @code{Boundary}) or select it by its bounding box. A side
+shared by two extruded entities appears in the lists of both.
+
+The sides are left out of the list if the
+@code{Geometry.ExtrudeReturnLateralEntities} option is set to 0
+(@pxref{Geometry options}). With the built-in kernel and
+@code{Geometry.AutoCoherence} set (the default), the entities created by the
+extrusion that coincide with existing entities are replaced by these: the list
+then holds the tags of the existing entities (e.g. the top of an extruded
+surface is the surface that was already there), which can thus appear in the
+list although the extrusion did not create them.
 
 @c .........................................................................
 @c Boolean operations
@@ -3984,8 +4032,6 @@ extruded and has the following syntax:
   Layers @{ @var{expression} @} |
   Layers @{ @{ @var{expression-list} @}, @{ @var{expression-list} @} @} |
   Recombine < @var{expression} >; @dots{}
-  QuadTriNoNewVerts <RecombLaterals>; |
-  QuadTriAddVerts <RecombLaterals>; ...
 @end group
 @end example
 
@@ -4007,61 +4053,22 @@ specified explicitly anymore in @code{Layers} commands. Instead, as with
 all other geometry commands, you must use the automatically created
 entity identifier created by the extrusion command. For example, the
 following extrusion command will return the tag of the new ``top''
-surface in @code{num[0]} and the tag of the new volume in @code{num[1]}:
+surface in @code{num(0)} and the tag of the new volume in @code{num(1)}:
 @example
-num[] = Extrude @{0,0,1@} @{ Surface@{1@}; Layers@{10@}; @};
+num() = Extrude @{0,0,1@} @{ Surface@{1@}; Layers@{10@}; @};
 @end example
 
-@code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} connect
-structured, extruded volumes containing quadrangle-faced elements to
-structured or unstructured tetrahedral volumes, by subdividing into
-triangles any quadrangles on boundary surfaces shared with tetrahedral
-volumes. (They have no effect for 1D or 2D extrusions.)
-@code{QuadTriNoNewVerts} subdivides any of the region's quad-faced 3D
-elements that touch these boundary triangles into pyramids, prisms, or
-tetrahedra as necessary, all without adding new
-nodes. @code{QuadTriAddVerts} works in a similar way, but subdivides 3D
-elements touching the boundary triangles by adding a new node inside
-each element at the node-based centroid. Either method results in a
-structured extrusion with an outer layer of subdivided elements that
-interface the inner, unmodified elements to the triangle-meshed region
-boundaries.
-
-In some rare cases, due to certain lateral boundary conditions, it may
-not be possible to make a valid element subdivision with
-@code{QuadTriNoNewVerts} without adding additional nodes. In this
-case, an internal node is created at the node-based centroid of the
-element. The element is then divided using that node. When an internal
-node is created with @code{QuadTriNoNewVerts}, the user is alerted by
-a warning message sent for each instance; however, the mesh will still
-be valid and conformal.
-
-Both @code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} can be used
-with the optional @code{RecombLaterals} keyword. By default, the QuadTri
-algorithms will mesh any free laterals as triangles, if
-possible. @code{RecombLaterals} forces any free laterals to remain as
-quadrangles, if possible. Lateral surfaces between two QuadTri regions
-will always be meshed as quadrangles.
-
-Note that the QuadTri algorithms will handle all potential meshing
-conflicts along the lateral surfaces of the extrusion.  In other words,
-QuadTri will not subdivide a lateral that must remain as quadrangles,
-nor will it leave a lateral as quadrangles if it @emph{must} be divided.
-The user should therefore feel free to mix different types of
-neighboring regions with a QuadTri meshed region; the mesh should work.
-However, be aware that the top surface of the QuadTri extrusion will
-always be meshed as triangles, unless it is extruded back onto the
-original source in a toroidal loop (a case which also works with
-QuadTri).
-
-@code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} may be used
-interchangeably, but @code{QuadTriAddVerts} often gives better element
-quality.
-
-If the user wishes to interface a structured extrusion to a tetrahedral
-volume without modifying the original structured mesh, the user may
-create dedicated interface volumes around the structured geometry and
-apply a QuadTri algorithm to those volumes only.
+Unstructured meshes are generated after the structured ones, and conform to
+them; but structured meshes are not modified to conform to each other: a
+volume extruded with @code{Recombine} (giving prisms or hexahedra) next to a
+volume extruded without it (giving tetrahedra) leads to a non-conforming mesh
+on their common surfaces, without any warning. To obtain a conforming mesh,
+extrude both volumes with @code{Recombine}, or both without it; or mesh the
+tetrahedral volume with the 3D mesh algorithm instead of extruding it: its
+tetrahedra are then connected to the quadrangles of the extruded volume by
+pyramids. (The @code{QuadTriNoNewVerts} and @code{QuadTriAddVerts} options,
+which subdivided the extruded elements at the interface instead, were removed
+in Gmsh 5: they are ignored, with a warning.)
 
 @item Extrude @{ @{ @var{expression-list} @}, @{ @var{expression-list} @}, @var{expression} @} @{ @var{extrude-list} @var{layers} @}
 Extrude both the geometry and the mesh using a rotation
@@ -4076,6 +4083,46 @@ rotation (@pxref{Extrusions}). The @var{layers} option is defined as
 above. With the built-in geometry kernel the angle should be strictly
 smaller than Pi. With the OpenCASCADE kernel the angle should be
 strictly smaller than 2 Pi.
+
+@item Extrude @{ @var{extrude-list} @var{layers} @} Using Wire @{ @var{expression-list} @}
+Extrude both the geometry and the mesh along a wire (@pxref{Extrusions}).
+The @var{layers} option is defined as above, the heights being measured
+along the length of the wire. The mesh can only be extruded if the
+entities are at the start of the wire. Only available with the OpenCASCADE
+geometry kernel.
+
+@item Extrude @{ @var{extrude-list} @var{layers} @} Using Normal @{ @var{expression} @}
+Offset both the geometry and the mesh of surfaces along their normal
+(@pxref{Extrusions}). The @var{layers} option is defined as above. Only
+available with the OpenCASCADE geometry kernel.
+
+@item Extrude @{ Volume @{ @var{expression-list} @}; < Surface @{ @var{expression-list} @}; > < MeshSize @{ @var{expression} @}; > @var{layers} @}
+Extrude the mesh of the volumes that are sweeps of one of their surfaces
+to another, without changing the geometry: volumes whose other surfaces
+all have 4 sides, joining a part of the boundary of the first surface
+(the source) to a part of the boundary of the second (the target),
+whatever the motion between them (translation, rotation, twist, scaling
+or any deformation). The points imprinted on one of the surfaces only
+(as often in CAD files) are accepted on the source, and on the target
+where they face points of the source; the other surfaces can also be
+cut along the sweep by sections (e.g. the side of a pipe along several
+curves). These
+volumes are meshed in layers, the target with a copy of the mesh of the
+source, the nodes inside following the shape of the volume. The
+surfaces in the list are used as sources when they can be; otherwise
+the source of a volume is chosen to agree with its neighbours, then to
+have the shortest sweep. Neighbours can be swept in different directions
+if their common surfaces get the same mesh both ways (with @code{Recombine}
+and without heights in @var{layers}: a surface swept by both, or the
+target of one that is swept by the other), their numbers of layers then
+being the same. The @var{layers} option is defined as above;
+without @code{Layers}, the number of elements is given by the element
+size along the sweep if @code{MeshSize} is specified, and follows the
+mesh sizes along the sweep otherwise. Volumes that are not sweeps are left to the 3D mesh
+algorithm. The command applies to the model as it is when it is read;
+it returns the volumes meshed by extrusion. See also
+@code{gmsh/model/mesh/setExtrudedAutomatic} in the API, and the
+@code{-autoextrude} command-line switch.
 
 @item Extrude @{ Surface @{ @var{expression-list} @}; @var{layers} < Using Index[@var{expr}]; > < Using View[@var{expr}]; > < ScaleLastLayer; > @}
 Extrude a ``topological'' boundary layer from the specified surfaces. If
@@ -4181,17 +4228,22 @@ used to generate structured triangular by setting
 @item Transfinite Volume @{ @var{expression-list} @} < = @{ @var{expression-list} @} > ;
 Select five- or six-face volumes to be meshed with the 3D transfinite
 algorithm.  The @var{expression-list} on the right-hand-side should
-contain the tags of the six or eight points on the boundary of the
-volume that define the corners of the transfinite interpolation. If no
+contain the tags of the six (for a five-face volume) or eight (for a
+six-face volume) points on the boundary of the volume that define the
+corners of the transfinite interpolation. If no
 tags are given, the transfinite algorithm will try to find the corners
 automatically. @value{SYNC}
 
-@item TransfQuadTri @{ @var{expression-list} @} ;
-Apply the transfinite QuadTri algorithm on the @var{expression-list}
-list of volumes.  A transfinite volume with any combination of
-recombined and un-recombined transfinite boundary surfaces is valid when
-meshed with @code{TransfQuadTri}. When applied to non-Transfinite
-volumes, TransfQuadTri has no effect on those volumes. @value{SYNC}
+@item Transfinite @{ @var{transform-list} @} < = @{ @var{expression}, @var{expression} @} > ;
+Set transfinite constraints automatically on the four-sided surfaces of
+the entities in @var{transform-list} (e.g.
+@code{Transfinite @{ Volume@{1@}; @};}, on the whole model if the list is
+empty), and on the six-sided volumes all of whose surfaces get them. The
+number of points on the curves follows the mesh sizes. The optional
+expressions give the angle (in radians, 2.35 by default) above which a
+corner disqualifies a surface, and whether the transfinite surfaces are
+recombined (1, the default) or not (0). See also
+@code{gmsh/model/mesh/setTransfiniteAutomatic} in the API. @value{SYNC}
 
 @end ftable
 
@@ -4250,7 +4302,8 @@ meshes e.g. for sensitivity analyses. @value{SYNC}
 Recombine the current mesh into quadrangles. @value{SYNC}
 
 @item SetOrder @var{expression};
-Change the order of the elements in the current mesh.
+Change the order of the elements in the current mesh. High-order elements are
+optimized according to the @code{Mesh.HighOrderOptimize} option.
 
 @item PartitionMesh @var{expression};
 Partition the mesh into @var{expression}, using current partitioning options.
@@ -4777,7 +4830,18 @@ respectively), as Gmsh does not translate across CAD formats but rather
 directly accesses the native representation. CAD entities must be
 @emph{synchronized} with the model in order to be meshed, or, more
 generally, for functions outside of @code{gmsh/model/geo} or
-@code{gmsh/model/occ} to manipulate them. 1D and 2D meshing algorithms
+@code{gmsh/model/occ} to manipulate them: the functions of a CAD kernel
+that create, modify or remove entities only change the internal
+representation of that kernel, and these changes are transferred to the
+model by an explicit call to the @code{synchronize} function of the
+kernel. No other function of the API synchronizes implicitly, except
+those that load files (@code{gmsh/open} and @code{gmsh/merge}, when they
+read a script or a CAD file); functions of a CAD kernel that only query
+its internal representation (e.g. @code{gmsh/model/occ/getEntities} or
+@code{gmsh/model/occ/getMass}) do not need a synchronization. The
+@code{isSynchronized} function of each kernel tells if its
+representation has been modified since the last synchronization. (In
+@file{.geo} scripts the synchronization is automatic.) 1D and 2D meshing algorithms
 use the @emph{parametrization} of the underlying geometrical curve or
 surface to generate the mesh. Discrete entities can be remeshed provided
 that a parametrization is explicitly recomputed for them. The discrete
@@ -5540,7 +5604,11 @@ The first is interpreted as the name of the post-processing view and the
 second as the name of the interpolation scheme, as provided in the
 @code{$InterpolationScheme} section.
 @item realTag
-The first is interpreted as a time value associated with the dataset.
+The first is interpreted as a time value associated with the dataset. If there
+is a second one, the dataset is an eigenvector: the first two are the real and
+imaginary parts of its eigenvalue, and a third one, for a complex eigenvector,
+says which part of it the dataset holds (0 for the real part, 1 for the
+imaginary part).
 @item integerTag
 The first is interpreted as a time step index (starting at 0), the
 second as the number of field components of the data in the view (1, 3
@@ -6144,7 +6212,10 @@ section (see below).
 @item @var{number-of-real-tags}
 gives the number of real number tags that follow. By default the first
 @var{real-tag} is interpreted as a time value associated with the
-dataset.
+dataset. If there is a second one, the dataset is an eigenvector: the first two
+@var{real-tag}s are the real and imaginary parts of its eigenvalue, and a third
+one, for a complex eigenvector, says which part of it the dataset holds (0 for
+the real part, 1 for the imaginary part).
 
 @item @var{number-of-integer-tags}
 gives the number of integer tags that follow. By default the first

@@ -313,9 +313,9 @@ int Mesh2DWithBoundaryLayers(GModel *m)
   std::set<GFace *, GEntityPtrLessThan> sourceFaces, otherFaces;
   std::set<GEdge *, GEntityPtrLessThan> sourceEdges, otherEdges;
   std::map<int, infoset> sourceFaceInfo, sourceEdgeInfo;
-  std::map<int, bool> faceSkipScaleCalc, edgeSkipScaleCalc; // Trevor Strickler
-  ExtrudeParams::calcLayerScaleFactor[0] = false; // Trevor Strickler
-  ExtrudeParams::calcLayerScaleFactor[1] = false; // Trevor Strickler
+  std::map<int, bool> faceSkipScaleCalc, edgeSkipScaleCalc;
+  ExtrudeParams::calcLayerScaleFactor[0] = false;
+  ExtrudeParams::calcLayerScaleFactor[1] = false;
 
   // 2D boundary layers
   for(auto it = m->firstEdge(); it != m->lastEdge(); it++) {

@@ -165,7 +165,6 @@ Fl_Widget *addParameterWidget(onelab::number &p, int xx, int yy, int ww, int hh,
   // check box (boolean choice)
   if(p.getChoices().size() == 2 && p.getChoices()[0] == 0 &&
      p.getChoices()[1] == 1) {
-    // n->labelsize(FL_NORMAL_SIZE + 2);
     Fl_Check_Button *but = new Fl_Check_Button(xx, yy, ww / labelRatio, hh);
     but->box(FL_FLAT_BOX);
     but->color(bgc);

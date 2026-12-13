@@ -51,7 +51,7 @@ static double atofBDF(char *str)
   // "-7.E-01" or "2.3+2" instead of "2.3E+02")
   char tmp[32];
   int j = 0, leading_minus = 1;
-  for(int i = 0; i < len; i++) {
+  for(int i = 0; i < len && j < (int)sizeof(tmp) - 3; i++) {
     if(leading_minus && str[i] != ' ' && str[i] != '-') leading_minus = 0;
     if(!leading_minus && str[i] == '-') tmp[j++] = 'E';
     if(str[i] == '+') tmp[j++] = 'E';
@@ -63,7 +63,9 @@ static double atofBDF(char *str)
 
 static void copyChar(char *out, const char *in, int num)
 {
-  for(int i = 0; i < num; i++) out[i] = in[i];
+  int i = 0;
+  for(; i < num && in[i]; i++) out[i] = in[i];
+  for(; i < num; i++) out[i] = '\0';
 }
 
 static int readVertexBDF(FILE *fp, char *buffer, int keySize, int *num,
@@ -184,12 +186,13 @@ static int readElementBDF(FILE *fp, char *buffer, int keySize, int numVertices,
   }
 
   // negative 'numVertices' gives the minimum required number of vertices
-  if((int)fields.size() - 2 < abs(numVertices)) {
-    Msg::Error("Wrong number of nodes %d for element", fields.size() - 2);
+  if(fields.size() < 2 || (int)fields.size() - 2 < abs(numVertices)) {
+    Msg::Error("Wrong number of nodes %d for element", (int)fields.size() - 2);
     return 0;
   }
 
-  int n[30], cmax = (format == 2) ? 16 : 8; // max char per (center) field
+  std::vector<int> n(fields.size() - 2);
+  int cmax = (format == 2) ? 16 : 8; // max char per (center) field
   char tmp[32];
   tmp[cmax] = '\0';
   copyChar(tmp, fields[0], cmax);

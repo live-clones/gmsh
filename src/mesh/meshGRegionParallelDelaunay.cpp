@@ -70,8 +70,6 @@
 
 namespace pdel3d {
 
-  // Mesh
-
   void Mesh::reserveTets(std::size_t n)
   {
     if(n <= tetCapacity()) return;
@@ -768,6 +766,50 @@ namespace pdel3d {
                 n[ballNodes[f][0]], n[ballNodes[f][2]], (tRef)r);
       }
 
+      // add to the cavity the tets behind the unconstrained boundary faces
+      // that do not see vta, until there are none: such faces come from the
+      // tets that are not Delaunay (those of the boundary recovery, and those
+      // around a reshaped cavity). Leaving them to reshapeCavity() keeps the
+      // offending tets and makes more of them around the new vertex; with
+      // points inserted in an empty volume, whose first cavities hold
+      // thousands of tets, that cascades into fans of needles
+      Status growCavity(Local &L, vIdx vta, std::size_t prevDeleted,
+                        bool &edgeConstraint)
+      {
+        const double *p = &m.xyz[4 * vta];
+        while(true) {
+          const std::size_t numTet = L.deleted.size();
+          for(const Local::bndFace &b : L.ball) {
+            const tIdx nb = b.neigh >> 2;
+            const vIdx n = m.node[b.neigh]; // the node of nb not on the face
+            if((b.flag & F_FACET0) || b.n[2] == GHOST || n == GHOST ||
+               m.isDeleted(nb))
+              continue;
+            if(orient3dFast(p, &m.xyz[4 * b.n[0]], &m.xyz[4 * b.n[1]],
+                            &m.xyz[4 * b.n[2]]) < 0.)
+              continue;
+            if(outOfPartition(m, n, L.partition)) return CONFLICT;
+            L.deleted.push_back(nb);
+            setDeleted(m, nb);
+          }
+          if(L.deleted.size() == numTet) return OK;
+          // the boundary of the grown cavity
+          L.ball.clear();
+          for(std::size_t i = prevDeleted; i < L.deleted.size(); i++) {
+            const tIdx cur = L.deleted[i];
+            const std::uint16_t cflag = m.flag[cur];
+            const vIdx *cn = &m.node[4 * cur];
+            if(cflag & F_ALL_EDGES) edgeConstraint = true;
+            for(unsigned f = 0; f < 4; f++) {
+              const tRef r = m.neigh[4 * cur + f];
+              if((cflag & (F_FACET0 << f)) || !m.isDeleted(r >> 2))
+                bndPush(L, transferFlags(cflag, f), cn[ballNodes[f][0]],
+                        cn[ballNodes[f][1]], cn[ballNodes[f][2]], r);
+            }
+          }
+        }
+      }
+
       // remove from the cavity the tets flagged F_UNDELETE and, progressively,
       // the tets behind the boundary faces that do not see vta, until the
       // cavity is star-shaped from vta
@@ -982,6 +1024,12 @@ namespace pdel3d {
           return st;
         }
         if(!opt.perfectDelaunay) {
+          st = growCavity(L, vta, prevDeleted, edgeConstraint);
+          if(st != OK) {
+            L.conflictDig++;
+            restoreDeleted(L, prevDeleted);
+            return st;
+          }
           bool undeleteTet = false;
           if(edgeConstraint)
             respectEdgeConstraints(L, vta, color, prevDeleted, undeleteTet);
@@ -1132,8 +1180,6 @@ namespace pdel3d {
     }
 
   } // namespace
-
-  // driver
 
   void insertVertices(Mesh &m, DelaunayOptions &opt,
                       std::vector<vIdx> &toInsert,
@@ -1501,8 +1547,6 @@ namespace pdel3d {
                 totalCurveFiltered, totalDuplicates, totalConflicts, nrounds,
                 t2 - t0);
   }
-
-  // verification
 
   std::size_t Mesh::verify(bool delaunay) const
   {
@@ -3595,8 +3639,9 @@ namespace pdel3d {
       m.xyz.resize(4 * (first + numKept));
 #pragma omp parallel for schedule(static) num_threads(nthreads)
       for(int i = 0; i < nthreads; i++) {
+        // (data(): a thread without candidates writes at the end of the array)
         std::copy(localPts[i].begin(), localPts[i].end(),
-                  &m.xyz[4 * (first + offset[i])]);
+                  m.xyz.data() + 4 * (first + offset[i]));
         for(std::size_t j = 0; j < localTets[i].size(); j++) {
           toInsert[offset[i] + j] = (vIdx)(first + offset[i] + j);
           hints[offset[i] + j] = localTets[i][j];
@@ -3639,6 +3684,11 @@ namespace pdel3d {
                   toInsert.size(), TimeOfDay() - t1);
       }
       if(stats.inserted == before) break;
+      if(opt.maxInserted && totalInserted >= opt.maxInserted) {
+        Msg::Info("Refinement stopped: maximum number of inserted nodes "
+                  "reached (%zu)", opt.maxInserted);
+        break;
+      }
     }
     if(opt.verbosity > 0)
       Msg::Info("Refinement: %zu nodes inserted out of %zu candidates in %zu "
@@ -3900,7 +3950,8 @@ namespace {
 
   // the coordinates of the vertices of s and their mesh size: prescribed at
   // the embedded points, otherwise the mean length of their edges in the
-  // triangles and lines
+  // triangles and lines (the smallest length with
+  // Mesh.MeshSizeExtendFromBoundary = 2)
   void setVertices(const SurfaceMesh &s, pdel3d::Mesh &m, double factor)
   {
     const std::size_t nv = s.vertices.size();
@@ -3919,16 +3970,23 @@ namespace {
             gv->prescribedMeshSizeAtVertex() / factor;
       }
     }
+    const bool smallest = CTX::instance()->mesh.lcExtendFromBoundary == 2;
     std::vector<double> sum(nv, 0.), count(nv, 0.);
     auto addEdge = [&](pdel3d::vIdx a, pdel3d::vIdx b) {
       const double l =
         std::sqrt(std::pow(m.xyz[4 * a] - m.xyz[4 * b], 2) +
                   std::pow(m.xyz[4 * a + 1] - m.xyz[4 * b + 1], 2) +
                   std::pow(m.xyz[4 * a + 2] - m.xyz[4 * b + 2], 2));
-      sum[a] += l;
-      sum[b] += l;
-      count[a] += 1.;
-      count[b] += 1.;
+      for(pdel3d::vIdx v : {a, b}) {
+        if(smallest) {
+          if(count[v] == 0. || l < sum[v]) sum[v] = l;
+          count[v] = 1.;
+        }
+        else {
+          sum[v] += l;
+          count[v] += 1.;
+        }
+      }
     };
     for(std::size_t i = 0; i < s.triNode.size() / 3; i++)
       for(int j = 0; j < 3; j++)
@@ -5135,6 +5193,8 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
     opt.sizeMin = CTX::instance()->mesh.lcMin;
     opt.sizeMax = CTX::instance()->mesh.lcMax;
     opt.sizeFactor = sizeFactor;
+    opt.maxInserted =
+      (std::size_t)std::max(0, CTX::instance()->mesh.maxIterDelaunay3D);
     SizeData sd = {&regions, nthreads, false};
     opt.sizeCallback = sizeCallback;
     opt.sizeData = &sd;
@@ -5156,6 +5216,7 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
     opt.numVolumes = (std::uint32_t)regions.size();
     // all the vertices fixed with the given points: they stay where they are
     opt.numFixedVertices = points ? m.numVertices() : numFixed;
+    opt.steinerPoints = !points;
     opt.qualityMin = CTX::instance()->mesh.optimizeThreshold;
     opt.sprQualityFactor = CTX::instance()->mesh.optimizeReconnectionThreshold;
     opt.sprMaxPoints = CTX::instance()->mesh.optimizeReconnectionPoints;
@@ -5181,7 +5242,7 @@ static int meshRegions(std::vector<GRegion *> &regions, splitQuadRecovery &sqr,
   // the pyramids on the quadrangles, as in del3d: on the exact coordinates
   // (the apexes are moved into the volume, which the restoration would undo)
   perturbation.restore();
-  const int nHybrid = sqr.buildPyramids(regions[0]->model());
+  const int nHybrid = sqr.buildPyramids(regions);
   if(nHybrid && sqr.doWeCreatePyramids()) {
     regions[0]->model()->setAllVolumesPositive();
     RelocateVerticesOfPyramids(regions, 3);

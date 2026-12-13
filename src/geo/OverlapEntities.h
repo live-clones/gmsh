@@ -21,10 +21,6 @@
 #include "EntityTraits.h"
 #include "MElement.h"
 
-/*
-  Overlap entities
- */
-
 class overlapFace : public discreteFace {
 private:
   partitionFace *_covered = nullptr;
@@ -61,6 +57,11 @@ public:
   void removeElements(bool del = false) override
   {
     GFace::removeElements(false);
+  }
+  std::size_t removeElements(const std::function<bool(MElement *)> &pick,
+                             bool del = false) override
+  {
+    return GFace::removeElements(pick, false);
   }
 };
 
@@ -104,11 +105,13 @@ public:
   {
     GRegion::removeElements(false);
   }
+  std::size_t removeElements(const std::function<bool(MElement *)> &pick,
+                             bool del = false) override
+  {
+    return GRegion::removeElements(pick, false);
+  }
 };
 
-/**
- * Minor helpers
- */
 // For all partitions (vector entry), collections of all entities-subset to save
 // pairs.
 template <int dim>

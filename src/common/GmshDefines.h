@@ -64,7 +64,8 @@
 #define FORMAT_XAO          56
 #define FORMAT_OBJ          57
 #define FORMAT_MP4          58
-#define FORMAT_PERMAS       59
+#define FORMAT_PLY          59
+#define FORMAT_PERMAS       60
 
 // Element types
 #define TYPE_PNT     1
@@ -160,8 +161,7 @@
 #define MSH_TET_40   80
 #define MSH_TET_46   81
 #define MSH_TET_52   82
-#define MSH_TET_58   83
-//
+#define MSH_TET_58 83
 #define MSH_LIN_1    84
 #define MSH_TRI_1    85
 #define MSH_QUA_1    86
@@ -263,13 +263,5 @@
 #define MESH_NONE         0
 #define MESH_TRANSFINITE  1
 #define MESH_UNSTRUCTURED 2
-
-// QuadTri options (structured/unstructured coupling with pyramids)
-#define NO_QUADTRI                0
-#define QUADTRI_ADDVERTS_1        1
-#define QUADTRI_ADDVERTS_1_RECOMB 2
-#define QUADTRI_NOVERTS_1         3
-#define QUADTRI_NOVERTS_1_RECOMB  4
-#define TRANSFINITE_QUADTRI_1     5
 
 #endif

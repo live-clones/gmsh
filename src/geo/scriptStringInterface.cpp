@@ -452,8 +452,6 @@ namespace {
     return v;
   }
 
-  // --- the languages
-
   struct language {
     std::string name, ext, comment, indent;
   };

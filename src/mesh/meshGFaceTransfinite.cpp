@@ -210,75 +210,22 @@ static void rescaleIrregularTransfinite(int &L, int &Lb, int &H, int &Hb,
   else if(L < Lb)
     L = Lb;
 
-  if(duplicate_size_L == 0) {
-    for(size_t i = 0; i < duplicate_start_H; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
+  // the node before each start position repeated to fill the shorter side
+  for(size_t i = 0; i <= U.size(); i++) {
+    for(int side = 0; side < 2; side++) {
+      size_t start = side ? duplicate_start_L : duplicate_start_H;
+      size_t size = side ? duplicate_size_L : duplicate_size_H;
+      if(!size || start != i) continue;
+      for(size_t n = 0; n < size; n++) {
+        m_vertices_new.push_back(m_vertices[start - 1]);
+        U_new.push_back(U[start - 1]);
+        V_new.push_back(V[start - 1]);
+      }
     }
-    for(size_t i = 0; i < duplicate_size_H; i++) {
-      m_vertices_new.push_back(m_vertices[duplicate_start_H - 1]);
-      U_new.push_back(U[duplicate_start_H - 1]);
-      V_new.push_back(V[duplicate_start_H - 1]);
-    }
-    for(size_t i = duplicate_start_H; i < U.size(); i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-  }
-  else if(duplicate_size_H == 0) {
-    for(size_t i = 0; i < duplicate_start_L; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-    for(size_t i = 0; i < duplicate_size_L; i++) {
-      m_vertices_new.push_back(m_vertices[duplicate_start_L - 1]);
-      U_new.push_back(U[duplicate_start_L - 1]);
-      V_new.push_back(V[duplicate_start_L - 1]);
-    }
-    for(size_t i = duplicate_start_L; i < U.size(); i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-  }
-  else {
-    size_t start_1 = duplicate_start_L < duplicate_start_H ? duplicate_start_L :
-                                                             duplicate_start_H;
-    size_t size_1 = duplicate_start_L < duplicate_start_H ? duplicate_size_L :
-                                                            duplicate_size_H;
-    for(size_t i = 0; i < start_1; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-    for(size_t i = 0; i < size_1; i++) {
-      m_vertices_new.push_back(m_vertices[start_1 - 1]);
-      U_new.push_back(U[start_1 - 1]);
-      V_new.push_back(V[start_1 - 1]);
-    }
-    size_t start_2 = duplicate_start_L < duplicate_start_H ? duplicate_start_H :
-                                                             duplicate_start_L;
-    size_t size_2 = duplicate_start_L < duplicate_start_H ? duplicate_size_H :
-                                                            duplicate_size_L;
-
-    for(size_t i = start_1; i < start_2; i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
-    for(size_t i = 0; i < size_2; i++) {
-      m_vertices_new.push_back(m_vertices[start_2 - 1]);
-      U_new.push_back(U[start_2 - 1]);
-      V_new.push_back(V[start_2 - 1]);
-    }
-    for(size_t i = start_2; i < U.size(); i++) {
-      m_vertices_new.push_back(m_vertices[i]);
-      U_new.push_back(U[i]);
-      V_new.push_back(V[i]);
-    }
+    if(i == U.size()) break;
+    m_vertices_new.push_back(m_vertices[i]);
+    U_new.push_back(U[i]);
+    V_new.push_back(V[i]);
   }
 
   U = U_new;
@@ -319,6 +266,9 @@ int MeshTransfiniteSurface(GFace *gf)
 
   Msg::Info("Meshing surface %d (Transfinite)", gf->tag());
 
+  // (set below for the 3-sided algorithm, with Mesh.TransfiniteTri)
+  gf->meshAttributes.transfinite3 = false;
+
   // make sure that all bounding edges have begin/end points: everything in here
   // depends on it
   const std::vector<GEdge *> &edges = gf->edges();
@@ -335,7 +285,7 @@ int MeshTransfiniteSurface(GFace *gf)
   std::vector<MVertex *> corners;
   findTransfiniteCorners(gf, corners);
   if(corners.size() != 3 && corners.size() != 4) {
-    Msg::Error("Surface %d is transfinite but has %d corner%s", gf->tag(),
+    Msg::Error("Surface %d is transfinite but has %zu corner%s", gf->tag(),
                corners.size(), corners.size() > 1 ? "s" : "");
     return 0;
   }
@@ -349,6 +299,15 @@ int MeshTransfiniteSurface(GFace *gf)
     Msg::Error("Surface %d is transfinite but has %d hole%s", gf->tag(), nh,
                nh > 1 ? "s" : "");
     return 0;
+  }
+
+  for(auto c : corners) {
+    if(std::find(d_vertices.begin(), d_vertices.end(), c) == d_vertices.end()) {
+      Msg::Error("Corner point %d of transfinite surface %d is not on its "
+                 "boundary",
+                 c->onWhat() ? c->onWhat()->tag() : 0, gf->tag());
+      return 0;
+    }
   }
 
   // create a list of all boundary vertices, starting at the first
@@ -762,141 +721,73 @@ int MeshTransfiniteSurface(GFace *gf)
     }
   }
 
-  // 3-sided face smooting
+  // 3-sided surface smoothing: each interior node moves on the surface to
+  // where the sum of the springs to its 6 neighbours vanishes (one Newton step
+  // per iteration, with derivatives by finite differences in (u, v))
   if(corners.size() == 3 && gf->meshAttributes.transfinite3 && numSmooth) {
     for(int it = 1; it <= numSmooth; ++it) {
       for(int i = 1; i < L; ++i) {
         for(int j = 1; j < i; ++j) {
-          MVertex const *v0 = tab[i][j];
+          MVertex *v0 = tab[i][j];
           double Uc, Vc;
-
           gf->XYZtoUV(v0->x(), v0->y(), v0->z(), Uc, Vc, 1.0, true);
 
-          MVertex const *v1 = tab[i - 1][j - 1];
-          MVertex const *v2 = tab[i - 1][j];
-          MVertex const *v3 = tab[i][j - 1];
-          MVertex const *v4 = tab[i][j + 1];
-          MVertex const *v5 = tab[i + 1][j];
-          MVertex const *v6 = tab[i + 1][j + 1];
+          const SPoint3 nb[6] = {
+            tab[i - 1][j - 1]->point(), tab[i - 1][j]->point(),
+            tab[i][j - 1]->point(),     tab[i][j + 1]->point(),
+            tab[i + 1][j]->point(),     tab[i + 1][j + 1]->point()};
+          // the sum of the springs from p to the neighbours
+          auto force = [&](const SPoint3 &p) {
+            SVector3 f(p, nb[0]);
+            for(int k = 1; k < 6; k++) {
+              f += SVector3(nb[k]);
+              f -= SVector3(p);
+            }
+            return f;
+          };
 
-          //        calculate elastic forces
-          double fx = v1->x() - v0->x() + v2->x() - v0->x() + v3->x() -
-                      v0->x() + v4->x() - v0->x() + v5->x() - v0->x() +
-                      v6->x() - v0->x();
-          double fy = v1->y() - v0->y() + v2->y() - v0->y() + v3->y() -
-                      v0->y() + v4->y() - v0->y() + v5->y() - v0->y() +
-                      v6->y() - v0->y();
-          double fz = v1->z() - v0->z() + v2->z() - v0->z() + v3->z() -
-                      v0->z() + v4->z() - v0->z() + v5->z() - v0->z() +
-                      v6->z() - v0->z();
+          const double eps = 1e-4;
+          auto at = [&](double u, double v) {
+            GPoint p = gf->point(SPoint2(u, v));
+            return SPoint3(p.x(), p.y(), p.z());
+          };
+          auto div = [](const SVector3 &a, double d) {
+            return SVector3(a.x() / d, a.y() / d, a.z() / d);
+          };
+          SPoint3 up = at(Uc + eps, Vc), um = at(Uc - eps, Vc);
+          SPoint3 vp = at(Uc, Vc + eps), vm = at(Uc, Vc - eps);
 
-          double const eps = 1e-4;
-          GPoint fup = gf->point(SPoint2(Uc + eps, Vc));
-          GPoint fum = gf->point(SPoint2(Uc - eps, Vc));
-          GPoint fvp = gf->point(SPoint2(Uc, Vc + eps));
-          GPoint fvm = gf->point(SPoint2(Uc, Vc - eps));
+          SVector3 f = force(v0->point());
+          SVector3 df_du = div(force(up) - force(um), 2.0 * eps);
+          SVector3 df_dv = div(force(vp) - force(vm), 2.0 * eps);
+          SVector3 u = div(SVector3(um, up), 2.0 * eps);
+          SVector3 v = div(SVector3(vm, vp), 2.0 * eps);
+          // (pow rather than norm(), which can be contracted into FMAs: the
+          // Newton steps amplify round-off on curved surfaces)
+          auto len = [](const SVector3 &a) {
+            return std::sqrt(std::pow(a.x(), 2) + std::pow(a.y(), 2) +
+                             std::pow(a.z(), 2));
+          };
+          u = div(u, len(u));
+          v = div(v, len(v));
 
-          double fupx = v1->x() - fup.x() + v2->x() - fup.x() + v3->x() -
-                        fup.x() + v4->x() - fup.x() + v5->x() - fup.x() +
-                        v6->x() - fup.x();
-          double fupy = v1->y() - fup.y() + v2->y() - fup.y() + v3->y() -
-                        fup.y() + v4->y() - fup.y() + v5->y() - fup.y() +
-                        v6->y() - fup.y();
-          double fupz = v1->z() - fup.z() + v2->z() - fup.z() + v3->z() -
-                        fup.z() + v4->z() - fup.z() + v5->z() - fup.z() +
-                        v6->z() - fup.z();
-
-          double fumx = v1->x() - fum.x() + v2->x() - fum.x() + v3->x() -
-                        fum.x() + v4->x() - fum.x() + v5->x() - fum.x() +
-                        v6->x() - fum.x();
-          double fumy = v1->y() - fum.y() + v2->y() - fum.y() + v3->y() -
-                        fum.y() + v4->y() - fum.y() + v5->y() - fum.y() +
-                        v6->y() - fum.y();
-          double fumz = v1->z() - fum.z() + v2->z() - fum.z() + v3->z() -
-                        fum.z() + v4->z() - fum.z() + v5->z() - fum.z() +
-                        v6->z() - fum.z();
-
-          double fvpx = v1->x() - fvp.x() + v2->x() - fvp.x() + v3->x() -
-                        fvp.x() + v4->x() - fvp.x() + v5->x() - fvp.x() +
-                        v6->x() - fvp.x();
-          double fvpy = v1->y() - fvp.y() + v2->y() - fvp.y() + v3->y() -
-                        fvp.y() + v4->y() - fvp.y() + v5->y() - fvp.y() +
-                        v6->y() - fvp.y();
-          double fvpz = v1->z() - fvp.z() + v2->z() - fvp.z() + v3->z() -
-                        fvp.z() + v4->z() - fvp.z() + v5->z() - fvp.z() +
-                        v6->z() - fvp.z();
-
-          double fvmx = v1->x() - fvm.x() + v2->x() - fvm.x() + v3->x() -
-                        fvm.x() + v4->x() - fvm.x() + v5->x() - fvm.x() +
-                        v6->x() - fvm.x();
-          double fvmy = v1->y() - fvm.y() + v2->y() - fvm.y() + v3->y() -
-                        fvm.y() + v4->y() - fvm.y() + v5->y() - fvm.y() +
-                        v6->y() - fvm.y();
-          double fvmz = v1->z() - fvm.z() + v2->z() - fvm.z() + v3->z() -
-                        fvm.z() + v4->z() - fvm.z() + v5->z() - fvm.z() +
-                        v6->z() - fvm.z();
-
-          double dfx_du = (fupx - fumx) / (2.0 * eps); // dF/du
-          double dfy_du = (fupy - fumy) / (2.0 * eps);
-          double dfz_du = (fupz - fumz) / (2.0 * eps);
-
-          double dfx_dv = (fvpx - fvmx) / (2.0 * eps); // dF/dv
-          double dfy_dv = (fvpy - fvmy) / (2.0 * eps);
-          double dfz_dv = (fvpz - fvmz) / (2.0 * eps);
-
-          double ux = (fup.x() - fum.x()) / (2.0 * eps);
-          double uy = (fup.y() - fum.y()) / (2.0 * eps);
-          double uz = (fup.z() - fum.z()) / (2.0 * eps);
-          double a;
-          a = sqrt(pow(ux, 2) + pow(uy, 2) + pow(uz, 2));
-          ux /= a; // u
-          uy /= a;
-          uz /= a;
-
-          double vx = (fvp.x() - fvm.x()) / (2.0 * eps);
-          double vy = (fvp.y() - fvm.y()) / (2.0 * eps);
-          double vz = (fvp.z() - fvm.z()) / (2.0 * eps);
-          a = sqrt(pow(vx, 2) + pow(vy, 2) + pow(vz, 2));
-          vx /= a; // v
-          vy /= a;
-          vz /= a;
-
-          double fu = fx * ux + fy * uy + fz * uz; // Fu = (F,u)
-          double fv = fx * vx + fy * vy + fz * vz; // Fv = (F,v)
-
-          double dfu_du =
-            dfx_du * ux + dfy_du * uy + dfz_du * uz; // dFu/du = (dF/du, u)
-          double dfu_dv =
-            dfx_dv * ux + dfy_dv * uy + dfz_dv * uz; // dFu/dv = (dF/dv, u)
-          double dfv_du =
-            dfx_du * vx + dfy_du * vy + dfz_du * vz; // dFv/du = (dF/du, v)
-          double dfv_dv =
-            dfx_dv * vx + dfy_dv * vy + dfz_dv * vz; // dFv/dv = (dF/dv, v)
-
-          //        solve linear 2x2 equation
-          double a11 = dfu_du;
-          double a12 = dfu_dv;
-          double a21 = dfv_du;
-          double a22 = dfv_dv;
-          double b1 = -fu;
-          double b2 = -fv;
+          // solve the 2x2 system for the projections of the force on u and v
+          double a11 = dot(df_du, u), a12 = dot(df_dv, u);
+          double a21 = dot(df_du, v), a22 = dot(df_dv, v);
+          double b1 = -dot(f, u), b2 = -dot(f, v);
           double det = a11 * a22 - a12 * a21;
-          double detu = b1 * a22 - a12 * b2;
-          double detv = a11 * b2 - b1 * a21;
-          double du = detu / det;
-          double dv = detv / det;
-          Uc = Uc + du;
-          Vc = Vc + dv;
+          Uc += (b1 * a22 - a12 * b2) / det;
+          Vc += (a11 * b2 - b1 * a21) / det;
 
-          //        store x, y, z
           GPoint fc = gf->point(SPoint2(Uc, Vc));
-          tab[i][j]->x() = fc.x();
-          tab[i][j]->y() = fc.y();
-          tab[i][j]->z() = fc.z();
+          v0->x() = fc.x();
+          v0->y() = fc.y();
+          v0->z() = fc.z();
+          v0->setParameter(0, Uc);
+          v0->setParameter(1, Vc);
         }
       }
-
-    } // for it
+    }
   }
 
   // create elements
@@ -914,7 +805,6 @@ int MeshTransfiniteSurface(GFace *gf)
                  ((i % 2 == 0 && j % 2 == 1) || (i % 2 == 1 && j % 2 == 0))) ||
                 (gf->meshAttributes.transfiniteArrangement == -2 &&
                  ((i % 2 == 0 && j % 2 == 0) || (i % 2 == 1 && j % 2 == 1)))) {
-          //        else if(rand() % 2 == 0){
           _addTriangle(gf, v1, v2, v3);
           _addTriangle(gf, v3, v4, v1);
         }
@@ -1027,8 +917,9 @@ int MeshTransfiniteSurface(GFace *gf)
   return 1;
 }
 
-bool id_loop_from_closed_pairs(const std::vector<std::array<int, 2>> &pairs,
-                               std::vector<int> &loop)
+static bool
+id_loop_from_closed_pairs(const std::vector<std::array<int, 2>> &pairs,
+                          std::vector<int> &loop)
 {
   /* warning: does not verify if the loop is closed, eg [1,2], [2,3] will
    * produce [1,2,3] */
@@ -1066,7 +957,7 @@ bool id_loop_from_closed_pairs(const std::vector<std::array<int, 2>> &pairs,
   return true;
 }
 
-bool faceIsValidQuad(GFace *gf, double angle_threshold_rad)
+static bool faceIsValidQuad(GFace *gf, double angle_threshold_rad)
 {
   if(gf->edges().size() != 4) return false;
 
@@ -1128,7 +1019,7 @@ bool faceIsValidQuad(GFace *gf, double angle_threshold_rad)
   return true;
 }
 
-GEdge *quad_face_opposite_edge(GFace *face, GEdge *edge)
+static GEdge *quad_face_opposite_edge(GFace *face, GEdge *edge)
 {
   if(face->edges().size() != 4) return nullptr;
   GEdge *op = nullptr;
@@ -1153,18 +1044,13 @@ GEdge *quad_face_opposite_edge(GFace *face, GEdge *edge)
   return op;
 }
 
-void build_chords(const std::set<GFace *> &faces,
-                  std::vector<std::set<GEdge *>> &chords, double maxDiffRel,
-                  bool ignoreEmbedded = false)
+// The chords: the sets of curves linked by opposite sides of the faces
+static void build_chords(const std::set<GFace *> &faces,
+                         std::vector<std::set<GEdge *>> &chords)
 {
-  /* Connectivity */
   std::map<GEdge *, std::vector<GFace *>> edge2faces;
-  for(GFace *gf : faces) {
-    if(!ignoreEmbedded &&
-       (gf->embeddedEdges().size() > 0 || gf->embeddedVertices().size() > 0))
-      continue;
-    for(GEdge *ge : gf->edges()) { edge2faces[ge].push_back(gf); }
-  }
+  for(GFace *gf : faces)
+    for(GEdge *ge : gf->edges()) edge2faces[ge].push_back(gf);
 
   Msg::Debug("build chords: %li faces, %li edges", faces.size(),
              edge2faces.size());
@@ -1183,15 +1069,10 @@ void build_chords(const std::set<GFace *> &faces,
     while(Q.size() > 0) {
       GEdge *ge = Q.front();
       Q.pop();
-      int n = meshGEdgeTargetNumberOfPoints(ge);
       chord.insert(ge);
       for(GFace *gf : edge2faces[ge]) {
         GEdge *ge2 = quad_face_opposite_edge(gf, ge);
         if(ge2 && done.find(ge2) == done.end()) {
-          int n2 = meshGEdgeTargetNumberOfPoints(ge2);
-          if(double(std::abs(n2 - n)) / double(std::max(n, n2)) > maxDiffRel) {
-            continue;
-          }
           Q.push(ge2);
           done[ge2] = true;
         }
@@ -1202,15 +1083,13 @@ void build_chords(const std::set<GFace *> &faces,
   }
 }
 
-bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
-                                      double cornerAngle, bool setRecombine,
-                                      double maxDiffRel, bool ignoreEmbedded)
+void MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
+                                      double cornerAngle, bool setRecombine)
 {
-  /* Filter with topology and geometry */
+  // (no faces with embedded curves or points)
   std::set<GFace *> faces;
   for(GFace *gf : candidate_faces) {
-    if(!ignoreEmbedded &&
-       (gf->embeddedEdges().size() > 0 || gf->embeddedVertices().size() > 0))
+    if(gf->embeddedEdges().size() > 0 || gf->embeddedVertices().size() > 0)
       continue;
     if(faceIsValidQuad(gf, cornerAngle)) { faces.insert(gf); }
   }
@@ -1220,7 +1099,7 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
     "transfinite automatic: building chords from %li quadrangular faces...",
     faces.size());
   std::vector<std::set<GEdge *>> chords;
-  build_chords(faces, chords, maxDiffRel);
+  build_chords(faces, chords);
   Msg::Debug("... found %li chords", chords.size());
 
   /* Determine the number of points, set the transfinite curves */
@@ -1259,10 +1138,12 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
       ne += 1;
     }
   }
-  Msg::Debug("transfinite automatic: transfinite set on %li edges", ne);
+  Msg::Info("Transfinite constraints set on %li curves", ne);
 
   std::size_t nf = 0;
   for(GFace *gf : faces) {
+    // (leave alone the surfaces already transfinite, i.e. set by the user)
+    if(gf->meshAttributes.method == MESH_TRANSFINITE) continue;
     bool transfinite = true;
     std::vector<int> nPoints(4, 0);
     std::size_t count = 0;
@@ -1284,6 +1165,5 @@ bool MeshSetTransfiniteFacesAutomatic(std::set<GFace *> &candidate_faces,
       }
     }
   }
-  Msg::Debug("transfinite automatic: transfinite set on %li faces", nf);
-  return true;
+  Msg::Info("Transfinite constraints set on %li surfaces", nf);
 }

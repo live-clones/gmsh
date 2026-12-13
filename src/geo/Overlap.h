@@ -66,10 +66,6 @@ template <int dim>
 void overlapBuildBoundaries(GModel *const model, OverlapManager &mgr,
                             const OverlapCollection<dim> &overlaps);
 
-/**
- * Export-related helpers
- */
-
 template <int dim>
 CoveredElementsMap<dim>
 findCoveredEntitiesAndElementsToSave(GModel *const model,

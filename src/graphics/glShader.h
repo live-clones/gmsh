@@ -100,6 +100,10 @@ namespace glShader {
   void readPrintTarget(int width, int height, GLenum format, GLenum type,
                        void *pixels);
   void endPrintTarget();
+  // draw into the framebuffer fbo instead of the one of the window (0): the
+  // one the caller of gmsh::graphics::drawInCurrentContext() has bound, as a
+  // widget of a toolkit often draws into a framebuffer of its own
+  void setWindowTarget(unsigned int fbo);
   // Progressive accumulation of the studio frames: add the window (width x
   // height pixels) to a sum, cleared when first, and put the average of
   // count frames back on the window. False if it cannot be done.

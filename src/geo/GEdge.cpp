@@ -53,6 +53,30 @@ std::string transfiniteCurveTypeName(int type)
   return "Unknown";
 }
 
+bool transfiniteCurveLaw(int &type, double &coef)
+{
+  if(type < 1 || type > 7) {
+    Msg::Error("Transfinite curve law '%s' is not implemented",
+               transfiniteCurveTypeName(type).c_str());
+    type = 1;
+    coef = 1.;
+    return false;
+  }
+  if(type == 4) return true; // (Sizemap: no coefficient)
+  if(coef == 0.) {
+    Msg::Error("Zero coefficient for transfinite curve law '%s'",
+               transfiniteCurveTypeName(type).c_str());
+    type = 1;
+    coef = 1.;
+    return false;
+  }
+  if(coef < 0 && type < 4) {
+    type = -type;
+    coef = -coef;
+  }
+  return true;
+}
+
 GEdge::GEdge(GModel *model, int tag, GVertex *v0, GVertex *v1)
   : GEntity(model, tag), _length(0.), _tooSmall(false), _cp(nullptr), _v0(v0),
     _v1(v1), masterOrientation(0), compoundCurve(nullptr)
@@ -179,12 +203,14 @@ void GEdge::setMeshMaster(GEdge *ge, const std::vector<double> &tfo)
     return;
   }
 
-  Msg::Info("Error in transformation from curve %d (%d-%d) to %d (%d-%d) "
-            "(minimal transformed node distances %g %g, tolerance %g)",
-            ge->tag(), ge->getBeginVertex()->tag(), ge->getEndVertex()->tag(),
-            this->tag(), this->getBeginVertex()->tag(),
-            this->getEndVertex()->tag(), fwd ? d00.norm() : d01.norm(),
-            fwd ? d11.norm() : d10.norm(), tol);
+  Msg::Warning("Transformation from curve %d (%d-%d) to %d (%d-%d) does not "
+               "map the end points (minimal transformed node distances %g %g, "
+               "tolerance %g): curve %d is not made periodic",
+               ge->tag(), ge->getBeginVertex()->tag(),
+               ge->getEndVertex()->tag(), this->tag(),
+               this->getBeginVertex()->tag(), this->getEndVertex()->tag(),
+               fwd ? d00.norm() : d01.norm(), fwd ? d11.norm() : d10.norm(),
+               tol, this->tag());
 }
 
 void GEdge::reverse()
@@ -453,7 +479,6 @@ void GEdge::writePY(FILE *fp)
             getBeginVertex()->tag(), getEndVertex()->tag(), tag());
   }
   else {
-    // TODO
   }
 }
 
@@ -661,15 +686,12 @@ bool GEdge::refineProjection(const SVector3 &Q, double &u, int MaxIter,
 
     if(du < tol && dPQ.norm() > maxDist) du = 1;
 
-    // if (fabs(du) < tol) break;
-
     double uNew = u - relax * du;
     uNew = std::min(uMax, std::max(uMin, uNew));
     P = position(uNew);
 
     dPQ = P - Q;
     err = dPQ.norm();
-    // err2 = fabs(uNew - u);
     u = uNew;
   }
   return err <= maxDist;
@@ -854,6 +876,12 @@ void GEdge::removeElements(bool del)
     for(auto e : lines) delete e;
   }
   lines.clear();
+}
+
+std::size_t GEdge::removeElements(const std::function<bool(MElement *)> &pick,
+                                  bool del)
+{
+  return _removeElements(lines, pick, del);
 }
 
 void GEdge::discretize(double tol, std::vector<SPoint3> &dpts,

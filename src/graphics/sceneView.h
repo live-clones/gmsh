@@ -120,8 +120,6 @@ protected:
   // where the last click was, and where the pointer is: the lasso rectangle
   // goes from one to the other
   mousePosition _click, _curr;
-  // where a click would place the shape being placed (see shapePlacement),
-  // shown by the cursor, with what it is on
   // What the cursor is over, written in a box in the picture rather than in
   // a window of its own, which some window managers showed and hid with a
   // flicker on every move: the text, where the cursor was when it was last

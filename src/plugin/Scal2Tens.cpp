@@ -33,7 +33,6 @@ std::string GMSH_Scal2TensPlugin::getHelp() const
 
 PView *GMSH_Scal2TensPlugin::execute(PView *v)
 {
-  // Load options
   int numComp = (int)option(0);
   if((numComp < 1) || (numComp > 9)) {
     Msg::Error(
@@ -44,7 +43,6 @@ PView *GMSH_Scal2TensPlugin::execute(PView *v)
   int iView[9];
   for(int comp = 0; comp < numComp; comp++) iView[comp] = (int)option(comp + 1);
 
-  // Load data
   PView *vRef = nullptr, *vComp[9];
   for(int comp = 0; comp < numComp; comp++) {
     if(iView[comp] < 0)
@@ -74,7 +72,6 @@ PView *GMSH_Scal2TensPlugin::execute(PView *v)
     }
   }
 
-  // Initialize the new view
   PView *vNew = new PView();
   PViewDataList *dataNew = getDataList(vNew);
 

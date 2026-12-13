@@ -91,7 +91,7 @@ public:
   virtual std::size_t getNumPrimaryShapeFunctions() const;
   virtual const MVertex *getShapeFunctionNode(int i) const;
   virtual MVertex *getShapeFunctionNode(int i);
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const;
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const;
   virtual void movePointFromParentSpaceToElementSpace(double &u, double &v,
                                                       double &w) const;
   virtual void movePointFromElementSpaceToParentSpace(double &u, double &v,
@@ -201,7 +201,7 @@ public:
   virtual std::size_t getNumPrimaryShapeFunctions() const;
   virtual const MVertex *getShapeFunctionNode(int i) const;
   virtual MVertex *getShapeFunctionNode(int i);
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const;
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const;
   virtual void movePointFromParentSpaceToElementSpace(double &u, double &v,
                                                       double &w) const;
   virtual void movePointFromElementSpaceToParentSpace(double &u, double &v,
@@ -310,7 +310,7 @@ public:
   virtual std::size_t getNumPrimaryShapeFunctions() const;
   virtual const MVertex *getShapeFunctionNode(int i) const;
   virtual MVertex *getShapeFunctionNode(int i);
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const;
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const;
   virtual void movePointFromParentSpaceToElementSpace(double &u, double &v,
                                                       double &w) const;
   virtual void movePointFromElementSpaceToParentSpace(double &u, double &v,
@@ -419,7 +419,7 @@ public:
   virtual std::size_t getNumPrimaryShapeFunctions() const;
   virtual const MVertex *getShapeFunctionNode(int i) const;
   virtual MVertex *getShapeFunctionNode(int i);
-  virtual void xyz2uvw(double xyz[3], double uvw[3]) const;
+  virtual bool xyz2uvw(double xyz[3], double uvw[3]) const;
   virtual void movePointFromParentSpaceToElementSpace(double &u, double &v,
                                                       double &w) const;
   virtual void movePointFromElementSpaceToParentSpace(double &u, double &v,

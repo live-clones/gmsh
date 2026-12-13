@@ -463,13 +463,6 @@ public:
   inline int getNumGaussPoints() { return /* 3 */ 1; }
   void getGaussPoint(int num, double &u, double &v, double &w, double &weight)
   {
-    /*
-      static double u3[3] =
-      {0.16666666666666,0.66666666666666,0.16666666666666}; static double v3[3]
-      = {0.16666666666666,0.16666666666666,0.66666666666666}; static double
-      p3[3] = {0.16666666666666,0.16666666666666,0.16666666666666}; if(num < 0
-      || num > 2) return; u = u3[num]; v = v3[num]; w = 0.; weight = p3[num];
-    */
     if(num < 0 || num > 0) return;
     u = v = 0.333333333333333;
     w = 0.;

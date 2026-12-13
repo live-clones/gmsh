@@ -232,12 +232,13 @@ public:
   {
     _data = nullptr;
 
-    if (_r > 0 && _c > 0) {  // Check if dimensions are valid
+    if(_r > 0 && _c > 0) {
       _data = new scalar[_r * _c];
       _ownData = true;
       for(int i = 0; i < _r * _c; ++i)
         _data[i] = other._data[i];
-    } else {
+    }
+    else {
       _ownData = true;
     }
   }
@@ -288,13 +289,14 @@ public:
       _r = r;
       _c = c;
 
-      if (r > 0 && c > 0) {  // Check if dimensions are valid
+      if(r > 0 && c > 0) {
         _data = new scalar[_r * _c];
         _ownData = true;
         if(resetValue) setAll(scalar(0.));
-      } else {
-         _data = nullptr;
-         _ownData = true;
+      }
+      else {
+        _data = nullptr;
+        _ownData = true;
       }
       return true;
     }

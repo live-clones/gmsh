@@ -146,11 +146,6 @@ public:
     }
     return ithis += (*this);
   }
-  /*  STensor43& operator *= (const STensor43 &other)
-    {
-  // to be implemented
-      return *this;
-    }*/
   void print(const char *) const;
   const double *data() const { return _val; }
   double *data() { return _val; }

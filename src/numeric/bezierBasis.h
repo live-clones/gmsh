@@ -33,11 +33,9 @@ private:
   friend class bezierCoeff;
 
 public:
-  // Constructors
   bezierBasis(FuncSpaceData data);
   ~bezierBasis();
 
-  // get methods
   inline int getDim() const { return _exponents.size2(); }
   inline int getType() const { return _funcSpaceData.getType(); }
   inline int getOrder() const { return _funcSpaceData.getSpaceOrder(); }

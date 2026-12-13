@@ -76,7 +76,7 @@ option.add('setNumber', doc, None, istring('name'), idouble('value'))
 doc = '''Get the `value' of a numerical option. `name' is of the form "Category.Option" or "Category[num].Option". Available categories and options are listed in the "Gmsh options" chapter of the Gmsh reference manual (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options).'''
 option.add('getNumber', doc, None, istring('name'), odouble('value'))
 
-doc = '''Set a string option to `value'. `name' is of the form "Category.Option" or "Category[num].Option". Available categories and options are listed in the "Gmsh options" chapter of the Gmsh reference manual (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options).'''
+doc = '''Set a string option to `value'; a numerical option that takes one of a few values can also be set by the name of the value, e.g. "delquad" for "Mesh.Algorithm". `name' is of the form "Category.Option" or "Category[num].Option". Available categories and options, with the names of the values, are listed in the "Gmsh options" chapter of the Gmsh reference manual (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options).'''
 option.add('setString', doc, None, istring('name'), istring('value'))
 
 doc = '''Get the `value' of a string option. `name' is of the form "Category.Option" or "Category[num].Option". Available categories and options are listed in the "Gmsh options" chapter of the Gmsh reference manual (https://gmsh.info/doc/texinfo/gmsh.html#Gmsh-options).'''
@@ -190,7 +190,7 @@ model.add('getEntityType', doc, None, iint('dim'), iint('tag'), ostring('entityT
 doc += ''' (This is a deprecated synonym for `getType'.)'''
 model.add('getType', doc, None, iint('dim'), iint('tag'), ostring('entityType'))
 
-doc = '''Get the properties of the entity of dimension `dim' and tag `tag'. The `reals' vector contains the 4 coefficients of the cartesian equation for a plane surface; the center coordinates, axis direction, major radius and minor radius for a torus; the center coordinates, axis direction and radius for a cylinder; the center coordinates, axis direction, radius and semi-angle for surfaces of revolution; the center coordinates and the radius for a sphere.'''
+doc = '''Get the geometrical properties of the entity of dimension `dim' and tag `tag'. Only surfaces have properties at the moment, returned in `reals' (`integers' is empty): the 4 coefficients (a, b, c, d) of the equation a x + b y + c z + d = 0 of a plane; the 3 coordinates of the center, the 3 components of the axis direction, the major and the minor radius (8 values) of a torus; the 3 coordinates of a point on the axis, the 3 components of the axis direction and the radius (7 values) of a cylinder; the 3 coordinates of the reference point on the axis, the 3 components of the axis direction, the radius at the reference point and the semi-angle (8 values) of a cone; the 3 coordinates of the center and the radius (4 values) of a sphere. `reals' is empty for other surfaces (e.g. B-spline surfaces, as created by some transformations of OpenCASCADE entities) and for the surfaces of the built-in kernel other than planes.'''
 model.add('getEntityProperties', doc, None, iint('dim'), iint('tag'), ovectorint('integers'), ovectordouble('reals'))
 
 doc = '''In a partitioned model, get the parent of the entity of dimension `dim' and tag `tag', i.e. from which the entity is a part of, if any. `parentDim' and `parentTag' are set to -1 if the entity has no parent.'''
@@ -308,7 +308,7 @@ mesh.add('recombine', doc, None)
 doc = '''Refine the mesh of the current model by uniformly splitting the elements. This resets any high-order elements to order 1.'''
 mesh.add('refine', doc, None)
 
-doc = '''Change the order of the elements in the mesh of the current model to `order'.'''
+doc = '''Change the order of the elements in the mesh of the current model to `order'. High-order elements are optimized according to the `Mesh.HighOrderOptimize' option.'''
 mesh.add('setOrder', doc, None, iint('order'))
 
 doc = '''Get the last entities `dimTags' (as a vector of (dim, tag) pairs) where a meshing error occurred. Currently only populated by the new 3D meshing algorithms.'''
@@ -473,6 +473,12 @@ mesh.add('createEdges', doc, None, ivectorpair('dimTags', 'gmsh::vectorpair()', 
 doc = '''Create unique mesh faces for the entities `dimTags', given as a vector of (dim, tag) pairs.'''
 mesh.add('createFaces', doc, None, ivectorpair('dimTags', 'gmsh::vectorpair()', '[]', '[]'))
 
+doc = '''Remove all the mesh edges, e.g. created by `createEdges()', `getKeys()' or `addEdges()', without changing the mesh. The edges created afterwards are numbered from 1 again.'''
+mesh.add('clearEdges', doc, None)
+
+doc = '''Remove all the mesh faces, e.g. created by `createFaces()', `getKeys()' or `addFaces()', without changing the mesh. The faces created afterwards are numbered from 1 again.'''
+mesh.add('clearFaces', doc, None)
+
 doc = '''Get the global unique identifiers `edgeTags' and the nodes `edgeNodes' of the edges in the mesh. Mesh edges are created e.g. by `createEdges()', `getKeys()' or addEdges().'''
 mesh.add('getAllEdges', doc, None, ovectorsize('edgeTags'), ovectorsize('edgeNodes'))
 
@@ -547,6 +553,9 @@ mesh.add('setTransfiniteVolume', doc, None, iint('tag'), ivectorint('cornerTags'
 
 doc = '''Set transfinite meshing constraints on the model entities in `dimTags', given as a vector of (dim, tag) pairs. Transfinite meshing constraints are added to the curves of the quadrangular surfaces and to the faces of 6-sided volumes. Quadragular faces with a corner angle superior to `cornerAngle' (in radians) are ignored. The number of points is automatically determined from the sizing constraints. If `dimTag' is empty, the constraints are applied to all entities in the model. If `recombine' is true, the recombine flag is automatically set on the transfinite surfaces.  '''
 mesh.add('setTransfiniteAutomatic', doc, None, ivectorpair('dimTags', 'gmsh::vectorpair()', '[]', '[]'), idouble('cornerAngle', '2.35', '2.35', '2.35'), ibool('recombine', 'true', 'True'))
+
+doc = '''Set extrusion meshing constraints on the volumes in `dimTags', given as a vector of (dim, tag) pairs (on all the volumes if `dimTags' is empty) that are sweeps of one of their surfaces to another one: volumes whose other surfaces all have 4 sides, joining a part of the boundary of the first surface (the source) to a part of the boundary of the second (the target), whatever the motion between them (translation, rotation, twist, scaling or any deformation). The points imprinted on one of the surfaces only are accepted on the source, and on the target where they face points of the source; the other surfaces can also be cut along the sweep by sections (e.g. the side of a pipe along several curves). These volumes are then meshed in layers, the target surface with a copy of the mesh of the source. The surfaces in `dimTags' are used as sources when they can be; otherwise the source of a volume is chosen to agree with its neighbours, then to have the shortest sweep. Neighbours can be swept in different directions if their common surfaces get the same mesh both ways (with `recombine' and without `heights': a surface swept by both, or the target of one that is swept by the other), their numbers of layers then being the same. If `numElements' is not empty, it gives the number of elements in each layer, and `heights' the cumulative heights of the layers (as in `extrude'); otherwise the number of elements follows the element size `size' along the sweep if it is positive, or the mesh sizes along the sweep. If `recombine' is set, the layers are made of prisms or hexahedra. Return the tags `tags' of the volumes meshed by extrusion.'''
+mesh.add('setExtrudedAutomatic', doc, None, ovectorint('tags'), ivectorpair('dimTags', 'gmsh::vectorpair()', '[]', '[]'), ivectorint('numElements', 'std::vector<int>()', '[]', '[]'), ivectordouble('heights', 'std::vector<double>()', '[]', '[]'), ibool('recombine', 'true', 'True'), idouble('size', '0.', '0.', '0.'))
 
 doc = '''Set a recombination meshing constraint on the model entity of dimension `dim' and tag `tag'. Currently only entities of dimension 2 (to recombine triangles into quadrangles) are supported; `angle' specifies the threshold angle for the simple recombination algorithm..'''
 mesh.add('setRecombine', doc, None, iint('dim'), iint('tag'), idouble('angle', '45.'))
@@ -798,6 +807,9 @@ geo.add('removePhysicalGroups', doc, None, ivectorpair('dimTags', 'gmsh::vectorp
 doc = '''Synchronize the built-in CAD representation with the current Gmsh model. This can be called at any time, but since it involves a non trivial amount of processing, the number of synchronization points should normally be minimized. Without synchronization the entities in the built-in CAD representation are not available to any function outside of the built-in CAD kernel functions.'''
 geo.add('synchronize', doc, None)
 
+doc = '''Check if the built-in CAD representation is synchronized with the current Gmsh model, i.e. if it has not been modified since the last call to `synchronize'. Return 1 if it is synchronized, and 0 if a call to `synchronize' is needed for the model to reflect the latest changes.'''
+geo.add('isSynchronized', doc, oint)
+
 ################################################################################
 
 mesh = geo.add_module('mesh', 'built-in CAD kernel meshing constraints')
@@ -929,8 +941,11 @@ occ.add('extrude', doc, None, ivectorpair('dimTags'), idouble('dx'), idouble('dy
 doc = '''Extrude the entities `dimTags' (given as a vector of (dim, tag) pairs) in the OpenCASCADE CAD representation, using a rotation of `angle' radians around the axis of revolution defined by the point (`x', `y', `z') and the direction (`ax', `ay', `az'). Return extruded entities in `outDimTags'. If the `numElements' vector is not empty, also extrude the mesh: the entries in `numElements' give the number of elements in each layer. If the `height' vector is not empty, it provides the (cumulative) height of the different layers, normalized to 1. When the mesh is extruded the angle should be strictly smaller than 2*Pi. If `recombine' is set, recombine the mesh in the layers.'''
 occ.add('revolve', doc, None, ivectorpair('dimTags'), idouble('x'), idouble('y'), idouble('z'), idouble('ax'), idouble('ay'), idouble('az'), idouble('angle'), ovectorpair('outDimTags'), ivectorint('numElements', 'std::vector<int>()', '[]', '[]'), ivectordouble('heights', 'std::vector<double>()', '[]', '[]'), ibool('recombine', 'false', 'False'))
 
-doc = '''Add a pipe in the OpenCASCADE CAD representation, by extruding the entities `dimTags' (given as a vector of (dim, tag) pairs) along the wire `wireTag'. The type of sweep can be specified with `trihedron' (possible values: "DiscreteTrihedron", "CorrectedFrenet", "Fixed", "Frenet", "ConstantNormal", "Darboux", "GuideAC", "GuidePlan", "GuideACWithContact", "GuidePlanWithContact"). If `trihedron' is not provided, "DiscreteTrihedron" is assumed. Return the pipe in `outDimTags', as for `extrude': for each entity, the entity at the end of the wire, the swept entity and the lateral entities (if `Geometry.ExtrudeReturnLateralEntities' is set). For a curve or a point along a wire of several curves, only the swept entities are returned.'''
-occ.add('addPipe', doc, None, ivectorpair('dimTags'), iint('wireTag'), ovectorpair('outDimTags'), istring('trihedron', '""'))
+doc = '''Offset the surfaces `dimTags' (given as a vector of (dim, tag) pairs) in the OpenCASCADE CAD representation along their normal, by `thickness', creating one volume for each surface (the volumes of surfaces sharing a curve share the surface of the curve). Surfaces sharing curves are offset on the same side, along the normal of the first one. Return the offset entities in `outDimTags', as for `extrude': for each surface, the offset surface, the volume and the lateral surfaces (if `Geometry.ExtrudeReturnLateralEntities' is set). If the `numElements' vector is not empty, also extrude the mesh: the entries in `numElements' give the number of elements in each layer. If the `height' vector is not empty, it provides the (cumulative) height of the different layers, normalized to 1. If `recombine' is set, recombine the mesh in the layers.'''
+occ.add('offset', doc, None, ivectorpair('dimTags'), idouble('thickness'), ovectorpair('outDimTags'), ivectorint('numElements', 'std::vector<int>()', '[]', '[]'), ivectordouble('heights', 'std::vector<double>()', '[]', '[]'), ibool('recombine', 'false', 'False'))
+
+doc = '''Add a pipe in the OpenCASCADE CAD representation, by extruding the entities `dimTags' (given as a vector of (dim, tag) pairs) along the wire `wireTag'. The type of sweep can be specified with `trihedron' (possible values: "DiscreteTrihedron", "CorrectedFrenet", "Fixed", "Frenet", "ConstantNormal", "Darboux", "GuideAC", "GuidePlan", "GuideACWithContact", "GuidePlanWithContact"). If `trihedron' is not provided, "DiscreteTrihedron" is assumed. Return the pipe in `outDimTags', as for `extrude': for each entity, the entity at the end of the wire, the swept entity and the lateral entities (if `Geometry.ExtrudeReturnLateralEntities' is set). For a curve or a point along a wire of several curves, only the swept entities are returned. If the `numElements' vector is not empty, also extrude the mesh: the entries in `numElements' give the number of elements in each layer, the layers being measured along the length of the wire. If the `height' vector is not empty, it provides the (cumulative) height of the different layers, normalized to 1. If `recombine' is set, recombine the mesh in the layers. The mesh can only be extruded if the profile is at the start of the wire.'''
+occ.add('addPipe', doc, None, ivectorpair('dimTags'), iint('wireTag'), ovectorpair('outDimTags'), istring('trihedron', '""'), ivectorint('numElements', 'std::vector<int>()', '[]', '[]'), ivectordouble('heights', 'std::vector<double>()', '[]', '[]'), ibool('recombine', 'false', 'False'))
 
 doc = '''Fillet the volumes `volumeTags' on the curves `curveTags' with radii `radii'. The `radii' vector can either contain a single radius, as many radii as `curveTags', or twice as many as `curveTags' (in which case different radii are provided for the begin and end points of the curves). Return the filleted entities in `outDimTags' as a vector of (dim, tag) pairs. Remove the original volume if `removeVolume' is set.'''
 occ.add('fillet', doc, None, ivectorint('volumeTags'), ivectorint('curveTags'), ivectordouble('radii'), ovectorpair('outDimTags'), ibool('removeVolume', 'true', 'True'))
@@ -1039,6 +1054,9 @@ occ.add('setMaxTag', doc, None, iint('dim'), iint('maxTag'))
 doc = '''Synchronize the OpenCASCADE CAD representation with the current Gmsh model. This can be called at any time, but since it involves a non trivial amount of processing, the number of synchronization points should normally be minimized. Without synchronization the entities in the OpenCASCADE CAD representation are not available to any function outside of the OpenCASCADE CAD kernel functions.'''
 occ.add('synchronize', doc, None)
 
+doc = '''Check if the OpenCASCADE CAD representation is synchronized with the current Gmsh model, i.e. if it has not been modified since the last call to `synchronize'. Return 1 if it is synchronized, and 0 if a call to `synchronize' is needed for the model to reflect the latest changes.'''
+occ.add('isSynchronized', doc, oint)
+
 ################################################################################
 
 mesh = occ.add_module('mesh', 'OpenCASCADE CAD kernel meshing constraints')
@@ -1127,6 +1145,9 @@ discrete.add('addTriangulation', doc, None, ivectordouble('coord'), ivectorsize(
 
 doc = '''Synchronize the discrete CAD representation with the current Gmsh model: its points, curves, surfaces and volumes become discrete entities of the model, whose geometry is their polylines and triangulations, and replace the entities of the previous synchronization. Without synchronization the entities in the discrete CAD representation are not available to any function outside of the discrete CAD modeler functions.'''
 discrete.add('synchronize', doc, None)
+
+doc = '''Check if the discrete CAD representation is synchronized with the current Gmsh model, i.e. if it has not been modified since the last call to `synchronize'. Return 1 if it is synchronized, and 0 if a call to `synchronize' is needed for the model to reflect the latest changes.'''
+discrete.add('isSynchronized', doc, oint)
 
 ################################################################################
 
@@ -1249,6 +1270,9 @@ graphics = gmsh.add_module('graphics', 'graphics functions')
 
 doc = '''Draw all the OpenGL scenes.'''
 graphics.add('draw', doc, None)
+
+doc = '''Draw the scene in the OpenGL context that is current in the calling thread, in its currently bound framebuffer, without the graphical user interface of Gmsh: this allows to embed the Gmsh graphics in a window created by another toolkit. `width' and `height' give the size of the picture in pixels, and `scale' the number of pixels per unit of length of the interface (e.g. 2 on high-resolution displays). The view is taken from the options (e.g. "General.TrackballQuaternion0" or "General.ScaleX"). The context should be an OpenGL 3.3 (or OpenGL ES 3.0) or later context for the default shader-based rendering pipeline, or a compatibility context if "General.Shaders" is set to 0. The OpenGL state of the context is modified. A single such context can be drawn into at a time.'''
+graphics.add('drawInCurrentContext', doc, None, iint('width'), iint('height'), idouble('scale', '1.'))
 
 ################################################################################
 

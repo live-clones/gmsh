@@ -27,6 +27,11 @@ class closestPointFinder;
 // and the name of a type
 int transfiniteCurveType(const std::string &name);
 std::string transfiniteCurveTypeName(int type);
+// The type and coefficient to store for a law: a negative coefficient reverses
+// laws 1 to 3 (like a negative curve tag in a .geo file) and stays in the
+// coefficient of laws 5 to 7 (size of the element at the end); returns false,
+// with a uniform law, for an unknown law or a zero coefficient
+bool transfiniteCurveLaw(int &type, double &coef);
 
 // A model edge.
 class GEdge : public GEntity {
@@ -293,6 +298,8 @@ public:
   void addElement(MElement *e);
   void removeElement(MElement *e, bool del=false);
   void removeElements(bool del=false);
+  std::size_t removeElements(const std::function<bool(MElement *)> &pick,
+                             bool del = false);
 
   virtual void discretize(double tol, std::vector<SPoint3> &dpts,
                           std::vector<double> &ts);

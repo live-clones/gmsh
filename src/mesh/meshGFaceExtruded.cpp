@@ -15,25 +15,19 @@
 #include "Context.h"
 #include "GmshMessage.h"
 
-#if defined(HAVE_QUADTRI)
-#include "QuadTriExtruded2D.h"
-#endif
 
 static void addTriangle(MVertex *v1, MVertex *v2, MVertex *v3, GFace *to)
 {
   to->triangles.push_back(new MTriangle(v1, v2, v3));
 }
 
-static void addQuadrangle(MVertex *v1, MVertex *v2, MVertex *v3, MVertex *v4,
-                          GFace *to)
-{
-  to->quadrangles.push_back(new MQuadrangle(v1, v2, v3, v4));
-}
-
+// the elements between the nodes v[0], v[1] of a source line and their images
+// v[2], v[3] (a triangle if two coincide); the quadrangle is split along the
+// diagonal of the constrained edges (those of the neighbouring volume), or
+// along v[0] v[3] without Recombine
 static void
 createQuaTri(std::vector<MVertex *> &v, GFace *to,
-             std::set<std::pair<MVertex *, MVertex *> > *constrainedEdges,
-             MLine *source, int tri_quad_flag)
+             std::set<std::pair<MVertex *, MVertex *>> *constrainedEdges)
 {
   ExtrudeParams *ep = to->meshAttributes.extrude;
   if(v[0] == v[1] || v[1] == v[3])
@@ -43,59 +37,46 @@ createQuaTri(std::vector<MVertex *> &v, GFace *to,
   else if(v[0] == v[3] || v[1] == v[2])
     Msg::Error("Incoherent extruded quadrangle in surface %d", to->tag());
   else {
-    // Trevor Strickler added the tri_quad_flag stuff here.
-    if((ep->mesh.Recombine && tri_quad_flag != 2) || tri_quad_flag == 1) {
-      if(!constrainedEdges)
-        addQuadrangle(v[0], v[1], v[3], v[2], to);
-      else {
-        std::pair<MVertex *, MVertex *> p1(std::min(v[1], v[2]),
-                                           std::max(v[1], v[2]));
-        std::pair<MVertex *, MVertex *> p2(std::min(v[0], v[3]),
-                                           std::max(v[0], v[3]));
-        if(constrainedEdges->count(p1)) {
-          addTriangle(v[2], v[1], v[0], to);
-          addTriangle(v[2], v[3], v[1], to);
-        }
-        else if(constrainedEdges->count(p2)) {
-          addTriangle(v[2], v[3], v[0], to);
-          addTriangle(v[0], v[3], v[1], to);
-        }
-        else
-          addQuadrangle(v[0], v[1], v[3], v[2], to);
-      }
+    auto constrained = [&](MVertex *a, MVertex *b) {
+      return constrainedEdges && constrainedEdges->count(std::make_pair(
+                                   std::min(a, b), std::max(a, b)));
+    };
+    bool d12 = constrained(v[1], v[2]), d03 = constrained(v[0], v[3]);
+    if(ep->mesh.Recombine && !d12 && !d03)
+      to->quadrangles.push_back(new MQuadrangle(v[0], v[1], v[3], v[2]));
+    else if(d12) {
+      addTriangle(v[2], v[1], v[0], to);
+      addTriangle(v[2], v[3], v[1], to);
     }
-    else if(!constrainedEdges) {
-      addTriangle(v[0], v[1], v[3], to);
-      addTriangle(v[0], v[3], v[2], to);
+    else if(constrainedEdges) {
+      addTriangle(v[2], v[3], v[0], to);
+      addTriangle(v[0], v[3], v[1], to);
     }
     else {
-      std::pair<MVertex *, MVertex *> p(std::min(v[1], v[2]),
-                                        std::max(v[1], v[2]));
-      if(constrainedEdges->count(p)) {
-        addTriangle(v[2], v[1], v[0], to);
-        addTriangle(v[2], v[3], v[1], to);
-      }
-      else {
-        addTriangle(v[2], v[3], v[0], to);
-        addTriangle(v[0], v[3], v[1], to);
-      }
+      addTriangle(v[0], v[1], v[3], to);
+      addTriangle(v[0], v[3], v[2], to);
     }
   }
 }
 
+// (inner: the nodes of the points between the curves of a chain, whose paths
+// are inside the surface too)
 static void
 extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
-            std::set<std::pair<MVertex *, MVertex *> > *constrainedEdges)
+            std::set<std::pair<MVertex *, MVertex *>> *constrainedEdges,
+            const std::vector<MVertex *> &inner = std::vector<MVertex *>())
 {
   ExtrudeParams *ep = to->meshAttributes.extrude;
 
   // create vertices (if the edges are constrained, they already exist)
   if(!constrainedEdges) {
-    for(std::size_t i = 0; i < from->mesh_vertices.size(); i++) {
-      std::vector<MVertex *> extruded_vertices;
-      MVertex *v = from->mesh_vertices[i];
+    std::vector<MVertex *> nodes = from->mesh_vertices;
+    nodes.insert(nodes.end(), inner.begin(), inner.end());
+    for(std::size_t i = 0; i < nodes.size(); i++) {
+      MVertex *v = nodes[i];
       MEdgeVertex *mv = dynamic_cast<MEdgeVertex *>(v);
-      if(mv) mv->bl_data = new MVertexBoundaryLayerData();
+      // (a boundary layer node, for setBLData in meshRefine.cpp)
+      if(mv && !mv->bl_data) mv->bl_data = new MVertexBoundaryLayerData();
       for(int j = 0; j < ep->mesh.NbLayer; j++) {
         for(int k = 0; k < ep->mesh.NbElmLayer[j]; k++) {
           double x = v->x(), y = v->y(), z = v->z();
@@ -118,29 +99,11 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
               to->mesh_vertices.push_back(newv);
             }
             pos.insert(newv);
-            extruded_vertices.push_back(newv);
           }
         }
       }
-      if(mv) mv->bl_data->addChildrenFamily(extruded_vertices);
     }
   }
-
-  int tri_quad_flag = 0;
-
-#if defined(HAVE_QUADTRI)
-  // figure out whether to recombine this surface or not in the event of
-  // quadToTri region neighbors (if QuadToTri, tri_quad_flag is an int flag that
-  // lets createQuadTri() override the surface's intrinsic ep->mesh.Recombine
-  // flag.  tri_quad_flag values: 0 = no override, 1 = mesh with quads, 2 = mesh
-  // with triangles.)
-  bool detectQuadToTriLateral = false;
-  bool quadToTri_valid =
-    IsValidQuadToTriLateral(to, &tri_quad_flag, &detectQuadToTriLateral);
-  if(detectQuadToTriLateral && !quadToTri_valid)
-    Msg::Error("Mesh of QuadToTri lateral surface %d likely has errors",
-               to->tag());
-#endif
 
   // create elements (note that it would be faster to access the *interior*
   // nodes by direct indexing, but it's just simpler to query everything by
@@ -168,8 +131,7 @@ extrudeMesh(GEdge *from, GFace *to, MVertexRTree &pos,
           }
           verts.push_back(tmp);
         }
-        createQuaTri(verts, to, constrainedEdges, from->lines[i],
-                     tri_quad_flag);
+        createQuaTri(verts, to, constrainedEdges);
       }
     }
   }
@@ -208,41 +170,13 @@ static void copyMesh(GFace *from, GFace *to, MVertexRTree &pos)
     }
   }
 
-#if defined(HAVE_QUADTRI)
-  // if performing QuadToTri mesh, cannot simply copy the mesh from the source.
-  // The vertices and triangles can be copied directly though.  First, of
-  // course, do some checks and make sure this is a valid QuadToTri top surface
-  // before engaging in QuadToTri meshing.
-  int quadToTri = NO_QUADTRI;
-  bool detectQuadToTriTop = false;
-  int quadToTri_valid =
-    IsValidQuadToTriTop(to, &quadToTri, &detectQuadToTriTop);
-  bool is_toroidal = quadToTri_valid >= 2 ? true : false;
-  bool is_noaddverts = quadToTri_valid == 3 ? true : false;
-  if(detectQuadToTriTop && !quadToTri_valid && !is_toroidal) {
-    Msg::Error("Mesh of QuadToTri top surface %d likely has errors", to->tag());
-  }
-
-  // if this is toroidal No New Vertices QuadToTri, then replace the root
-  // dependency face's boundary quads with triangles for better meshing.
-  if(is_toroidal && is_noaddverts) {
-    GFace *root = findRootSourceFaceForFace(from);
-    if(root == from) {
-      ReplaceBndQuadsInFace(root);
-      Msg::Warning(
-        "To facilitate QuadToTri interface on surface %d, source "
-        "surface %d was re-meshed with all triangles on boundary. "
-        "To avoid this, use QuadTriAddVerts instead of QuadTriNoNewVerts",
-        to->tag(), root->tag());
-    }
-  }
-#endif
-
-  // create triangle elements
-  for(std::size_t i = 0; i < from->triangles.size(); i++) {
+  // create the elements: the images of the triangles and quadrangles
+  for(std::size_t i = 0; i < from->triangles.size() + from->quadrangles.size();
+      i++) {
+    MElement *e = from->getMeshElement(i);
     std::vector<MVertex *> verts;
-    for(int j = 0; j < 3; j++) {
-      MVertex *v = from->triangles[i]->getVertex(j);
+    for(std::size_t j = 0; j < e->getNumVertices(); j++) {
+      MVertex *v = e->getVertex(j);
       double x = v->x(), y = v->y(), z = v->z();
       ep->Extrude(ep->mesh.NbLayer - 1,
                   ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1], x, y, z);
@@ -255,37 +189,11 @@ static void copyMesh(GFace *from, GFace *to, MVertexRTree &pos)
       }
       verts.push_back(tmp);
     }
-    addTriangle(verts[0], verts[1], verts[2], to);
-  }
-
-#if defined(HAVE_QUADTRI)
-  // Add triangles for divided quads for QuadTri. If quadtotri and not part of a
-  // toroidal extrusion, mesh the top surface accordingly
-  if(detectQuadToTriTop && !is_toroidal) {
-    if(!MeshQuadToTriTopSurface(from, to, pos))
-      Msg::Error("Mesh of QuadToTri top surface %d failed", to->tag());
-    return;
-  }
-#endif
-
-  // create quadrangle elements if NOT QuadToTri and NOT toroidal
-  for(std::size_t i = 0; i < from->quadrangles.size(); i++) {
-    std::vector<MVertex *> verts;
-    for(int j = 0; j < 4; j++) {
-      MVertex *v = from->quadrangles[i]->getVertex(j);
-      double x = v->x(), y = v->y(), z = v->z();
-      ep->Extrude(ep->mesh.NbLayer - 1,
-                  ep->mesh.NbElmLayer[ep->mesh.NbLayer - 1], x, y, z);
-      MVertex *tmp = pos.find(x, y, z);
-      if(!tmp) {
-        Msg::Error(
-          "Could not find extruded node (%.16g, %.16g, %.16g) in surface %d", x,
-          y, z, to->tag());
-        return;
-      }
-      verts.push_back(tmp);
-    }
-    addQuadrangle(verts[0], verts[1], verts[2], verts[3], to);
+    if(verts.size() == 3)
+      addTriangle(verts[0], verts[1], verts[2], to);
+    else
+      to->quadrangles.push_back(
+        new MQuadrangle(verts[0], verts[1], verts[2], verts[3]));
   }
 }
 
@@ -312,20 +220,35 @@ int MeshExtrudedSurface(
   pos.insert(embedded);
 
   if(ep->geo.Mode == EXTRUDED_ENTITY) {
-    // surface is extruded from a curve
-    GEdge *from = gf->model()->getEdgeByTag(std::abs(ep->geo.Source));
-    if(!from) {
-      Msg::Error("Unknown source curve %d for extrusion", ep->geo.Source);
-      return 0;
+    // surface is extruded from a curve, or from a chain of curves
+    std::vector<int> sources = ep->geo.chain;
+    if(sources.empty()) sources.push_back(ep->geo.Source);
+    for(auto t : sources) {
+      GEdge *from = gf->model()->getEdgeByTag(std::abs(t));
+      if(!from) {
+        Msg::Error("Unknown source curve %d for extrusion", t);
+        return 0;
+      }
+      if(!extrudableMesh(from)) return 0;
+      // after a full turn the last layer is the source curve, which need not
+      // bound the surface
+      pos.insert(from->mesh_vertices);
+      if(from->getBeginVertex())
+        pos.insert(from->getBeginVertex()->mesh_vertices);
+      if(from->getEndVertex()) pos.insert(from->getEndVertex()->mesh_vertices);
     }
-    if(!extrudableMesh(from)) return 0;
-    // after a full turn the last layer is the source curve, which need not
-    // bound the surface
-    pos.insert(from->mesh_vertices);
-    if(from->getBeginVertex())
-      pos.insert(from->getBeginVertex()->mesh_vertices);
-    if(from->getEndVertex()) pos.insert(from->getEndVertex()->mesh_vertices);
-    extrudeMesh(from, gf, pos, constrainedEdges);
+    // the nodes of the points between the curves of a chain
+    std::vector<MVertex *> inner;
+    for(std::size_t k = 0; k + 1 < sources.size(); k++) {
+      GEdge *e = gf->model()->getEdgeByTag(std::abs(sources[k]));
+      GVertex *v = (sources[k] > 0) ? e->getEndVertex() : e->getBeginVertex();
+      if(v)
+        inner.insert(inner.end(), v->mesh_vertices.begin(),
+                     v->mesh_vertices.end());
+    }
+    for(std::size_t k = 0; k < sources.size(); k++)
+      extrudeMesh(gf->model()->getEdgeByTag(std::abs(sources[k])), gf, pos,
+                  constrainedEdges, k ? std::vector<MVertex *>() : inner);
   }
   else {
     // surface is a copy of another surface (the "top" of the extrusion)

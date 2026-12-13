@@ -26,8 +26,6 @@ int cgns2MshEltType(CGNS_ENUMT(ElementType_t));
 
 std::vector<int> &cgns2MshNodeIndex(int mshTag);
 
-// std::vector<int> &msh2CgnsNodeIndex(int mshTag);
-
 void msh2CgnsReferenceElement(int mshType, const fullMatrix<double> &mshPts,
                               std::vector<double> &u, std::vector<double> &v,
                               std::vector<double> &w);

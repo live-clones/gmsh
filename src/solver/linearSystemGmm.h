@@ -86,7 +86,6 @@ public:
     double temp;
     for(std::size_t i = 0; i < _b->size(); i++) {
       temp = abs((*_b)[i]); // this is valid also for complex
-      // if(temp<0) temp = -temp;
       if(nor < temp) nor = temp;
     }
     return nor;
@@ -102,9 +101,8 @@ public:
       return 1;
     }
 #else
-    //gmm::ilutp_precond<gmm::row_matrix<gmm::wsvector<scalar> > > P(*_a, 25, 0.);
-    gmm::ildltt_precond<gmm::row_matrix<gmm::wsvector<scalar> > > P(*_a, 30, 1.e-10);
-    //gmm::ilu_precond<gmm::row_matrix<gmm::wsvector<scalar> > > P(*_a);
+    gmm::ildltt_precond<gmm::row_matrix<gmm::wsvector<scalar>>> P(*_a, 30,
+                                                                  1.e-10);
     gmm::iteration iter(_tol);
     iter.set_noisy(_noisy);
     if(_method == "gmres")

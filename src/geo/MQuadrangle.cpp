@@ -340,7 +340,7 @@ double MQuadrangle::angleShapeMeasure()
 
 double MQuadrangle::getOuterRadius()
 {
-  // FIXME: TODO! (BRUNO SENY)
+  // FIXME: not implemented
   return 1.0;
 }
 

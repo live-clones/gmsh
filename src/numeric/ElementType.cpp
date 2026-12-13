@@ -497,7 +497,6 @@ int ElementType::getNumVertices(int mshtype)
   case MSH_TET_46: return 46;
   case MSH_TET_52: return 52;
   case MSH_TET_58: return 58;
-  // case MSH_TET_MINI  : return 0;
   case MSH_QUA_1: return 1;
   case MSH_QUA_4: return 4;
   case MSH_QUA_9: return 9;

@@ -239,7 +239,7 @@ namespace tetgenBR {
       triface hulltet, face1, face2;
       tetrahedron tptr;
       point p[4], q[3];
-      REAL ori; //, attrib, volume;
+      REAL ori;
       int t1ver; // used by the fsymself() macro
       int k;
 
@@ -378,7 +378,6 @@ namespace tetgenBR {
               }
               enextself(hulltet);
             }
-            // hullsize++;
           }
           // Create the point-to-tet map.
           setpoint2tet((point)(tetloop.tet[4 + tetloop.ver]), tptr);
@@ -435,7 +434,6 @@ namespace tetgenBR {
 
         // Process the set of PSC edges.
         // Remeber that all segments have default marker '-1'.
-        //    int COUNTER = 0;
         for(std::size_t i = 0; i < I.segNode.size() / 2; i++) {
           {
             for(int j = 0; j < 2; j++) {
@@ -754,7 +752,7 @@ namespace tetgenBR {
       firstindex = b->zeroindex ? 0 : in->firstnumber;
       points->traversalinit();
       pointloop = pointtraverse();
-      pointnumber = firstindex; // in->firstnumber;
+      pointnumber = firstindex;
       while(pointloop != (point)nullptr) {
         // Point number, x, y and z coordinates.
         fprintf(outfile, "%4d    %.17g  %.17g  %.17g", pointnumber,
@@ -801,7 +799,7 @@ namespace tetgenBR {
       fprintf(outfile, "%ld  1\n", subsegs->items);
       subsegs->traversalinit();
       edgeloop.sh = shellfacetraverse(subsegs);
-      edgenumber = firstindex; // in->firstnumber;
+      edgenumber = firstindex;
       while(edgeloop.sh != (shellface *)nullptr) {
         torg = sorg(edgeloop);
         tdest = sdest(edgeloop);
@@ -853,15 +851,12 @@ namespace tetgenBR {
 
       points->traversalinit();
       ptloop = pointtraverse();
-      // pointnumber = 1;
       while(ptloop != (point)nullptr) {
         // Point coordinates.
         fprintf(outfile, "%.17g  %.17g  %.17g", ptloop[0], ptloop[1],
                 ptloop[2]);
         fprintf(outfile, "    0\n");
-        // setpointmark(ptloop, pointnumber);
         ptloop = pointtraverse();
-        // pointnumber++;
       }
 
       // Medit need start number form 1.
@@ -903,7 +898,6 @@ namespace tetgenBR {
         tetptr = tetrahedrontraverse();
       }
 
-      // faces = (ntets * 4l + hullsize) / 2l;
       faces = subfaces->items;
       face sface;
 

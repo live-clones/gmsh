@@ -8,6 +8,8 @@ contrib/Parasolid
 contrib/MatGmsh
 *.db
 doc/cookbook/book
+doc/user_meeting/*/slides
+doc/user_meeting/*/pending
 doc/doxygen/html
 .DS_Store
 *~

@@ -9,6 +9,7 @@
 #include <list>
 #include <vector>
 #include <map>
+#include <utility>
 #include "MFace.h"
 
 class GModel;
@@ -78,6 +79,13 @@ public:
 };
 bool CreateAnEmptyVolumeMesh(GRegion *gr);
 int MeshTransfiniteVolume(GRegion *gr);
+
+// automatic transfinite constraints on the 4-sided surfaces of the entities in
+// dimTags (all the entities if it is empty) and on the 6-sided volumes all of
+// whose surfaces get them
+void MeshSetTransfiniteAutomatic(
+  GModel *m, const std::vector<std::pair<int, int>> &dimTags,
+  double cornerAngle = 2.35, bool recombine = true);
 int SubdivideExtrudedMesh(GModel *m);
 void carveHole(GRegion *gr, int num, double distance,
                std::vector<int> &surfaces);
@@ -117,7 +125,9 @@ public:
   void add(const MFace &f, MVertex *v, GFace *gf);
   std::map<MFace, GFace *, MFaceLessThan> &getTri() { return _tri; }
   std::map<MFace, MVertex *, MFaceLessThan> &getQuad() { return _quad; }
-  int buildPyramids(GModel *gm);
+  // builds the pyramids on the split quadrangles of the given volumes, meshed
+  // by Delaunay
+  int buildPyramids(const std::vector<GRegion *> &regions);
   bool doWeCreatePyramids() const { return _pyramids; }
 };
 

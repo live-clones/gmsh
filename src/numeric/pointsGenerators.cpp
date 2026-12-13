@@ -13,8 +13,6 @@
 #include "MPyramid.h"
 #include "FuncSpaceData.h"
 
-// Points Generators
-
 void gmshGeneratePoints(FuncSpaceData data, fullMatrix<double> &points)
 {
   const int order = data.getSpaceOrder();
@@ -132,8 +130,6 @@ fullMatrix<double> gmshGeneratePointsPyramidGeneral(bool pyr, int nij, int nk,
   }
   return points;
 }
-
-// Monomials Generators
 
 void gmshGenerateMonomials(FuncSpaceData data, fullMatrix<double> &monomials)
 {
@@ -311,9 +307,8 @@ fullMatrix<double> gmshGenerateMonomialsQuadSerendipity(int order)
   return monomials;
 }
 
-// KH : caveat : node coordinates are not yet coherent with node numbering
-// associated
-//              to numbering of principal vertices of face !!!!
+// caveat: node coordinates are not yet coherent with node numbering
+// associated to numbering of principal vertices of face
 fullMatrix<double> gmshGenerateMonomialsTetrahedron(int order, bool serendip)
 {
   int nbMonomials = serendip ? 4 + (order - 1) * 6 :

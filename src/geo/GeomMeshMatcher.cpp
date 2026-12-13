@@ -197,10 +197,7 @@ GeomMeshMatcher::matchEdges(GModel *m1, GModel *m2,
     coresp_e->push_back(std::make_pair(e1, choice));
 
     // copy topological information
-    if(choice) {
-      // choice->setTag(e1->tag());
-      choice->physicals = e1->physicals;
-    }
+    if(choice) { choice->physicals = e1->physicals; }
 
     num_matched_edges++;
   }
@@ -232,8 +229,6 @@ GeomMeshMatcher::matchFaces(GModel *m1, GModel *m2,
 
     for(auto boundary_edge = boundary_edges.begin();
         boundary_edge != boundary_edges.end(); boundary_edge++) {
-      //      if (boundary_edge->getBeginVertex() ==
-      //      boundary_edge->getEndVertex() &&
       if(!(*boundary_edge)->isSeam(f1)) {
         GEdge *ge = findMatching<GEdge *>(*coresp_e, *boundary_edge);
         if(!ge)
@@ -316,10 +311,8 @@ GeomMeshMatcher::matchRegions(GModel *m1, GModel *m2,
 
   for(auto entity1 = m1_entities.begin(); entity1 != m1_entities.end();
       entity1++) {
-    // if ((*entity1)->dim() != 3) continue;
     num_total_regions++;
 
-    // std::vector<list<GRegion*> > lists;
     std::vector<GFace *> boundary_faces = ((GFace *)(*entity1))->faces();
     std::vector<GFace *> coresp_bound_faces;
     std::vector<GRegion *> common_regions;
@@ -390,7 +383,6 @@ GeomMeshMatcher::matchRegions(GModel *m1, GModel *m2,
   return coresp_r;
 }
 
-// Public
 GeomMeshMatcher *GeomMeshMatcher::instance()
 {
   if(!GeomMeshMatcher::_gmm_instance) {
@@ -594,7 +586,7 @@ template <class GEType>
 static void copy_periodicity(std::vector<std::pair<GEType *, GEType *> > &eCor,
                              std::map<MVertex *, MVertex *> &mesh_to_geom)
 {
-  typename std::multimap<GEType *, GEType *> eMap; // (eCor.begin(),eCor.end());
+  typename std::multimap<GEType *, GEType *> eMap;
   auto eIter = eCor.begin();
   for(; eIter != eCor.end(); ++eIter) {
     eMap.insert(std::make_pair(eIter->second, eIter->first));
@@ -650,7 +642,7 @@ static void copy_periodicity(std::vector<std::pair<GEType *, GEType *> > &eCor,
 template <class GEType>
 static bool apply_periodicity(std::vector<std::pair<GEType *, GEType *> > &eCor)
 {
-  typename std::multimap<GEType *, GEType *> eMap; // (eCor.begin(),eCor.end());
+  typename std::multimap<GEType *, GEType *> eMap;
   auto eIter = eCor.begin();
   for(; eIter != eCor.end(); ++eIter) {
     eMap.insert(std::make_pair(eIter->second, eIter->first));

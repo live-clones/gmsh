@@ -97,11 +97,6 @@ public:
     }
     return ithis += (*this);
   }
-  /*  STensor33& operator *= (const STensor33 &other)
-    {
-  // to be implemented
-      return *this;
-    }*/
   void print(const char *) const;
 
   const double *data() const { return _val; }

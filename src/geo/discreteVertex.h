@@ -14,11 +14,14 @@ class Vertex;
 
 class discreteVertex : public GVertex {
 private:
-  Vertex *_v;
-  // the position, when it is not held by a point of the GEO internals
+  // the position, when it is not held by a mesh node or a point of the GEO
+  // internals
   bool _hasPosition;
   double _position[3];
   ModelType _nativeType = UnknownModel;
+
+  Vertex *_geoPoint() const;
+  double _coordinate(int i) const;
 
 public:
   // (geo: also create the point in the GEO internals, so that scripts can

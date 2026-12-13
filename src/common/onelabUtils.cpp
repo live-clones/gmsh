@@ -619,7 +619,6 @@ namespace onelabUtils {
     if(x.getAttribute("Closed").size()) noClosed = false;
     if(x.getAttribute("MultipleSelection").size()) noMultipleSelection = false;
 
-    // if(copt.count("Kind")) ps[0].setKind(copt["Kind"][0]);
     if(noChoices) x.setChoices(y.getChoices());
     if(noClosed) x.setAttribute("Closed", y.getAttribute("Closed"));
     if(noMultipleSelection)
@@ -843,7 +842,6 @@ namespace onelabUtils {
         persistentStrings.push_back(allStrings[i]);
     }
 
-    // clear the db
     onelab::server::instance()->clear();
 
     // run the Gmsh client unless a client drives Gmsh (we need to check here

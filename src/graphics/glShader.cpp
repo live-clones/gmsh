@@ -712,8 +712,6 @@ void main()
       GLint lightSpecular[6], lightOn[6];
     } _u;
 
-    // uniforms are set on the current program, and some setters are called
-    // outside drawing (the lights, once a frame): make the program current
     // bind the 1x1 depth texture in place of shadow map `which', on unit
     // 2 + which
     void bindNoShadow(int which)
@@ -738,6 +736,8 @@ void main()
       glApi::ActiveTexture(GL_TEXTURE0);
     }
 
+    // uniforms are set on the current program, and some setters are called
+    // outside drawing (the lights, once a frame): make the program current
     bool ensure()
     {
       if(!_program) return false;
@@ -2142,6 +2142,16 @@ void main()
     _c->phlogistonDepthFormat = 0;
     Msg::Debug("Printing into a %dx%d buffer", width, height);
     return true;
+  }
+
+  void setWindowTarget(unsigned int fbo)
+  {
+    if(_printFbo || fbo == _window) return;
+    _window = fbo;
+    // the transparency and phlogiston buffers were made to match the window
+    dropOitBuffers();
+    _c->oitDepthFormat = 0;
+    _c->phlogistonDepthFormat = 0;
   }
 
   void readPrintTarget(int width, int height, GLenum format, GLenum type,

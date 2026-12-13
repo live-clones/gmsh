@@ -732,6 +732,32 @@ bool GEO_Internals::addVolume(int &tag, const std::vector<int> &shellTags)
   List_Delete(tmp);
   Tree_Add(Volumes, &v);
   _changed = true;
+
+  // the surface loops of a closed volume use each boundary curve twice (a
+  // single loop can be open, e.g. two loops sharing a ring of curves); checked
+  // only if all the surfaces are built-in surfaces bounded by curves
+  if(ok && List_Nbr(v->Surfaces) && !List_Nbr(v->SurfacesByTag)) {
+    std::map<int, int> uses;
+    bool check = true;
+    for(int i = 0; i < List_Nbr(v->Surfaces) && check; i++) {
+      Surface *s;
+      List_Read(v->Surfaces, i, &s);
+      if(!s->Generatrices || !List_Nbr(s->Generatrices)) check = false;
+      for(int j = 0; check && j < List_Nbr(s->Generatrices); j++) {
+        Curve *c;
+        List_Read(s->Generatrices, j, &c);
+        uses[std::abs(c->Num)]++;
+      }
+    }
+    for(auto &u : uses) {
+      if(check && u.second != 2) {
+        Msg::Warning("GEO volume %d is not closed (curve %d bounds %d of its "
+                     "surfaces)",
+                     tag, u.first, u.second);
+        break;
+      }
+    }
+  }
   return ok;
 }
 
@@ -926,6 +952,12 @@ bool GEO_Internals::intersectCurvesWithSurface(
   return ok;
 }
 
+static void copyExtrusions(int dim, int tag, int newTag)
+{
+  if(CTX::instance()->geom.copyMeshingMethod)
+    CopyExtrusions(dim, tag, newTag);
+}
+
 bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
                          std::vector<std::pair<int, int> > &outDimTags)
 {
@@ -952,6 +984,7 @@ bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
       }
       else {
         Curve *newc = DuplicateCurve(c);
+        copyExtrusions(1, c->Num, newc->Num);
         outDimTags.push_back(std::make_pair(1, newc->Num));
       }
     }
@@ -963,6 +996,7 @@ bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
       }
       else {
         Surface *news = DuplicateSurface(s);
+        copyExtrusions(2, s->Num, news->Num);
         outDimTags.push_back(std::make_pair(2, news->Num));
       }
     }
@@ -974,6 +1008,7 @@ bool GEO_Internals::copy(const std::vector<std::pair<int, int> > &inDimTags,
       }
       else {
         Volume *newv = DuplicateVolume(v);
+        copyExtrusions(3, v->Num, newv->Num);
         outDimTags.push_back(std::make_pair(3, newv->Num));
       }
     }
@@ -1304,24 +1339,6 @@ bool GEO_Internals::setTransfiniteVolume(int tag,
   }
   _changed = true;
   return found;
-}
-
-void GEO_Internals::setTransfiniteVolumeQuadTri(int tag)
-{
-  if(!tag) {
-    List_T *tmp = Tree2List(Volumes);
-    for(int i = 0; i < List_Nbr(tmp); i++) {
-      Volume *v;
-      List_Read(tmp, i, &v);
-      v->QuadTri = TRANSFINITE_QUADTRI_1;
-    }
-    List_Delete(tmp);
-  }
-  else {
-    Volume *v = FindVolume(tag);
-    if(v) v->QuadTri = TRANSFINITE_QUADTRI_1;
-  }
-  _changed = true;
 }
 
 void GEO_Internals::setRecombine(int dim, int tag, double angle)
