@@ -7572,11 +7572,11 @@ yyreduce:
     {
 #if defined(HAVE_POST)
       if(!strcmp((yyvsp[(2) - (6)].c), "View")){
-	int index = (int)(yyvsp[(4) - (6)].d);
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)(yyvsp[(4) - (6)].d));
+	if(index >= 0)
 	  new PView(PView::list[index], false);
         else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)(yyvsp[(4) - (6)].d));
       }
 #endif
       Free((yyvsp[(2) - (6)].c));
@@ -7588,11 +7588,11 @@ yyreduce:
     {
 #if defined(HAVE_POST)
       if(!strcmp((yyvsp[(2) - (6)].c), "View")){
-	int index = (int)(yyvsp[(4) - (6)].d);
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)(yyvsp[(4) - (6)].d));
+	if(index >= 0)
 	  new PView(PView::list[index], true);
         else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)(yyvsp[(4) - (6)].d));
       }
 #endif
       Free((yyvsp[(2) - (6)].c));
@@ -7604,13 +7604,13 @@ yyreduce:
     {
 #if defined(HAVE_POST)
       if(!strcmp((yyvsp[(2) - (8)].c), "View")){
-	int index = (int)(yyvsp[(4) - (8)].d), index2 = (int)(yyvsp[(6) - (8)].d);
-	if(index >= 0 && index < (int)PView::list.size() &&
-           index2 >= 0 && index2 < (int)PView::list.size()){
+	int index = PView::getListIndex((int)(yyvsp[(4) - (8)].d));
+	int index2 = PView::getListIndex((int)(yyvsp[(6) - (8)].d));
+	if(index >= 0 && index2 >= 0){
           PView::list[index2]->setOptions(PView::list[index]->getOptions());
         }
         else
-	  yymsg(0, "Unknown view %d or %d", index, index2);
+	  yymsg(0, "Unknown view %d or %d", (int)(yyvsp[(4) - (8)].d), (int)(yyvsp[(6) - (8)].d));
       }
 #endif
       Free((yyvsp[(2) - (8)].c));
@@ -10452,11 +10452,11 @@ yyreduce:
     {
 #if defined(HAVE_POST)
       if(!strcmp((yyvsp[(2) - (6)].c), "View")){
-	int index = (int)(yyvsp[(4) - (6)].d);
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)(yyvsp[(4) - (6)].d));
+	if(index >= 0)
 	  delete PView::list[index];
 	else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)(yyvsp[(4) - (6)].d));
       }
       else
 	yymsg(0, "Unknown command 'Delete %s'", (yyvsp[(2) - (6)].c));
@@ -10719,8 +10719,8 @@ yyreduce:
     {
 #if defined(HAVE_POST)
       if(!strcmp((yyvsp[(2) - (7)].c), "View")){
-	int index = (int)(yyvsp[(4) - (7)].d);
-	if(index >= 0 && index < (int)PView::list.size()){
+	int index = PView::getListIndex((int)(yyvsp[(4) - (7)].d));
+	if(index >= 0){
           if(!strcmp((yyvsp[(1) - (7)].c), "Save")){
             std::string tmp = FixRelativePath(gmsh_yyname, (yyvsp[(6) - (7)].c));
             PView::list[index]->write(tmp, CTX::instance()->post.fileFormat);
@@ -10733,7 +10733,7 @@ yyreduce:
           }
 	}
 	else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)(yyvsp[(4) - (7)].d));
       }
       else
 	yymsg(0, "Unknown command '%s %s'", (yyvsp[(1) - (7)].c), (yyvsp[(2) - (7)].c));
@@ -10747,11 +10747,11 @@ yyreduce:
     {
 #if defined(HAVE_POST) && defined(HAVE_MESH)
       if(!strcmp((yyvsp[(1) - (7)].c), "Background") && !strcmp((yyvsp[(2) - (7)].c), "Mesh") && !strcmp((yyvsp[(3) - (7)].c), "View")){
-	int index = (int)(yyvsp[(5) - (7)].d);
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)(yyvsp[(5) - (7)].d));
+	if(index >= 0)
 	  GModel::current()->getFields()->setBackgroundMesh(index);
 	else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)(yyvsp[(5) - (7)].d));
       }
       else
 	yymsg(0, "Unknown command '%s'", (yyvsp[(1) - (7)].c));
@@ -11786,7 +11786,7 @@ yyreduce:
       if(!strcmp((yyvsp[(2) - (6)].c), "Index"))
         extr.mesh.BoundaryLayerIndex = (yyvsp[(4) - (6)].d);
       else if(!strcmp((yyvsp[(2) - (6)].c), "View"))
-        extr.mesh.ViewIndex = (yyvsp[(4) - (6)].d);
+        extr.mesh.ViewIndex = PView::getListIndex((int)(yyvsp[(4) - (6)].d));
       Free((yyvsp[(2) - (6)].c));
     ;}
     break;

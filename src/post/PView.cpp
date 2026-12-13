@@ -604,6 +604,13 @@ PView *PView::getViewByName(const std::string &name, int timeStep,
   return nullptr;
 }
 
+int PView::getListIndex(int i)
+{
+  const int n = (int)list.size();
+  if(i < 0) i += n;
+  return (i >= 0 && i < n) ? i : -1;
+}
+
 PView *PView::getViewByFileName(const std::string &fileName, int timeStep,
                                 int partition)
 {

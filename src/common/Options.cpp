@@ -1005,10 +1005,12 @@ void PrintOptionsDoc()
   if(PView::list.empty())                                                      \
     opt = PViewOptions::reference();                                           \
   else {                                                                       \
-    if(num < 0 || num >= (int)PView::list.size()) {                            \
+    const int index = PView::getListIndex(num);                                \
+    if(index < 0) {                                                            \
       Msg::Warning("View[%d] does not exist", num);                            \
       return (error_val);                                                      \
     }                                                                          \
+    num = index; /* (a negative index counts from the end) */                  \
     view = PView::list[num];                                                   \
     data = view->getData();                                                    \
     opt = view->getOptions();                                                  \
@@ -1020,10 +1022,12 @@ void PrintOptionsDoc()
   if(PView::list.empty())                                                      \
     opt = PViewOptions::reference();                                           \
   else {                                                                       \
-    if(num < 0 || num >= (int)PView::list.size()) {                            \
+    const int index = PView::getListIndex(num);                                \
+    if(index < 0) {                                                            \
       Msg::Warning("View[%d] does not exist", num);                            \
       return (error_val);                                                      \
     }                                                                          \
+    num = index; /* (a negative index counts from the end) */                  \
     view = PView::list[num];                                                   \
     opt = view->getOptions();                                                  \
   }
@@ -1032,10 +1036,12 @@ void PrintOptionsDoc()
   PView *view = 0;                                                             \
   PViewData *data = 0;                                                         \
   if(!PView::list.empty()) {                                                   \
-    if(num < 0 || num >= (int)PView::list.size()) {                            \
+    const int index = PView::getListIndex(num);                                \
+    if(index < 0) {                                                            \
       Msg::Warning("View[%d] does not exist", num);                            \
       return (error_val);                                                      \
     }                                                                          \
+    num = index; /* (a negative index counts from the end) */                  \
     view = PView::list[num];                                                   \
     data = view->getData();                                                    \
   }

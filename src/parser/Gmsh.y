@@ -548,11 +548,11 @@ View :
     {
 #if defined(HAVE_POST)
       if(!strcmp($2, "View")){
-	int index = (int)$4;
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)$4);
+	if(index >= 0)
 	  new PView(PView::list[index], false);
         else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)$4);
       }
 #endif
       Free($2);
@@ -561,11 +561,11 @@ View :
     {
 #if defined(HAVE_POST)
       if(!strcmp($2, "View")){
-	int index = (int)$4;
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)$4);
+	if(index >= 0)
 	  new PView(PView::list[index], true);
         else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)$4);
       }
 #endif
       Free($2);
@@ -574,13 +574,13 @@ View :
     {
 #if defined(HAVE_POST)
       if(!strcmp($2, "View")){
-	int index = (int)$4, index2 = (int)$6;
-	if(index >= 0 && index < (int)PView::list.size() &&
-           index2 >= 0 && index2 < (int)PView::list.size()){
+	int index = PView::getListIndex((int)$4);
+	int index2 = PView::getListIndex((int)$6);
+	if(index >= 0 && index2 >= 0){
           PView::list[index2]->setOptions(PView::list[index]->getOptions());
         }
         else
-	  yymsg(0, "Unknown view %d or %d", index, index2);
+	  yymsg(0, "Unknown view %d or %d", (int)$4, (int)$6);
       }
 #endif
       Free($2);
@@ -3034,11 +3034,11 @@ Delete :
     {
 #if defined(HAVE_POST)
       if(!strcmp($2, "View")){
-	int index = (int)$4;
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)$4);
+	if(index >= 0)
 	  delete PView::list[index];
 	else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)$4);
       }
       else
 	yymsg(0, "Unknown command 'Delete %s'", $2);
@@ -3270,8 +3270,8 @@ Command :
     {
 #if defined(HAVE_POST)
       if(!strcmp($2, "View")){
-	int index = (int)$4;
-	if(index >= 0 && index < (int)PView::list.size()){
+	int index = PView::getListIndex((int)$4);
+	if(index >= 0){
           if(!strcmp($1, "Save")){
             std::string tmp = FixRelativePath(gmsh_yyname, $6);
             PView::list[index]->write(tmp, CTX::instance()->post.fileFormat);
@@ -3284,7 +3284,7 @@ Command :
           }
 	}
 	else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)$4);
       }
       else
 	yymsg(0, "Unknown command '%s %s'", $1, $2);
@@ -3295,11 +3295,11 @@ Command :
     {
 #if defined(HAVE_POST) && defined(HAVE_MESH)
       if(!strcmp($1, "Background") && !strcmp($2, "Mesh") && !strcmp($3, "View")){
-	int index = (int)$5;
-	if(index >= 0 && index < (int)PView::list.size())
+	int index = PView::getListIndex((int)$5);
+	if(index >= 0)
 	  GModel::current()->getFields()->setBackgroundMesh(index);
 	else
-	  yymsg(0, "Unknown view %d", index);
+	  yymsg(0, "Unknown view %d", (int)$5);
       }
       else
 	yymsg(0, "Unknown command '%s'", $1);
@@ -4143,7 +4143,7 @@ ExtrudeParameter :
       if(!strcmp($2, "Index"))
         extr.mesh.BoundaryLayerIndex = $4;
       else if(!strcmp($2, "View"))
-        extr.mesh.ViewIndex = $4;
+        extr.mesh.ViewIndex = PView::getListIndex((int)$4);
       Free($2);
     }
 ;

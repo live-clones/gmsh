@@ -4482,7 +4482,11 @@ for cohomology spaces instead.
 @cindex Graphs
 @cindex Views
 
-Here is the list of available post-processing scripting commands.
+Here is the list of available post-processing scripting commands. The view
+given by an @var{expression} is the @var{expression}-th view, counted from
+0, or from the end of the list of views if @var{expression} is negative
+(@code{View[-1]} is the last view). (In the options of plugins, @code{View =
+-1} is the current view instead, @pxref{Gmsh plugins}.)
 
 @ftable @code
 @item Alias View[@var{expression}];
@@ -5037,7 +5041,11 @@ Options related to post-processing views take two forms.
 `@code{View.@var{string}}', @emph{before any view is loaded};
 @item options that should apply only to the @var{n}-th
 view take the form `@code{View[@var{n}].@var{string}}' (@var{n} = 0, 1, 2,
-@dots{}), @emph{after the @var{n}-th view is loaded}.
+@dots{}), @emph{after the @var{n}-th view is loaded}. A negative @var{n}
+counts from the end of the list of views: @code{View[-1]} is the last view
+loaded, @code{View[-2]} the one before, etc. (e.g. in an option file written
+by a solver for the view it has just written: @code{View[-1].IntervalsType =
+'iso';}).
 @end enumerate
 
 @include opt_view.texi

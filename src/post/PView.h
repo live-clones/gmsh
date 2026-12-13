@@ -98,6 +98,10 @@ public:
 
   // get/set the view index (in the view list)
   int getIndex() { return _index; }
+  // the index in the view list of the view given by index i in a script or an
+  // option name, counted from the end of the list if i is negative (-1 is the
+  // last view, -2 the one before, etc.), or -1 if there is no such view
+  static int getListIndex(int i);
   void setIndex(int val) { _index = val; }
 
   // get/set the changed flag
