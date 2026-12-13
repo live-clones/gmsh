@@ -957,21 +957,23 @@ if(HAVE_MESH)
     set_config_option(HAVE_OPTHOM "OptHom")
   endif()
 
+  # these contribs are plugins only
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/BoundaryLayers
-     AND ENABLE_BOUNDARY_LAYERS)
+     AND ENABLE_BOUNDARY_LAYERS AND HAVE_PLUGINS)
     add_subdirectory(contrib/BoundaryLayers)
     include_directories(contrib/BoundaryLayers)
     set_config_option(HAVE_BOUNDARY_LAYERS "BoundaryLayers")
   endif()
 
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/DualMesh AND ENABLE_DUAL_MESH)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/DualMesh AND ENABLE_DUAL_MESH
+     AND HAVE_PLUGINS)
     add_subdirectory(contrib/DualMesh)
     include_directories(contrib/DualMesh)
     set_config_option(HAVE_DUAL_MESH "DualMesh")
   endif()
 
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/NonConformalRefinement
-     AND ENABLE_NONCONFORMAL_REFINEMENT)
+     AND ENABLE_NONCONFORMAL_REFINEMENT AND HAVE_PLUGINS)
     add_subdirectory(contrib/NonConformalRefinement)
     include_directories(contrib/NonConformalRefinement)
     set_config_option(HAVE_NONCONFORMAL_REFINEMENT "NonConformalRefinement")
