@@ -100,18 +100,20 @@ void Homology::_getEntities(const std::vector<int> &physicalGroups,
 
 void Homology::_periodicCellComplex()
 {
-  // the mesh nodes of the periodic boundaries, closure included, so that the
-  // nodes of the curves and points bounding a periodic surface are selected
-  // together with the surface
-  std::set<MVertex *> nodes[2];
+  // the entities of the periodic boundaries (the correspondence of an entity
+  // also maps its boundary)
+  std::set<GEntity *> entities[2];
   const std::vector<int> *groups[2] = {&_periodicSlave, &_periodicMaster};
   for(int i = 0; i < 2; i++) {
-    std::vector<GEntity *> entities;
-    _getEntities(*groups[i], entities);
-    for(std::size_t j = 0; j < entities.size(); j++)
-      entities[j]->addVerticesInSet(nodes[i], true);
+    std::vector<GEntity *> e;
+    _getEntities(*groups[i], e);
+    if(!groups[i]->empty() && e.empty())
+      Msg::Warning("No entities in the given periodic %s physical groups: "
+                   "all the periodic correspondences are used",
+                   i ? "master" : "slave");
+    entities[i].insert(e.begin(), e.end());
   }
-  _cellComplex->periodicComplex(nodes[0], nodes[1]);
+  _cellComplex->periodicComplex(entities[0], entities[1]);
 }
 
 void Homology::_getElements(const std::vector<GEntity *> &entities,
