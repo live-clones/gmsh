@@ -13,22 +13,22 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-#ifndef DISCRETE_CAD_SCAFFOLD_H
-#define DISCRETE_CAD_SCAFFOLD_H
+#ifndef DISCRETE_CAD_GRAZER_H
+#define DISCRETE_CAD_GRAZER_H
 
 class GFace;
 
-// Mesh the discrete surface gf with the Frontal-Delaunay algorithm without its
-// parametrization (Mesh.Algorithm = 12): the points are placed on its
-// triangulation, which, copied, is also the initial mesh, its nodes (the
-// scaffold) removed as the points are inserted (see DiscreteCADScaffold.cpp).
+// Mesh the discrete surface gf with the grazer, a Frontal-Delaunay algorithm
+// without its parametrization (Mesh.Algorithm = 12): the points are placed on
+// its triangulation, which, copied, is also the initial mesh, its nodes (the
+// pasture) removed as the points are inserted (see DiscreteCADGrazer.cpp).
 // The boundary curves must be meshed, their nodes on the boundary of the
 // triangulation (a watertight discrete model). Returns false, with an error
 // message, if the surface cannot be meshed this way.
-bool meshGFaceScaffold(GFace *gf);
+bool meshGFaceGrazer(GFace *gf);
 
 // The quadrangles (and the triangles left) of the surface gf meshed by
-// meshGFaceScaffold then recombined, smoothed on its triangulation: each node
+// meshGFaceGrazer then recombined, smoothed on its triangulation: each node
 // inside moved towards the isoparametric (Herrmann) average of its neighbors
 // (for a quadrangle, its two neighbors minus the opposite node; for a
 // triangle, the middle of the two others), put on the triangulation, the move
@@ -36,6 +36,6 @@ bool meshGFaceScaffold(GFace *gf);
 // the point between the node and that average that makes it best (golden
 // section), as RelocateVertices does in a parametrization (the recombination
 // smooths the nodes only with a parametrization).
-void smoothScaffoldQuads(GFace *gf, int passes);
+void smoothGrazerQuads(GFace *gf, int passes);
 
 #endif

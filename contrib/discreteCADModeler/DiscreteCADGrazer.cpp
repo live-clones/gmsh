@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-// The Frontal-Delaunay algorithm on a discrete surface, without its
+// The grazer: the Frontal-Delaunay algorithm on a discrete surface, without its
 // parametrization (Mesh.Algorithm = 12).
 //
 // The triangulation F of the surface is the geometry: the points are placed
@@ -22,28 +22,28 @@
 // (only its long edges cut in two at the start, which does not change it).
 //
 // The mesh M starts as a copy of F. Its nodes are of two kinds: the nodes of
-// F, the scaffold, which all have to go, and the nodes of the mesh, those of
+// F, the pasture, which all have to go, and the nodes of the mesh, those of
 // the 1D mesh of the boundary curves then the points of the front. Each node
 // knows where it is on F (a triangle and the barycentric coordinates). The
 // decisions of the Delaunay kernel are taken in a local chart, the plane
 // tangent to F at the point the decision is about, onto which the nodes are
-// projected, and the scaffold disappears in the Bowyer-Watson cavities: it is
-// weighted -W in the power diagram (see scaffoldWeight), the mesh nodes 0, so
-// that a scaffold node is hidden as soon as it lies in a triangle of mesh
+// projected, and the pasture disappears in the Bowyer-Watson cavities: it is
+// weighted -W in the power diagram (see pastureWeight), the mesh nodes 0, so
+// that a pasture node is hidden as soon as it lies in a triangle of mesh
 // nodes small enough to be accepted, and the cavity of a point swallows the
-// scaffold within about sqrt(W) of it. Between nodes of the same kind it is
+// pasture within about sqrt(W) of it. Between nodes of the same kind it is
 // the plain Delaunay kernel.
 //
 // The steps:
 //  1. F: the triangulation of the surface, its edges longer than the mesh
 //     size cut in two (so that every triangle of M fits in a chart);
 //  2. M, a copy of F, the nodes of the 1D mesh inserted on its boundary, the
-//     scaffold nodes of the boundary then removed one by one (the polyline of
+//     pasture nodes of the boundary then removed one by one (the polyline of
 //     F between two consecutive nodes of a curve becomes their segment), and
 //     Lawson's flips;
-//  3. the front: the triangles with a scaffold node are never accepted, the
+//  3. the front: the triangles with a pasture node are never accepted, the
 //     active ones are refined largest first, the optimal point found on F;
-//  4. the scaffold nodes the front leaves (the charts of their neighbors
+//  4. the pasture nodes the front leaves (the charts of their neighbors
 //     disagreeing on a needle) removed explicitly, the Delaunay property
 //     restored by flips, and the front run again where needed.
 //
@@ -59,7 +59,7 @@
 // equilateral triangle of the L-infinity norm), found on F on the circle
 // around the middle of the edge in the plane of that direction and of the
 // normal. The Delaunay kernel stays the plain one, with the same weights of
-// the scaffold, and the smoothing, which aims at equilateral triangles, is
+// the pasture, and the smoothing, which aims at equilateral triangles, is
 // not done: the triangles are then recombined into quadrangles.
 
 #include <algorithm>
@@ -73,7 +73,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-#include "DiscreteCADScaffold.h"
+#include "DiscreteCADGrazer.h"
 #include "GmshMessage.h"
 #include "GFace.h"
 #include "GEdge.h"
@@ -132,17 +132,17 @@ inline double o2(const P2 &a, const P2 &b, const P2 &c)
   return robustPredicates::orient2d(a.data(), b.data(), c.data());
 }
 
-// the weight -W of the scaffold in the insertions, for the mesh size h. Above
+// the weight -W of the pasture in the insertions, for the mesh size h. Above
 // h^2 / 3, the optimal point of an active edge (a, b) is in conflict with the
-// triangle (a, b, s) whatever the scaffold node s; above (LIMIT_ h)^2, no
-// accepted triangle can contain a scaffold node. Without it the front stalls
-// next to the scaffold, and the scaffold removed ahead of it leaves chords
+// triangle (a, b, s) whatever the pasture node s; above (LIMIT_ h)^2, no
+// accepted triangle can contain a pasture node. Without it the front stalls
+// next to the pasture, and the pasture removed ahead of it leaves chords
 // across the surface that no chart holds; too large, the cavities reach far
 // ahead. Measured on a disk, a rectangle and a curved face of t13 (0 to 4
 // (LIMIT_ h)^2): h^2 has the fewest failed insertions and the best worst
 // triangles. (The flips and the removals keep (LIMIT_ h)^2: with h^2 there
 // too, the boolean and t13 models end with twice as many bad triangles.)
-inline double scaffoldWeight(double h) { return h * h; }
+inline double pastureWeight(double h) { return h * h; }
 
 // the circumradius of a triangle (huge if it has no area)
 double circumRadius(const P3 &a, const P3 &b, const P3 &c)
@@ -202,7 +202,7 @@ struct Node {
   double s1 = 0., sB = 0.; // mesh sizes: extended from the boundary, background
   Location at; // where it is on F
   MVertex *mv = nullptr; // the mesh node (null for the new ones until the end)
-  bool scaffold = true; // a node of F
+  bool pasture = true; // a node of F
   bool boundary = false; // on the boundary of M
   bool alive = true;
   int inc = -1; // a triangle of the node
@@ -221,7 +221,7 @@ struct Tri {
 };
 
 // the front advances layer by layer (the active edges of the oldest nodes
-// first), the largest triangles first in a layer: with the scaffold, the
+// first), the largest triangles first in a layer: with the pasture, the
 // radius alone (that of small triangles of F) would start the front
 // everywhere at once, its parts colliding everywhere
 struct QueueEntry {
@@ -236,9 +236,9 @@ struct QueueEntry {
   }
 };
 
-class Scaffold {
+class Grazer {
 public:
-  explicit Scaffold(GFace *gf) : _gf(gf) {}
+  explicit Grazer(GFace *gf) : _gf(gf) {}
   bool mesh();
 
 private:
@@ -285,10 +285,10 @@ private:
   // what was done
   long _inserted = 0, _hidden = 0, _removed = 0, _flips = 0, _failed = 0,
        _shrunk = 0, _refined = 0, _forced = 0;
-  // the scaffold nodes of the boundary that could not be removed: kept in the
+  // the pasture nodes of the boundary that could not be removed: kept in the
   // mesh, or left out with the pocket of two triangles they were in (see
-  // keepBoundaryScaffold); the edges of the boundary of M between two copies
-  // of one node of the 1D mesh (see removeBoundaryScaffold)
+  // keepBoundaryPasture); the edges of the boundary of M between two copies
+  // of one node of the 1D mesh (see removeBoundaryPasture)
   long _keptOnBoundary = 0, _pockets = 0, _zipped = 0;
   // quadrangles: the L-infinity norm along the cross field, the radius below
   // which a triangle is accepted, the points along the segments of the 1D
@@ -337,17 +337,17 @@ private:
       if(_t[t].v[k] == v) return k;
     return -1;
   }
-  bool hasScaffold(int t) const
+  bool hasPasture(int t) const
   {
-    return _v[_t[t].v[0]].scaffold || _v[_t[t].v[1]].scaffold ||
-           _v[_t[t].v[2]].scaffold;
+    return _v[_t[t].v[0]].pasture || _v[_t[t].v[1]].pasture ||
+           _v[_t[t].v[2]].pasture;
   }
   double nodeSize(int i) const { return sizeAt(_v[i].s1, _v[i].sB); }
-  double weight(int i, double W) const { return _v[i].scaffold ? -W : 0.; }
+  double weight(int i, double W) const { return _v[i].pasture ? -W : 0.; }
   void setRadius(int t);
   bool accepted(int t) const
   {
-    return _t[t].r > 0. && _t[t].r < _limit && !hasScaffold(t);
+    return _t[t].r > 0. && _t[t].r < _limit && !hasPasture(t);
   }
   int activeEdge(int t) const;
   void push(int t);
@@ -367,8 +367,8 @@ private:
   }
   int flipEdge(int i, int k);
   bool removeNode(int s, bool force = false);
-  bool removeBoundaryScaffold();
-  void keepBoundaryScaffold();
+  bool removeBoundaryPasture();
+  void keepBoundaryPasture();
   long flip();
   bool optimalPoint(int t, int k, P3 &p, Location &at);
   bool insertPoint(const P3 &p, const Location &at, int t, int layer);
@@ -381,7 +381,7 @@ private:
 
 // F: the triangulation of the surface, the nodes of a seam (twice in the
 // triangulation of a parametrization) merged
-bool Scaffold::buildBackground()
+bool Grazer::buildBackground()
 {
   const std::vector<SPoint3> &xyz = _gf->stl_vertices_xyz;
   const std::vector<int> &tri = _gf->stl_triangles;
@@ -514,7 +514,7 @@ bool Scaffold::buildBackground()
   return true;
 }
 
-void Scaffold::backgroundNormals()
+void Grazer::backgroundNormals()
 {
   _n.assign(_x.size(), P3{0., 0., 0.});
   for(auto &t : _ft) {
@@ -524,14 +524,14 @@ void Scaffold::backgroundNormals()
   for(auto &n : _n) n = unit(n);
 }
 
-P3 Scaffold::normalAt(const Location &at) const
+P3 Grazer::normalAt(const Location &at) const
 {
   P3 n = {0., 0., 0.};
   for(int k = 0; k < 3; k++) n = add(n, scale(_n[_ft[at.f][k]], at.l[k]));
   return unit(n);
 }
 
-SPoint2 Scaffold::uvAt(const Location &at) const
+SPoint2 Grazer::uvAt(const Location &at) const
 {
   if(!_param) return SPoint2(0., 0.);
   double u = 0., v = 0.;
@@ -544,7 +544,7 @@ SPoint2 Scaffold::uvAt(const Location &at) const
 
 // the nodes and the segments of the 1D mesh of the boundary curves, and of the
 // embedded curves (inside F, the surface on their two sides: cut as the seams)
-bool Scaffold::collectBoundary()
+bool Grazer::collectBoundary()
 {
   std::set<GVertex *> ends;
   for(GEdge *ge : _gf->getEmbeddedEdges())
@@ -654,7 +654,7 @@ bool Scaffold::collectBoundary()
 // the polyline of a discrete curve (the points of its discretization), as
 // nodes of F as given: null if the curve has no discretization, -1 for its
 // points that are no node of F
-const std::vector<int> *Scaffold::polyline(GEdge *ge)
+const std::vector<int> *Grazer::polyline(GEdge *ge)
 {
   auto it = _polylines.find(ge);
   if(it != _polylines.end()) return it->second.empty() ? nullptr : &it->second;
@@ -674,7 +674,7 @@ const std::vector<int> *Scaffold::polyline(GEdge *ge)
 // free end of an embedded curve, around which the boundary turns); the nodes
 // of the edges of more than two triangles (paired by buildBackground) are
 // duplicated the same way, one per fan of their triangles
-bool Scaffold::cutSeams()
+bool Grazer::cutSeams()
 {
   if(_seams.empty() && !_pinched) return true;
   std::set<std::pair<int, int> > cut;
@@ -788,7 +788,7 @@ bool Scaffold::cutSeams()
 }
 
 // the number of inconsistent adjacencies of F (debugging)
-long Scaffold::checkF() const
+long Grazer::checkF() const
 {
   long bad = 0;
   for(std::size_t t = 0; t < _ft.size(); t++)
@@ -806,7 +806,7 @@ long Scaffold::checkF() const
 }
 
 // the inconsistencies of M (debugging): adjacencies, incidences, stars
-std::string Scaffold::checkM() const
+std::string Grazer::checkM() const
 {
   long adj = 0, inc = 0, stars = 0, twice = 0;
   for(std::size_t t = 0; t < _t.size(); t++) {
@@ -854,10 +854,10 @@ std::string Scaffold::checkM() const
 // F or M in a text file, one triangle per line, each node its coordinates and
 // its kind (0: a node of F, 1: of the 1D mesh, 2: a point of the front), for
 // the pictures (debugging)
-void Scaffold::dump(const std::string &what) const
+void Grazer::dump(const std::string &what) const
 {
   const std::string name =
-    "scaffold_" + std::to_string(_gf->tag()) + "_" + what + ".txt";
+    "grazer_" + std::to_string(_gf->tag()) + "_" + what + ".txt";
   FILE *fp = fopen(name.c_str(), "w");
   if(!fp) return;
   if(what == "F")
@@ -872,7 +872,7 @@ void Scaffold::dump(const std::string &what) const
       for(int v : t.v) {
         const Node &n = _v[v];
         fprintf(fp, "%.16g %.16g %.16g %d ", n.x[0], n.x[1], n.x[2],
-                n.scaffold ? 0 : n.mv ? 1 : 2);
+                n.pasture ? 0 : n.mv ? 1 : 2);
       }
       fprintf(fp, "\n");
     }
@@ -882,7 +882,7 @@ void Scaffold::dump(const std::string &what) const
 // the mesh sizes at the nodes of F: the background one, and the one extended
 // from the boundary (that of the nearest node of the 1D mesh on the boundary,
 // then to the nearest boundary node of F, smoothed)
-void Scaffold::backgroundSizes()
+void Grazer::backgroundSizes()
 {
   const int n = (int)_x.size();
   std::vector<SPoint2> uv(n, SPoint2(0., 0.));
@@ -947,7 +947,7 @@ void Scaffold::backgroundSizes()
 }
 
 // cut the edge k of the triangle t1 of F in two
-void Scaffold::splitBackgroundEdge(int t1, int k)
+void Grazer::splitBackgroundEdge(int t1, int k)
 {
   const int t2 = _fnb[t1][k];
   const int a = _ft[t1][k], b = _ft[t1][(k + 1) % 3], c = _ft[t1][(k + 2) % 3];
@@ -1028,7 +1028,7 @@ void Scaffold::splitBackgroundEdge(int t1, int k)
 // 1997): the triangles of F keep their angles, and F is only as fine as the
 // mesh sizes (cutting an edge of a triangle with a much longer one made fans
 // of ever thinner triangles towards its far vertex, refined without end)
-void Scaffold::refineBackground()
+void Grazer::refineBackground()
 {
   struct E {
     double ratio;
@@ -1102,7 +1102,7 @@ void Scaffold::refineBackground()
   backgroundNormals();
 }
 
-int Scaffold::newTri(const T3 &v)
+int Grazer::newTri(const T3 &v)
 {
   int id;
   if(!_freeT.empty()) {
@@ -1125,21 +1125,21 @@ int Scaffold::newTri(const T3 &v)
   return id;
 }
 
-void Scaffold::killTri(int t)
+void Grazer::killTri(int t)
 {
   _t[t].alive = false;
   _t[t].ver++;
   _freeT.push_back(t);
 }
 
-void Scaffold::relink(int o, int from, int to)
+void Grazer::relink(int o, int from, int to)
 {
   if(o < 0) return;
   for(int j = 0; j < 3; j++)
     if(_t[o].nb[j] == from) _t[o].nb[j] = to;
 }
 
-void Scaffold::setRadius(int t)
+void Grazer::setRadius(int t)
 {
   const T3 &v = _t[t].v;
   const double s1 = (_v[v[0]].s1 + _v[v[1]].s1 + _v[v[2]].s1) / 3.;
@@ -1167,7 +1167,7 @@ void Scaffold::setRadius(int t)
 
 // the cross field: the points of the segments of the 1D mesh (their middles
 // and their ends) and the direction of their segment
-void Scaffold::buildCrossField()
+void Grazer::buildCrossField()
 {
   _crossAt.clear();
   _crossDir.clear();
@@ -1187,7 +1187,7 @@ void Scaffold::buildCrossField()
 
 // the cross at x on F (normal n): u along the nearest segment of the 1D mesh
 // projected on the tangent plane, w = n x u
-void Scaffold::crossFrame(const P3 &x, const P3 &n, P3 &u, P3 &w) const
+void Grazer::crossFrame(const P3 &x, const P3 &n, P3 &u, P3 &w) const
 {
   const std::size_t i = _crossAt.nearest(SPoint3(x[0], x[1], x[2]));
   P3 d = i < _crossDir.size() ? _crossDir[i] : P3{1., 0., 0.};
@@ -1203,7 +1203,7 @@ void Scaffold::crossFrame(const P3 &x, const P3 &n, P3 &u, P3 &w) const
 
 // the first edge of t on the front (on the boundary, or shared with an
 // accepted triangle), -1 if none
-int Scaffold::activeEdge(int t) const
+int Grazer::activeEdge(int t) const
 {
   for(int k = 0; k < 3; k++) {
     const int n = _t[t].nb[k];
@@ -1212,7 +1212,7 @@ int Scaffold::activeEdge(int t) const
   return -1;
 }
 
-void Scaffold::push(int t)
+void Grazer::push(int t)
 {
   if(t < 0 || !_t[t].alive || _t[t].r <= 0. || accepted(t)) return;
   const int k = activeEdge(t);
@@ -1225,7 +1225,7 @@ void Scaffold::push(int t)
 // the star of s, counterclockwise: the nodes q of its link and the triangles
 // out across its edges, from the boundary if s is on it (q then one node
 // longer than the triangles of the star)
-bool Scaffold::star(int s, std::vector<int> &q, std::vector<int> &out,
+bool Grazer::star(int s, std::vector<int> &q, std::vector<int> &out,
                     std::vector<int> &tris, bool &boundary) const
 {
   q.clear();
@@ -1268,7 +1268,7 @@ bool Scaffold::star(int s, std::vector<int> &q, std::vector<int> &out,
 // whether the edge (a, b) is in M: the triangles around a, turning both ways
 // from that of a (true if they cannot be turned around, as for a node whose
 // star cannot be made)
-bool Scaffold::edgeExists(int a, int b) const
+bool Grazer::edgeExists(int a, int b) const
 {
   const int start = _v[a].inc;
   if(start < 0 || !_t[start].alive || indexOf(start, a) < 0) return true;
@@ -1291,7 +1291,7 @@ bool Scaffold::edgeExists(int a, int b) const
 // the seams and the embedded curves; turning around a node from one of its
 // triangles does not see it where the node is between two holes of the face
 // a hair apart, as in the small holes left by faces of one triangle)
-bool Scaffold::edgeTaken(int a, int b) const
+bool Grazer::edgeTaken(int a, int b) const
 {
   if(_v[a].mv && _v[b].mv &&
      _segmentNodes.count(std::minmax(_v[a].mv, _v[b].mv)))
@@ -1307,7 +1307,7 @@ bool Scaffold::edgeTaken(int a, int b) const
 // allows it: the triangulation of its link whose worst triangle is the least
 // folded (where the 1D mesh crosses the boundary of F, the triangles it makes
 // fold are those of any mesh with that 1D mesh)
-bool Scaffold::removeNode(int s, bool force)
+bool Grazer::removeNode(int s, bool force)
 {
   std::vector<int> q, out, tris;
   bool boundary;
@@ -1564,7 +1564,7 @@ bool Scaffold::removeNode(int s, bool force)
 }
 
 // M: a copy of F, the nodes of the 1D mesh inserted on its boundary
-bool Scaffold::initialMesh()
+bool Grazer::initialMesh()
 {
   _v.resize(_x.size());
   for(std::size_t i = 0; i < _x.size(); i++) {
@@ -1715,13 +1715,13 @@ bool Scaffold::initialMesh()
       if(db <= snap && db <= nearest + 1e-9 * diag) nodes.insert(b);
     }
     for(int node : nodes) { // a node of F
-      if(!_v[node].scaffold) {
+      if(!_v[node].pasture) {
         Msg::Error("Surface %d: two nodes of its boundary curves at node %d of "
                    "its triangulation",
                    _gf->tag(), node);
         return false;
       }
-      _v[node].scaffold = false;
+      _v[node].pasture = false;
       _v[node].mv = _bv[i];
       _v[node].s1 = _v[node].sB = _bSize[i];
     }
@@ -1756,7 +1756,7 @@ bool Scaffold::initialMesh()
       nd.n = normalAt(nd.at);
       nd.s1 = nd.sB = _bSize[o.node];
       nd.mv = _bv[o.node];
-      nd.scaffold = false;
+      nd.pasture = false;
       nd.boundary = true;
       const int qn = (int)_v.size();
       _v.push_back(nd);
@@ -1773,17 +1773,17 @@ bool Scaffold::initialMesh()
       k = 0;
     }
   }
-  return removeBoundaryScaffold();
+  return removeBoundaryPasture();
 }
 
-// the scaffold nodes of the boundary removed one by one, then the boundary of
+// the pasture nodes of the boundary removed one by one, then the boundary of
 // M is the 1D mesh
-bool Scaffold::removeBoundaryScaffold()
+bool Grazer::removeBoundaryPasture()
 {
   for(int pass = 0;; pass++) {
     long left = 0, done = 0;
     for(std::size_t i = 0; i < _v.size(); i++) {
-      if(!_v[i].alive || !_v[i].scaffold || !_v[i].boundary) continue;
+      if(!_v[i].alive || !_v[i].pasture || !_v[i].boundary) continue;
       if(removeNode((int)i)) {
         done++;
         continue;
@@ -1798,16 +1798,16 @@ bool Scaffold::removeBoundaryScaffold()
                    _gf->tag(), i, _v[i].x[0], _v[i].x[1], _v[i].x[2], _why,
                    tris.size(), q.size(), (int)b);
         for(int j : q)
-          Msg::Debug("  link node %d (%g %g %g) scaffold %d boundary %d", j,
-                     _v[j].x[0], _v[j].x[1], _v[j].x[2], (int)_v[j].scaffold,
+          Msg::Debug("  link node %d (%g %g %g) pasture %d boundary %d", j,
+                     _v[j].x[0], _v[j].x[1], _v[j].x[2], (int)_v[j].pasture,
                      (int)_v[j].boundary);
       }
-      // the scaffold inside that its link crosses removed first
+      // the pasture inside that its link crosses removed first
       std::vector<int> q, out, tris;
       bool boundary;
       if(star((int)i, q, out, tris, boundary))
         for(int j : q)
-          if(_v[j].alive && _v[j].scaffold && !_v[j].boundary && removeNode(j))
+          if(_v[j].alive && _v[j].pasture && !_v[j].boundary && removeNode(j))
             done++;
     }
     _removed += done;
@@ -1817,7 +1817,7 @@ bool Scaffold::removeBoundaryScaffold()
       // mesh crossing the boundary of F, which it is not for M to change),
       // then the others tried again in their charts
       for(std::size_t i = 0; i < _v.size() && !done; i++)
-        if(_v[i].alive && _v[i].scaffold && _v[i].boundary &&
+        if(_v[i].alive && _v[i].pasture && _v[i].boundary &&
            removeNode((int)i, true))
           done++;
       _removed += done;
@@ -1825,7 +1825,7 @@ bool Scaffold::removeBoundaryScaffold()
     }
     if(!done || pass > (int)_v.size()) {
       // (rather than the surface left without a mesh)
-      keepBoundaryScaffold();
+      keepBoundaryPasture();
       Msg::Warning("Surface %d: %ld nodes of its triangulation left on its "
                    "boundary, where curves are far closer than the mesh "
                    "size: %ld kept in its mesh, %ld left out with the "
@@ -1836,7 +1836,7 @@ bool Scaffold::removeBoundaryScaffold()
     }
   }
   // the boundary of M must now be the 1D mesh, the seams and embedded curves
-  // twice (where nodes were left on it, see keepBoundaryScaffold, the edges
+  // twice (where nodes were left on it, see keepBoundaryPasture, the edges
   // that are no segment, next to the nodes kept or across the boundary
   // touching itself, are left as they are, counted)
   std::set<std::pair<int, int> > segments;
@@ -1873,9 +1873,9 @@ bool Scaffold::removeBoundaryScaffold()
                    "curves",
                    _gf->tag());
         for(const Node *n : {&a, &b})
-          Msg::Debug("  edge node (%g %g %g): scaffold %d, mesh node %lu (on "
+          Msg::Debug("  edge node (%g %g %g): pasture %d, mesh node %lu (on "
                      "%d)",
-                     n->x[0], n->x[1], n->x[2], (int)n->scaffold,
+                     n->x[0], n->x[1], n->x[2], (int)n->pasture,
                      n->mv ? n->mv->getNum() : 0,
                      n->mv ? n->mv->onWhat()->tag() : 0);
         return false;
@@ -1902,7 +1902,7 @@ bool Scaffold::removeBoundaryScaffold()
   return true;
 }
 
-// the scaffold nodes of the boundary that could not be removed, where curves
+// the pasture nodes of the boundary that could not be removed, where curves
 // of the boundary are far closer than the mesh size (two curves joining the
 // same two points around a pocket of F, the boundary touching itself, a point
 // at the end of a seam twice: the new boundary edge, or every diagonal of the
@@ -1912,7 +1912,7 @@ bool Scaffold::removeBoundaryScaffold()
 // on its boundary between two nodes of the 1D mesh, rather than the surface
 // left without a mesh (the largest surface of the mid-surface of a part left
 // without a mesh by two such nodes, 12 December 2026)
-void Scaffold::keepBoundaryScaffold()
+void Grazer::keepBoundaryPasture()
 {
   // (a triangle of the node n left, or the node gone with its last one: where
   // the boundary touches itself, a node has several fans of triangles)
@@ -1930,7 +1930,7 @@ void Scaffold::keepBoundaryScaffold()
   };
   for(std::size_t i = 0; i < _v.size(); i++) {
     Node &v = _v[i];
-    if(!v.alive || !v.scaffold || !v.boundary) continue;
+    if(!v.alive || !v.pasture || !v.boundary) continue;
     std::vector<int> q, out, tris;
     bool boundary = false;
     if(star((int)i, q, out, tris, boundary) && !boundary && q.size() == 2 &&
@@ -1945,14 +1945,14 @@ void Scaffold::keepBoundaryScaffold()
         continue;
       }
     }
-    v.scaffold = false;
+    v.pasture = false;
     _keptOnBoundary++;
   }
 }
 
 // the edge k of the triangle i flipped: (a, b, c) and its neighbor (b, a, d)
 // become (c, a, d) and (d, b, c); the neighbor
-int Scaffold::flipEdge(int i, int k)
+int Grazer::flipEdge(int i, int k)
 {
   const int n = _t[i].nb[k];
   const int a = _t[i].v[k], b = _t[i].v[(k + 1) % 3], c = _t[i].v[(k + 2) % 3];
@@ -1976,16 +1976,16 @@ int Scaffold::flipEdge(int i, int k)
 }
 
 // Lawson's flips, each decided in the chart at the middle of the edge, the
-// scaffold weighted: the number of flips. The edges are all tested once (from
+// pasture weighted: the number of flips. The edges are all tested once (from
 // the triangle of lower index), then those of the two triangles of each flip;
-// at most 100 flips per triangle (the weights of the scaffold depend on the
+// at most 100 flips per triangle (the weights of the pasture depend on the
 // edge, so that a flip and its reverse could alternate), and an edge removed
 // ten times left where it is: the charts of the edges around it disagree, and
 // the flips go round in circles there (five edges between nodes of the
-// scaffold of a panel removed 12.7 million times each, its 100 flips per
+// pasture of a panel removed 12.7 million times each, its 100 flips per
 // triangle all spent on them: 29 s, 9 December 2026). With charts that agree
 // an edge, once removed, does not come back.
-long Scaffold::flip()
+long Grazer::flip()
 {
   // 0: not to test, 1: to test (the edges towards higher indices), 2: to test
   // (all its edges)
@@ -2062,7 +2062,7 @@ long Scaffold::flip()
 // of normal e, nearest to the direction dir (in that plane): the triangles of
 // F within reach of the circle visited from the seeds, the segment of each
 // that the plane cuts intersected with the sphere of the circle
-bool Scaffold::circleOnF(const P3 &m, const P3 &e, const P3 &dir, double L,
+bool Grazer::circleOnF(const P3 &m, const P3 &e, const P3 &dir, double L,
                          int seed0, int seed1, P3 &p, Location &at)
 {
   if(_fMark.size() != _ft.size()) _fMark.assign(_ft.size(), 0);
@@ -2137,8 +2137,8 @@ bool Scaffold::circleOnF(const P3 &m, const P3 &e, const P3 &dir, double L,
 // t, found on F: at sqrt(3)/2 the mesh size from the middle of the edge, in
 // its bisecting plane, towards the inside of t (and not beyond the
 // circumcenter of a triangle of mesh nodes, as in the Frontal-Delaunay
-// algorithm; with a scaffold node the point is always in conflict with t)
-bool Scaffold::optimalPoint(int t, int k, P3 &p, Location &at)
+// algorithm; with a pasture node the point is always in conflict with t)
+bool Grazer::optimalPoint(int t, int k, P3 &p, Location &at)
 {
   const int a = _t[t].v[k], b = _t[t].v[(k + 1) % 3], c = _t[t].v[(k + 2) % 3];
   const P3 &xa = _v[a].x, &xb = _v[b].x;
@@ -2178,7 +2178,7 @@ bool Scaffold::optimalPoint(int t, int k, P3 &p, Location &at)
     if(dot(off, dir) < 0.) off = scale(off, -1.); // towards the inside of t
     double L = norm(off);
     const P3 along = unit(off);
-    if(!hasScaffold(t)) {
+    if(!hasPasture(t)) {
       const P3 cc = circumCenter(xa, xb, _v[c].x);
       if(dot(sub(cc, m), along) > 0.) L = std::min(L, norm(sub(cc, m)));
     }
@@ -2187,7 +2187,7 @@ bool Scaffold::optimalPoint(int t, int k, P3 &p, Location &at)
     return circleOnF(m, unit(cross(along, n)), along, L, _v[a].at.f, _v[b].at.f, p, at);
   }
   double L = rho * std::sqrt(3.) * 0.5;
-  if(!hasScaffold(t)) {
+  if(!hasPasture(t)) {
     const P3 cc = circumCenter(xa, xb, _v[c].x);
     if(dot(sub(cc, m), dir) > 0.) L = std::min(L, norm(sub(cc, m)));
   }
@@ -2196,10 +2196,10 @@ bool Scaffold::optimalPoint(int t, int k, P3 &p, Location &at)
 }
 
 // insert a node at p (at on F) found for the triangle t: Bowyer-Watson in the
-// chart at p, the scaffold weighted, the cavity grown from the triangle p is
-// in (reached from t), shrunk until star-shaped; the scaffold inside it
+// chart at p, the pasture weighted, the cavity grown from the triangle p is
+// in (reached from t), shrunk until star-shaped; the pasture inside it
 // removed
-bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
+bool Grazer::insertPoint(const P3 &p, const Location &at, int t, int layer)
 {
   Node nd;
   nd.x = p;
@@ -2208,7 +2208,7 @@ bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
   nd.s1 = 0.;
   for(int k = 0; k < 3; k++) nd.s1 += at.l[k] * _s1[_ft[at.f][k]];
   nd.sB = backgroundSize(p, uvAt(at));
-  nd.scaffold = false;
+  nd.pasture = false;
   nd.layer = layer;
   const int pi = (int)_v.size();
   _v.push_back(nd);
@@ -2219,7 +2219,7 @@ bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
     return false;
   };
   const double h = nodeSize(pi), R = 10. * h;
-  const double W = scaffoldWeight(h);
+  const double W = pastureWeight(h);
   const Chart C(p, nd.n);
   const P2 O = {0., 0.};
   auto uv = [&](int v) { return C.uv(_v[v].x); };
@@ -2305,7 +2305,7 @@ bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
   }
 
   // a disk (one boundary cycle, as many triangles as boundary edges plus
-  // twice the inner nodes minus 2), its inner nodes all scaffold, and p not
+  // twice the inner nodes minus 2), its inner nodes all pasture, and p not
   // too close to the mesh nodes on its boundary (the tests of the
   // Frontal-Delaunay algorithm)
   struct Shell {
@@ -2343,7 +2343,7 @@ bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
   }
   why = "mesh node inside";
   for(int v : inner)
-    if(!_v[v].scaffold) return reject();
+    if(!_v[v].pasture) return reject();
   why = "too close";
   const double cosSq = (2. * .9999) * (2. * .9999);
   for(const Shell &e : shell) {
@@ -2354,13 +2354,13 @@ bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
     const double d1 = dot(sub(a.x, p), sub(a.x, p)),
                  d2 = dot(sub(b.x, p), sub(b.x, p)),
                  d3 = dot(sub(a.x, b.x), sub(a.x, b.x));
-    if((!a.scaffold && d1 < hh * hh) || (!b.scaffold && d2 < hh * hh))
+    if((!a.pasture && d1 < hh * hh) || (!b.pasture && d2 < hh * hh))
       return reject();
-    if(a.boundary && b.boundary && !a.scaffold && !b.scaffold) {
+    if(a.boundary && b.boundary && !a.pasture && !b.pasture) {
       const P3 cr = cross(sub(b.x, a.x), sub(p, a.x));
       if(dot(cr, cr) < 0.16 * LL * LL * d3) return reject();
     }
-    if(!a.scaffold && !b.scaffold) {
+    if(!a.pasture && !b.pasture) {
       const double num = d1 + d2 - d3;
       if(num < 0. && num * num > cosSq * d1 * d2) return reject();
     }
@@ -2373,7 +2373,7 @@ bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
   if(picture) {
     const std::string n = std::to_string(_inserted + 1);
     dump("before_" + n);
-    FILE *fp = fopen(("scaffold_" + std::to_string(_gf->tag()) + "_cavity_" +
+    FILE *fp = fopen(("grazer_" + std::to_string(_gf->tag()) + "_cavity_" +
                       n + ".txt").c_str(), "w");
     fprintf(fp, "%.16g %.16g %.16g %.16g %.16g\n", p[0], p[1], p[2], h, W);
     for(int c : cavity) {
@@ -2421,7 +2421,7 @@ bool Scaffold::insertPoint(const P3 &p, const Location &at, int t, int layer)
   return true;
 }
 
-void Scaffold::front()
+void Grazer::front()
 {
   _queue = std::priority_queue<QueueEntry>();
   for(int t = 0; t < (int)_t.size(); t++)
@@ -2459,7 +2459,7 @@ void Scaffold::front()
 // the point of F nearest to x, among the triangles of F within reach of x
 // visited from the triangle of at across the edges of F that are not cut
 // (the seams, the embedded curves): at is updated
-bool Scaffold::nearestOnF(const P3 &x, double reach, Location &at, P3 &p)
+bool Grazer::nearestOnF(const P3 &x, double reach, Location &at, P3 &p)
 {
   if(at.f < 0) return false;
   if(_fMark.size() != _ft.size()) _fMark.assign(_ft.size(), 0);
@@ -2547,7 +2547,7 @@ static double gamma3(const P3 &a, const P3 &b, const P3 &c)
 // F at the point of F nearest to it; the move is refused if it turns a
 // triangle of the star over (with respect to the normals of F) or lowers the
 // smallest quality of the star. Lawson's flips after each pass
-void Scaffold::smooth(int passes)
+void Grazer::smooth(int passes)
 {
   std::vector<int> q, out, tris;
   bool boundary;
@@ -2555,7 +2555,7 @@ void Scaffold::smooth(int passes)
     long moved = 0, tried = 0;
     for(std::size_t si = 0; si < _v.size(); si++) {
       const int s = (int)si;
-      if(!_v[s].alive || _v[s].scaffold || _v[s].boundary || _v[s].mv)
+      if(!_v[s].alive || _v[s].pasture || _v[s].boundary || _v[s].mv)
         continue;
       if(!star(s, q, out, tris, boundary) || boundary || q.size() < 3 ||
          q.size() != tris.size())
@@ -2636,7 +2636,7 @@ void Scaffold::smooth(int passes)
 // to the point of F nearest to the one a local Winslow untangling gives in
 // the plane of the normals of F at its neighbors (its star is folded, the
 // mean plane of the smoothing is not that of the surface)
-void Scaffold::untangle()
+void Grazer::untangle()
 {
   const double bad = 0.5;
   std::vector<int> q, out, tris;
@@ -2676,7 +2676,7 @@ void Scaffold::untangle()
     }
     for(std::size_t si = 0; si < _v.size(); si++) {
       const int s = (int)si;
-      if(!_v[s].alive || _v[s].scaffold || _v[s].boundary || _v[s].mv)
+      if(!_v[s].alive || _v[s].pasture || _v[s].boundary || _v[s].mv)
         continue;
       if(!star(s, q, out, tris, boundary) || boundary || q.size() < 3 ||
          q.size() != tris.size())
@@ -2743,9 +2743,9 @@ void Scaffold::untangle()
              _gf->tag(), flipped, moved, left);
 }
 
-void Scaffold::transfer()
+void Grazer::transfer()
 {
-  long scaffold = 0;
+  long pasture = 0;
   // (a node removed from M that a triangle still has, taken for inside the
   // cavity of an insertion while the mesh touching itself there gave it a
   // triangle outside it too, is given its mesh node as well: none, the mesh
@@ -2760,7 +2760,7 @@ void Scaffold::transfer()
     Node &v = _v[i];
     if((!v.alive && !used[i]) || v.mv) continue;
     if(!v.alive) removed++;
-    scaffold += v.scaffold;
+    pasture += v.pasture;
     const SPoint2 uv = uvAt(v.at);
     v.mv = new MFaceVertex(v.x[0], v.x[1], v.x[2], _gf, uv.x(), uv.y());
     _gf->mesh_vertices.push_back(v.mv);
@@ -2851,7 +2851,7 @@ void Scaffold::transfer()
     }
   }
   // (a triangle on two copies of one mesh node, along a seam, is left out:
-  // its neighbors are then joined, see removeBoundaryScaffold)
+  // its neighbors are then joined, see removeBoundaryPasture)
   long onCopies = 0;
   for(std::size_t i = 0; i < _t.size(); i++) {
     const Tri &t = _t[i];
@@ -2868,9 +2868,9 @@ void Scaffold::transfer()
     Msg::Warning("Surface %d: %ld triangles of its mesh left out, on two "
                  "copies of one of its nodes",
                  _gf->tag(), onCopies);
-  if(scaffold)
+  if(pasture)
     Msg::Warning("Surface %d: %ld nodes of its triangulation left in its mesh",
-                 _gf->tag(), scaffold);
+                 _gf->tag(), pasture);
   // the triangles flat (no area, to the rounding) or folded (against the
   // normals of F at their nodes)
   long folded = 0, flat = 0;
@@ -2888,11 +2888,11 @@ void Scaffold::transfer()
       folded++;
       if(Msg::GetVerbosity() > 98)
         Msg::Debug("Surface %d: folded triangle (%g %g %g) (%g %g %g) (%g %g "
-                   "%g), nodes on the boundary %d %d %d, scaffold %d %d %d",
+                   "%g), nodes on the boundary %d %d %d, pasture %d %d %d",
                    _gf->tag(), a.x[0], a.x[1], a.x[2], b.x[0], b.x[1], b.x[2],
                    c.x[0], c.x[1], c.x[2], (int)a.boundary, (int)b.boundary,
-                   (int)c.boundary, (int)a.scaffold, (int)b.scaffold,
-                   (int)c.scaffold);
+                   (int)c.boundary, (int)a.pasture, (int)b.pasture,
+                   (int)c.pasture);
     }
   }
   if(_forced)
@@ -2905,7 +2905,7 @@ void Scaffold::transfer()
                  folded, flat);
   if(Msg::GetVerbosity() > 98) { // the layers of the front (debugging)
     char name[256];
-    sprintf(name, "scaffold_layers_%d.txt", _gf->tag());
+    sprintf(name, "grazer_layers_%d.txt", _gf->tag());
     FILE *fp = fopen(name, "w");
     for(const Tri &t : _t) {
       if(!t.alive) continue;
@@ -2918,7 +2918,7 @@ void Scaffold::transfer()
   }
 }
 
-bool Scaffold::mesh()
+bool Grazer::mesh()
 {
   const bool debug = Msg::GetVerbosity() > 98;
   auto trace = [&](const char *what) {
@@ -2968,8 +2968,8 @@ bool Scaffold::mesh()
     dump("M_0");
   }
   if(debug) Msg::Debug("Surface %d: M %s", _gf->tag(), checkM().c_str());
-  // the front, then the scaffold it left removed and the flips, again as long
-  // as points are inserted: where the front failed next to the scaffold (no
+  // the front, then the pasture it left removed and the flips, again as long
+  // as points are inserted: where the front failed next to the pasture (no
   // circumcenter of a triangle of mesh nodes to stop the point at, too close
   // to the other side of a narrow face), the triangles of mesh nodes left by
   // the removal are those of the Frontal-Delaunay algorithm
@@ -2982,7 +2982,7 @@ bool Scaffold::mesh()
     for(int pass = 0; pass < 5; pass++) {
       left = 0;
       for(std::size_t i = 0; i < _v.size(); i++) {
-        if(!_v[i].alive || !_v[i].scaffold) continue;
+        if(!_v[i].alive || !_v[i].pasture) continue;
         _trace = debug && pass == 4;
         const bool removed = removeNode((int)i);
         _trace = false;
@@ -3019,9 +3019,9 @@ bool Scaffold::mesh()
 
 } // namespace
 
-bool meshGFaceScaffold(GFace *gf)
+bool meshGFaceGrazer(GFace *gf)
 {
-  Scaffold s(gf);
+  Grazer s(gf);
   return s.mesh();
 }
 
@@ -3057,7 +3057,7 @@ double worstCorner(const std::vector<std::pair<MElement *, int> > &around,
 
 } // namespace
 
-void smoothScaffoldQuads(GFace *gf, int passes)
+void smoothGrazerQuads(GFace *gf, int passes)
 {
   const std::vector<SPoint3> &X = gf->stl_vertices_xyz;
   const std::vector<int> &T = gf->stl_triangles;

@@ -56,7 +56,7 @@
 #endif
 
 #if defined(HAVE_DISCRETECAD)
-#include "DiscreteCADScaffold.h"
+#include "DiscreteCADGrazer.h"
 #endif
 
 namespace {
@@ -2723,9 +2723,7 @@ void meshGFace::operator()(GFace *gf, bool print)
   case ALGO_2D_PACK_PRLGRMS_CSTR:
     algo = "Packing of Parallelograms Constrained";
     break;
-  case ALGO_2D_FRONTAL_SCAFFOLD:
-    algo = "Frontal-Delaunay on the triangulation";
-    break;
+  case ALGO_2D_GRAZER: algo = "Grazer"; break;
   }
 
   if(print)
@@ -2752,29 +2750,27 @@ void meshGFace::operator()(GFace *gf, bool print)
   // (failed: the surface is meshed again with MeshAdapt below, unless its 1D
   // mesh failed)
   bool failed = false, boundaryFailed = false;
-  if(gf->getMeshingAlgo() == ALGO_2D_FRONTAL_SCAFFOLD) {
+  if(gf->getMeshingAlgo() == ALGO_2D_GRAZER) {
     // no parametrization: the triangulation of a discrete surface is the
-    // geometry, and the initial mesh (DiscreteCADScaffold.cpp in the discrete
+    // geometry, and the initial mesh (DiscreteCADGrazer.cpp in the discrete
     // CAD modeler)
 #if defined(HAVE_DISCRETECAD)
     if(gf->geomType() != GEntity::DiscreteSurface) {
-      Msg::Error("Frontal-Delaunay on the triangulation only meshes discrete "
-                 "surfaces, not surface %d",
+      Msg::Error("The grazer only meshes discrete surfaces, not surface %d",
                  gf->tag());
       gf->meshStatistics.status = GFace::FAILED;
     }
-    else if(!meshGFaceScaffold(gf))
+    else if(!meshGFaceGrazer(gf))
       gf->meshStatistics.status = GFace::FAILED;
     else {
       gf->meshStatistics.status = GFace::DONE;
       recombineSurfaceMesh(gf);
       if(CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine)
-        smoothScaffoldQuads(gf, std::max(5, CTX::instance()->mesh.nbSmoothing));
+        smoothGrazerQuads(gf, std::max(5, CTX::instance()->mesh.nbSmoothing));
       finishSurfaceMesh(gf);
     }
 #else
-    Msg::Error("Frontal-Delaunay on the triangulation requires the discrete "
-               "CAD modeler (DISCRETECAD)");
+    Msg::Error("The grazer requires the discrete CAD modeler (DISCRETECAD)");
     gf->meshStatistics.status = GFace::FAILED;
 #endif
   }

@@ -22,7 +22,7 @@ set(SRC
   DiscreteCADMeshBoolean.cpp
   DiscreteCADArrangement.cpp
   DiscreteCADRecognition.cpp
-  DiscreteCADScaffold.cpp
+  DiscreteCADGrazer.cpp
 )
 
 file(GLOB_RECURSE HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)

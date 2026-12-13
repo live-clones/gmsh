@@ -818,7 +818,7 @@ void discreteFace::mesh(bool verbose)
   // without parametrization, only the Frontal-Delaunay algorithm on the
   // triangulation (Mesh.Algorithm 12) meshes it, on its triangulation
   if(_param.empty() &&
-     (getMeshingAlgo() != ALGO_2D_FRONTAL_SCAFFOLD || stl_triangles.empty()))
+     (getMeshingAlgo() != ALGO_2D_GRAZER || stl_triangles.empty()))
     return;
   GFace::mesh(verbose);
 }
