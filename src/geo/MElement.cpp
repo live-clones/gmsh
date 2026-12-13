@@ -1080,6 +1080,11 @@ double MElement::getJacobian(const std::vector<SVector3> &gsf,
   return _computeDeterminantAndRegularize(this, jac);
 }
 
+double MElement::getJacobianDeterminant(double *jac) const
+{
+  return _computeDeterminantAndRegularize(this, jac);
+}
+
 double MElement::getJacobian(double u, double v, double w,
                              fullMatrix<double> &j) const
 {
