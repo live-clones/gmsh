@@ -4142,8 +4142,13 @@ ExtrudeParameter :
     {
       if(!strcmp($2, "Index"))
         extr.mesh.BoundaryLayerIndex = $4;
-      else if(!strcmp($2, "View"))
+      else if(!strcmp($2, "View")){
+#if defined(HAVE_POST)
         extr.mesh.ViewIndex = PView::getListIndex((int)$4);
+#else
+        extr.mesh.ViewIndex = (int)$4;
+#endif
+      }
       Free($2);
     }
 ;
