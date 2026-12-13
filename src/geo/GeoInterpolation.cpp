@@ -750,6 +750,18 @@ static Vertex InterpolateRuledSurface(Surface *s, double u, double v)
     }
   }
 
+  // look up the original of a reversed curve once, as each curve can be
+  // evaluated twice below
+  Curve *R[4] = {nullptr, nullptr, nullptr, nullptr};
+  for(int i = 0; i < std::min(List_Nbr(s->Generatrices), 4); i++)
+    if(C[i]->Num < 0) R[i] = FindCurve(-C[i]->Num);
+  auto curve = [&](int i, double t) {
+    const double u = C[i]->ubeg + (C[i]->uend - C[i]->ubeg) * t;
+    if(!R[i]) return InterpolateCurve(C[i], u, 0);
+    return InterpolateCurve(
+      R[i], R[i]->ubeg + (R[i]->uend - R[i]->ubeg) * (1.0 - u), 0);
+  };
+
   Vertex *O = nullptr;
   bool isSphere = true;
 
@@ -792,14 +804,10 @@ static Vertex InterpolateRuledSurface(Surface *s, double u, double v)
     S[1] = C[1]->beg;
     S[2] = C[2]->beg;
     S[3] = C[3]->beg;
-    V[0] =
-      InterpolateCurve(C[0], C[0]->ubeg + (C[0]->uend - C[0]->ubeg) * u, 0);
-    V[1] =
-      InterpolateCurve(C[1], C[1]->ubeg + (C[1]->uend - C[1]->ubeg) * v, 0);
-    V[2] = InterpolateCurve(
-      C[2], C[2]->ubeg + (C[2]->uend - C[2]->ubeg) * (1. - u), 0);
-    V[3] = InterpolateCurve(
-      C[3], C[3]->ubeg + (C[3]->uend - C[3]->ubeg) * (1. - v), 0);
+    V[0] = curve(0, u);
+    V[1] = curve(1, v);
+    V[2] = curve(2, 1. - u);
+    V[3] = curve(3, 1. - v);
     T =
       TransfiniteQua(V[0], V[1], V[2], V[3], *S[0], *S[1], *S[2], *S[3], u, v);
     if(isSphere) TransfiniteSph(*S[0], *O, &T);
@@ -809,27 +817,18 @@ static Vertex InterpolateRuledSurface(Surface *s, double u, double v)
     S[1] = C[1]->beg;
     S[2] = C[2]->beg;
     if(CTX::instance()->geom.oldRuledSurface) {
-      V[0] =
-        InterpolateCurve(C[0], C[0]->ubeg + (C[0]->uend - C[0]->ubeg) * u, 0);
-      V[1] =
-        InterpolateCurve(C[1], C[1]->ubeg + (C[1]->uend - C[1]->ubeg) * v, 0);
-      V[2] = InterpolateCurve(
-        C[2], C[2]->ubeg + (C[2]->uend - C[2]->ubeg) * (1. - u), 0);
+      V[0] = curve(0, u);
+      V[1] = curve(1, v);
+      V[2] = curve(2, 1. - u);
       T = TransfiniteTri(V[0], V[1], V[2], *S[0], *S[1], *S[2], u, v);
     }
     else {
-      V[0] = InterpolateCurve(
-        C[0], C[0]->ubeg + (C[0]->uend - C[0]->ubeg) * (u - v), 0);
-      V[1] =
-        InterpolateCurve(C[1], C[1]->ubeg + (C[1]->uend - C[1]->ubeg) * v, 0);
-      V[2] = InterpolateCurve(
-        C[2], C[2]->ubeg + (C[2]->uend - C[2]->ubeg) * (1. - u), 0);
-      VB[0] =
-        InterpolateCurve(C[0], C[0]->ubeg + (C[0]->uend - C[0]->ubeg) * u, 0);
-      VB[1] = InterpolateCurve(
-        C[1], C[1]->ubeg + (C[1]->uend - C[1]->ubeg) * (1 - u + v), 0);
-      VB[2] = InterpolateCurve(
-        C[2], C[2]->ubeg + (C[2]->uend - C[2]->ubeg) * (1. - v), 0);
+      V[0] = curve(0, u - v);
+      V[1] = curve(1, v);
+      V[2] = curve(2, 1. - u);
+      VB[0] = curve(0, u);
+      VB[1] = curve(1, 1 - u + v);
+      VB[2] = curve(2, 1. - v);
       T = TransfiniteTriB(V[0], VB[0], V[1], VB[1], V[2], VB[2], *S[0], *S[1],
                           *S[2], u, v);
     }
