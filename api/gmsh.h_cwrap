@@ -2374,12 +2374,16 @@ namespace gmsh { // Top-level functions
       // "Gauss" family can fall outside of the reference element for high-order
       // rules. On the THex (element types 2000 to 2049), whose basis functions
       // have kinks inside the element, the rules of a given order are those of
-      // that order on each piece of the element between the kinks; the rules of
-      // the study of their quadrature are available under the temporary names
-      // "TemporaryTHexA", "TemporaryTHexB", "TemporaryTHexLA" and
-      // "TemporaryTHexLB". `localCoord' contains the u, v, w coordinates of the G
-      // integration points in the reference element: [g1u, g1v, g1w, ..., gGu,
-      // gGv, gGw]. `weights' contains the associated weights: [g1q, ..., gGq].
+      // that order on each piece of the element between the kinks; the THex also
+      // have 4 rules of their own: "THexPatch" (patch test; for the stiffness
+      // only), "THexP1" (also exact for the integral of any affine function of the
+      // physical coordinates, i.e. for the loads of an affine body force), and the
+      // composite rules from the literature "THexPatchComposite" and
+      // "THexP1Composite" (as "THexPatch" and "THexP1", and also exact for the
+      // stiffness of an affine THex). `localCoord' contains the u, v, w
+      // coordinates of the G integration points in the reference element: [g1u,
+      // g1v, g1w, ..., gGu, gGv, gGw]. `weights' contains the associated weights:
+      // [g1q, ..., gGq].
       inline void getIntegrationPoints(const int elementType,
                                        const std::string & integrationType,
                                        std::vector<double> & localCoord,

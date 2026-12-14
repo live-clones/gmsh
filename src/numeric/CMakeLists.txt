@@ -24,7 +24,7 @@ set(SRC
     InnerVertexPlacement.cpp
   ElementType.cpp
   THex.cpp
-  THexTemporaryRules.cpp
+  THexRules.cpp
   GaussIntegration.cpp
     GaussQuadratureLin.cpp
     GaussQuadratureTri.cpp

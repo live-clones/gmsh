@@ -52,7 +52,7 @@
 #include "pyramidalBasis.h"
 #include "THex.h"
 #include "THexBasis.h"
-#include "THexTemporaryRules.h"
+#include "THexRules.h"
 #include "Numeric.h"
 #include "OS.h"
 #include "Options.h"
@@ -4974,14 +4974,12 @@ GMSH_API void gmsh::model::mesh::getIntegrationPoints(
   if(!_checkInit()) return;
   localCoord.clear();
   weights.clear();
-  // TEMPORARY-THEX: the rules of the study of the THex quadrature, under
-  // temporary names (see THexTemporaryRules.h)
-  if(THexTemporaryRules::level(integrationType) >= 0) {
-    if(!THexTemporaryRules::get(elementType, integrationType, localCoord,
-                                weights))
+  // the quadrature rules designed for the THex (see THexRules.h)
+  if(THexRules::index(integrationType) >= 0) {
+    if(!THexRules::get(elementType, integrationType, localCoord, weights))
       Msg::Error("Quadrature type '%s' is one of the 4 rules of the THex "
-                 "(TemporaryTHexA, TemporaryTHexB, TemporaryTHexLA, "
-                 "TemporaryTHexLB): not available on element type %d",
+                 "(THexPatch, THexP1, THexPatchComposite, THexP1Composite): "
+                 "not available on element type %d",
                  integrationType.c_str(), elementType);
     return;
   }
@@ -4996,15 +4994,15 @@ GMSH_API void gmsh::model::mesh::getIntegrationPoints(
   fullMatrix<double> pts;
   fullVector<double> wgs;
   if(familyType == TYPE_THEX) {
-    // TEMPORARY-THEX: once, point to the rules of the study
+    // once, point to the rules designed for the THex
     static std::atomic<bool> warned(false);
     if(!warned.exchange(true))
       Msg::Warning("Quadrature '%s' on the THex: the rule of order %d of gmsh "
                    "on each piece of the element between the kinks of its "
                    "basis (%d points on %s). The THex have 4 rules of their "
-                   "own (temporary names): TemporaryTHexA (stiffness only), "
-                   "TemporaryTHexB, TemporaryTHexLA and TemporaryTHexLB "
-                   "(stiffness and loads)",
+                   "own: THexPatch (stiffness only), THexP1 and "
+                   "THexP1Composite (stiffness and loads), "
+                   "THexPatchComposite (stiffness; not exact for the loads)",
                    integrationType.c_str(), intOrder,
                    getNGQTHexPts(elementType, intOrder,
                                  intName == "Gauss" ? false : true),
