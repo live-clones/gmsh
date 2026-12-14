@@ -71,6 +71,9 @@ public:
   // with quadrangles: rows of quadrangles around the circular holes (see
   // MidSurfaceOptions::holeRows)
   Fl_Check_Button *holeRows;
+  // the points at the ends of a curve shorter than the shortest edge made one
+  // (MidSurfaceOptions::mergePoints)
+  Fl_Check_Button *mergePoints;
   // the extension first flattens the cusps of the walls that stay under the
   // flat branches standing on them (see flattenCusps)
   Fl_Check_Button *cusps;

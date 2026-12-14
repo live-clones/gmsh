@@ -196,6 +196,7 @@ matgmsh_native::MidSurfaceOptions recipeOf(const midsurfacerWindow &w)
   o.rawLines = w.rawLines->value() != 0;
   o.quads = w.elements->value() == 1;
   o.holeRows = w.holeRows->value() != 0;
+  o.mergePoints = w.mergePoints->value() != 0;
   o.meshSize = std::max(0., w.surfaceSize->value());
   return o;
 }
@@ -396,7 +397,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // TW already includes the scrollbar: keep the whole window within the
   // default dock width, otherwise the dock hides its contents as too wide.
   int width = TW - bar;
-  int height = 2 * WB + 27 * BH + 6 * section;
+  int height = 2 * WB + 28 * BH + 6 * section;
 
   // The widgets in a scroll, laid out inside TW, the scrollbar to
   // their right: the window takes the height the dock leaves it (it is too
@@ -621,6 +622,17 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
     "are put before the quad optimizer, which keeps them. Not ticked: no "
     "row; the holes still get an even number of elements around them. The "
     "ends of tubes are not holes");
+  y += BH;
+  mergePoints = new Fl_Check_Button(x, y, full, BH, "Merge the points closer than the shortest edge");
+  mergePoints->value(0);
+  mergePoints->tooltip(
+    "The two points of the model at the ends of a curve shorter than the "
+    "shortest edge allowed (2, or half the mesh size if that is less) made "
+    "one in the mesh, where no element turns over and none more is beyond "
+    "the limits of the specification: the curve and one of the points are "
+    "taken out of the model, the curves of that point end at the other one. "
+    "Not ticked by default: it changes the model. After it, mesh again with "
+    "this button (a new model), not with the menus of Gmsh");
   y += BH;
   action(Mesh, "Mesh",
          "Put the extended MAT (Extend first if it is not) in "
