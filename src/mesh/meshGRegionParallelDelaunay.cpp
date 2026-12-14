@@ -8,14 +8,20 @@
 // boundary recovery, the refinement rounds, and the Gmsh driver that meshes a
 // group of regions. The optimizer is in meshGRegionParallelOptimize.cpp.
 //
-// The data layout and the parallel scheme are those of HXT: flat arrays,
-// ghost tetrahedra closing the convex hull, each thread working on a piece of
-// a Moore curve, and conflicts retried on shifted curves. What differs:
-// - the refinement is del3d's: one candidate per tetrahedron, at its
-//   circumcenter, or at a point moved inside when that is outside or too
-//   close to a node, with the size interpolated from the nodes; candidates are
-//   filtered against the previous ones along the curve and in their cavity,
-//   and the size field is only evaluated on those kept;
+// The data layout, the parallel scheme and the refinement follow the ideas of
+// HXT, re-implemented here with the differences listed below: flat arrays,
+// ghost tetrahedra closing the convex hull, each thread working on a piece of a
+// Moore curve, conflicts retried on shifted curves, and refinement rounds with
+// one candidate per tetrahedron not yet processed (all of them in the first
+// round, then those created by the previous round): the circumcenter of the
+// tetrahedron whose edge lengths are divided by the mean sizes on the edges,
+// mapped back by its barycentric coordinates, or, when that is outside or too
+// close to a node, a point between the centroid and the isotomic conjugate of
+// the incenter. The differences:
+// - the size field is only evaluated on the candidates that are not too
+//   close to a node of their tet for the size interpolated from its nodes,
+//   and the filter along the curve checks a window of the last vertices kept
+//   instead of the last one;
 // - walks start from the tetrahedron that generated the candidate, and switch
 //   to a straight walk when the visibility walk wanders (CAD point sets);
 // - the boundary is recovered locally: the missing triangles and lines by
