@@ -1709,6 +1709,9 @@ StringXNumber MeshOptions_Number[] = {
     0.5 , /* HXT: 1 */ "Reconnect the tetrahedra that the parallel 3D optimizer "
     "could not improve otherwise and whose quality is below this fraction of "
     "Mesh.OptimizeThreshold (0: no reconnection; 1: all of them)" },
+  { F|O, "OverlapLayers" , opt_mesh_overlap_layers , 0 ,
+    "Number of layers of partition overlaps created after batch mesh generation "
+    "(0: no overlaps)" },
 
   { F|O, "PartitionHexWeight" , opt_mesh_partition_hex_weight , -1 ,
     "Weight of hexahedral element for METIS load balancing (-1: automatic)" },
