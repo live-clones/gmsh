@@ -462,7 +462,7 @@ Default value: @code{1e-08}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.ToleranceBoolean
-Geometrical tolerance for boolean operations@*
+Geometrical tolerance for boolean operations (with the Discrete kernel, the pieces of fragments thinner than it are part of their neighbors)@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
