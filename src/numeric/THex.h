@@ -123,7 +123,7 @@
 // sum to 8. With the isoparametric mapping, det J and the stiffness integrands
 // are polynomials of higher degree on each piece than on a hexahedron (up to 6
 // on a tetrahedral piece): the order sets the exactness on the pieces, not that
-// of the stiffness matrix. The rules of the study (THexTemporaryRules.h) are
+// of the stiffness matrix. The rules designed for the THex (THexRules.h) are
 // cheaper ways of passing the patch test.
 //
 // The THex in gmsh
@@ -137,8 +137,9 @@
 //   through GEntity::getMeshElementByMSHType().
 // - Basis: THexBasis (the isoparametric mapping); Lagrange of order 1 only, no
 //   higher order and no hierarchical basis. Quadrature: "Gauss<n>" on each
-//   piece (GaussQuadratureTHex.cpp), and the rules of the study under
-//   temporary names (THexTemporaryRules.h).
+//   piece (GaussQuadratureTHex.cpp), and the rules designed for the THex,
+//   "THexPatch", "THexP1", "THexPatchComposite" and "THexP1Composite"
+//   (THexRules.h).
 // - Where gmsh needs a hexahedron (the Jacobian-based quality measures, the
 //   clipping caps and the post-processing views), a THex is the hexahedron of
 //   its nodes and type (MTHexahedron::getHexahedron()): the quality measures

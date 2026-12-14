@@ -2,13 +2,13 @@ import sys
 import numpy as np
 import gmsh
 
-# TEMPORARY-THEX: the 4 rules of the study of the THex quadrature, under their
-# temporary names (src/numeric/THexTemporaryRules.h), on the 50 THex types:
+# The 4 quadrature rules designed for the THex (src/numeric/THexRules.h), on
+# the 50 THex types:
 #
 # (a) every rule exists, its points are strictly inside [-1, 1]^3 and its
 #     weights sum to 8;
 # (b) the points and weights are those of the generated data
-#     (THexTemporaryRules.cpp): the number of points of each level over the 50
+#     (THexRules.cpp): the number of points of each rule over the 50
 #     types and two fingerprints, recorded from the build of the study;
 # (c) on a type that is not a THex the names give an error.
 
@@ -16,10 +16,10 @@ import gmsh
 THEX_TYPES = range(2000, 2050)
 LEVELS = {
     # name: (points, sum of (u + 2 v + 3 w + k / 10)^2, sum of (k + 1) w^2)
-    "TemporaryTHexA": (590, 8541.200197050428, 7557.740427509035),
-    "TemporaryTHexB": (2860, 40535.32278997167, 1783.270198319958),
-    "TemporaryTHexLA": (7316, 112032.98883870874, 810.2958487990545),
-    "TemporaryTHexLB": (17881, 290276.6627656489, 422.90719948543057),
+    "THexPatch": (590, 8541.200197050428, 7557.740427509035),
+    "THexP1": (2860, 40535.32278997167, 1783.270198319958),
+    "THexPatchComposite": (7316, 112032.98883870874, 810.2958487990545),
+    "THexP1Composite": (17881, 290276.6627656489, 422.90719948543057),
 }
 TOL = 1e-12
 
