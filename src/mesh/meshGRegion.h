@@ -118,6 +118,7 @@ class splitQuadRecovery {
 private:
   std::map<MFace, MVertex *, MFaceLessThan> _quad;
   std::map<MFace, GFace *, MFaceLessThan> _tri;
+  std::map<GFace *, int> _inward;
   bool _pyramids;
 
 public:
@@ -129,6 +130,16 @@ public:
   // by Delaunay
   int buildPyramids(const std::vector<GRegion *> &regions);
   bool doWeCreatePyramids() const { return _pyramids; }
+  // orients the boundary of a volume, to push the apices of its pyramids into
+  // it (see orientRegionBoundary()); to be called for each volume of a group
+  void orientPyramids(GRegion *gr);
+  // 1 when the normals of the quadrangles of gf point into the volume, -1 when
+  // they point out of it (1 without orientation)
+  int inward(GFace *gf) const
+  {
+    auto it = _inward.find(gf);
+    return it == _inward.end() ? 1 : it->second;
+  }
 };
 
 // adapt the mesh of a region
