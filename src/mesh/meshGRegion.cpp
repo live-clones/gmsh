@@ -128,6 +128,21 @@ bool orientRegionBoundary(GRegion *gr, std::map<GFace *, int> &inward)
   return true;
 }
 
+void splitQuadRecovery::orientPyramids(GRegion *gr)
+{
+  const std::vector<GFace *> faces = gr->faces();
+  if(std::none_of(faces.begin(), faces.end(),
+                  [](GFace *gf) { return !gf->quadrangles.empty(); }))
+    return;
+  std::map<GFace *, int> inward;
+  if(orientRegionBoundary(gr, inward))
+    _inward.insert(inward.begin(), inward.end());
+  else
+    Msg::Warning("Cannot orient the boundary mesh of volume %d: pyramid apices "
+                 "are pushed along the quadrangle normals",
+                 gr->tag());
+}
+
 void splitQuadRecovery::add(const MFace &f, MVertex *v, GFace *gf)
 {
   _quad[f] = v;
@@ -418,6 +433,11 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
   splitQuadRecovery sqr(CTX::instance()->mesh.optimizePyramids >= -2);
   std::vector<GFace *> allFaces;
   bool success;
+  // the side of the pyramids, volume by volume: in the boundary of the whole
+  // group, the smaller volumes would be taken for cavities of the largest one
+  if(CTX::instance()->mesh.optimizePyramids < 0 && sqr.doWeCreatePyramids()) {
+    for(GRegion *r : regions) sqr.orientPyramids(r);
+  }
   {
     // the recovery works on regions[0] with the boundary of the whole group
     regionGroupBoundary group(regions);
