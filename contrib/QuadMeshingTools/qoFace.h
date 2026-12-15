@@ -189,6 +189,8 @@ namespace QuadOpt {
     }
     bool skip(const char *why) const;
     bool orient(std::vector<Cell> &cells);
+    // the cells cut open along their edges of more than two cells (see build)
+    void cutOpen(std::vector<Cell> &cells);
 
     Corners pointsOf(const Cell &c) const
     {
