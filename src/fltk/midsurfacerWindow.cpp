@@ -197,6 +197,7 @@ matgmsh_native::MidSurfaceOptions recipeOf(const midsurfacerWindow &w)
   o.quads = w.elements->value() == 1;
   o.holeRows = w.holeRows->value() != 0;
   o.mergePoints = w.mergePoints->value() != 0;
+  o.bendLines = w.bendLines->value() != 0;
   o.meshSize = std::max(0., w.surfaceSize->value());
   return o;
 }
@@ -397,7 +398,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // TW already includes the scrollbar: keep the whole window within the
   // default dock width, otherwise the dock hides its contents as too wide.
   int width = TW - bar;
-  int height = 2 * WB + 28 * BH + 6 * section;
+  int height = 2 * WB + 29 * BH + 6 * section;
 
   // The widgets in a scroll, laid out inside TW, the scrollbar to
   // their right: the window takes the height the dock leaves it (it is too
@@ -633,6 +634,17 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
     "taken out of the model, the curves of that point end at the other one. "
     "Not ticked by default: it changes the model. After it, mesh again with "
     "this button (a new model), not with the menus of Gmsh");
+  y += BH;
+  bendLines = new Fl_Check_Button(x, y, full, BH, "Curves along the bends");
+  bendLines->value(0);
+  bendLines->tooltip(
+    "A curve of the model along each bend of the mid-surface, in its middle "
+    "(where it turns by 20 degrees or more, more sharply than a radius of "
+    "three times the thickness): the mesh folds along it, its rows follow "
+    "it, no element is warped across it. Not where it would be shorter than "
+    "two shortest edges or would run along a curve; its ends go to a point "
+    "of the model closer than the shortest edge. Not ticked by default: it "
+    "changes the model");
   y += BH;
   action(Mesh, "Mesh",
          "Put the extended MAT (Extend first if it is not) in "

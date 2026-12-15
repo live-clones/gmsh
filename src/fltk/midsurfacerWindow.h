@@ -74,6 +74,8 @@ public:
   // the points at the ends of a curve shorter than the shortest edge made one
   // (MidSurfaceOptions::mergePoints)
   Fl_Check_Button *mergePoints;
+  // a curve along each bend of the mid-surface (MidSurfaceOptions::bendLines)
+  Fl_Check_Button *bendLines;
   // the extension first flattens the cusps of the walls that stay under the
   // flat branches standing on them (see flattenCusps)
   Fl_Check_Button *cusps;
