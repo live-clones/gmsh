@@ -766,6 +766,50 @@ namespace pdel3d {
                 n[ballNodes[f][0]], n[ballNodes[f][2]], (tRef)r);
       }
 
+      // add to the cavity the tets behind the unconstrained boundary faces
+      // that do not see vta, until there are none: such faces come from the
+      // tets that are not Delaunay (those of the boundary recovery, and those
+      // around a reshaped cavity). Leaving them to reshapeCavity() keeps the
+      // offending tets and makes more of them around the new vertex; with
+      // points inserted in an empty volume, whose first cavities hold
+      // thousands of tets, that cascades into fans of needles
+      Status growCavity(Local &L, vIdx vta, std::size_t prevDeleted,
+                        bool &edgeConstraint)
+      {
+        const double *p = &m.xyz[4 * vta];
+        while(true) {
+          const std::size_t numTet = L.deleted.size();
+          for(const Local::bndFace &b : L.ball) {
+            const tIdx nb = b.neigh >> 2;
+            const vIdx n = m.node[b.neigh]; // the node of nb not on the face
+            if((b.flag & F_FACET0) || b.n[2] == GHOST || n == GHOST ||
+               m.isDeleted(nb))
+              continue;
+            if(orient3dFast(p, &m.xyz[4 * b.n[0]], &m.xyz[4 * b.n[1]],
+                            &m.xyz[4 * b.n[2]]) < 0.)
+              continue;
+            if(outOfPartition(m, n, L.partition)) return CONFLICT;
+            L.deleted.push_back(nb);
+            setDeleted(m, nb);
+          }
+          if(L.deleted.size() == numTet) return OK;
+          // the boundary of the grown cavity
+          L.ball.clear();
+          for(std::size_t i = prevDeleted; i < L.deleted.size(); i++) {
+            const tIdx cur = L.deleted[i];
+            const std::uint16_t cflag = m.flag[cur];
+            const vIdx *cn = &m.node[4 * cur];
+            if(cflag & F_ALL_EDGES) edgeConstraint = true;
+            for(unsigned f = 0; f < 4; f++) {
+              const tRef r = m.neigh[4 * cur + f];
+              if((cflag & (F_FACET0 << f)) || !m.isDeleted(r >> 2))
+                bndPush(L, transferFlags(cflag, f), cn[ballNodes[f][0]],
+                        cn[ballNodes[f][1]], cn[ballNodes[f][2]], r);
+            }
+          }
+        }
+      }
+
       // remove from the cavity the tets flagged F_UNDELETE and, progressively,
       // the tets behind the boundary faces that do not see vta, until the
       // cavity is star-shaped from vta
@@ -980,6 +1024,12 @@ namespace pdel3d {
           return st;
         }
         if(!opt.perfectDelaunay) {
+          st = growCavity(L, vta, prevDeleted, edgeConstraint);
+          if(st != OK) {
+            L.conflictDig++;
+            restoreDeleted(L, prevDeleted);
+            return st;
+          }
           bool undeleteTet = false;
           if(edgeConstraint)
             respectEdgeConstraints(L, vta, color, prevDeleted, undeleteTet);

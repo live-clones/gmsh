@@ -41,6 +41,7 @@
 #include "visibilityWindow.h"
 #include "clippingWindow.h"
 #include "manipWindow.h"
+#include "midsurfacerWindow.h"
 #include "classificationEditor.h"
 #include "partitionDialog.h"
 #include "openglWindow.h"
@@ -157,6 +158,9 @@ static const std::map<std::string, fltkAction> &actions()
     {"manipulator", [] { FlGui::instance()->manip->show(); }},
 #if defined(HAVE_3M)
     {"window_3m", [] { window3M_cb(nullptr, nullptr); }},
+#endif
+#if defined(HAVE_MIDSURFACER)
+    {"midsurfacer", [] { FlGui::instance()->midsurfacer->show(); }},
 #endif
     {"statistics", [] { FlGui::instance()->stats->show(); }},
     {"console", showHideMessages},

@@ -429,9 +429,16 @@ void MElement::signedInvCondNumRange(double &iCNMin, double &iCNMax,
   iCNMin = iCNMax = 1.0;
 #if defined(HAVE_MESH)
   const CondNumBasis *cnb = BasisFactory::getCondNumBasis(getTypeForMSH());
-  if(getDim() == 3 && cnb->getNumMapNodes() <= 8 &&
-     (int)getNumVertices() == cnb->getNumMapNodes()) {
-    double xyz[8][3];
+  if(getDim() == 3 &&
+     static_cast<int>(getNumVertices()) == cnb->getNumMapNodes()) {
+    // (on the stack up to order 3 hexahedra, called for every element)
+    double small[64][3];
+    std::unique_ptr<double[][3]> large;
+    double(*xyz)[3] = small;
+    if(getNumVertices() > 64) {
+      large = std::make_unique<double[][3]>(getNumVertices());
+      xyz = large.get();
+    }
     for(std::size_t i = 0; i < getNumVertices(); i++) {
       const MVertex *v = getShapeFunctionNode(i);
       xyz[i][0] = v->x();
@@ -1078,6 +1085,11 @@ double MElement::getJacobian(const std::vector<SVector3> &gsf,
       jac[3 * j + 2] += v->z() * mult;
     }
   }
+  return _computeDeterminantAndRegularize(this, jac);
+}
+
+double MElement::getJacobianDeterminant(double *jac) const
+{
   return _computeDeterminantAndRegularize(this, jac);
 }
 

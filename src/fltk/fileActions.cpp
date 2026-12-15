@@ -355,6 +355,9 @@ static int exportFile(const char *name, int format)
   case FORMAT_PVTU: return vtuFileDialog(name);
   case FORMAT_VTK:
     return genericMeshFileDialog(name, "VTK Options", format, true, false);
+#if defined(HAVE_MATGMSH)
+  case FORMAT_PERMAS: return permasFileDialog(name);
+#endif
   case FORMAT_TOCHNOG:
     return genericMeshFileDialog(name, "Tochnog Options", format, true, false);
   case FORMAT_DIFF:
@@ -467,6 +470,9 @@ void fileExport()
     {"Mesh - VRML Surface\t*.wrl", FORMAT_VRML},
     {"Mesh - VTK\t*.vtk", FORMAT_VTK},
     {"Mesh - VTK XML Unstructured Grid\t*.vtu", FORMAT_VTU},
+#if defined(HAVE_MATGMSH)
+    {"Mesh - PERMAS with thickness groups\t*.dat", FORMAT_PERMAS},
+#endif
     {"Mesh - Tochnog\t*.dat", FORMAT_TOCHNOG},
     {"Mesh - PLY Surface\t*.ply", FORMAT_PLY},
     {"Mesh - PLY2 Surface\t*.ply2", FORMAT_PLY2},

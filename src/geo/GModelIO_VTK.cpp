@@ -164,12 +164,12 @@ int GModel::readVTK(const std::string &name, bool bigEndian)
     return 0;
   } // title
 
-  if(fscanf(fp, "%s", buffer) != 1) // ASCII or BINARY
+  if(fscanf(fp, "%255s", buffer) != 1) // ASCII or BINARY
     Msg::Error("Failed reading buffer");
   bool binary = false;
   if(!strcmp(buffer, "BINARY")) binary = true;
 
-  if(fscanf(fp, "%s %s", buffer, buffer2) != 2) {
+  if(fscanf(fp, "%255s %255s", buffer, buffer2) != 2) {
     fclose(fp);
     return 0;
   }
@@ -187,7 +187,7 @@ int GModel::readVTK(const std::string &name, bool bigEndian)
 
   // read mesh vertices
   std::size_t numVertices;
-  if(fscanf(fp, "%s %zu %s", buffer, &numVertices, buffer2) != 3) return 0;
+  if(fscanf(fp, "%255s %zu %255s", buffer, &numVertices, buffer2) != 3) return 0;
   if(strcmp(buffer, "POINTS") || !numVertices) {
     Msg::Warning("No points in dataset");
     fclose(fp);
@@ -237,7 +237,7 @@ int GModel::readVTK(const std::string &name, bool bigEndian)
 
   // read mesh elements
   std::size_t numElements, totalNumInt;
-  if(fscanf(fp, "%s %zu %zu", buffer, &numElements, &totalNumInt) != 3) {
+  if(fscanf(fp, "%255s %zu %zu", buffer, &numElements, &totalNumInt) != 3) {
     fclose(fp);
     return 0;
   }
@@ -317,7 +317,7 @@ int GModel::readVTK(const std::string &name, bool bigEndian)
     }
 
     if(unstructured) {
-      if(fscanf(fp, "%s %zu", buffer, &numElements) != 2) {
+      if(fscanf(fp, "%255s %zu", buffer, &numElements) != 2) {
         fclose(fp);
         return 0;
       }
@@ -401,11 +401,11 @@ int GModel::readVTK(const std::string &name, bool bigEndian)
       std::vector<int> ids;
       int numComp = 0;
       std::size_t numData = 0;
-      if(fscanf(fp, "%s %zu", buffer, &numData) == 2 &&
+      if(fscanf(fp, "%255s %zu", buffer, &numData) == 2 &&
          !strcmp(buffer, "CELL_DATA") && numData == cells.size() &&
-         fscanf(fp, "%s %s %s %d", buffer, buffer2, buffer, &numComp) == 4 &&
+         fscanf(fp, "%255s %255s %255s %d", buffer, buffer2, buffer, &numComp) == 4 &&
          !strcmp(buffer2, "CellEntityIds") && !strcmp(buffer, "int") &&
-         numComp == 1 && fscanf(fp, "%s %s", buffer, buffer2) == 2) {
+         numComp == 1 && fscanf(fp, "%255s %255s", buffer, buffer2) == 2) {
         ids.resize(cells.size(), 0);
         if(binary) {
           skipToNextLine(fp);

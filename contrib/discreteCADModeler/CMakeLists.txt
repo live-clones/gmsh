@@ -16,11 +16,17 @@
 set(SRC
   DiscreteCADModeler.cpp
   DiscreteCADFillet.cpp
+  DiscreteCADHeal.cpp
   DiscreteCADWinding.cpp
-  DiscreteCADWindingPlugin.cpp
   DiscreteCADMeshBoolean.cpp
+  DiscreteCADArrangement.cpp
   DiscreteCADRecognition.cpp
+  DiscreteCADGrazer.cpp
 )
+
+if(HAVE_PLUGINS)
+  list(APPEND SRC DiscreteCADWindingPlugin.cpp)
+endif()
 
 file(GLOB_RECURSE HDR RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} *.h)
 append_gmsh_src(contrib/discreteCADModeler "${SRC};${HDR}")

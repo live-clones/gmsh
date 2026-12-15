@@ -866,61 +866,57 @@ CombinedCell::CombinedCell(std::vector<Cell *> &cells)
   for(std::size_t i = 0; i < cells.size(); i++) {
     Cell *c = cells.at(i);
     if(c->getImmune()) _immune = true;
-    _cells[c] = 1;
+    // the elementary cells of c: a glued periodic cell has no mesh vertices
+    // of its own
+    std::map<Cell *, int, CellPtrLessThan> sub;
+    c->getCells(sub);
+    for(auto &s : sub) _cells[s.first] += s.second;
   }
 }
 
-PeriodicCell::PeriodicCell(Cell *c1, Cell *c2, bool orMatch)
+PeriodicCell::PeriodicCell(const std::vector<Cell *> &cells,
+                           const std::vector<int> &signs)
 {
   _num = ++_globalNum;
-  _domain = c1->getDomain();
+  _domain = cells[0]->getDomain();
   _combined = true;
-  _immune = (c1->getImmune() || c2->getImmune());
-  _dim = c1->getDim();
+  _immune = false;
+  _dim = cells[0]->getDim();
 
-  // constituent cells
-  std::map<Cell *, int, CellPtrLessThan> cells;
-  c1->getCells(cells);
-  for(auto cit = cells.begin(); cit != cells.end(); cit++)
-    _cells.insert(*cit);
-  c2->getCells(cells);
-  for(auto cit = cells.begin(); cit != cells.end(); cit++)
-    _cells.insert(std::make_pair(cit->first,
-                                 orMatch ? cit->second : -1 * cit->second));
+  for(std::size_t i = 0; i < cells.size(); i++) {
+    Cell *c = cells[i];
+    if(c->getImmune()) _immune = true;
+    // in the subdomain if one of its cells is
+    if(c->inSubdomain()) _domain = c->getDomain();
 
-  // boundary cells: unlike a reduction-combined cell, the two cells are
-  // glued rather than summed, so a boundary cell that both already share
-  // (the lower-dimensional cells are identified first) is taken over once
-  for(auto it = c1->firstBoundary(); it != c1->lastBoundary(); it++) {
-    Cell *cell = it->first;
-    int ori = it->second.get();
-    if(ori == 0) continue;
-    cell->removeCoboundaryCell(c1, false);
-    if(!this->hasBoundary(cell)) this->addBoundaryCell(ori, cell, true);
-  }
-  for(auto it = c2->firstBoundary(); it != c2->lastBoundary(); it++) {
-    Cell *cell = it->first;
-    if(!orMatch) it->second.set(-1 * it->second.get());
-    int ori = it->second.get();
-    if(ori == 0) continue;
-    cell->removeCoboundaryCell(c2, false);
-    if(!this->hasBoundary(cell)) this->addBoundaryCell(ori, cell, true);
-  }
+    // constituent cells
+    std::map<Cell *, int, CellPtrLessThan> sub;
+    c->getCells(sub);
+    for(auto &s : sub)
+      _cells.insert(std::make_pair(s.first, signs[i] * s.second));
 
-  // coboundary cells
-  for(auto it = c1->firstCoboundary(); it != c1->lastCoboundary(); it++) {
-    Cell *cell = it->first;
-    int ori = it->second.get();
-    if(ori == 0) continue;
-    cell->removeBoundaryCell(c1, false);
-    if(!this->hasCoboundary(cell)) this->addCoboundaryCell(ori, cell, true);
-  }
-  for(auto it = c2->firstCoboundary(); it != c2->lastCoboundary(); it++) {
-    Cell *cell = it->first;
-    if(!orMatch) it->second.set(-1 * it->second.get());
-    int ori = it->second.get();
-    if(ori == 0) continue;
-    cell->removeBoundaryCell(c2, false);
-    if(!this->hasCoboundary(cell)) this->addCoboundaryCell(ori, cell, true);
+    // boundary cells: unlike a reduction-combined cell, the cells are glued
+    // rather than summed. Their boundary cells were glued before (the
+    // lower-dimensional cells are identified first), so they all have the same
+    // boundary, which is taken over once
+    for(auto it = c->firstBoundary(); it != c->lastBoundary(); it++) {
+      Cell *cell = it->first;
+      if(signs[i] < 0) it->second.set(-1 * it->second.get());
+      int ori = it->second.get();
+      if(ori == 0) continue;
+      cell->removeCoboundaryCell(c, false);
+      if(!this->hasBoundary(cell)) this->addBoundaryCell(ori, cell, true);
+    }
+
+    // coboundary cells: a cell with several cells of the class in its boundary
+    // gets the sum of their incidences
+    for(auto it = c->firstCoboundary(); it != c->lastCoboundary(); it++) {
+      Cell *cell = it->first;
+      if(signs[i] < 0) it->second.set(-1 * it->second.get());
+      int ori = it->second.get();
+      if(ori == 0) continue;
+      cell->removeBoundaryCell(c, false);
+      this->addCoboundaryCell(ori, cell, true);
+    }
   }
 }

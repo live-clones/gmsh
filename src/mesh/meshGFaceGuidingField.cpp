@@ -783,14 +783,16 @@ int BuildBackgroundMeshAndGuidingField(GModel *gm, bool overwriteGModelMesh,
     }
   }
 
-  /* Clamp with global minimum/maximum mesh size */
+  /* Clamp with global minimum/maximum mesh size. The field gives sizes before
+   * the global mesh size factor, which BGM_MeshSize applies: unscale the sizes
+   * measured on the background mesh, which was built with that factor */
   {
-    // TODO: should be multiplied by lcFactor or not ?
-    double fs = 1.;
-    double sizeMin =
-      CTX::instance()->mesh.lcMin * CTX::instance()->mesh.lcFactor;
-    double sizeMax =
-      fs * CTX::instance()->mesh.lcMax * CTX::instance()->mesh.lcFactor;
+    double lcFactor = CTX::instance()->mesh.lcFactor;
+    if(!externalSizemap && lcFactor > 0. && lcFactor != 1.) {
+      for(auto &kv : sizeMap) kv.second /= lcFactor;
+    }
+    double sizeMin = CTX::instance()->mesh.lcMin;
+    double sizeMax = CTX::instance()->mesh.lcMax;
     for(auto &kv : sizeMap) {
       if(kv.second < sizeMin) { kv.second = sizeMin; }
       else if(kv.second > sizeMax) {

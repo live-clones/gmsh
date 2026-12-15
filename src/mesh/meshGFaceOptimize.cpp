@@ -500,26 +500,56 @@ static void _minCornerSin2Cos(const double *p0, const double *p1,
 // the smallest angle, whose cosine is always positive (the angle is at
 // most 60 degrees), so the comparison of the squared cosines scaled by the
 // squared side norms gives the comparison of the qualities, up to
-// round-off. For other element types the exact eta values are compared.
+// round-off. Round-off can only change the result when the two scaled
+// cosines are almost equal: unless Mesh.FlatRefine2D = 2 (equivalent but not
+// identical meshes), such near-ties are decided by the exact eta of
+// etaShapeMeasure, which makes the relocation test take the same decisions
+// as when comparing exact eta values everywhere. For other element types the
+// exact eta values are compared.
 struct elementQuality {
   double s2, c; // valid when isSin2Cos
-  double val; // valid when !isSin2Cos
-  bool isSin2Cos;
-  double eta() const
+  double val; // exact eta: always valid when !isSin2Cos, else when hasExact
+  bool isSin2Cos, hasExact;
+  MElement *e;
+  // exact eta, computed on demand: the corners of `e` must then be where the
+  // quality was evaluated (the relocation test puts the vertex back for
+  // that)
+  double exact()
   {
-    if(!isSin2Cos) return val;
-    // same formula as qmTriangle::eta
+    if(isSin2Cos && !hasExact) {
+      val = e->etaShapeMeasure();
+      hasExact = true;
+    }
+    return val;
+  }
+  // can the scaled squared cosines decide the comparison with `o`? Round-off
+  // on x and y is a few ulps, so 1e-13 leaves a wide margin
+  bool fastComparable(const elementQuality &o, double &x, double &y) const
+  {
+    if(!(isSin2Cos && o.isSin2Cos && c > 0 && o.c > 0)) return false;
+    x = c * c * (o.s2 + o.c * o.c);
+    y = o.c * o.c * (s2 + c * c);
+    return std::abs(x - y) > 1e-13 * (x + y);
+  }
+  // is the quality lower than that of `o`? With exactTies, the corners of
+  // both elements must be where their qualities were evaluated
+  bool lower(elementQuality &o, bool exactTies)
+  {
+    double x, y;
+    if(fastComparable(o, x, y)) return x > y; // larger: smaller angle
+    if(!exactTies) {
+      if(isSin2Cos && o.isSin2Cos && c > 0 && o.c > 0) return x > y;
+      return approx() < o.approx();
+    }
+    return exact() < o.exact();
+  }
+  // eta from the squared sine and cosine (same formula as qmTriangle::eta,
+  // on other round-off)
+  double approx() const
+  {
+    if(!isSin2Cos || hasExact) return val;
     double amin = 180 * std::atan2(std::sqrt(s2), c) / M_PI;
     return 1. - std::abs(60. - amin) * (1. / 60.);
-  }
-  bool operator<(const elementQuality &o) const
-  {
-    if(isSin2Cos && o.isSin2Cos && c > 0 && o.c > 0) {
-      double x = c * c * (o.s2 + o.c * o.c);
-      double y = o.c * o.c * (s2 + c * c);
-      return x > y; // larger scaled cos^2: smaller angle, lower quality
-    }
-    return eta() < o.eta();
   }
 };
 
@@ -538,6 +568,7 @@ struct vertexStar {
   std::vector<int> nv; // number of corners of each element
   std::vector<int> iver; // corner index of the relocated vertex
   std::vector<char> isTri; // first order triangle?
+  bool exactTies; // near-ties of the qualities decided exactly?
   void build(GFace *gf, MVertex *ver, MElement *const *lt, std::size_t nlt)
   {
     elements = lt;
@@ -548,6 +579,7 @@ struct vertexStar {
     nv.resize(n);
     iver.resize(n);
     isTri.resize(n);
+    exactTies = (CTX::instance()->mesh.flatRefine2D != 2);
     for(std::size_t i = 0; i < n; i++) {
       MElement *e = lt[i];
       int m = (int)e->getNumVertices();
@@ -629,6 +661,8 @@ struct vertexStar {
         pk[2] = xyzVer[2];
       }
       surface_ += surface(i);
+      q.e = elements[i];
+      q.hasExact = false;
       if(isTri[i]) {
         _minCornerSin2Cos(&p[12 * i], &p[12 * i + 3], &p[12 * i + 6], q.s2,
                           q.c);
@@ -644,7 +678,7 @@ struct vertexStar {
         // whose eta may exceed 1 (the eta of a triangle never does)
         if(!q.isSin2Cos) minq.val = std::min(q.val, 1.0);
       }
-      else if(q < minq) {
+      else if(q.lower(minq, exactTies)) {
         minq = q;
       }
     }
@@ -675,7 +709,22 @@ static bool _isItAGoodIdeaToMoveThatVertex(GFace *gf, vertexStar &star,
   elementQuality minq_new;
   star.evaluate(after, xyz, surface_new, minq_new);
 
-  if((1. + 1.e-10) * surface < surface_new || minq_new < minq) {
+  // lower minimum quality than at `before`? With exact near-ties, the exact
+  // eta of the minimum at `before` is evaluated with v1 put back there
+  auto worse = [&]() {
+    double x, y;
+    if(!star.exactTies || minq_new.fastComparable(minq, x, y))
+      return minq_new.lower(minq, star.exactTies);
+    double qnew = minq_new.exact();
+    if(minq.isSin2Cos && !minq.hasExact) {
+      v1->setXYZ(pbefore.x(), pbefore.y(), pbefore.z());
+      minq.exact();
+      v1->setXYZ(gp.x(), gp.y(), gp.z());
+    }
+    return qnew < minq.exact();
+  };
+
+  if((1. + 1.e-10) * surface < surface_new || worse()) {
     v1->setParameter(0, before.x());
     v1->setParameter(1, before.y());
     v1->setXYZ(pbefore.x(), pbefore.y(), pbefore.z());
@@ -1236,7 +1285,10 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
 
   std::vector<RecombineTriangle> pairs;
 
-  std::map<MVertex *, std::pair<MElement *, MElement *>> makeGraphPeriodic;
+  // (by node number, not by address: the order of these edges in the graph
+  // of Blossom decides between matchings of the same cost)
+  std::map<MVertex *, std::pair<MElement *, MElement *>, MVertexPtrLessThan>
+    makeGraphPeriodic;
 
   for(auto it = adj.begin(); it != adj.end(); ++it) {
     MEdge ed(it->first.getVertex(0), it->first.getVertex(1));

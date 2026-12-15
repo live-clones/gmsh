@@ -126,24 +126,51 @@ MElement *ElemChain::createMeshElement() const
   return factory.create(this->getTypeMSH(), v);
 }
 
+// The relative orientation (1 or -1) of two cells of dimension dim given by
+// the same vertices in the orders v1 and v2; 0 if they do not have the same
+// vertices. The vertices of a 2D cell are in cyclic order: the cells have the
+// same orientation if v2 runs around the cell the same way as v1 (this also
+// holds for quadrangles, unlike the parity of the permutation). For the other
+// cells (points, lines, tetrahedra) it is the parity of the permutation
+int ElemChain::compareOrientation(int dim, const std::vector<MVertex *> &v1,
+                                  const std::vector<MVertex *> &v2)
+{
+  const std::size_t n = v1.size();
+  if(v2.size() != n || !n) return 0;
+  // p[i]: the position in v2 of vertex i of v1
+  std::vector<std::size_t> p(n);
+  for(std::size_t i = 0; i < n; i++) {
+    std::size_t j = 0;
+    while(j < n && v2[j]->getNum() != v1[i]->getNum()) j++;
+    if(j == n) return 0;
+    p[i] = j;
+  }
+  if(dim == 2) {
+    bool forward = true, backward = true;
+    for(std::size_t i = 1; i < n; i++) {
+      if(p[i] != (p[0] + i) % n) forward = false;
+      if(p[i] != (p[0] + n - i) % n) backward = false;
+    }
+    return forward ? 1 : backward ? -1 : 0;
+  }
+  // an even cycle is an odd permutation
+  int sign = 1;
+  std::vector<bool> seen(n, false);
+  for(std::size_t i = 0; i < n; i++) {
+    if(seen[i]) continue;
+    std::size_t length = 0;
+    for(std::size_t j = i; !seen[j]; j = p[j]) {
+      seen[j] = true;
+      length++;
+    }
+    if(length % 2 == 0) sign = -sign;
+  }
+  return sign;
+}
+
 int ElemChain::compareOrientation(const ElemChain &c2) const
 {
-  std::vector<MVertex *> v2;
-  c2.getMeshVertices(v2);
-
-  int perm = 1;
-  if(this->_equalVertices(v2)) return perm;
-  while(std::next_permutation(v2.begin(), v2.end(), MVertexPtrLessThan())) {
-    perm *= -1;
-    if(this->_equalVertices(v2)) return perm;
-  }
-  c2.getMeshVertices(v2);
-  perm = 1;
-  while(std::prev_permutation(v2.begin(), v2.end(), MVertexPtrLessThan())) {
-    perm *= -1;
-    if(this->_equalVertices(v2)) return perm;
-  }
-  return 0;
+  return compareOrientation(_dim, _v, c2._v);
 }
 
 bool ElemChain::lessThan(const ElemChain &c2) const

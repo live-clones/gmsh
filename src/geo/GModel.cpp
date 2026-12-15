@@ -1341,8 +1341,16 @@ SBoundingBox3d GModel::bounds(bool aroundVisible)
   std::size_t numNodes = 0;
   for(std::size_t i = 0; i < entities.size(); i++) {
     if(aroundVisible && !entities[i]->getVisibility()) continue;
-    if(entities[i]->getNativeType() == GEntity::OpenCascadeModel)
-      bb += entities[i]->bounds();
+    // (the geometry of the entities of OpenCASCADE and of the discrete CAD
+    // modeler, not only their vertices before they are meshed: the default
+    // mesh size is a tenth of this box)
+    if(entities[i]->getNativeType() == GEntity::OpenCascadeModel ||
+       entities[i]->getNativeType() == GEntity::DiscreteCADModel) {
+      // (an empty box added would make it infinite: its two corners are
+      // added as points)
+      SBoundingBox3d b = entities[i]->bounds();
+      if(!b.empty()) bb += b;
+    }
     else if(entities[i]->dim() == 0)
       bb += static_cast<GVertex *>(entities[i])->xyz();
     else {
@@ -1764,7 +1772,7 @@ int GModel::setOrderN(int order, int linear, int incomplete, int onlyVisible)
 {
 #if defined(HAVE_MESH)
   if(order > 1)
-    SetOrderN(this, order, linear, incomplete, onlyVisible);
+    MeshHighOrder(this, order, linear, incomplete, onlyVisible);
   else
     SetOrder1(this);
   FixPeriodicMesh(this);
@@ -2649,11 +2657,13 @@ MElement *GModel::getMeshElementByTag(std::size_t n, int &entityTag)
   if(_elementVectorCache.empty() && _elementMapCache.empty())
     rebuildMeshElementCacheOnce(this);
 
-  std::pair<MElement *, int> ret;
+  std::pair<MElement *, int> ret(nullptr, 0);
   if(n < _elementVectorCache.size())
     ret = _elementVectorCache[n];
-  else
-    ret = _elementMapCache[n];
+  else {
+    auto it = _elementMapCache.find(n);
+    if(it != _elementMapCache.end()) ret = it->second;
+  }
   entityTag = ret.second;
   return ret.first;
 }

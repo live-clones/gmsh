@@ -76,6 +76,7 @@ struct contextMeshOptions {
   // mesh IO
   int fileFormat, firstElementTag, firstNodeTag;
   double mshFileVersion, medFileVersion, medFileMinorVersion, scalingFactor;
+  double permasThicknessStep;
   int medImportGroupsOfNodes, medSingleModel;
   int saveAll, saveViews, saveGroupsOfNodes, saveGroupsOfElements;
   int readGroupsOfElements;
@@ -143,7 +144,7 @@ struct contextGeometryOptions {
   // mesh by extrusion the volumes that are sweeps (-autoextrude)
   int autoExtrude;
   double tolerance, toleranceBoolean, snap[3], transform[3][3], offset[3];
-  double discreteTolerance;
+  double discreteTolerance, discreteCreaseLength;
   int occAutoFix, occAutoEmbed, occFastUnbind;
   int occFixDegenerated, occFixSmallEdges, occFixSmallFaces;
   int occSewFaces, occMakeSolids, occFixTolerances, occParallel;

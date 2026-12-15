@@ -61,8 +61,8 @@ static bool getMeshVertices(int num, int *indices, std::vector<MVertex *> &vec,
                             std::vector<MVertex *> &vertices, int minVertex = 0)
 {
   for(int i = 0; i < num; i++) {
-    if(indices[i] < minVertex ||
-       indices[i] > (int)(vec.size() - 1 + minVertex)) {
+    if(indices[i] < minVertex || indices[i] >= (int)vec.size() ||
+       !vec[indices[i]]) {
       Msg::Error("Wrong node index %d", indices[i]);
       return false;
     }
@@ -71,6 +71,33 @@ static bool getMeshVertices(int num, int *indices, std::vector<MVertex *> &vec,
   }
   return true;
 }
+
+static void addPhysicalMSH2(int dim, int reg, int physical,
+                            std::map<int, std::map<int, std::string> > physicals[4])
+{
+  if(physical &&
+     (!physicals[dim].count(reg) || !physicals[dim][reg].count(physical)))
+    physicals[dim][reg][physical] = "unnamed";
+}
+
+// an element in several physical groups is written once per group, each time
+// with a new number: the copies follow each other, and are read as one element
+struct previousElementMSH2 {
+  MElement *e = nullptr;
+  int elementary = 0;
+  unsigned int partition = 0;
+  bool isCopy(int type, int elem, unsigned int part,
+              const std::vector<MVertex *> &v) const
+  {
+    if(!e || CTX::instance()->mesh.switchElementTags || elem != elementary ||
+       part != partition || e->getTypeForMSH() != type ||
+       e->getNumVertices() != v.size())
+      return false;
+    for(std::size_t i = 0; i < v.size(); i++)
+      if(e->getVertex(i) != v[i]) return false;
+    return true;
+  }
+};
 
 static MElement *
 createElementMSH2(GModel *m, int num, int typeMSH, int physical, int reg,
@@ -93,10 +120,7 @@ createElementMSH2(GModel *m, int num, int typeMSH, int physical, int reg,
     return nullptr;
   }
 
-  int dim = e->getDim();
-  if(physical &&
-     (!physicals[dim].count(reg) || !physicals[dim][reg].count(physical)))
-    physicals[dim][reg][physical] = "unnamed";
+  addPhysicalMSH2(e->getDim(), reg, physical, physicals);
 
   if(part > m->getNumPartitions()) m->setNumPartitions(part);
   return e;
@@ -346,6 +370,7 @@ int GModel::_readMSH2(const std::string &name)
       std::map<int, int> elemphy;
 
       std::set<MElement *> parentsOwned;
+      previousElementMSH2 previous;
       sscanf(str, "%d", &numElements);
       Msg::Info("%d elements", numElements);
       Msg::StartProgressMeter(numElements);
@@ -454,9 +479,15 @@ int GModel::_readMSH2(const std::string &name)
           delete[] indices;
 
           if(elementary < 0) continue;
+          if(!p && previous.isCopy(type, elementary, partition, vertices)) {
+            addPhysicalMSH2(previous.e->getDim(), elementary, physical,
+                            physicals);
+            continue;
+          }
           MElement *e = createElementMSH2(this, num, type, physical, elementary,
                                           partition, vertices, elements,
                                           physicals, own, p);
+          previous = {e, elementary, (unsigned int)partition};
           elems[num] = e;
           elemreg[num] = elementary;
           elemphy[num] = physical;
@@ -537,9 +568,15 @@ int GModel::_readMSH2(const std::string &name)
               }
               assert(p != nullptr);
             }
+            if(!p && previous.isCopy(type, elementary, partition, vertices)) {
+              addPhysicalMSH2(previous.e->getDim(), elementary, physical,
+                              physicals);
+              continue;
+            }
             MElement *e = createElementMSH2(this, num, type, physical,
                                             elementary, partition, vertices,
                                             elements, physicals, own, p);
+            previous = {e, elementary, (unsigned int)partition};
             elems[num] = e;
             elemreg[num] = elementary;
             elemphy[num] = physical;

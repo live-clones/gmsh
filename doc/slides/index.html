@@ -1,0 +1,960 @@
+<!doctype html>
+<!-- Gmsh: a general overview, with the new features of Gmsh 5. The slides
+     run in any browser (reveal.js, no build step); the live demos load the
+     web app of https://onelab.info/webapp in a frame, on demand. Keys: arrows
+     or space to move, F for full screen, O for the overview, S for the notes -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gmsh: a general overview</title>
+<link rel="stylesheet" href="reveal/reset.css">
+<link rel="stylesheet" href="reveal/reveal.css">
+<link rel="stylesheet" href="slides.css">
+</head>
+<body>
+<div class="reveal">
+<div class="slides">
+
+<section class="title">
+  <h1 class="logo"><img class="tri" src="images/gmsh_triangle.png" alt=""><img class="word"
+      src="images/gmsh_word.png" alt="Gmsh"></h1>
+  <div class="authors">C. Geuzaine<sup>1</sup> and J.-F. Remacle<sup>2</sup></div>
+  <div class="inst"><sup>1</sup>Université de Liège &nbsp; <sup>2</sup>Université catholique de Louvain</div>
+  <div class="date">Gmsh 5 · December 2026</div>
+</section>
+
+<!-- ============================================================ overview -->
+<section class="part"><h1 data-part="1">General overview of Gmsh</h1></section>
+
+<section>
+  <h2>What is Gmsh?</h2>
+  <div class="body">
+  <ul>
+    <li>Gmsh (<a href="https://gmsh.info">https://gmsh.info</a>) is an open source 3D finite element mesh
+      generator with a built-in CAD engine and post-processor</li>
+    <li>Includes a graphical user interface (GUI) and can drive any simulation code through ONELAB</li>
+    <li>Today, Gmsh represents about 400k lines of C++ code
+      <ul>
+        <li>still same 2 core developers; about 100 with ≥ 1 commit</li>
+        <li>about 3,000 registered users on the development site
+          <a href="https://gitlab.onelab.info">https://gitlab.onelab.info</a></li>
+        <li>about 20,000 downloads per month (70% Windows)</li>
+        <li>about 1,000 citations per year – the Gmsh paper is cited about 12,000 times</li>
+        <li>Gmsh has become one of the most popular open source finite element mesh generators worldwide</li>
+      </ul></li>
+  </ul>
+  </div>
+</section>
+
+<section class="fullvideo" data-background-color="#000000">
+  <video class="gource" src="https://gmsh.info/doc/gource_faster.mp4" poster="images/gource.jpg" muted
+    playsinline data-autoplay></video>
+  <p class="center" style="color:#fff;font-size:0.65em;margin-top:6px">25 years of Gmsh development in 1 minute ·
+    <a href="https://gmsh.info/CREDITS.txt" style="color:#9cf">a warm thank you to all the contributors!</a></p>
+  <aside class="notes">Plays on its own; skip after about 30 s if needed.</aside>
+</section>
+
+<section>
+  <h2>A little bit of history</h2>
+  <div class="body">
+  <ul>
+    <li>1996: Started as a side project</li>
+    <li>1998: First public release</li>
+    <li>2003: Open sourced under the GNU GPL</li>
+    <li>2006: OpenCASCADE integration (Gmsh 2)</li>
+    <li>2009: IJNME paper and switch to CMake</li>
+    <li>2012–2013: Curvilinear and quad meshing, homology, ONELAB</li>
+    <li>2015: Multi-threaded 1D and 2D meshing (coarse-grained)</li>
+    <li>2017: Boolean operations and switch to Git (Gmsh 3)</li>
+    <li>2018: C++, C, Python and Julia API (Gmsh 4)</li>
+    <li>2019: Multi-threaded 3D meshing (HXT), STL remeshing</li>
+    <li>2021–2023: GmshFEM and GmshDDM, quasi-structured quads, Fortran API</li>
+    <li>2026: Parallel Delaunay mesher by default, shader-based graphics, Gmsh in the browser (Gmsh 5)</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Strategic choices</h2>
+  <div class="body">
+  <ul>
+    <li>Design goals: fast, light and user-friendly
+      <ul>
+        <li>Written in simple C++</li>
+        <li>GUIs: FLTK (desktop) and WebAssembly (web browser)</li>
+        <li>OpenGL graphics</li>
+        <li>Highly portable (OSes &amp; compilers)</li>
+        <li>Easy to distribute &amp; install: zero dependencies on installation</li>
+      </ul></li>
+    <li>Handling of numerous third party libraries
+      <ul>
+        <li>Build system based on CMake – everything is optional</li>
+        <li>Some libs integrated and redistributed directly in gmsh/contrib (HXT, BAMG, Concorde, ...)</li>
+      </ul></li>
+    <li>Funding
+      <ul><li>Hobby until 2006, then industry, Wallonia, Belgium &amp; EU</li></ul></li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Strategic choices</h2>
+  <div class="body">
+  <ul>
+    <li>Community infrastructure
+      <ul>
+        <li>Our own (using GitLab) to enable public/private parts
+          (<a href="https://gitlab.onelab.info/gmsh/gmsh">https://gitlab.onelab.info/gmsh/gmsh</a>)</li>
+        <li>Continuous integration and delivery (CI/CD) of Gmsh app and Gmsh SDK on Windows, Linux and macOS</li>
+        <li>Web site (<a href="https://gmsh.info">https://gmsh.info</a>) with documentation, tutorials, etc.</li>
+        <li>Scientific aspects of algorithms detailed in journal papers</li>
+      </ul></li>
+    <li>Licensing
+      <ul>
+        <li>Gmsh is distributed under the GNU General Public License v2 or later, with exceptions to allow
+          for easier linking with external libraries</li>
+        <li>We double-license to enable embedding in commercial codes</li>
+      </ul></li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Basic concepts</h2>
+  <div class="body">
+  <ul>
+    <li>Gmsh is based around four modules: Geometry, Mesh, Solver and Post-processing</li>
+    <li>Gmsh can be used at 3 levels
+      <ul>
+        <li>Through the GUI</li>
+        <li>Through the dedicated <code>.geo</code> scripting language</li>
+        <li>Through the C++, C, Python, Julia and Fortran API</li>
+      </ul></li>
+    <li>Main characteristics
+      <ul>
+        <li>All algorithms are written in terms of abstract model entities, using a Boundary
+          REPresentation (BRep) approach</li>
+        <li>Gmsh never translates from one CAD format to another; it directly accesses each CAD
+          kernel API (OpenCASCADE, Built-in, ...)</li>
+      </ul></li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Basic concepts</h2>
+  <div class="body center">
+    <p>The goal is to deal with very different underlying data representations in a transparent manner</p>
+    <div class="row" style="align-items:center">
+      <img src="images/train.jpg" alt="" style="height:560px">
+      <img src="images/ocean.jpg" alt="" style="height:560px">
+      <img src="images/bio.jpg" alt="" style="height:560px">
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Geometry module</h2>
+  <div class="body">
+  <p>Under the hood, 4 types of model entities are defined:</p>
+  <ol>
+    <li>Model points <i>G</i><sup>0</sup><sub><i>i</i></sub> that are topological entities of dimension 0</li>
+    <li>Model curves <i>G</i><sup>1</sup><sub><i>i</i></sub> that are topological entities of dimension 1</li>
+    <li>Model surfaces <i>G</i><sup>2</sup><sub><i>i</i></sub> that are topological entities of dimension 2</li>
+    <li>Model volumes <i>G</i><sup>3</sup><sub><i>i</i></sub> that are topological entities of dimension 3</li>
+  </ol>
+  </div>
+</section>
+
+<section>
+  <h2>Geometry module</h2>
+  <div class="body">
+  <ul>
+    <li>Model entities are topological entities, i.e., they only deal with adjacencies in the model; a
+      bi-directional data structure represents the graph of adjacencies
+      <p class="center" style="margin:0.4em 0"><i>G</i><sup>0</sup> ⇌ <i>G</i><sup>1</sup> ⇌
+        <i>G</i><sup>2</sup> ⇌ <i>G</i><sup>3</sup></p></li>
+    <li>Any model is able to build its list of adjacencies of any dimension using local operations</li>
+    <li>The BRep is extended with non-manifold features: adjacent entities, and <em>embedded</em>
+      (internal) entities</li>
+    <li>Model entities can be either CAD entities (e.g. from the built-in or OpenCASCADE kernel) or
+      <em>discrete</em> entities (defined by a mesh, e.g. STL)</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Geometry module</h2>
+  <div class="body">
+  <p>The geometry of a CAD model entity depends on the solid modeler kernel for its underlying
+    representation. Solid modelers usually provide a parametrization of the shapes, i.e., a mapping
+    <b>p</b> ∈ R<sup><i>d</i></sup> ↦ <b>x</b> ∈ R<sup>3</sup>:</p>
+  <ol>
+    <li>The geometry of a model point <i>G</i><sup>0</sup><sub><i>i</i></sub> is simply its 3-D location
+      <b>x</b><sub><i>i</i></sub> = (<i>x<sub>i</sub></i>, <i>y<sub>i</sub></i>, <i>z<sub>i</sub></i>)</li>
+    <li>The geometry of a model curve <i>G</i><sup>1</sup><sub><i>i</i></sub> is its underlying curve
+      𝒞<sub><i>i</i></sub> with its parametrization <b>p</b>(<i>t</i>) ∈ 𝒞<sub><i>i</i></sub>,
+      <i>t</i> ∈ [<i>t</i><sub>1</sub>, <i>t</i><sub>2</sub>]</li>
+    <li>The geometry of a model surface <i>G</i><sup>2</sup><sub><i>i</i></sub> is its underlying surface
+      𝒮<sub><i>i</i></sub> with its parametrization <b>p</b>(<i>u</i>, <i>v</i>) ∈ 𝒮<sub><i>i</i></sub></li>
+    <li>The geometry associated with a model volume is R<sup>3</sup></li>
+  </ol>
+  </div>
+</section>
+
+<section>
+  <h2>Geometry module</h2>
+  <div class="body center">
+    <img src="images/mappings.jpg" alt="" style="height:620px">
+    <p>Point <b>p</b> located on a curve 𝒞 that is itself embedded in a surface 𝒮</p>
+  </div>
+</section>
+
+<section>
+  <h2>Geometry module</h2>
+  <div class="body">
+  <p>Operations on CAD model entities are performed directly within their respective CAD kernels:</p>
+  <ul>
+    <li>There is no common internal geometrical representation</li>
+    <li>Rather, Gmsh directly performs the operations (translation, rotation, intersection, union,
+      fragments, ...) on the native geometrical representation using each CAD kernel's own API</li>
+  </ul>
+  <p>Discrete model entities are defined by a mesh (e.g. STL):</p>
+  <ul>
+    <li>They can be equipped with a geometry through a <em>reparametrization</em> procedure</li>
+    <li>The parametrization is then used for meshing, in exactly the same way as for CAD entities</li>
+  </ul>
+  <div class="row" style="align-items:center;margin-top:0.4em">
+    <img src="images/engine.jpg" alt="" style="width:26%">
+    <img src="images/airplane.jpg" alt="" style="width:26%">
+    <img src="images/ellipses.jpg" alt="" style="width:26%">
+  </div>
+  </div>
+</section>
+
+<section>
+  <h2>Mesh module</h2>
+  <div class="body">
+  <ul>
+    <li>A (conformal) finite element mesh of a model is a tessellation of its geometry by geometrical
+      elements of various shapes (lines, triangles, quadrangles, tetrahedra, prisms, hexahedra,
+      pyramids), arranged in such a way that if two of them intersect, they do so along a face, an edge
+      or a node, and not otherwise</li>
+    <li>Gmsh implements several meshing algorithms with specific characteristics
+      <ul>
+        <li>1D, 2D and 3D</li>
+        <li>Structured, unstructured and hybrid</li>
+        <li>Isotropic and anisotropic</li>
+        <li>Straight-sided and curved</li>
+        <li>From standard CAD data or from STL through reparametrization</li>
+      </ul></li>
+    <li>Built-in interfaces to external mesh generators (BAMG <span class="small">[F. Hecht, 1998]</span>,
+      MMG3D <span class="small">[C. Dobrzynski et al., 2012]</span>, Netgen
+      <span class="small">[J. Schöberl, 1997]</span>)</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Mesh module</h2>
+  <div class="body center">
+    <img src="images/seam_mesh.jpg" alt="" style="height:600px">
+    <p>Typical CAD kernel idiosyncrasies: a seam edge and a degenerate edge (the apex),
+      seen on the surface and in its parametric plane</p>
+  </div>
+</section>
+
+<section>
+  <h2>Mesh module</h2>
+  <div class="body">
+  <ul>
+    <li>Mesh data is made of <em>elements</em> (points, lines, triangles, quadrangles, tetrahedra,
+      hexahedra, ...) defined by an ordered list of their <em>nodes</em></li>
+    <li>Elements and nodes are stored (<em>classified</em>) in the model entity they discretize:
+      <ul>
+        <li>A model point will thus contain a mesh element of type point, as well as a mesh node</li>
+        <li>A model curve will contain line elements as well as its interior nodes, while its boundary
+          nodes will be stored in the bounding model points</li>
+        <li>A model surface will contain triangular and/or quadrangular elements and all the nodes not
+          classified on its boundary or on its embedded entities (curves and points)</li>
+        <li>A model volume will contain tetrahedra, hexahedra, etc. and all the nodes not classified on
+          its boundary or on its embedded entities (surfaces, curves and points)</li>
+      </ul></li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Mesh module</h2>
+  <div class="body cols">
+    <p>This mesh data structure enables easy and efficient creation, modification and destruction of
+      conformal finite element meshes</p>
+    <img src="images/classification.jpg" alt="">
+  </div>
+</section>
+
+<section>
+  <h2>Mesh module</h2>
+  <div class="body">
+  <div class="row">
+    <figure style="width:32%"><img src="images/gear-overview.jpg" alt=""><figcaption class="small">3,845 cubic tetrahedra</figcaption></figure>
+    <figure style="width:32%"><img src="images/gear-projected-tet.jpg" alt=""><figcaption class="small">after CAD projection: folded</figcaption></figure>
+    <figure style="width:32%"><img src="images/gear-optimized-tet.jpg" alt=""><figcaption class="small">after optimization: valid</figcaption></figure>
+  </div>
+  <ul class="small" style="margin-top:0.6em">
+    <li>High-order (curved) meshes: projecting the nodes onto the CAD can fold elements; the high-order
+      optimizer untangles them with a moving log barrier, and Bézier bounds certify a positive Jacobian
+      everywhere</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Mesh module</h2>
+  <div class="body">
+  <p>The meshing pipeline is <b class="blue">multithreaded</b> using OpenMP:</p>
+  <ul>
+    <li>1D and 2D algorithms are multithreaded using a coarse-grained approach, i.e. several
+      curves/surfaces are meshed concurrently</li>
+    <li>The 3D Delaunay-based algorithms (<code>pdel3d</code> and <code>hxt</code>) are multithreaded using a
+      fine-grained approach based on a Hilbert curve (more precisely a Moore curve) sort</li>
+  </ul>
+  <div class="row" style="margin:0.4em 0 0.6em">
+    <img src="images/partition-curve.jpg" alt="" style="width:22%">
+    <img src="images/partition-first.jpg" alt="" style="width:22%">
+    <img src="images/partition-shifted.jpg" alt="" style="width:22%">
+  </div>
+  <p>You can specify the number of threads with the <code>General.NumThreads</code> option (set it to
+    <code>0</code> to use the system value), or with the <code>-nt</code> command line switch:</p>
+  <p class="center"><code>gmsh file.geo -3 -nt 8 -algo pdel3d</code></p>
+  </div>
+</section>
+
+<section>
+  <h2>Solver module</h2>
+  <div class="body cols" style="gap:40px">
+    <ul style="flex:0.72">
+      <li>Gmsh implements a ONELAB (<a href="https://onelab.info">onelab.info</a>) server to pilot external
+        solvers, called “clients”</li>
+      <li>Example client: the GetDP finite element solver (<a href="https://getdp.info">getdp.info</a>)</li>
+      <li>The ONELAB interface allows calling such clients and have them share parameters and modeling
+        information</li>
+      <li>Parameters are directly controllable from the GUI</li>
+    </ul>
+    <div style="flex:1.5">
+      <div class="demo poster" style="height:660px;background-image:url(images/onelab.jpg)"
+           data-query="zip=models/ElectricMachines.zip&amp;open=pmsm.pro">
+        <div><button>Load Gmsh and GetDP in this page</button></div>
+      </div>
+      <p class="tiny center" style="margin-top:0.5em">Permanent magnet synchronous machine, solved with GetDP</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Solver module</h2>
+  <div class="body">
+  <ul>
+    <li>The implementation is based on a client-server model, with a server-side database and local or
+      remote clients communicating in-memory or through TCP/IP sockets
+      <ul>
+        <li>Contrary to most solver interfaces, the ONELAB server has no a priori knowledge about any
+          specifics (input file format, syntax, ...) of the clients</li>
+        <li>This is made possible by having any simulation preceded by an analysis phase, during which the
+          clients are asked to upload their parameter set to the server</li>
+        <li>The issues of completeness and consistency of the parameter sets are completely dealt with on
+          the client side: the role of ONELAB is limited to data centralization, modification and
+          re-dispatching</li>
+      </ul></li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Post-processing module</h2>
+  <div class="body">
+  <ul>
+    <li>Post-processing data is made of <em>views</em></li>
+    <li>A view stores both display <em>options</em> and <em>data</em> (unless the view is an
+      <em>alias</em> of another view)</li>
+    <li>View data can contain several <em>steps</em> (e.g. to store time series) and can be either linked
+      to one or more models (<em>mesh-based</em> data, as stored in <code>.msh</code> or <code>.med</code>
+      files) or independent from any model (<em>list-based</em> data, as stored in parsed
+      <code>.pos</code> files)</li>
+    <li>Data is interpolated through arbitrary polynomial interpolation schemes; automatic mesh refinement
+      is used for adaptive visualization of high-order views</li>
+    <li>Various <em>plugins</em> exist to create and modify views</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Post-processing module</h2>
+  <div class="body cols" style="gap:36px">
+    <figure style="flex:1.9"><img src="images/crustal-inset.jpg" alt="">
+      <figcaption class="tiny">Seismic wave (GmshDDM), order 3, 82.4M nodes, rendered on a laptop</figcaption></figure>
+    <ul style="font-size:0.92em">
+      <li>Cuts, iso-surfaces, vectors, streamlines, elevation maps</li>
+      <li>Adaptive high-order visualization</li>
+      <li>Capped clipping planes</li>
+      <li>Linear, log and symlog colour scales</li>
+      <li>Soft shadows, transparency, headless rendering (pictures and movies)</li>
+      <li>Native ParaView files (<code>.vtu</code>, <code>.pvtu</code>, <code>.pvd</code>)</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Application Programming Interface</h2>
+  <div class="body">
+  <p>Gmsh 4 introduced a stable Application Programming Interface (API) for C++, C, Python, Julia and
+    Fortran, with the following design goals:</p>
+  <ul>
+    <li>Allow doing everything that can be done in .geo scripts
+      <ul><li>... and then much more!</li></ul></li>
+    <li>Be robust, in particular to wrong input data</li>
+    <li>Be efficient; but still allow to do simple things, simply</li>
+    <li>Be maintainable over the long run</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Application Programming Interface</h2>
+  <div class="body">
+  <p>To achieve these goals the Gmsh API</p>
+  <ul>
+    <li>is purely functional</li>
+    <li>only uses basic types from the target language (C++, C, Python, Julia and Fortran)</li>
+    <li>is automatically generated from a master API description file</li>
+    <li>is documented</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Application Programming Interface</h2>
+  <div class="body">
+  <p>In addition to CAD creation and meshing, the API can be used to</p>
+  <ul>
+    <li>Access mesh data (<code>getNodes</code>, <code>getElements</code>)</li>
+    <li>Generate interpolation (<code>getBasisFunctions</code>) and integration (<code>getJacobians</code>)
+      data to build Finite Element and related solvers (see e.g.
+      <a href="https://gitlab.onelab.info/gmsh/gmsh/blob/master/examples/api/poisson.py"><code>gmsh/examples/api/poisson.py</code></a>)</li>
+    <li>Create post-processing views</li>
+    <li>Run the graphical user interface</li>
+    <li>Build custom graphical user interfaces, e.g. for domain-specific codes (see
+      <a href="https://gitlab.onelab.info/gmsh/gmsh/blob/master/examples/api/prepro.py"><code>gmsh/examples/api/prepro.py</code></a>
+      or <a href="https://gitlab.onelab.info/gmsh/gmsh/blob/master/examples/api/custom_gui.py"><code>gmsh/examples/api/custom_gui.py</code></a>)
+      or co-post-processing via ONELAB</li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Application Programming Interface</h2>
+  <div class="body">
+  <p>We publish a binary Software Development Toolkit (SDK):</p>
+  <ul>
+    <li>Continuously delivered (for each commit in master), like the Gmsh app</li>
+    <li>Contains the dynamic Gmsh library together with the corresponding C++/C header files, and Python,
+      Julia and Fortran modules</li>
+  </ul>
+  <div class="center"><img src="images/sdk.jpg" alt="" style="height:440px"></div>
+  </div>
+</section>
+
+<section>
+  <h2>Download</h2>
+  <div class="body">
+  <p>To download the Gmsh SDK:</p>
+  <ul>
+    <li>Simplest way:
+      <p class="center"><code>pip install --upgrade gmsh</code></p></li>
+    <li>For the latest development version:
+      <p class="center"><code>pip install -i https://gmsh.info/python-packages-dev --force-reinstall --no-cache-dir gmsh</code></p></li>
+    <li>All other options: go to <a href="https://gmsh.info">https://gmsh.info</a></li>
+  </ul>
+  </div>
+</section>
+
+<!-- ============================================================ first model -->
+<section class="part"><h1 data-part="2">First model and mesh</h1></section>
+
+<section>
+  <h2>First .geo script</h2>
+  <div class="body">
+  <p>Save this script as a text file <code>file.geo</code>:</p>
+<pre><code data-lang="geo">
+lc = 0.1; // target mesh size at points
+Point(1) = {0, 0, 0, lc};
+Point(2) = {1, 0, 0, lc};
+Point(3) = {1, 1, 0, lc};
+Point(4) = {0, 1, 0, lc};
+Line(1) = {1, 2};
+Line(2) = {2, 3};
+Line(3) = {3, 4};
+Line(4) = {4, 1};
+Curve Loop(1) = {1, 2, 3, 4};
+Plane Surface(1) = {1};
+</code></pre>
+  <ul style="margin-top:0.6em">
+    <li>Run the script interactively with <code>gmsh file.geo</code></li>
+    <li>Or launch the Gmsh app and open the script with the <code>File/Open</code> menu</li>
+    <li>Or create a mesh in batch mode with <code>gmsh file.geo -2</code></li>
+  </ul>
+  </div>
+</section>
+
+<section>
+  <h2>First .geo script</h2>
+  <div class="body center">
+    <div class="demo poster" style="height:640px;background-image:url(images/first.jpg)" data-zip="demos/first.zip" data-open="file.geo">
+      <div><button>Load Gmsh in this page</button></div>
+    </div>
+    <p class="small" style="margin-top:0.7em"><code>file.geo</code>, the script above · mesh it, edit it, run it again</p>
+  </div>
+  <aside class="notes">Mesh with the 1D/2D buttons of the web app; the script can be edited in the app.</aside>
+</section>
+
+<section>
+  <h2>Same in Python using the Gmsh API</h2>
+  <div class="body">
+  <p>Save this as a Python script <code>file.py</code>:</p>
+<pre><code data-lang="py">
+import gmsh
+gmsh.initialize()
+lc = 0.1 # mesh size at points
+p1 = gmsh.model.geo.addPoint(0, 0, 0, lc)
+p2 = gmsh.model.geo.addPoint(1, 0, 0, lc)
+p3 = gmsh.model.geo.addPoint(1, 1, 0, lc)
+p4 = gmsh.model.geo.addPoint(0, 1, 0, lc)
+l1 = gmsh.model.geo.addLine(p1, p2)
+l2 = gmsh.model.geo.addLine(p2, p3)
+l3 = gmsh.model.geo.addLine(p3, p4)
+l4 = gmsh.model.geo.addLine(p4, p1)
+cl = gmsh.model.geo.addCurveLoop([l1, l2, l3, l4])
+gmsh.model.geo.addPlaneSurface([cl])
+gmsh.model.geo.synchronize() # sync CAD kernel data to model
+gmsh.fltk.run() # launch the GUI
+gmsh.finalize()
+</code></pre>
+  <p style="margin-top:0.6em">Run with <code>python3 file.py</code></p>
+  </div>
+</section>
+
+<section>
+  <h2>Constructive Solid Geometry (CSG)</h2>
+  <div class="body center">
+    <img src="images/csg.jpg" alt="" style="height:620px">
+    <p class="small"><a href="https://en.wikipedia.org/wiki/Constructive_solid_geometry">https://en.wikipedia.org/wiki/Constructive_solid_geometry</a></p>
+  </div>
+</section>
+
+<section>
+  <h2>CSG with a .geo script</h2>
+  <div class="body">
+<pre style="font-size:0.64em"><code data-lang="geo">
+SetFactory("OpenCASCADE"); // use OpenCASCADE CAD kernel
+
+R = DefineNumber[ 1.4 , Min 0.1, Max 2, Step 0.01,
+                  Name "Parameters/Box dimension" ];
+Rs = DefineNumber[ R*.7 , Min 0.1, Max 2, Step 0.01,
+                   Name "Parameters/Cylinder radius" ];
+Rt = DefineNumber[ R*1.25, Min 0.1, Max 2, Step 0.01,
+                   Name "Parameters/Sphere radius" ];
+
+Box(1) = {-R,-R,-R, 2*R,2*R,2*R}; // explicit entity tag
+
+Sphere(2) = {0,0,0, Rt};
+
+BooleanIntersection(3) = { Volume{1}; Delete; }{ Volume{2}; Delete; };
+                                      // delete object and tool
+Cylinder(4) = {-2*R,0,0, 4*R,0,0, Rs};
+Cylinder(5) = {0,-2*R,0, 0,4*R,0, Rs};
+Cylinder(6) = {0,0,-2*R, 0,0,4*R, Rs};
+
+BooleanUnion(7) = { Volume{4}; Delete; }{ Volume{5,6}; Delete; };
+BooleanDifference(8) = { Volume{3}; Delete; }{ Volume{7}; Delete; };
+</code></pre>
+  </div>
+</section>
+
+<section>
+  <h2>CSG with a .geo script</h2>
+  <div class="body center">
+    <div class="demo poster" style="height:640px;background-image:url(images/boolean.jpg)" data-zip="demos/boolean.zip" data-open="boolean.geo">
+      <div><button>Load Gmsh in this page</button></div>
+    </div>
+    <p class="small" style="margin-top:0.7em"><a href="https://gitlab.onelab.info/gmsh/gmsh/blob/master/examples/boolean/boolean.geo"><code>gmsh/examples/boolean/boolean.geo</code></a>
+      · change the parameters, then mesh</p>
+  </div>
+</section>
+
+<section>
+  <h2>CSG with the Python API</h2>
+  <div class="body">
+  <p class="center">Same example, but using the Python API:</p>
+  <div class="cols">
+<pre style="flex:1.6;font-size:0.62em"><code data-lang="py">
+import gmsh
+
+gmsh.initialize()
+gmsh.model.add("boolean")
+
+R = 1.4; Rs = R*.7; Rt = R*1.25
+
+gmsh.model.occ.addBox(-R,-R,-R, 2*R,2*R,2*R, 1)
+gmsh.model.occ.addSphere(0,0,0,Rt, 2)
+gmsh.model.occ.intersect([(3, 1)], [(3, 2)], 3)
+gmsh.model.occ.addCylinder(-2*R,0,0, 4*R,0,0, Rs, 4)
+gmsh.model.occ.addCylinder(0,-2*R,0, 0,4*R,0, Rs, 5)
+gmsh.model.occ.addCylinder(0,0,-2*R, 0,0,4*R, Rs, 6)
+gmsh.model.occ.fuse([(3, 4), (3, 5)], [(3, 6)], 7)
+gmsh.model.occ.cut([(3, 3)], [(3, 7)], 8)
+
+gmsh.model.occ.synchronize()
+gmsh.model.mesh.generate(3)
+gmsh.fltk.run()
+gmsh.finalize()
+</code></pre>
+    <img src="images/boolean.jpg" alt="">
+  </div>
+  <p class="center small"><a href="https://gitlab.onelab.info/gmsh/gmsh/blob/master/examples/api/boolean.py"><code>gmsh/examples/api/boolean.py</code></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>CSG with the C++ API</h2>
+  <div class="body">
+  <p class="center">... or using the C++ API:</p>
+  <div class="cols">
+<pre style="flex:1.6;font-size:0.54em"><code data-lang="cpp">
+#include &lt;gmsh.h&gt;
+
+int main(int argc, char **argv)
+{
+  gmsh::initialize(argc, argv);
+  gmsh::model::add("boolean");
+
+  double R = 1.4, Rs = R*.7, Rt = R*1.25;
+
+  std::vector&lt;std::pair&lt;int, int&gt; &gt; ov;
+  std::vector&lt;std::vector&lt;std::pair&lt;int, int&gt; &gt; &gt; ovv;
+  gmsh::model::occ::addBox(-R,-R,-R, 2*R,2*R,2*R, 1);
+  gmsh::model::occ::addSphere(0,0,0,Rt, 2);
+  gmsh::model::occ::intersect({{3, 1}}, {{3, 2}}, ov, ovv, 3);
+  gmsh::model::occ::addCylinder(-2*R,0,0, 4*R,0,0, Rs, 4);
+  gmsh::model::occ::addCylinder(0,-2*R,0, 0,4*R,0, Rs, 5);
+  gmsh::model::occ::addCylinder(0,0,-2*R, 0,0,4*R, Rs, 6);
+  gmsh::model::occ::fuse({{3, 4}, {3, 5}}, {{3, 6}}, ov, ovv, 7);
+  gmsh::model::occ::cut({{3, 3}}, {{3, 7}}, ov, ovv, 8);
+
+  gmsh::model::occ::synchronize();
+
+  gmsh::model::mesh::generate(3);
+  gmsh::fltk::run();
+  gmsh::finalize();
+  return 0;
+}
+</code></pre>
+    <img src="images/boolean.jpg" alt="">
+  </div>
+  <p class="center small"><a href="https://gitlab.onelab.info/gmsh/gmsh/blob/master/examples/api/boolean.cpp"><code>gmsh/examples/api/boolean.cpp</code></a></p>
+  </div>
+</section>
+
+<!-- ============================================================ new in Gmsh 5 -->
+<section class="part"><h1 data-part="3">New in Gmsh 5</h1></section>
+
+<section>
+  <h2>New in Gmsh 5</h2>
+  <div class="body cols top">
+    <ul>
+      <li>Faster serial 2D/3D meshing kernels, with identical meshes</li>
+      <li>Parallel Delaunay (pdel3d): the new default 3D mesher</li>
+      <li>Automatic mesh size fields</li>
+      <li>Full-quadrilateral meshing</li>
+      <li>Remeshing of triangulations (grazer)</li>
+      <li>Boundary layers</li>
+    </ul>
+    <ul>
+      <li>Hexahedron-dominant meshes</li>
+      <li>Automatic extrusion of swept volumes</li>
+      <li>Polygons and polyhedra</li>
+      <li>A CAD modeler for triangulations</li>
+      <li>Shader-based graphics, headless rendering</li>
+      <li>Large high-order data sets</li>
+      <li>A redesigned graphical interface</li>
+    </ul>
+  </div>
+</section>
+
+<section>
+  <h2>Serial 2D/3D meshing kernels, rewritten</h2>
+  <div class="body">
+  <table style="font-size:0.74em">
+    <thead><tr><th></th><th>Gmsh 4.15.2</th><th>Gmsh 5</th><th>Ratio</th></tr></thead>
+    <tbody>
+      <tr><td>2D frontal-Delaunay, 12M triangles</td><td>241 s</td><td>25.4 s</td><td>9.5×</td></tr>
+      <tr><td>2D Delaunay, square, 13.7M triangles</td><td>245 s</td><td>32.9 s</td><td>7.4×</td></tr>
+      <tr><td>2D, square with 32,000 boundary nodes</td><td>184 s</td><td>2.2 s</td><td>84×</td></tr>
+      <tr><td>3D Delaunay, cube, 8.8M tetrahedra</td><td>144 s</td><td>19.8 s</td><td>7.3×</td></tr>
+      <tr><td>3D Delaunay, cube, 36M tetrahedra</td><td>736 s</td><td>86.4 s</td><td>8.5×</td></tr>
+      <tr><td>3D Delaunay, cube, 105M tetrahedra</td><td>2662 s</td><td>310 s</td><td>8.6×</td></tr>
+    </tbody>
+  </table>
+  <ul class="small" style="margin-top:0.8em">
+    <li>Same meshes, node for node, as the code they replace: superlinear costs removed, circumspheres
+      stored, flat arrays</li>
+  </ul>
+  <p class="tiny">One thread of an Apple M2 Max, same compiler and options</p>
+  <p class="how">Nothing to change: <code>Mesh.Algorithm = "del2d"</code> or <code>"front2d"</code>, <code>Mesh.Algorithm3D = "del3d"</code></p>
+  </div>
+</section>
+
+<section>
+  <h2>Parallel Delaunay (pdel3d): 10<sup>9</sup> tetrahedra in &lt; 5 minutes</h2>
+  <div class="body">
+  <img src="images/nozzle_r1_wide.jpg" alt="" style="width:100%;height:330px;object-fit:cover">
+  <div class="cols" style="margin-top:0.5em">
+    <table style="flex:2.4">
+      <thead><tr><th>Tetrahedra</th><th>1D and 2D</th><th>Delaunay</th><th>Refinement</th><th>Optimization</th><th><b>pdel3d total</b></th><th>HXT</th></tr></thead>
+      <tbody>
+        <tr><td>10.0 × 10<sup>6</sup></td><td>2.3 s</td><td>1.3 s</td><td>2.0 s</td><td>0.1 s</td><td><b>3.7 s</b></td><td>12.5 s</td></tr>
+        <tr><td>101 × 10<sup>6</sup></td><td>10.7 s</td><td>5.7 s</td><td>17.5 s</td><td>0.8 s</td><td><b>27.7 s</b></td><td>84.5 s</td></tr>
+        <tr><td>1008 × 10<sup>6</sup></td><td>48.9 s</td><td>30.4 s</td><td>189 s</td><td>7.3 s</td><td><b class="blue">262 s</b></td><td>933 s</td></tr>
+      </tbody>
+    </table>
+    <div class="center"><div class="blue" style="font-size:2.4em;font-weight:700;line-height:1">10<sup>9</sup></div>
+      <div class="small">tetrahedra</div><div class="small"><b>3.8M tets/s</b></div></div>
+  </div>
+  <p class="tiny" style="margin-top:0.6em">Jet nozzle, <code>-algo pdel3d -nt 48</code>, 48 threads of a node with two AMD EPYC 9455; radius
+    ratio: worst 0.15, average 0.77; 116 GB of memory at 10<sup>9</sup> tetrahedra</p>
+  </div>
+</section>
+
+<section>
+  <h2>Automatic mesh size fields</h2>
+  <div class="body">
+  <div class="row">
+    <figure style="width:42%"><img src="images/asf-field.jpg" alt=""><figcaption class="small">target size from curvature and proximity</figcaption></figure>
+    <figure style="width:42%"><img src="images/asf-mesh.jpg" alt=""><figcaption class="small">415,527 tetrahedra</figcaption></figure>
+  </div>
+  <p class="tiny center" style="margin-top:0.5em">Engine block: 36 points per circle, 1 point per gap, gradation 1.4 (field of Bawin et al.)</p>
+  <p class="how"><code>Field[1] = AutomaticMeshSizeField;</code> with <code>nPointsPerCircle</code>, <code>nPointsPerGap</code>, <code>gradation</code>; <code>Background Field = 1;</code></p>
+  </div>
+</section>
+
+<section>
+  <h2>Full-quadrilateral meshing</h2>
+  <div class="body">
+  <div class="row">
+    <figure style="width:44%"><img src="images/fq-car_hood-415.jpg" alt="" style="height:430px;object-fit:contain"><figcaption class="small">Gmsh 4.15: frontal-Delaunay for quads, then full-quad Blossom</figcaption></figure>
+    <figure style="width:44%"><img src="images/fq-car_hood-5.jpg" alt="" style="height:430px;object-fit:contain"><figcaption class="small">Gmsh 5: points packed along a cross field, full-quad Blossom, local optimization</figcaption></figure>
+  </div>
+  <table style="margin-top:0.5em;font-size:0.66em">
+    <thead><tr><th></th><th>Quadrilaterals</th><th>Triangles left</th><th>Inverted</th><th>Quality &lt; 0.1</th><th>0.1 to 0.3</th><th>Median quality</th></tr></thead>
+    <tbody>
+      <tr><td>Gmsh 4.15.2</td><td>9,177</td><td>6</td><td>1</td><td>181</td><td>477</td><td>0.76</td></tr>
+      <tr><td>Gmsh 5</td><td>10,479</td><td>0</td><td>0</td><td>39</td><td>267</td><td>0.91</td></tr>
+    </tbody>
+  </table>
+  <p class="how"><code>Mesh.Algorithm = "pack"</code>, <code>Mesh.RecombineAll = 1</code>, <code>Mesh.RecombinationAlgorithm = "blossom-full-quad"</code></p>
+  </div>
+</section>
+
+<section>
+  <h2>Quadrilateral meshes of CAD models</h2>
+  <div class="body center">
+    <img src="images/quads-gallery.jpg" alt="" style="height:600px">
+    <p class="small">12 CAD models, 2,850 faces: 238,738 quadrilaterals (98.7%), all elements valid</p>
+  <p class="how">Same options, with an <code>AutomaticMeshSizeField</code></p>
+  </div>
+</section>
+
+<section>
+  <h2>Remeshing of triangulations</h2>
+  <div class="body">
+  <div class="row">
+    <figure style="width:32%"><img src="images/grazer-raw-stl.jpg" alt=""><figcaption class="small">input STL</figcaption></figure>
+    <figure style="width:32%"><img src="images/grazer-scaffold-10.jpg" alt=""><figcaption class="small">10% of the front insertions</figcaption></figure>
+    <figure style="width:32%"><img src="images/grazer-volume.jpg" alt=""><figcaption class="small">156,164 tetrahedra</figcaption></figure>
+  </div>
+  <ul class="small" style="margin-top:0.6em">
+    <li>The grazer mesher: an advancing front that works directly on the triangulation (the “pasture”,
+      in green), without a global parametrization</li>
+  </ul>
+  <p class="how"><code>Mesh.Algorithm = "grazer"</code> on the faces of a classified triangulation</p>
+  </div>
+</section>
+
+<section>
+  <h2>Boundary layers</h2>
+  <div class="body center">
+    <img src="images/dlr-f6.jpg" alt="" style="height:580px">
+    <p class="small">DLR-F6 half-model, <code>Plugin(BoundaryLayer)</code> on an existing tetrahedral mesh: zero-thickness
+      prisms inserted at the wall, pushed into the fluid, split into nine graded layers – 516,654 prisms and
+      1,171,076 tetrahedra</p>
+  <p class="how"><code>Plugin(BoundaryLayer)</code>: <code>Volumes</code>, <code>Surfaces</code>, <code>Thickness</code>, <code>Size</code> · <a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/benchmarks/bl/3d_box.geo"><code>benchmarks/bl/3d_box.geo</code></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>Hexahedron-dominant meshes</h2>
+  <div class="body">
+  <div class="row" style="flex-wrap:wrap;gap:6px 18px">
+    <figure style="width:31%"><img src="images/hex-junction.jpg" alt="" style="height:250px;object-fit:contain"><figcaption class="small">pipe junction · 94.3% hexahedra</figcaption></figure>
+    <figure style="width:31%"><img src="images/hex-elbow.jpg" alt="" style="height:250px;object-fit:contain"><figcaption class="small">flanged elbow · 93.6%</figcaption></figure>
+    <figure style="width:31%"><img src="images/hex-yoke.jpg" alt="" style="height:250px;object-fit:contain"><figcaption class="small">universal joint yoke · 92.5%</figcaption></figure>
+    <figure style="width:31%"><img src="images/hex-crankshaft.jpg" alt="" style="height:250px;object-fit:contain"><figcaption class="small">crankshaft · 91.6%</figcaption></figure>
+    <figure style="width:31%"><img src="images/hex-impeller.jpg" alt="" style="height:250px;object-fit:contain"><figcaption class="small">24-vane impeller · 93.6%</figcaption></figure>
+    <figure style="width:31%"><img src="images/hex-pump.jpg" alt="" style="height:250px;object-fit:contain"><figcaption class="small">pump casing · 93.1%</figcaption></figure>
+  </div>
+  <p class="tiny center" style="margin-top:0.4em">Frame field → points → tetrahedra → hexahedra, prisms and pyramids; shares of the volume</p>
+  <p class="how"><code>-hybrid</code>, i.e. <code>Mesh.Algorithm = "pack"</code>, <code>Mesh.Algorithm3D = "rtree3d"</code>, <code>Mesh.Recombine3DAll = 1</code></p>
+  </div>
+</section>
+
+<section>
+  <h2>Automatic extrusion of swept volumes</h2>
+  <div class="body">
+  <div class="cols">
+    <div style="flex:1.5">
+      <img src="images/ae-rocker-arm.jpg" alt="" style="height:330px;display:block;margin:0 auto">
+      <div class="row" style="margin-top:6px"><img src="images/ae-hub-ring.jpg" alt="" style="height:220px"><img src="images/ae-saddle.jpg" alt="" style="height:220px"></div>
+    </div>
+    <img src="images/ae-hood.jpg" alt="" style="flex:0.8;height:570px;object-fit:contain">
+    <ul class="small" style="flex:1">
+      <li>Sweeps recognized on STEP parts, one colour per volume</li>
+      <li>The source meshed by any surface mesher, its nodes carried to the target</li>
+    </ul>
+  </div>
+  <p class="how"><code>Extrude { Volume{...}; }</code>, <code>setExtrudedAutomatic</code>, <code>-autoextrude</code> ·
+    <a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/examples/api/extrude_automatic.py"><code>examples/api/extrude_automatic.py</code></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>Polygons and polyhedra</h2>
+  <div class="body">
+  <div class="row">
+    <img src="images/poly-refined-gear.jpg" alt="" style="width:46%">
+    <img src="images/poly-dual-gear.jpg" alt="" style="width:46%">
+  </div>
+  <ul class="small" style="margin-top:0.6em">
+    <li>Polytopes in MSH4, in the API and in post-processing views</li>
+    <li><code>Plugin(DualMesh)</code>: barycentric or Voronoi duals · <code>Plugin(NonConformalRefinement)</code>:
+      hanging nodes turned into polygons</li>
+  </ul>
+  <p class="how"><a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/examples/api/polytopes.py"><code>examples/api/polytopes.py</code></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>A CAD modeler for triangulations</h2>
+  <div class="body">
+  <div class="row" style="align-items:center;font-size:1.6em">
+    <span>(</span><img src="images/dcad-step-input.jpg" alt="" style="width:23%">
+    <span>∪</span><img src="images/dcad-boss-input.jpg" alt="" style="width:8%"><span>)</span>
+    <span>∖</span><img src="images/dcad-cylinder-input.jpg" alt="" style="width:7.5%">
+    <span>=</span><img src="images/dcad-boolean-surface.jpg" alt="" style="width:24%">
+  </div>
+  <div class="row" style="margin-top:10px">
+    <img src="images/dcad-boolean-detail.jpg" alt="" style="height:210px">
+    <img src="images/dcad-result.jpg" alt="" style="height:210px">
+    <img src="images/dcad-hex-detail.jpg" alt="" style="height:210px">
+  </div>
+  <ul class="small" style="margin-top:0.5em">
+    <li><code>SetFactory("Discrete")</code>: primitives, exact booleans and fillets on triangulations,
+      analytic surfaces recognized in STL files</li>
+  </ul>
+  <p class="how"><a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/examples/api/discrete_booleans.py"><code>examples/api/discrete_booleans.py</code></a>, <a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/examples/api/discrete_primitives.py"><code>examples/api/discrete_primitives.py</code></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>Shader-based graphics</h2>
+  <div class="body">
+  <img src="images/shader_gallery.jpg" alt="" style="width:93%;display:block;margin:0 auto">
+  <p class="small center" style="margin-top:0.1em">OpenGL ES 3 / core profile shaders, in the desktop app and in the
+    browser: studio shading with soft shadows, order-independent transparency, clipping; headless rendering on a cluster
+    node (center: 82.4M high-order nodes)</p>
+  <p class="how"><code>General.Shading = "studio-z"</code> · <code>Mesh.Opacity</code>, <code>View.Opacity</code>,
+    per-entity alpha in <code>setColor</code> · <code>gmsh.write("image.png")</code> without a display</p>
+  </div>
+</section>
+
+<section>
+  <h2>High-order data, adaptively visualized</h2>
+  <div class="body">
+  <div class="row" style="gap:90px">
+    <figure style="width:36%"><img src="images/iso-linear.jpg" alt=""><figcaption class="small">from the values at the vertices</figcaption></figure>
+    <figure style="width:36%"><img src="images/iso-adaptive.jpg" alt=""><figcaption class="small">adaptive visualization</figcaption></figure>
+  </div>
+  <p class="small center" style="margin-top:0.4em">A field of order 6 on 405 tetrahedra, seven iso-surfaces</p>
+  <p class="how"><code>View.AdaptVisualizationGrid = 1</code>, <code>View.MaxRecursionLevel</code>,
+    <code>View.TargetError</code> · <a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/examples/api/view_adaptive_cube.py"><code>examples/api/view_adaptive_cube.py</code></a></p>
+  </div>
+</section>
+
+<section>
+  <h2>A redesigned graphical interface</h2>
+  <div class="body cols top" style="gap:56px">
+    <div style="flex:0 0 70%">
+    <div class="annot">
+      <img src="images/gui.jpg" alt="">
+      <span class="pin" style="left:80.5%;top:6.6%">1</span>
+      <span class="pin" style="left:90%;top:11.7%">2</span>
+      <span class="pin" style="left:44%;top:49%">3</span>
+      <span class="pin" style="left:21%;top:53.5%">5</span>
+      <span class="pin" style="left:23.5%;top:62%">6</span>
+      <figure class="inset" style="left:58.5%;top:46%;width:43.5%">
+        <figcaption>4 · Query, from another click</figcaption>
+        <img src="images/gui-query.jpg" alt="">
+      </figure>
+    </div>
+    <p class="how" style="margin-top:1.2em"><code>General.ScriptingLanguages = "py"</code> ·
+      <code>General.ColorScheme = "system"</code></p>
+    </div>
+    <div class="small" style="font-size:0.74em">
+      <ol class="pins">
+        <li>Tools docked in the main window, as tabs: options, visibility, clipping, plugins...</li>
+        <li>Search through all the options</li>
+        <li>Measure: distance between two points</li>
+        <li>Query: entity, element and its quality, nodes, view values</li>
+        <li>A shallower module tree: the deeper levels in menus</li>
+        <li>Entities highlighted under the pointer, with their description</li>
+      </ol>
+      <ul style="margin-top:0.8em">
+        <li>Light and dark themes, following the system</li>
+        <li>Shapes placed with the mouse</li>
+        <li>Actions recorded as <code>.geo</code> commands and, on request, as Python, Julia, C++, C,
+          Fortran or JavaScript programs</li>
+        <li>The same interface in the browser</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Going further</h2>
+  <div class="body">
+  <ul>
+    <li>Download Gmsh: <a href="https://gmsh.info">https://gmsh.info</a></li>
+    <li>Gmsh reference manual: <a href="https://gmsh.info/doc/texinfo/">https://gmsh.info/doc/texinfo/</a></li>
+    <li>Gmsh and GetDP in your browser: <a href="https://onelab.info/webapp">https://onelab.info/webapp</a></li>
+    <li>Source code and issues: <a href="https://gitlab.onelab.info/gmsh/gmsh">https://gitlab.onelab.info/gmsh/gmsh</a></li>
+  </ul>
+  </div>
+</section>
+
+</div>
+</div>
+<script src="reveal/reveal.js"></script>
+<script src="reveal/plugin/notes.js"></script>
+<script src="demos/demos.js"></script>
+<script src="slides.js"></script>
+</body>
+</html>

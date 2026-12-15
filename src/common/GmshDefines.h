@@ -65,6 +65,7 @@
 #define FORMAT_OBJ          57
 #define FORMAT_MP4          58
 #define FORMAT_PLY          59
+#define FORMAT_PERMAS       60
 
 // Element types
 #define TYPE_PNT     1
@@ -304,6 +305,7 @@
 #define ALGO_2D_PACK_PRLGRMS_CSTR 10
 // (removed: selecting it is an error)
 #define ALGO_2D_QUAD_QUASI_STRUCT 11
+#define ALGO_2D_GRAZER            12
 
 // 3D meshing algorithms (numbers should not be changed)
 #define ALGO_3D_DELAUNAY     1

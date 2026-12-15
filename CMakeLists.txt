@@ -56,6 +56,7 @@ opt(GMM "Enable GMM linear solvers (simple alternative to PETSc)" ${DEFAULT})
 opt(GRAPHICS "Enable building graphics lib even without GUI (advanced)" OFF)
 opt(HIERARCHICAL_BASIS "Enable hierarchical basis functions" ${DEFAULT})
 opt(HXT "Enable HXT library (for reparametrization and meshing)" ${DEFAULT})
+opt(MATGMSH "Enable the filtered medial-axis pipeline" OFF)
 opt(MATHEX "Enable Mathex expression parser (used by plugins and options)" ${DEFAULT})
 opt(MED "Enable MED mesh and post file formats" ${DEFAULT})
 opt(MESH "Enable mesh module" ${DEFAULT})
@@ -113,6 +114,11 @@ set(GMSH_PATCH_VERSION 0)
 if(NOT GMSH_EXTRA_VERSION)
   set(GMSH_EXTRA_VERSION "")
 endif()
+# a release candidate is built from a tag of the form gmsh_x_y_z_rcN
+if(GMSH_RELEASE AND GMSH_RELEASE_TAG MATCHES "_(rc[0-9]+)$")
+  set(GMSH_RELEASE_CANDIDATE ${CMAKE_MATCH_1})
+  set(GMSH_EXTRA_VERSION "-${GMSH_RELEASE_CANDIDATE}${GMSH_EXTRA_VERSION}")
+endif()
 set(GMSH_EXTRA_VERSION_TEXI "${GMSH_EXTRA_VERSION}")
 set(GMSH_EXTRA_VERSION_ORIG ${GMSH_EXTRA_VERSION})
 
@@ -142,6 +148,9 @@ set(GMSH_SHORT_LICENSE "GNU General Public License")
 set(GMSH_GITLAB_PREFIX "https://gitlab.onelab.info/gmsh/gmsh")
 if(GMSH_RELEASE)
   string(REPLACE "\." "_" GMSH_SHORT_VERSION_ ${GMSH_SHORT_VERSION})
+  if(GMSH_RELEASE_CANDIDATE)
+    set(GMSH_SHORT_VERSION_ "${GMSH_SHORT_VERSION_}_${GMSH_RELEASE_CANDIDATE}")
+  endif()
   set(GMSH_GITLAB_PREFIX "${GMSH_GITLAB_PREFIX}/blob/gmsh_${GMSH_SHORT_VERSION_}")
 else()
   set(GMSH_GITLAB_PREFIX "${GMSH_GITLAB_PREFIX}/blob/master")
@@ -622,6 +631,9 @@ if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/mesh AND ENABLE_MESH)
   add_subdirectory(src/mesh)
   set_config_option(HAVE_MESH "Mesh")
 endif()
+if(ENABLE_MATGMSH AND NOT HAVE_MESH)
+  message(FATAL_ERROR "MatGmsh requires the mesh module")
+endif()
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/src/solver AND ENABLE_SOLVER)
   add_subdirectory(src/solver)
@@ -945,21 +957,23 @@ if(HAVE_MESH)
     set_config_option(HAVE_OPTHOM "OptHom")
   endif()
 
+  # these contribs are plugins only
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/BoundaryLayers
-     AND ENABLE_BOUNDARY_LAYERS)
+     AND ENABLE_BOUNDARY_LAYERS AND HAVE_PLUGINS)
     add_subdirectory(contrib/BoundaryLayers)
     include_directories(contrib/BoundaryLayers)
     set_config_option(HAVE_BOUNDARY_LAYERS "BoundaryLayers")
   endif()
 
-  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/DualMesh AND ENABLE_DUAL_MESH)
+  if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/DualMesh AND ENABLE_DUAL_MESH
+     AND HAVE_PLUGINS)
     add_subdirectory(contrib/DualMesh)
     include_directories(contrib/DualMesh)
     set_config_option(HAVE_DUAL_MESH "DualMesh")
   endif()
 
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/NonConformalRefinement
-     AND ENABLE_NONCONFORMAL_REFINEMENT)
+     AND ENABLE_NONCONFORMAL_REFINEMENT AND HAVE_PLUGINS)
     add_subdirectory(contrib/NonConformalRefinement)
     include_directories(contrib/NonConformalRefinement)
     set_config_option(HAVE_NONCONFORMAL_REFINEMENT "NonConformalRefinement")
@@ -1058,6 +1072,29 @@ if(HAVE_MESH)
     if(MSVC)
       add_definitions(/bigobj)
     endif()
+  endif()
+
+  # MatGmsh lives in a private repository, cloned into contrib/MatGmsh.
+  if(ENABLE_MATGMSH AND NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/MatGmsh/CMakeLists.txt)
+    message(STATUS "contrib/MatGmsh not found: MatGmsh disabled")
+  elseif(ENABLE_MATGMSH)
+    if(NOT HAVE_HXT OR NOT HAVE_DISCRETECAD OR NOT HAVE_EIGEN)
+      message(FATAL_ERROR "MatGmsh requires HXT, discreteCADModeler and Eigen")
+    endif()
+    include_directories(contrib/MatGmsh)
+    set_config_option(HAVE_MATGMSH "MatGmsh")
+    add_subdirectory(contrib/MatGmsh)
+    if(MSVC)
+      set(MATGMSH_EXACT_FLAGS "/fp:strict")
+    else()
+      set(MATGMSH_EXACT_FLAGS "-fno-fast-math;-ffp-contract=off")
+    endif()
+    # The library targets are created here, so source properties must be set
+    # in this directory scope (also with CMake versions before 3.18).
+    set_source_files_properties(contrib/MatGmsh/core/matCircumcenter.cpp
+      contrib/discreteCADModeler/DiscreteCADMeshBoolean.cpp
+      contrib/discreteCADModeler/DiscreteCADArrangement.cpp
+      PROPERTIES COMPILE_OPTIONS "${MATGMSH_EXACT_FLAGS}")
   endif()
 
   if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/contrib/QuadMeshingTools
@@ -1678,7 +1715,7 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/doc/texinfo/version.texi.in
 
 if(ENABLE_BUILD_LIB OR ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
   if (GMSH_RELEASE)
-    set(GMSH_PYTHON_VERSION ${GMSH_SHORT_VERSION})
+    set(GMSH_PYTHON_VERSION ${GMSH_SHORT_VERSION}${GMSH_RELEASE_CANDIDATE})
     file(READ ${CMAKE_CURRENT_SOURCE_DIR}/utils/pypi/README.gmsh.rst
          GMSH_LONG_DESCRIPTION)
   else()
@@ -1789,7 +1826,9 @@ if(ENABLE_BUILD_LIB)
   add_library(lib STATIC ${GMSH_SRC})
   set_target_properties(lib PROPERTIES OUTPUT_NAME gmsh)
   if(MSVC)
-    set_target_properties(lib PROPERTIES DEBUG_POSTFIX d)
+    # the three targets are called gmsh: give their debug files different names
+    set_target_properties(lib PROPERTIES DEBUG_POSTFIX d
+      COMPILE_PDB_NAME gmsh_lib COMPILE_PDB_NAME_DEBUG gmsh_libd)
     if(ENABLE_MSVC_STATIC_RUNTIME)
       set_target_properties(lib PROPERTIES LINK_FLAGS_RELEASE "/nodefaultlib:LIBCMT")
     endif()
@@ -1805,6 +1844,11 @@ if(ENABLE_BUILD_SHARED OR ENABLE_BUILD_DYNAMIC)
   if(WIN32)
     set_target_properties(shared PROPERTIES PREFIX "" IMPORT_PREFIX ""
       IMPORT_SUFFIX ".dll.lib" COMPILE_FLAGS "-DGMSH_DLL -DGMSH_DLL_EXPORT")
+    if(MSVC)
+      # not gmsh.pdb and gmsh.ilk, which are those of the executable
+      set_target_properties(shared PROPERTIES PDB_NAME gmsh_dll
+        COMPILE_PDB_NAME gmsh_dll_compile LINK_FLAGS "/ILK:gmsh_dll.ilk")
+    endif()
   elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     if(NOT ENABLE_PRIVATE_API)
       # hide all symbols by default (if not exporting the private API); symbols to
@@ -1860,6 +1904,83 @@ else()
   endif()
 endif()
 target_link_libraries(gmsh ${LINK_LIBRARIES})
+
+if(HAVE_MATGMSH AND (TARGET shared OR TARGET lib))
+  if(TARGET shared)
+    set(MATGMSH_LINK_TARGET shared)
+  else()
+    set(MATGMSH_LINK_TARGET lib)
+  endif()
+  if(NOT MSVC)
+    # Same floating-point results on every platform: no fused multiply-add.
+    set_source_files_properties(contrib/MatGmsh/core/MatErosion.cpp
+      contrib/MatGmsh/core/MatCollapse.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+  endif()
+  add_executable(gmshMat contrib/MatGmsh/MatMain.cpp)
+  target_link_libraries(gmshMat ${MATGMSH_LINK_TARGET})
+  if(ENABLE_TESTS)
+    add_executable(MatProjectionTest contrib/MatGmsh/tests/MatProjectionTest.cpp)
+    target_include_directories(MatProjectionTest PRIVATE contrib/MatGmsh/core)
+    add_test(NAME mat_native_projection_helpers COMMAND MatProjectionTest)
+    add_executable(MatExtensionTest contrib/MatGmsh/tests/MatExtensionTest.cpp)
+    target_link_libraries(MatExtensionTest ${MATGMSH_LINK_TARGET})
+    add_test(NAME mat_native_extension COMMAND MatExtensionTest)
+    add_executable(MatIntersectionTest contrib/MatGmsh/tests/MatIntersectionTest.cpp)
+    target_link_libraries(MatIntersectionTest ${MATGMSH_LINK_TARGET})
+    add_test(NAME mat_native_intersections COMMAND MatIntersectionTest)
+    add_executable(MatSkinSitesTest contrib/MatGmsh/tests/MatSkinSitesTest.cpp)
+    target_include_directories(MatSkinSitesTest PRIVATE contrib/MatGmsh/core)
+    target_link_libraries(MatSkinSitesTest ${MATGMSH_LINK_TARGET})
+    add_test(NAME mat_native_skin_sites COMMAND MatSkinSitesTest)
+    add_executable(MatPermasTest contrib/MatGmsh/tests/MatPermasTest.cpp)
+    target_link_libraries(MatPermasTest ${MATGMSH_LINK_TARGET})
+    add_test(NAME mat_native_permas COMMAND MatPermasTest)
+    add_executable(MatTetInteriorTest contrib/MatGmsh/tests/MatTetInteriorTest.cpp)
+    target_include_directories(MatTetInteriorTest PRIVATE contrib/MatGmsh/core)
+    target_link_libraries(MatTetInteriorTest ${MATGMSH_LINK_TARGET})
+    add_test(NAME mat_native_tet_interior COMMAND MatTetInteriorTest)
+    add_executable(MatCollapseTest contrib/MatGmsh/tests/MatCollapseTest.cpp)
+    target_include_directories(MatCollapseTest PRIVATE contrib/MatGmsh/core)
+    target_link_libraries(MatCollapseTest ${MATGMSH_LINK_TARGET})
+    add_test(NAME mat_native_collapse COMMAND MatCollapseTest)
+    if(TARGET lib)
+      # The open co-refinement kernel is internal, not part of the shared API.
+      add_executable(MatCoRefineTest contrib/MatGmsh/tests/MatCoRefineTest.cpp)
+      target_link_libraries(MatCoRefineTest lib ${LINK_LIBRARIES})
+      add_test(NAME mat_native_open_corefinement COMMAND MatCoRefineTest)
+    endif()
+    set(MATGMSH_CORE contrib/MatGmsh/core)
+    add_executable(MatClassifierTest ${MATGMSH_CORE}/tests/classifier.cpp
+      ${MATGMSH_CORE}/matBranchClassifier.cpp)
+    add_executable(MatMixedFilterTest ${MATGMSH_CORE}/tests/mixed.cpp
+      ${MATGMSH_CORE}/matMixedBranchSegmentation.cpp)
+    add_executable(MatTerminalFilterTest ${MATGMSH_CORE}/tests/terminal.cpp
+      ${MATGMSH_CORE}/matTerminalBranchFilter.cpp)
+    add_executable(MatCircumcenterTest ${MATGMSH_CORE}/tests/circumcenter.cpp
+      ${MATGMSH_CORE}/matCircumcenter.cpp src/numeric/robustPredicates.cpp)
+    if(MSVC)
+      target_compile_options(MatCircumcenterTest PRIVATE /fp:strict)
+    else()
+      target_compile_options(MatCircumcenterTest PRIVATE -fno-fast-math -ffp-contract=off)
+    endif()
+    foreach(TARGET_NAME MatClassifierTest MatMixedFilterTest MatTerminalFilterTest MatCircumcenterTest)
+      target_include_directories(${TARGET_NAME} PRIVATE ${MATGMSH_CORE})
+    endforeach()
+    target_link_libraries(MatMixedFilterTest ${MATGMSH_LINK_TARGET})
+    target_link_libraries(MatTerminalFilterTest ${MATGMSH_LINK_TARGET})
+    add_test(NAME mat_native_classifier COMMAND MatClassifierTest)
+    add_test(NAME mat_native_mixed_filter COMMAND MatMixedFilterTest)
+    add_test(NAME mat_native_terminal_filter COMMAND MatTerminalFilterTest)
+    add_test(NAME mat_native_circumcenter COMMAND MatCircumcenterTest)
+    find_package(PythonInterp 3 QUIET)
+    if(PYTHONINTERP_FOUND)
+      add_test(NAME mat_native_output_audit
+        COMMAND ${PYTHON_EXECUTABLE} -m unittest discover
+        -s ${CMAKE_CURRENT_SOURCE_DIR}/contrib/MatGmsh/tests
+        -p test_check_native_outputs.py)
+    endif()
+  endif()
+endif()
 
 # OS specific linker options
 if(WIN32 AND NOT MSVC)
@@ -2226,7 +2347,7 @@ if(MAKEINFO AND TEXI2PDF)
                     ${CMAKE_CURRENT_BINARY_DIR}/gmsh-${GMSH_VERSION}-doc.tgz
                     CREDITS.txt LICENSE.txt CHANGELOG.txt doc/gmsh.1 doc/gmsh.css
                     doc/texinfo/gmsh.html doc/texinfo/images doc/texinfo/gmsh.info
-                    doc/texinfo/gmsh.pdf doc/texinfo/gmsh.txt
+                    doc/texinfo/gmsh.pdf doc/texinfo/gmsh.txt doc/slides
                     COMMAND ${CMAKE_COMMAND} -E remove ${TEX_OBJ}
                     DEPENDS info txt html pdf
                     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
@@ -2300,7 +2421,7 @@ set(CPACK_PACKAGE_CHECKSUM SHA256)
 set(CPACK_SOURCE_IGNORE_FILES "${CMAKE_CURRENT_BINARY_DIR}" "/CVS/" "/.svn" "/.git"
     "~$" "DS_Store$" "GmshConfig.h$" "GmshVersion.h$" "/benchmarks/" "/tmp/"
     "/bin/" "/lib/" "/nightly/" "GPATH" "GRTAGS" "GSYMS" "GTAGS" "/HTML/"
-    "/contrib/3M/" "/contrib/Parasolid/")
+    "/contrib/3M/" "/contrib/Parasolid/" "/contrib/MatGmsh/")
 
 if(UNIX)
   # make sure we remove previous installs before doing the next one (on Mac for

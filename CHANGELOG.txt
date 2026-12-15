@@ -1,93 +1,40 @@
-5.0.0 (Work-in-progress): improved performance of default meshing algorithms;
-new parallel 3D Delaunay algorithm, used by default (the previous default is
-available with Mesh.Algorithm3D = 1 or -algo del3d); improved graphics
-performance and entity selection, with new shader rendering pipeline supporting
-order-independent transparency and studio shading; redesigned GUI, with tools
-docked to the right of the graphics window by default and automatic dark mode;
-new JavaScript API and web interface; new capping visualization mode in clipping
-tool; new interactive model query and measurement; improved colorbars and 2D
-plots; new predefined colormaps and symmetric log scale; new built-in fonts used
-by default (removed ZapfDingbats); new headless image and movie export (replaces
-deprecated OSMesa; optional MP4 export with FFmpeg); new faster homology solver
-(with periodicity connection handling); new experimental discrete CAD modeler;
-improved performance of mesh partitioning pipeline and added support for
-partition overlaps; new ability to save only the local partitioned Brep;
-improved performance of high-order element generation (now also for prisms of
-any order) and adaptive view visualization (with target error relative to
-range); ghost cells of all dimensions, stored per element (ghost entities were
-removed); Thread-safe MathEval/MathEvalAniso/Param mesh size fields; new MSH4.2
-revision of the MSH file format with support for embedded entities in $Entities
-and $PartitionedEntities, efficient blocked $NodeData, $ElementData,
-$ElementNodeData and $GhostElements sections, and support for $Edges and $Faces
-sections (see the reference manual for detailed changes); new polytope
-implementation with support in the API and MSH4.2 format, which replaces the old
-polygon/polyhedron elements, levelset commands and Plugin(CutMesh); new
-Plugin(NonConformalRefinement) and Plugin(DualMesh); new experimental
-Plugin(BoundaryLayer), which inserts boundary layers into an existing 2D or 3D
-mesh; new offset of surfaces along their normal with the OpenCASCADE kernel
-(occ.offset, Extrude ... Using Normal), and extruded meshes of OpenCASCADE pipes
-and offsets; OpenCASCADE pipes now start at the extruded entities instead of
-copies of them; numeric options that take one of a few values (algorithms,
-display types, ...) can now be set by the name of the value, in scripts, with
-the API and on the command line (e.g. Mesh.Algorithm = "delquad"); -quad now
-generates quadrangle-only meshes with the packing of parallelograms; new
-automatic extruded meshes for the volumes that are sweeps of one of their
-surfaces, whatever the motion, neighbours possibly in different directions
-(mesh/setExtrudedAutomatic, Extrude { Volume{...}; ... }, -autoextrude); new
-Transfinite { ... }; command for automatic transfinite constraints in scripts;
-removed the QuadTri structured/unstructured volume coupling (QuadTriAddVerts,
-QuadTriNoNewVerts and TransfQuadTri are now ignored, with a warning), since the
-3D mesh algorithm connects tetrahedra to structured volumes with pyramids;
-improved export of views on several meshes (one file per mesh, plus a
-name.ext.geo script to read them back); the Extend mesh size field is now
-applied per entity and takes an element growth rate as input; rewritten
-AutomaticMeshSizeField using a self-contained octree implementation; improved
-XAO export that preserves entity tags; new VTK/Paraview IO for meshes and
-post-processing views; new Curvature Curve/Surface, CreateMeshEdges/Faces and
-CreateOverlaps parser functions; new H(div)/L2 and reorganized H(curl)
-hierarchical basis functions; new Plugin(DuplicateNodes), removed
-Plugin(CVTRemesh) and Plugin(CurvedBndDist); plugin options can now be lists of
-numbers; upgraded bundled contrib/Netgen to v6.2.2608; removed the ONELAB
-metamodels (contrib/onelab, .ol files); improved hex-dominant algorithm; removed
-the quasi-structured quadrangle algorithm, replaced by the packing of
-parallelograms with recombination and a new quadrangle optimizer; the packing of
-parallelograms can now be selected surface by surface; full-quad recombination
-now supports periodic surfaces; fix MeshAdapt regression introduced in 4.12 on
-thin cones/cylinders; reproducible multi-threaded 1D and 2D meshing; periodic
-node correspondences are now computed for transfinite, extruded and subdivided
-meshes (periodicity constraints no longer need to be redefined after meshing);
-boolean operations now return the entities of the result that are not on the
-boundary of other ones (including embedded ones), plus the arguments left
-unchanged, each once and regardless of Geometry.OCCBooleanPreserveNumbering;
-improved import of STEP names and colors; improved shape healing, with new
-Geometry.OCCFixTolerances option; OpenCASCADE curve loops and wires now accept
-curves in any order and orientation; the colors of the entities are now saved
-with their visibility, in .vis files loaded automatically with the model
-(e.g. model.msh.vis with model.msh); OpenCASCADE transformations, fillets,
-chamfers and defeaturing now keep the tags of the entities on the boundary of
-the modified ones (not only of the latter), as do boolean operations with new
-Geometry.OCCBooleanPreserveNumbering=2, which also gives the physical groups and
-the periodicity of split entities to their pieces; entities keeping their tag
-keep their physical groups, mesh constraints and periodicity; transforming an
-OpenCASCADE entity that bounds another one (e.g. a face of a volume) alone is
-now an error, instead of silently transforming a copy; the
-Geometry/Mesh/View.Transparency options are renamed Opacity; the transfinite
-curve laws prescribing the size of the first element are renamed
-ProgressionSize, BumpSize and BetaSize (formerly *_HWall) and documented; the
-windows are placed at offsets from the graphic window (General.*OffsetX/Y), the
-absolute General.*PositionX/Y being deprecated; removed View.FakeTransparency;
-new PLY mesh export (ASCII or binary), and PLY import of quadrangles, polygons,
-any property type and node properties as model-based views; new
-Mesh.MeshSizeFromCurvatureDeviation option to compute mesh sizes from curvature
-so that mesh edges deviate from the geometry by at most a given distance; copies
-of extruded entities made with Geometry.CopyMeshingMethod keep their extruded
-(layered) meshes, and the extrusion of a transformed built-in entity follows it;
-MSH post-processing data can store the (complex) eigenvalue of an eigenvector in
-its real tags, shown in the scale, which by default now also shows the time of
-multi-step data with time values;
-Gmsh now requires C++17, CMake 3.10, FLTK 1.4.0 and PETSc 3.12, supports OCC 8,
-and uses Eigen 5.0 by default; official binary builds now use FLTK 1.5-dev, OCC
-8.0.1, HDF5 1.14.6, CGNS 4.5.2 and MED 6.0.1; bug fixes.
+5.0.0 (Work-in-progress): new parallel 3D Delaunay mesher (pdel3d), used by
+default, and faster meshing throughout (reproducible multi-threaded 1D and 2D,
+high order, partitioning); high-order prisms of any order; ghost cells of all
+dimensions; new quadrangle optimizer, replacing the quasi-structured quadrangle
+algorithm; improved hex-dominant algorithm; automatic extruded meshes of swept
+volumes and automatic transfinite constraints; extruded meshes kept by copies
+(Geometry.CopyMeshingMethod) and transformations; periodic node correspondences
+for transfinite, extruded and subdivided meshes; mesh sizes from curvature
+deviation (Mesh.MeshSizeFromCurvatureDeviation), per-entity Extend field with a
+growth rate, rewritten AutomaticMeshSizeField and thread-safe MathEval fields;
+new polytope elements; new experimental discrete CAD modeler; OpenCASCADE
+surface offsets, extruded meshes of pipes and offsets, and entity tags (with
+their physical groups, mesh constraints and periodicity) kept through
+transformations, fillets and, optionally, boolean operations; improved import of
+STEP names and colors and OpenCASCADE shape healing; redesigned GUI with docked
+tools and system dark mode; new shader-based graphics with order-independent
+transparency and studio shading; capping, interactive query and measurement; new
+colormaps, symmetric log scale and built-in fonts; faster adaptive views;
+headless image and movie export; new JavaScript API and web interface; numeric
+options settable by value name (e.g. Mesh.Algorithm = "delquad"); negative view
+indices counting from the end (View[-1]); entity colors and visibility saved in
+.vis files, loaded with the model; new revision 4.2 of the MSH format, with mesh
+edges and faces, embedded entities and the option to save only the local
+partitioned BRep; new parser functions Curvature Curve/Surface and
+CreateMeshEdges/Faces; new VTK/ParaView and PLY input/output; XAO export
+preserving entity tags; new NonConformalRefinement, DualMesh, DuplicateNodes and
+(experimental) BoundaryLayer plugins; new H(div) and L2 hierarchical basis
+functions; faster homology solver, with periodic identification. Incompatible
+changes: removed QuadTri, ghost entities, the old polygon/polyhedron elements,
+levelset commands, Plugin(CutMesh), Plugin(CVTRemesh), Plugin(CurvedBndDist) and
+the ONELAB metamodels; Transparency options renamed Opacity, and the *_HWall
+transfinite laws ProgressionSize, BumpSize and BetaSize; boolean operations
+return the result entities not on the boundary of others, plus the unchanged
+arguments; Gmsh now requires C++17, CMake 3.10, FLTK 1.4.0 and PETSc 3.12,
+supports OCC 8 and uses Eigen 5.0 by default. Official builds use FLTK 1.5-dev,
+OCC 8.0.1, HDF5 1.14.6, CGNS 4.5.2 and MED 6.0.1; upgraded contrib/Netgen to
+v6.2.2608; bug fixes.
 
 * New API functions: mesh/createOverlaps, mesh/getPartitionEntities,
   mesh/getOverlapBoundary, mesh/getOverlapInterfaceBoundary,

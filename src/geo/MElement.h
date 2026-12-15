@@ -392,6 +392,9 @@ public:
   // jac is an row-major order array
   virtual double getJacobian(const std::vector<SVector3> &gsf,
                              double *jac) const;
+  // determinant of a row-major Jacobian, which is regularized as in
+  // getJacobian() for elements of dimension < 3
+  double getJacobianDeterminant(double *jac) const;
   virtual double getJacobian(double u, double v, double w,
                              double jac[3][3]) const;
   double getJacobian(double u, double v, double w, fullMatrix<double> &j) const;

@@ -168,7 +168,7 @@ void elasticitySolver::readInputFile(const std::string &fn)
   }
   char what[256];
   while(!feof(f)) {
-    if(fscanf(f, "%s", what) != 1) {
+    if(fscanf(f, "%255s", what) != 1) {
       fclose(f);
       return;
     }
@@ -320,7 +320,7 @@ void elasticitySolver::readInputFile(const std::string &fn)
     }
     else if(!strcmp(what, "MeshFile")) {
       char name[245];
-      if(fscanf(f, "%s", name) != 1) {
+      if(fscanf(f, "%244s", name) != 1) {
         fclose(f);
         return;
       }

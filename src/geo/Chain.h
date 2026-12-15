@@ -141,6 +141,8 @@ public:
   MElement *createMeshElement() const;
 
   int compareOrientation(const ElemChain &c2) const;
+  static int compareOrientation(int dim, const std::vector<MVertex *> &v1,
+                                const std::vector<MVertex *> &v2);
   bool lessThan(const ElemChain &c2) const;
 
   int getNumBoundaryElemChains() const;

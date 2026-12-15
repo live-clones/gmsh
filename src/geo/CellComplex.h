@@ -272,14 +272,15 @@ public:
   // restore the cell complex to its original state before (co)reduction
   bool restoreComplex();
 
-  // replace each pair of periodically equivalent cells by a single cell, so
-  // that the complex becomes the periodic quotient of the domain. Must be
-  // called on an unreduced complex, and is a no-op if already done.
-  // Only the periodic links carried by the nodes in slaveNodes and pointing
-  // to nodes in masterNodes are used; an empty set means no restriction on
-  // that side, i.e. all the periodic links of the model are used
-  void periodicComplex(const std::set<MVertex *> &slaveNodes,
-                       const std::set<MVertex *> &masterNodes);
+  // replace each class of periodically equivalent cells by a single cell, so
+  // that the complex becomes the periodic quotient of the domain (which can
+  // be periodic in several directions). Must be called on an unreduced
+  // complex, and is a no-op if already done.
+  // Only the periodic correspondences of the entities in `slaves', with
+  // their master in `masters', are used; an empty set means no restriction
+  // on that side, i.e. all the periodic correspondences of the model are used
+  void periodicComplex(const std::set<GEntity *> &slaves,
+                       const std::set<GEntity *> &masters);
 
   // relabel the (restored) original cell complex for a new relative
   // subdomain, instead of constructing the same complex from scratch:

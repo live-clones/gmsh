@@ -3469,191 +3469,96 @@ GMSH_API void gmsh::model::mesh::getJacobians(
   else {
     const size_t begin = (task * numElements) / numTasks;
     const size_t end = ((task + 1) * numElements) / numTasks;
-    if(haveDeterminants && haveJacobians && havePoints) {
-      std::vector<std::vector<SVector3>> gsf;
-      size_t o = 0;
-      size_t idx = begin * numPoints;
-      for(std::size_t i = 0; i < entities.size(); i++) {
-        GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
-            j++) {
-          if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByMSHType(elementType, j);
-            if(gsf.size() == 0) {
-              gsf.resize(numPoints);
-              for(int k = 0; k < numPoints; k++) {
-                double value[1256][3];
-                e->getGradShapeFunctions(localCoord[3 * k],
-                                         localCoord[3 * k + 1],
-                                         localCoord[3 * k + 2], value);
-                gsf[k].resize(e->getNumShapeFunctions());
-                for(std::size_t l = 0; l < e->getNumShapeFunctions(); l++) {
-                  gsf[k][l][0] = value[l][0];
-                  gsf[k][l][1] = value[l][1];
-                  gsf[k][l][2] = value[l][2];
-                }
-              }
-            }
-            for(int k = 0; k < numPoints; k++) {
-              e->pnt(localCoord[3 * k], localCoord[3 * k + 1],
-                     localCoord[3 * k + 2], &coord[idx * 3]);
-              determinants[idx] = e->getJacobian(gsf[k], &jacobians[idx * 9]);
-              idx++;
-            }
+    std::vector<MElement *> elements;
+    elements.reserve(end - begin);
+    size_t o = 0;
+    for(std::size_t i = 0; i < entities.size() && o < end; i++) {
+      GEntity *ge = entities[i];
+      const std::size_t n = ge->getNumMeshElementsByMSHType(elementType);
+      for(std::size_t j = 0; j < n && o < end; j++, o++)
+        if(o >= begin)
+          elements.push_back(ge->getMeshElementByMSHType(elementType, j));
+    }
+    if(elements.empty()) return;
+    const std::size_t numSF = elements[0]->getNumShapeFunctions();
+    std::vector<std::vector<SVector3>> gsf(numPoints,
+                                           std::vector<SVector3>(numSF));
+    std::vector<std::vector<double>> sf(numPoints,
+                                        std::vector<double>(numSF));
+    for(int k = 0; k < numPoints; k++) {
+      const double u = localCoord[3 * k], v = localCoord[3 * k + 1],
+                   w = localCoord[3 * k + 2];
+      double value[1256][3];
+      elements[0]->getGradShapeFunctions(u, v, w, value);
+      for(std::size_t l = 0; l < numSF; l++)
+        gsf[k][l] = SVector3(value[l][0], value[l][1], value[l][2]);
+      elements[0]->getShapeFunctions(u, v, w, &sf[k][0]);
+    }
+    // The elements are processed by chunks, with the element index innermost
+    // so that the compiler can vectorize the sums. Each sum runs over the
+    // nodes in the same order as in getJacobian() and pnt(), so the results
+    // are the same.
+    const std::size_t chunk = 16;
+    std::vector<double> x(3 * numSF * chunk);
+    double jac[9][chunk], xyz[3][chunk], J[9];
+    size_t idx = begin * numPoints;
+    for(std::size_t e0 = 0; e0 < elements.size(); e0 += chunk) {
+      const std::size_t n = std::min(chunk, elements.size() - e0);
+      bool same = true;
+      for(std::size_t e = 0; e < n; e++)
+        same = same && elements[e0 + e]->getTypeForMSH() == elementType &&
+               elements[e0 + e]->getNumShapeFunctions() == numSF;
+      if(same) {
+        std::fill(x.begin(), x.end(), 0.);
+        for(std::size_t e = 0; e < n; e++)
+          for(std::size_t l = 0; l < numSF; l++) {
+            const MVertex *v = elements[e0 + e]->getShapeFunctionNode(l);
+            x[(3 * l) * chunk + e] = v->x();
+            x[(3 * l + 1) * chunk + e] = v->y();
+            x[(3 * l + 2) * chunk + e] = v->z();
           }
-          o++;
+      }
+      for(int k = 0; k < numPoints; k++) {
+        if(same) {
+          for(int r = 0; r < 9; r++)
+            for(std::size_t e = 0; e < chunk; e++) jac[r][e] = 0.;
+          for(int r = 0; r < 3; r++)
+            for(std::size_t e = 0; e < chunk; e++) xyz[r][e] = 0.;
+          for(std::size_t l = 0; l < numSF; l++) {
+            const double *xl = &x[3 * l * chunk];
+            for(int d = 0; d < 3; d++) {
+              const double g = gsf[k][l][d];
+              for(int c = 0; c < 3; c++)
+                for(std::size_t e = 0; e < chunk; e++)
+                  jac[3 * d + c][e] += xl[c * chunk + e] * g;
+            }
+            if(havePoints)
+              for(int c = 0; c < 3; c++)
+                for(std::size_t e = 0; e < chunk; e++)
+                  xyz[c][e] += sf[k][l] * xl[c * chunk + e];
+          }
+        }
+        for(std::size_t e = 0; e < n; e++) {
+          MElement *el = elements[e0 + e];
+          const size_t i = idx + e * numPoints + k;
+          double *Ji = haveJacobians ? &jacobians[9 * i] : J;
+          double det;
+          if(same) {
+            for(int r = 0; r < 9; r++) Ji[r] = jac[r][e];
+            det = el->getJacobianDeterminant(Ji);
+          }
+          else
+            det = el->getJacobian(gsf[k], Ji);
+          if(haveDeterminants) determinants[i] = det;
+          if(havePoints && same)
+            for(int c = 0; c < 3; c++) coord[3 * i + c] = xyz[c][e];
+          else if(havePoints)
+            el->pnt(localCoord[3 * k], localCoord[3 * k + 1],
+                    localCoord[3 * k + 2], &coord[3 * i]);
         }
       }
+      idx += n * numPoints;
     }
-    else if(haveDeterminants && haveJacobians && !havePoints) {
-      std::vector<std::vector<SVector3>> gsf;
-      size_t o = 0;
-      size_t idx = begin * numPoints;
-      for(std::size_t i = 0; i < entities.size(); i++) {
-        GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
-            j++) {
-          if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByMSHType(elementType, j);
-            if(gsf.size() == 0) {
-              gsf.resize(numPoints);
-              for(int k = 0; k < numPoints; k++) {
-                double value[1256][3];
-                e->getGradShapeFunctions(localCoord[3 * k],
-                                         localCoord[3 * k + 1],
-                                         localCoord[3 * k + 2], value);
-                gsf[k].resize(e->getNumShapeFunctions());
-                for(std::size_t l = 0; l < e->getNumShapeFunctions(); l++) {
-                  gsf[k][l][0] = value[l][0];
-                  gsf[k][l][1] = value[l][1];
-                  gsf[k][l][2] = value[l][2];
-                }
-              }
-            }
-            for(int k = 0; k < numPoints; k++) {
-              determinants[idx] = e->getJacobian(gsf[k], &jacobians[idx * 9]);
-              idx++;
-            }
-          }
-          o++;
-        }
-      }
-    }
-    else if(haveDeterminants && !haveJacobians && havePoints) {
-      std::vector<double> jac(9, 0.);
-      std::vector<std::vector<SVector3>> gsf;
-      size_t o = 0;
-      size_t idx = begin * numPoints;
-      for(std::size_t i = 0; i < entities.size(); i++) {
-        GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
-            j++) {
-          if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByMSHType(elementType, j);
-            if(gsf.size() == 0) {
-              gsf.resize(numPoints);
-              for(int k = 0; k < numPoints; k++) {
-                double value[1256][3];
-                e->getGradShapeFunctions(localCoord[3 * k],
-                                         localCoord[3 * k + 1],
-                                         localCoord[3 * k + 2], value);
-                gsf[k].resize(e->getNumShapeFunctions());
-                for(std::size_t l = 0; l < e->getNumShapeFunctions(); l++) {
-                  gsf[k][l][0] = value[l][0];
-                  gsf[k][l][1] = value[l][1];
-                  gsf[k][l][2] = value[l][2];
-                }
-              }
-            }
-            for(int k = 0; k < numPoints; k++) {
-              e->pnt(localCoord[3 * k], localCoord[3 * k + 1],
-                     localCoord[3 * k + 2], &coord[idx * 3]);
-              determinants[idx] = e->getJacobian(gsf[k], &jac[0]);
-              idx++;
-            }
-          }
-          o++;
-        }
-      }
-    }
-    else if(haveDeterminants && !haveJacobians && !havePoints) {
-      std::vector<double> jac(9, 0.);
-      std::vector<std::vector<SVector3>> gsf;
-      size_t o = 0;
-      size_t idx = begin * numPoints;
-      for(std::size_t i = 0; i < entities.size(); i++) {
-        GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
-            j++) {
-          if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByMSHType(elementType, j);
-            if(gsf.size() == 0) {
-              gsf.resize(numPoints);
-              for(int k = 0; k < numPoints; k++) {
-                double value[1256][3];
-                e->getGradShapeFunctions(localCoord[3 * k],
-                                         localCoord[3 * k + 1],
-                                         localCoord[3 * k + 2], value);
-                gsf[k].resize(e->getNumShapeFunctions());
-                for(std::size_t l = 0; l < e->getNumShapeFunctions(); l++) {
-                  gsf[k][l][0] = value[l][0];
-                  gsf[k][l][1] = value[l][1];
-                  gsf[k][l][2] = value[l][2];
-                }
-              }
-            }
-            for(int k = 0; k < numPoints; k++) {
-              determinants[idx] = e->getJacobian(gsf[k], &jac[0]);
-              idx++;
-            }
-          }
-          o++;
-        }
-      }
-    }
-    else if(!haveDeterminants && haveJacobians && !havePoints) {
-      std::vector<std::vector<SVector3>> gsf;
-      size_t o = 0;
-      size_t idx = begin * numPoints;
-      for(std::size_t i = 0; i < entities.size(); i++) {
-        GEntity *ge = entities[i];
-        for(std::size_t j = 0; j < ge->getNumMeshElementsByMSHType(elementType);
-            j++) {
-          if(o >= begin && o < end) {
-            MElement *e = ge->getMeshElementByMSHType(elementType, j);
-            if(gsf.size() == 0) {
-              gsf.resize(numPoints);
-              for(int k = 0; k < numPoints; k++) {
-                double value[1256][3];
-                e->getGradShapeFunctions(localCoord[3 * k],
-                                         localCoord[3 * k + 1],
-                                         localCoord[3 * k + 2], value);
-                gsf[k].resize(e->getNumShapeFunctions());
-                for(std::size_t l = 0; l < e->getNumShapeFunctions(); l++) {
-                  gsf[k][l][0] = value[l][0];
-                  gsf[k][l][1] = value[l][1];
-                  gsf[k][l][2] = value[l][2];
-                }
-              }
-            }
-            for(int k = 0; k < numPoints; k++) {
-              e->getJacobian(gsf[k], &jacobians[idx * 9]);
-              idx++;
-            }
-          }
-          o++;
-        }
-      }
-    }
-    else {
-      Msg::Error("The case with 'haveDeterminants = %s', `haveJacobians = %s` "
-                 "and 'havePoints = %s' is not yet implemented",
-                 (haveDeterminants ? "true" : "false"),
-                 (haveJacobians ? "true" : "false"),
-                 (havePoints ? "true" : "false"));
-      return;
-    }
-    // Add other combinaisons if necessary
   }
 }
 
@@ -8033,6 +7938,110 @@ GMSH_API void gmsh::model::discrete::cut(
                    tag, removeObject, removeTool);
 }
 
+GMSH_API void gmsh::model::discrete::fragment(
+  const vectorpair &objectDimTags, const vectorpair &toolDimTags,
+  vectorpair &outDimTags, std::vector<vectorpair> &outDimTagsMap,
+  const int tag, const bool removeObject, const bool removeTool)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+  outDimTagsMap.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->booleanFragments(objectDimTags, toolDimTags, outDimTags,
+                                   outDimTagsMap, tag, removeObject,
+                                   removeTool);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::translate(const vectorpair &dimTags,
+                                               const double dx,
+                                               const double dy,
+                                               const double dz)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->translate(dimTags, dx, dy, dz);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::rotate(const vectorpair &dimTags,
+                                            const double x, const double y,
+                                            const double z, const double ax,
+                                            const double ay, const double az,
+                                            const double angle)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->rotate(dimTags, x, y, z, ax, ay, az, angle);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::dilate(const vectorpair &dimTags,
+                                            const double x, const double y,
+                                            const double z, const double a,
+                                            const double b, const double c)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->dilate(dimTags, x, y, z, a, b, c);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::mirror(const vectorpair &dimTags,
+                                            const double a, const double b,
+                                            const double c, const double d)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->symmetry(dimTags, a, b, c, d);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void
+gmsh::model::discrete::affineTransform(const vectorpair &dimTags,
+                                       const std::vector<double> &affineTransform)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->affineTransform(dimTags, affineTransform);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::copy(const vectorpair &dimTags,
+                                          vectorpair &outDimTags)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->copy(dimTags, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::remove(const vectorpair &dimTags,
+                                            const bool recursive)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->remove(dimTags, recursive);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
 GMSH_API void gmsh::model::discrete::fillet(const std::vector<int> &volumeTags,
                                             const std::vector<int> &curveTags,
                                             const std::vector<double> &radii,
@@ -8063,6 +8072,55 @@ GMSH_API void gmsh::model::discrete::importShapes(
 #endif
 }
 
+GMSH_API void gmsh::model::discrete::importTriangulations(
+  const std::string &fileName, vectorpair &outDimTags)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->importTriangulations(fileName, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::heal(const std::vector<int> &surfaceTags,
+                                          const double tolerance)
+{
+  if(!_checkInit()) return;
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->heal(surfaceTags, tolerance);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::classify(
+  const std::vector<int> &surfaceTags, const double angle,
+  vectorpair &outDimTags, const double curveAngle)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->classify(surfaceTags, angle, curveAngle, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
+GMSH_API void gmsh::model::discrete::recognize(const vectorpair &dimTags,
+                                               vectorpair &outDimTags,
+                                               const double tolerance)
+{
+  if(!_checkInit()) return;
+  outDimTags.clear();
+#if defined(HAVE_DISCRETECAD)
+  _discreteCAD()->recognize(dimTags, tolerance, outDimTags);
+#else
+  Msg::Error("Discrete CAD modeler not available");
+#endif
+}
+
 GMSH_API void gmsh::model::discrete::addTriangulation(
   const std::vector<double> &coord, const std::vector<std::size_t> &triangles,
   const double angle, vectorpair &outDimTags, const double curveAngle,
@@ -8073,17 +8131,6 @@ GMSH_API void gmsh::model::discrete::addTriangulation(
 #if defined(HAVE_DISCRETECAD)
   _discreteCAD()->addTriangulation(coord, triangles, std::vector<int>(),
                                    angle, curveAngle, tolerance, outDimTags);
-#else
-  Msg::Error("Discrete CAD modeler not available");
-#endif
-}
-
-GMSH_API void gmsh::model::discrete::remove(const vectorpair &dimTags,
-                                            const bool recursive)
-{
-  if(!_checkInit()) return;
-#if defined(HAVE_DISCRETECAD)
-  _discreteCAD()->remove(dimTags, recursive);
 #else
   Msg::Error("Discrete CAD modeler not available");
 #endif
@@ -9135,6 +9182,12 @@ GMSH_API void gmsh::algorithm::tetrahedralize(
     return;
   }
 #if defined(HAVE_MESH)
+  if(CTX::instance()->mesh.algo3d == ALGO_3D_HXT && triangles.empty()) {
+    // the same tetrahedra straight from HXT, without an MVertex and an
+    // MTetrahedron for each node and each tetrahedron
+    delaunayMeshIn3DHxt(coord, tetra);
+    return;
+  }
   std::vector<MVertex *> verts(coord.size() / 3);
   std::size_t j = 0;
   for(std::size_t i = 0; i < coord.size(); i += 3) {

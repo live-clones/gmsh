@@ -237,10 +237,12 @@ namespace LBFGS {
     rhoList.reserve(memory);
     alpha.resize(memory);
 
-    const double tTotal = TimeOfDay();
-    double t = TimeOfDay();
+    // reading the clock costs as much as a cheap function evaluation
+    auto now = [&options]() { return options.verbose ? TimeOfDay() : 0.; };
+    const double tTotal = now();
+    double t = now();
     double f = evaluate(x, g, true);
-    result.timeFunction += TimeOfDay() - t;
+    result.timeFunction += now() - t;
     result.functionEvaluations++;
     result.initialValue = f;
     if(options.progress)
@@ -261,7 +263,7 @@ namespace LBFGS {
         break;
       }
 
-      t = TimeOfDay();
+      t = now();
       q = g;
       const int hist = (int)sList.size();
       for(int i = hist - 1; i >= 0; --i) {
@@ -318,16 +320,16 @@ namespace LBFGS {
                   "initial step %.6g",
                   iter, descent, directionNorm, step);
       }
-      result.timeDirection += TimeOfDay() - t;
+      result.timeDirection += now() - t;
 
       bool accepted = false;
       for(int ls = 0; ls < options.maxLineSearchSteps; ++ls) {
-        t = TimeOfDay();
+        t = now();
         assignStep(x, direction, step, xNew);
-        result.timeLineSearch += TimeOfDay() - t;
-        t = TimeOfDay();
+        result.timeLineSearch += now() - t;
+        t = now();
         double fNew = evaluate(xNew, gNew, false);
-        result.timeFunction += TimeOfDay() - t;
+        result.timeFunction += now() - t;
         result.functionEvaluations++;
 
         if(options.verbose) {
@@ -336,7 +338,7 @@ namespace LBFGS {
         }
 
         if(std::isfinite(fNew) && fNew <= f + options.armijo * step * descent) {
-          t = TimeOfDay();
+          t = now();
           assignDifference(xNew, x, s);
           assignDifference(gNew, g, y);
           const double ys = dot(y, s);
@@ -358,7 +360,7 @@ namespace LBFGS {
           accepted = true;
           result.iterations = iter + 1;
           result.gradientNorm = scaledNorm(g, variableScale);
-          result.timeUpdate += TimeOfDay() - t;
+          result.timeUpdate += now() - t;
 
           if(options.verbose) {
             Msg::Info("LBFGS iter %d accepted: step %.6g, f %.16g, "
@@ -400,7 +402,7 @@ namespace LBFGS {
 
     result.finalValue = f;
     result.gradientNorm = scaledNorm(g, variableScale);
-    result.timeTotal = TimeOfDay() - tTotal;
+    result.timeTotal = now() - tTotal;
     if(options.verbose) {
       Msg::Info("LBFGS done: converged %d, term %d, iter %d, eval %d, f "
                 "%.16g, |g| %.6g, total %g, function %g, direction %g, "

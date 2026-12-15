@@ -1005,10 +1005,12 @@ void PrintOptionsDoc()
   if(PView::list.empty())                                                      \
     opt = PViewOptions::reference();                                           \
   else {                                                                       \
-    if(num < 0 || num >= (int)PView::list.size()) {                            \
+    const int index = PView::getListIndex(num);                                \
+    if(index < 0) {                                                            \
       Msg::Warning("View[%d] does not exist", num);                            \
       return (error_val);                                                      \
     }                                                                          \
+    num = index; /* (a negative index counts from the end) */                  \
     view = PView::list[num];                                                   \
     data = view->getData();                                                    \
     opt = view->getOptions();                                                  \
@@ -1020,10 +1022,12 @@ void PrintOptionsDoc()
   if(PView::list.empty())                                                      \
     opt = PViewOptions::reference();                                           \
   else {                                                                       \
-    if(num < 0 || num >= (int)PView::list.size()) {                            \
+    const int index = PView::getListIndex(num);                                \
+    if(index < 0) {                                                            \
       Msg::Warning("View[%d] does not exist", num);                            \
       return (error_val);                                                      \
     }                                                                          \
+    num = index; /* (a negative index counts from the end) */                  \
     view = PView::list[num];                                                   \
     opt = view->getOptions();                                                  \
   }
@@ -1032,10 +1036,12 @@ void PrintOptionsDoc()
   PView *view = 0;                                                             \
   PViewData *data = 0;                                                         \
   if(!PView::list.empty()) {                                                   \
-    if(num < 0 || num >= (int)PView::list.size()) {                            \
+    const int index = PView::getListIndex(num);                                \
+    if(index < 0) {                                                            \
       Msg::Warning("View[%d] does not exist", num);                            \
       return (error_val);                                                      \
     }                                                                          \
+    num = index; /* (a negative index counts from the end) */                  \
     view = PView::list[num];                                                   \
     data = view->getData();                                                    \
   }
@@ -4007,6 +4013,12 @@ double opt_geometry_tolerance(OPT_ARGS_NUM)
   return CTX::instance()->geom.tolerance;
 }
 
+double opt_geometry_discrete_crease_length(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->geom.discreteCreaseLength = val;
+  return CTX::instance()->geom.discreteCreaseLength;
+}
+
 double opt_geometry_discrete_tolerance(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) CTX::instance()->geom.discreteTolerance = val;
@@ -4571,6 +4583,17 @@ double opt_mesh_scaling_factor(OPT_ARGS_NUM)
     CTX::instance()->mesh.scalingFactor = val;
   }
   return CTX::instance()->mesh.scalingFactor;
+}
+
+double opt_mesh_permas_thickness_step(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) {
+    if(val > 0.)
+      CTX::instance()->mesh.permasThicknessStep = val;
+    else
+      Msg::Warning("The thickness step of the PERMAS export must be positive");
+  }
+  return CTX::instance()->mesh.permasThicknessStep;
 }
 
 double opt_mesh_lc_factor(OPT_ARGS_NUM)

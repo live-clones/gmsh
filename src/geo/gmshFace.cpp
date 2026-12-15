@@ -219,8 +219,8 @@ std::pair<SVector3, SVector3> gmshFace::firstDer(const SPoint2 &param) const
                           SVector3(VY[0], VY[1], VY[2]));
   }
   else {
-    Vertex vu = InterpolateSurface(_s, param[0], param[1], 1, 1);
-    Vertex vv = InterpolateSurface(_s, param[0], param[1], 1, 2);
+    Vertex vu, vv;
+    InterpolateSurfaceFirstDer(_s, param[0], param[1], vu, vv);
     return std::make_pair(SVector3(vu.Pos.X, vu.Pos.Y, vu.Pos.Z),
                           SVector3(vv.Pos.X, vv.Pos.Y, vv.Pos.Z));
   }

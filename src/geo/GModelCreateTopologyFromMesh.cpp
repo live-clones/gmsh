@@ -48,8 +48,8 @@ bool topoExists(GModel *gm)
 std::vector<GEdge *> ensureSimplyConnectedEdge(GEdge *ge)
 {
   std::vector<GEdge *> _all;
-  std::set<MLine *> _lines;
-  std::map<MVertex *, std::pair<MLine *, MLine *> > _conn;
+  std::set<MLine *, MElementPtrLessThan> _lines;
+  std::map<MVertex *, std::pair<MLine *, MLine *>, MVertexPtrLessThan> _conn;
 
   _all.push_back(ge);
 
@@ -115,7 +115,7 @@ std::vector<GEdge *> ensureSimplyConnectedEdge(GEdge *ge)
   return _all;
 }
 
-void assignFace(GFace *gf, std::set<MElement *> &_f)
+void assignFace(GFace *gf, std::set<MElement *, MElementPtrLessThan> &_f)
 {
   gf->triangles.clear();
   gf->quadrangles.clear();
@@ -132,7 +132,7 @@ void ensureManifoldFace(GFace *gf)
   std::map<MEdge, std::pair<MElement *, MElement *>, MEdgeLessThan> _pairs;
   std::set<MEdge, MEdgeLessThan> _nonManifold;
 
-  std::set<MElement *> _allFaces;
+  std::set<MElement *, MElementPtrLessThan> _allFaces;
 
   for(std::size_t i = 0; i < gf->getNumMeshElements(); i++) {
     MElement *e = gf->getMeshElement(i);
@@ -156,11 +156,11 @@ void ensureManifoldFace(GFace *gf)
   }
   if(_nonManifold.empty()) return;
 
-  std::vector<std::set<MElement *> > _sub;
+  std::vector<std::set<MElement *, MElementPtrLessThan> > _sub;
   while(!_allFaces.empty()) {
     std::stack<MElement *> _stack;
     _stack.push(*_allFaces.begin());
-    std::set<MElement *> _f;
+    std::set<MElement *, MElementPtrLessThan> _f;
     while(!_stack.empty()) {
       MElement *e = _stack.top();
       _allFaces.erase(e);
@@ -203,10 +203,15 @@ void ensureManifoldFaces(GModel *gm)
   for(std::size_t i = 0; i < f.size(); i++) ensureManifoldFace(f[i]);
 }
 
-typedef std::map<MVertex *, std::set<GEdge *> > MVertexToGEdgesMap;
-typedef std::map<MVertex *, GVertex *> MVertexToGVertexMap;
-typedef std::map<GEdge *, std::set<GVertex *> > GEdgeToGVerticesMap;
-typedef std::map<std::set<GEdge *>, GVertex *> GEdgesToGVertexMap;
+typedef std::map<MVertex *, std::set<GEdge *, GEntityPtrLessThan>,
+                 MVertexPtrLessThan>
+  MVertexToGEdgesMap;
+typedef std::map<MVertex *, GVertex *, MVertexPtrLessThan> MVertexToGVertexMap;
+typedef std::map<GEdge *, std::set<GVertex *, GEntityPtrLessThan>,
+                 GEntityPtrLessThan>
+  GEdgeToGVerticesMap;
+typedef std::map<std::set<GEdge *, GEntityPtrLessThan>, GVertex *>
+  GEdgesToGVertexMap;
 
 void createTopologyFromMesh1D(GModel *gm, int &num)
 {
@@ -259,7 +264,7 @@ void createTopologyFromMesh1D(GModel *gm, int &num)
   for(auto mvIter = mVertexToGEdges.begin(); mvIter != mVertexToGEdges.end();
       ++mvIter) {
     MVertex *mv = mvIter->first;
-    std::set<GEdge *> &gEdges = mvIter->second;
+    std::set<GEdge *, GEntityPtrLessThan> &gEdges = mvIter->second;
     num++;
     discreteVertex *dv = new discreteVertex(
       gm, gm->getMaxElementaryNumber(0) + 1, mv->x(), mv->y(), mv->z());
@@ -279,7 +284,7 @@ void createTopologyFromMesh1D(GModel *gm, int &num)
   for(auto gEIter = gEdgeToGVertices.begin(); gEIter != gEdgeToGVertices.end();
       ++gEIter) {
     GEdge *ge = gEIter->first;
-    std::set<GVertex *> gVerts = gEIter->second;
+    std::set<GVertex *, GEntityPtrLessThan> gVerts = gEIter->second;
 
     if(gVerts.size() == 2) {
       GVertex *gv1 = *(gVerts.begin());
@@ -361,10 +366,14 @@ public:
   }
 };
 
-typedef std::map<topoEdge, std::set<GFace *> > TEdgeToGFacesMap;
+typedef std::map<topoEdge, std::set<GFace *, GEntityPtrLessThan> >
+  TEdgeToGFacesMap;
 typedef std::map<topoEdge, GEdge *> TEdgeToGEdgeMap;
-typedef std::map<GFace *, std::set<GEdge *> > GFaceToGEdgesMap;
-typedef std::map<std::set<GFace *>, GEdge *> GFacesToGEdgeMap;
+typedef std::map<GFace *, std::set<GEdge *, GEntityPtrLessThan>,
+                 GEntityPtrLessThan>
+  GFaceToGEdgesMap;
+typedef std::map<std::set<GFace *, GEntityPtrLessThan>, GEdge *>
+  GFacesToGEdgeMap;
 
 void createTopologyFromMesh2D(GModel *gm, int &num)
 {
@@ -417,7 +426,7 @@ void createTopologyFromMesh2D(GModel *gm, int &num)
   GFacesToGEdgeMap gFacesToGEdge;
 
   for(auto it = tEdgeToGFaces.begin(); it != tEdgeToGFaces.end(); ++it) {
-    std::set<GFace *> &gfaces = it->second;
+    std::set<GFace *, GEntityPtrLessThan> &gfaces = it->second;
     auto gfIter = gFacesToGEdge.find(gfaces);
     if(gfIter == gFacesToGEdge.end()) {
       discreteEdge *de = new discreteEdge(gm, gm->getMaxElementaryNumber(1) + 1,
@@ -436,7 +445,7 @@ void createTopologyFromMesh2D(GModel *gm, int &num)
 
   for(auto it = tEdgeToGFaces.begin(); it != tEdgeToGFaces.end(); ++it) {
     const topoEdge &te = it->first;
-    std::set<GFace *> &gfaces = it->second;
+    std::set<GFace *, GEntityPtrLessThan> &gfaces = it->second;
 
     auto gfIter = gFacesToGEdge.find(gfaces);
 
@@ -461,7 +470,7 @@ void createTopologyFromMesh2D(GModel *gm, int &num)
     }
   }
 
-  std::map<GEdge *, std::vector<GEdge *> > splitEdge;
+  std::map<GEdge *, std::vector<GEdge *>, GEntityPtrLessThan> splitEdge;
   for(auto it = gm->firstEdge(); it != gm->lastEdge(); it++) {
     std::vector<GEdge *> split = ensureSimplyConnectedEdge(*it);
     if(split.size() != 1) splitEdge[*it] = split;
@@ -471,8 +480,8 @@ void createTopologyFromMesh2D(GModel *gm, int &num)
 
   for(auto gfToge = gFaceToGEdges.begin(); gfToge != gFaceToGEdges.end();
       ++gfToge) {
-    std::set<GEdge *> &edgeSet = gfToge->second;
-    std::set<GEdge *> newEdgeSet;
+    std::set<GEdge *, GEntityPtrLessThan> &edgeSet = gfToge->second;
+    std::set<GEdge *, GEntityPtrLessThan> newEdgeSet;
     auto eIter = edgeSet.begin();
     for(; eIter != edgeSet.end(); ++eIter) {
       auto pIter = splitEdge.find(*eIter);
@@ -489,7 +498,7 @@ void createTopologyFromMesh2D(GModel *gm, int &num)
   for(auto gfToge = gFaceToGEdges.begin(); gfToge != gFaceToGEdges.end();
       ++gfToge) {
     GFace *gf = gfToge->first;
-    std::set<GEdge *> &gEdgeSet = gfToge->second;
+    std::set<GEdge *, GEntityPtrLessThan> &gEdgeSet = gfToge->second;
 
     std::vector<GEdge *> gEdges;
     gEdges.insert(gEdges.begin(), gEdgeSet.begin(), gEdgeSet.end());
@@ -540,7 +549,9 @@ public:
 typedef std::map<topoFace, GFace *> TFaceToGFaceMap;
 typedef std::map<topoFace, std::pair<GRegion *, GRegion *> >
   TFaceToGRegionPairMap;
-typedef std::map<GRegion *, std::set<GFace *> > GRegionToGFacesMap;
+typedef std::map<GRegion *, std::set<GFace *, GEntityPtrLessThan>,
+                 GEntityPtrLessThan>
+  GRegionToGFacesMap;
 typedef std::set<std::pair<GRegion *, GRegion *> > GRegionPairSet;
 typedef std::map<std::pair<GRegion *, GRegion *>, GFace *>
   GRegionPairToGFaceMap;
@@ -592,16 +603,18 @@ void createTopologyFromMesh3D(GModel *gm, int &num)
 
   GRegionPairToGFaceMap gRegionPairToGFace;
 
+  // the same key for (r1, r2) and (r2, r1), ordered by tag (r1 may be null)
+  auto regionPair = [](GRegion *r1, GRegion *r2) {
+    if(r1 && r2 && r2->tag() < r1->tag()) std::swap(r1, r2);
+    return std::make_pair(r1, r2);
+  };
+
   auto it = tFaceToGRegionPair.begin();
   for(; it != tFaceToGRegionPair.end(); ++it) {
     GRegion *r1 = it->second.first;
     GRegion *r2 = it->second.second;
     if(r1 != r2) {
-      std::pair<GRegion *, GRegion *> gRegionPair;
-      if(r1 && r2)
-        gRegionPair = std::make_pair(std::min(r1, r2), std::max(r1, r2));
-      else // r1 null
-        gRegionPair = std::make_pair(r1, r2);
+      std::pair<GRegion *, GRegion *> gRegionPair = regionPair(r1, r2);
       auto iter = gRegionPairToGFace.find(gRegionPair);
       if(iter == gRegionPairToGFace.end()) {
         discreteFace *df =
@@ -620,7 +633,8 @@ void createTopologyFromMesh3D(GModel *gm, int &num)
   MElementFactory eltFactory;
   for(it = tFaceToGRegionPair.begin(); it != tFaceToGRegionPair.end(); ++it) {
     const topoFace &tf = it->first;
-    std::pair<GRegion *, GRegion *> grPair = it->second;
+    std::pair<GRegion *, GRegion *> grPair =
+      regionPair(it->second.first, it->second.second);
 
     auto grTogfIter = gRegionPairToGFace.find(grPair);
 

@@ -47,6 +47,7 @@
 #include "paletteWindow.h"
 #include "classificationEditor.h"
 #include "manipWindow.h"
+#include "midsurfacerWindow.h"
 #include "contextWindow.h"
 #include "onelabContextWindow.h"
 #include "onelabGroup.h"
@@ -592,6 +593,11 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   onelabContext = tool(new onelabContextWindow(delta), "onelab");
   classify = tool(new classificationEditor(delta), "reclassify");
   partition = tool(new partitionWindow(delta), "partition");
+#if defined(HAVE_MIDSURFACER)
+  midsurfacer = tool(new midsurfacerWindow(delta), "midsurfacer");
+#else
+  midsurfacer = nullptr;
+#endif
   help = new helpWindow();
 
   for(std::size_t i = 0; i < graph.size(); i++)
@@ -665,6 +671,9 @@ FlGui::~FlGui()
   gone(partition);
   gone(classify);
   gone(manip);
+#if defined(HAVE_MIDSURFACER)
+  gone(midsurfacer);
+#endif
   gone(elementaryContext);
   gone(transformContext);
   gone(physicalContext);

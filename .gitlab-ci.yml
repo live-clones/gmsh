@@ -112,7 +112,7 @@ linux_official_snapshot:
 linux_official_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG} -DCMAKE_EXE_LINKER_FLAGS=-static-libstdc++"
   <<: *linux_official
   only:
     - /^gmsh_.*$/
@@ -133,7 +133,7 @@ linux-sdk_official_snapshot:
 linux-sdk_official_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG} -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
   <<: *linux_official
   only:
     - /^gmsh_.*$/
@@ -158,7 +158,7 @@ linux-nox-sdk_official_snapshot:
 linux-nox-sdk_official_release:
   image: onelab/debian.buster
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_EXTRA_VERSION=-nox -DENABLE_FLTK=0 -DENABLE_OCC_CAF=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG} -DGMSH_EXTRA_VERSION=-nox -DENABLE_FLTK=0 -DENABLE_OCC_CAF=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
   <<: *linux_official
   only:
     - /^gmsh_.*$/
@@ -193,7 +193,7 @@ windows_official_snapshot:
 
 windows_official_release:
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *windows_official
   tags:
     - windows64
@@ -219,7 +219,7 @@ windows-sdk_official_snapshot:
 
 windows-sdk_official_release:
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DENABLE_OS_SPECIFIC_INSTALL=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG} -DENABLE_OS_SPECIFIC_INSTALL=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
   <<: *windows_official
   tags:
     - windows64
@@ -263,7 +263,7 @@ macosx_official_snapshot:
 
 macosx_official_release:
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official
   tags:
     - macos64
@@ -287,7 +287,7 @@ macosx-sdk_official_snapshot:
 
 macosx-sdk_official_release:
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DENABLE_OS_SPECIFIC_INSTALL=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG} -DENABLE_OS_SPECIFIC_INSTALL=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
   <<: *macos_official
   tags:
     - macos64
@@ -309,7 +309,7 @@ macosarm_official_snapshot:
 
 macosarm_official_release:
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *macos_official
   tags:
     - macos64arm
@@ -333,7 +333,7 @@ macosarm-sdk_official_snapshot:
 
 macosarm-sdk_official_release:
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DENABLE_OS_SPECIFIC_INSTALL=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG} -DENABLE_OS_SPECIFIC_INSTALL=0 -DENABLE_BUILD_DYNAMIC=1 -DINSTALL_SDK_README=1"
   <<: *macos_official
   tags:
     - macos64arm
@@ -376,7 +376,7 @@ source_official_snapshot:
 source_official_release:
   image: onelab/ci
   variables:
-    EXTRA_OPTION: "-DGMSH_RELEASE=1"
+    EXTRA_OPTION: "-DGMSH_RELEASE=1 -DGMSH_RELEASE_TAG=${CI_COMMIT_TAG}"
   <<: *source_official
   only:
     - /^gmsh_.*$/
@@ -399,6 +399,8 @@ doc_official_snapshot:
     - scp gmsh-*-doc.tgz geuzaine@gmsh.info:.wwwgmsh/doc/gmsh-git-doc.tgz
     - ssh geuzaine@gmsh.info "cd .wwwgmsh/dev && tar zxvf ../doc/gmsh-git-doc.tgz"
     - scp -r ../doc/news/* geuzaine@gmsh.info:.wwwgmsh/news/
+    - ssh geuzaine@gmsh.info "mkdir -p .wwwgmsh/user_meeting"
+    - scp -r ../doc/user_meeting/* geuzaine@gmsh.info:.wwwgmsh/user_meeting/
   tags:
     - linux64
     - docker
@@ -408,8 +410,6 @@ doc_official_snapshot:
 doc_official_release:
   stage: .post
   image: onelab/ci
-  only:
-    - master@gmsh/gmsh
   <<: *ssh_config
   script:
     - mkdir build_doc
@@ -423,8 +423,9 @@ doc_official_release:
   tags:
     - linux64
     - docker
+  # not for release candidates (gmsh_x_y_z_rcN)
   only:
-    - /^gmsh_.*$/
+    - /^gmsh_[0-9_]+$/
 
 # ----------------------------------------------
 # Cookbook
@@ -483,8 +484,6 @@ pypi_official_snapshot:
 pypi_official_release:
   stage: .post
   image: onelab/ci
-  only:
-    - master@gmsh/gmsh
   <<: *ssh_config
   dependencies:
     - linux-sdk_official_release
@@ -515,5 +514,6 @@ pypi_official_release:
   tags:
     - linux64
     - docker
+  # not for release candidates (gmsh_x_y_z_rcN)
   only:
-    - /^gmsh_.*$/
+    - /^gmsh_[0-9_]+$/
