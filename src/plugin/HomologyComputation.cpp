@@ -48,6 +48,15 @@ std::string GMSH_HomologyComputationPlugin::getHelp() const
          "domain and the relative subdomain. Otherwise the whole mesh "
          "is the domain and the relative subdomain is empty. \n\n"
 
+         "If `PeriodicIdentification' is set, the periodic boundaries of the "
+         "mesh are glued together, so that the spaces are those of the "
+         "periodic domain (e.g. a torus for a rectangle periodic in two "
+         "directions). All the periodicity constraints of the mesh are "
+         "used, unless `PeriodicSlavePhysicalGroup' and/or "
+         "`PeriodicMasterPhysicalGroup' select the slave and/or master "
+         "entities (the surfaces of a 3D domain, the curves of a 2D one) "
+         "whose constraints are to be used.\n\n"
+
          "Plugin(HomologyComputation) creates new views, one for each "
          "basis element. If `Filename' is provided, the plugin saves the "
          "resulting basis chains of desired dimension along with the "

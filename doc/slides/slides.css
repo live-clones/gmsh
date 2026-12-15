@@ -1,0 +1,168 @@
+/* Gmsh slides: a sparse, modern look - Fira Sans and Fira Mono (SIL Open
+   Font License, see fonts/FIRA-LICENSE.txt), left-aligned titles with a short
+   accent rule, the logos and the page number in a quiet footer */
+
+@font-face { font-family: "Fira Sans"; font-weight: 400; src: url(fonts/FiraSans-Regular.otf); }
+@font-face { font-family: "Fira Sans"; font-weight: 400; font-style: italic;
+             src: url(fonts/FiraSans-Italic.otf); }
+@font-face { font-family: "Fira Sans"; font-weight: 500; src: url(fonts/FiraSans-Medium.otf); }
+@font-face { font-family: "Fira Sans"; font-weight: 600; src: url(fonts/FiraSans-SemiBold.otf); }
+@font-face { font-family: "Fira Mono"; font-weight: 400; src: url(fonts/FiraMono-Regular.otf); }
+@font-face { font-family: "Fira Mono"; font-weight: 500; src: url(fonts/FiraMono-Medium.otf); }
+
+:root {
+  --ink: #1b2430; --muted: #5d6874; --blue: #1f4fb5; --red: #b8322a; --purple: #7b3f9e;
+  --green: #0f8a6a; --gray: #5d6874; --light: #f3f5f8; --line: #dde2e8;
+}
+
+html, body, .reveal-viewport { background: #fff; }
+.reveal { font-family: "Fira Sans", "Helvetica Neue", Arial, sans-serif; font-size: 32px;
+          line-height: 1.38; color: var(--ink); }
+.reveal .slides { text-align: left; }
+.reveal .slides section { height: 100%; padding: 44px 84px 78px; box-sizing: border-box; }
+.reveal .slides > section { flex-direction: column; }
+.reveal .slides > section > h2 { flex: none; }
+.reveal .slides > section.title, .reveal .slides > section.part { justify-content: center; }
+.reveal .slides > section:not(.title):not(.part) > .body { margin: auto 0; }
+
+/* the frame title, left-aligned, with a short accent rule under it */
+.reveal h2 { font-family: inherit; font-size: 1.4em; font-weight: 600; text-align: left;
+  text-transform: none; letter-spacing: -0.005em; line-height: 1.2; color: var(--ink);
+  margin: 0 0 0.5em; }
+.reveal h2::after { content: ""; display: block; width: 56px; height: 4px; margin-top: 14px;
+  background: var(--blue); border-radius: 2px; }
+
+/* the footer: the two logos at the bottom left (the page number is at the
+   bottom right, see .slide-number) */
+.reveal .slides > section:not(.title):not(.part):not(.fullvideo)::before {
+  content: ""; position: absolute; left: 84px; bottom: 18px; width: 360px; height: 54px;
+  background: url(images/uliege.png) left bottom / auto 54px no-repeat,
+              url(images/uclouvain.png) 118px 80% / auto 26px no-repeat; }
+
+/* the part slides: a large left-aligned title, numbered by the data-part
+   attribute of the title (a CSS counter would not count: reveal.js hides the
+   other slides with display: none) */
+.reveal .slides > section.part { padding-left: 160px; }
+.reveal .part h1 { font-family: inherit; text-transform: none; letter-spacing: -0.01em;
+  color: var(--ink); font-size: 2.3em; font-weight: 600; text-align: left; margin: 0;
+  line-height: 1.15; }
+.reveal .part h1::before { content: "Part " attr(data-part); display: block; font-size: 0.32em;
+  font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--blue);
+  margin-bottom: 0.6em; }
+.reveal .part h1::after { content: ""; display: block; width: 96px; height: 5px;
+  margin-top: 0.45em; background: var(--blue); border-radius: 3px; }
+
+.reveal p { margin: 0 0 0.6em; line-height: 1.38; }
+.reveal ul, .reveal ol { margin: 0 0 0.5em; padding-left: 1.1em; }
+.reveal ul { list-style: none; }
+.reveal li { margin: 0 0 0.4em; position: relative; }
+/* the bullets: small blue squares, short gray dashes one level down */
+.reveal ul > li::before { content: ""; position: absolute; left: -0.95em; top: 0.52em;
+  width: 0.3em; height: 0.3em; background: var(--blue); border-radius: 1px; }
+.reveal ul ul > li::before { width: 0.5em; height: 2px; top: 0.68em; background: var(--muted); }
+.reveal ul ul, .reveal ol ul { font-size: 0.9em; margin-top: 0.3em; color: #2c3845; }
+.reveal strong, .reveal b { font-weight: 600; }
+.reveal em { font-style: italic; }
+.reveal sup, .reveal sub { font-size: 0.62em; line-height: 0; position: relative; vertical-align: baseline; }
+.reveal sup { top: -0.55em; }
+.reveal sub { top: 0.25em; }
+.reveal a { color: var(--blue); text-decoration: none; }
+.reveal a:hover { text-decoration: underline; }
+
+/* code: listings on a light panel, inline code as a light pill */
+.reveal code, .reveal pre { font-family: "Fira Mono", Menlo, monospace; font-weight: 400; }
+.reveal code { font-size: 0.86em; background: var(--light); border-radius: 5px;
+  padding: 0.05em 0.3em; }
+.reveal a code { color: var(--blue); }
+.reveal pre { box-shadow: none; width: auto; margin: 0 auto; font-size: 0.68em; line-height: 1.3;
+  background: var(--light); border-radius: 12px; padding: 0.7em 1em; }
+.reveal pre code { display: block; padding: 0; max-height: none; background: none; white-space: pre;
+  font-size: 1em; }
+.reveal .kw { color: var(--purple); font-weight: 500; } .reveal .cm { color: #8a96a3; font-style: normal; }
+.reveal .st { color: var(--green); }
+.reveal img { margin: 0; max-width: 100%; }
+.reveal figure { margin: 0; text-align: center; }
+.reveal figcaption { font-size: 0.75em; margin-top: 0.35em; color: var(--muted); }
+
+.center { text-align: center; }
+.small { font-size: 0.8em; } .tiny { font-size: 0.68em; color: var(--muted); }
+.gray { color: var(--muted); }
+.blue { color: var(--blue); }
+.cols { display: flex; gap: 44px; align-items: center; }
+.cols.top { align-items: flex-start; }
+.cols > * { flex: 1; min-width: 0; }
+.row { display: flex; gap: 16px; justify-content: center; align-items: flex-end; }
+.row > * { min-width: 0; }
+
+/* the title slide */
+.reveal section.title { text-align: center; }
+/* the Gmsh logo: the triangle and the word, bottom-aligned */
+.title h1.logo { display: flex; justify-content: center; align-items: flex-end; gap: 26px;
+  margin: 0 0 0.2em; }
+.title h1.logo .tri { height: 160px; }
+.title h1.logo .word { height: 74px; margin-bottom: 6px; }
+.title h1.logo::after { display: none; }
+.title .authors { font-size: 0.95em; margin: 0.9em 0 0.3em; }
+.title .authors::before { content: ""; display: block; width: 72px; height: 5px;
+  margin: 0 auto 1em; background: var(--blue); border-radius: 3px; }
+.title .inst { font-size: 0.65em; color: var(--muted); margin-bottom: 0.7em; }
+.title .date { font-size: 0.6em; color: var(--blue); font-weight: 500; letter-spacing: 0.04em; }
+
+/* tables: light rules */
+.reveal table { border-collapse: collapse; margin: 0 auto; font-size: 0.74em;
+  font-variant-numeric: tabular-nums; }
+.reveal table th, .reveal table td { padding: 0.3em 0.7em; text-align: right; border: none;
+  white-space: nowrap; }
+.reveal table th { font-weight: 500; color: var(--muted); border-bottom: 2px solid var(--ink); }
+.reveal table td { border-bottom: 1px solid var(--line); }
+.reveal table tbody tr:last-child td { border-bottom: 2px solid var(--ink); }
+.reveal table td:first-child, .reveal table th:first-child { text-align: left; }
+
+/* the boxes of a flow chart */
+.flow { display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 0.72em; }
+.flow div { border: 2px solid var(--blue); border-radius: 8px; background: var(--light);
+  padding: 0.25em 0.8em; min-width: 9em; text-align: center; }
+.flow span { color: var(--blue); font-size: 1.2em; line-height: 0.6; }
+
+/* the live demos: the web app of onelab.info, loaded in a frame on demand */
+.demo { position: relative; border: 1px solid var(--line); background: var(--light); border-radius: 12px;
+  overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; }
+.demo iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: none; }
+.demo button { font: inherit; font-size: 0.7em; font-weight: 500; padding: 0.55em 1.3em; cursor: pointer;
+  border: none; color: #fff; background: var(--blue); border-radius: 999px; }
+.demo button:hover { background: #163c8c; }
+.demo p { font-size: 0.65em; color: var(--muted); margin-top: 0.9em; }
+/* a demo shown first as a picture of the desktop app, the button over it */
+.demo.poster { background: #fff center / contain no-repeat; border: none; border-radius: 0; }
+.demo.poster button { box-shadow: 0 6px 20px rgba(20, 40, 90, 0.3); }
+
+/* the page number */
+.reveal .slide-number { background: none; color: var(--muted); font-family: "Fira Sans", sans-serif;
+  font-size: 16px; right: 150px; bottom: 30px; }
+.reveal .progress { color: var(--blue); height: 3px; }
+
+/* how a new feature is obtained: options, algorithms, plugins, examples */
+.reveal .how { font-size: 0.7em; text-align: center; color: var(--muted); margin-top: 0.8em; }
+.reveal .how code { color: var(--ink); background: #e9eef6; }
+/* the full-screen video slide: black, no logos (see the footer rule above) */
+.reveal video.gource { width: 100%; height: 92%; object-fit: contain; display: block; }
+
+/* a screenshot with numbered markers, and the list they refer to */
+.annot { position: relative; line-height: 0; }
+.annot img { width: 100%; border: 1px solid #c9d1dc; border-radius: 6px;
+  box-shadow: 0 8px 26px rgba(20, 40, 80, 0.16); }
+.annot .pin, .pins > li::before { display: flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 50%; background: var(--blue); color: #fff;
+  font-size: 22px; font-weight: 600; line-height: 1; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); }
+.annot .pin { position: absolute; transform: translate(-50%, -50%); border: 2px solid #fff; }
+.reveal ol.pins { list-style: none; counter-reset: pin; margin: 0; padding: 0; }
+.reveal ol.pins > li { counter-increment: pin; position: relative; padding-left: 52px;
+  margin-bottom: 0.55em; }
+.pins > li::before { content: counter(pin); position: absolute; left: 0; top: -2px;
+  width: 34px; height: 34px; font-size: 20px; }
+/* a second capture laid over a screenshot: a card of its own, overhanging it */
+.annot .inset { position: absolute; margin: 0; padding: 0 6px 6px; background: var(--blue);
+  border-radius: 8px; box-shadow: 0 14px 34px rgba(10, 25, 60, 0.45); line-height: 1.2; }
+.annot .inset figcaption { color: #fff; font-size: 18px; font-weight: 600; padding: 6px 4px;
+  text-align: left; }
+.annot .inset img { display: block; border: 0; border-radius: 3px; box-shadow: none; }

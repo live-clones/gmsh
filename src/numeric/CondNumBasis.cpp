@@ -395,7 +395,7 @@ CondNumBasis::CondNumBasis(int tag, int cnOrder)
 
   delete[] barDPsi;
 
-  if(_dim == 3 && _nMapNodes <= 8) {
+  if(_dim == 3) {
     const fullMatrix<double> &gX = _gradBasis->dShapeIdealMat_dX;
     const fullMatrix<double> &gY = _gradBasis->dShapeIdealMat_dY;
     const fullMatrix<double> &gZ = _gradBasis->dShapeIdealMat_dZ;

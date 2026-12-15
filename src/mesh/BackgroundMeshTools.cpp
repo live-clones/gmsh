@@ -260,7 +260,7 @@ static void metricFromCallback(GEntity *ge, double X, double Y, double Z,
   int tag = (ge ? ge->tag() : -1);
   SMetric3 m0(m);
   GModel::current()->metricCallback(dim, tag, X, Y, Z, lc, m.data());
-  if(smallestSize(m) <= 0.) {
+  if(!(smallestSize(m) > 0.)) { // (also NaN, e.g. a failed Python callback)
     Msg::Error("Mesh metric callback returned a metric that is not positive "
                "definite at point (%g, %g, %g)",
                X, Y, Z);
@@ -311,7 +311,12 @@ double BGM_MeshSizeWithoutScaling(GEntity *ge, double U, double V, double X,
   if(GModel::current()->lcCallback) {
     int dim = (ge ? ge->dim() : -1);
     int tag = (ge ? ge->tag() : -1);
+    double lc0 = lc;
     lc = GModel::current()->lcCallback(dim, tag, X, Y, Z, lc);
+    if(std::isnan(lc)) { // e.g. a failed Python callback
+      Msg::Error("Mesh size callback failed at point (%g, %g, %g)", X, Y, Z);
+      lc = lc0;
+    }
   }
 
   // smallest lc of the metric from callback

@@ -247,7 +247,9 @@ public:
 
 class PeriodicCell : public CombinedCell {
 public:
-  PeriodicCell(Cell *c1, Cell *c2, bool orMatch);
+  // the cell of a class of periodically equivalent cells: `signs' gives the
+  // orientation of each cell relative to the first one
+  PeriodicCell(const std::vector<Cell *> &cells, const std::vector<int> &signs);
   ~PeriodicCell() {}
 };
 

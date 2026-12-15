@@ -870,7 +870,8 @@ namespace gmsh { // Top-level functions
       // gmsh::model::mesh::setOrder
       //
       // Change the order of the elements in the mesh of the current model to
-      // `order'.
+      // `order'. High-order elements are optimized according to the
+      // `Mesh.HighOrderOptimize' option.
       GMSH_API void setOrder(const int order);
 
       // gmsh::model::mesh::getLastEntityError
@@ -4146,15 +4147,18 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::discrete::fuse
       //
-      // Compute the boolean union (the fusion) of the volumes `objectDimTags' and
-      // `toolDimTags' (vectors of (dim, tag) pairs) in the discrete CAD
-      // representation, exactly on their triangulations. The surfaces of the
-      // result keep the parameters of those they come from. Return the resulting
-      // volumes in `outDimTags', and the correspondance between input and
-      // resulting entities in `outDimTagsMap'. If `tag' is positive, try to set
-      // the tag explicitly (only valid if the boolean operation results in a
-      // single entity). Remove the object if `removeObject' is set. Remove the
-      // tool if `removeTool' is set.
+      // Compute the boolean union (the fusion) of the volumes or surfaces
+      // `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs, each one
+      // of volumes only or of surfaces only) in the discrete CAD representation,
+      // exactly on their triangulations. A surface has no inside: the union of a
+      // volume and a surface is the volume and the part of the surface outside it,
+      // that of two surfaces both of them, cut along their intersection. The
+      // surfaces of the result keep the parameters of those they come from. Return
+      // the resulting volumes, and surfaces in no volume, in `outDimTags', and the
+      // correspondance between input and resulting entities in `outDimTagsMap'. If
+      // `tag' is positive, try to set the tag explicitly (only valid if the
+      // boolean operation results in a single entity). Remove the object if
+      // `removeObject' is set. Remove the tool if `removeTool' is set.
       GMSH_API void fuse(const gmsh::vectorpair & objectDimTags,
                          const gmsh::vectorpair & toolDimTags,
                          gmsh::vectorpair & outDimTags,
@@ -4165,15 +4169,18 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::discrete::intersect
       //
-      // Compute the boolean intersection (the common parts) of the volumes
-      // `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs) in the
-      // discrete CAD representation, exactly on their triangulations. The surfaces
-      // of the result keep the parameters of those they come from. Return the
-      // resulting volumes in `outDimTags', and the correspondance between input
-      // and resulting entities in `outDimTagsMap'. If `tag' is positive, try to
-      // set the tag explicitly (only valid if the boolean operation results in a
-      // single entity). Remove the object if `removeObject' is set. Remove the
-      // tool if `removeTool' is set.
+      // Compute the boolean intersection (the common parts) of the volumes or
+      // surfaces `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs,
+      // each one of volumes only or of surfaces only) in the discrete CAD
+      // representation, exactly on their triangulations. A surface has no inside:
+      // the intersection of a volume and a surface is the part of the surface
+      // inside the volume. The surfaces of the result keep the parameters of those
+      // they come from. Return the resulting volumes, and surfaces in no volume,
+      // in `outDimTags', and the correspondance between input and resulting
+      // entities in `outDimTagsMap'. If `tag' is positive, try to set the tag
+      // explicitly (only valid if the boolean operation results in a single
+      // entity). Remove the object if `removeObject' is set. Remove the tool if
+      // `removeTool' is set.
       GMSH_API void intersect(const gmsh::vectorpair & objectDimTags,
                               const gmsh::vectorpair & toolDimTags,
                               gmsh::vectorpair & outDimTags,
@@ -4184,15 +4191,20 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::discrete::cut
       //
-      // Compute the boolean difference between the volumes `objectDimTags' and
-      // `toolDimTags' (vectors of (dim, tag) pairs) in the discrete CAD
-      // representation, exactly on their triangulations. The surfaces of the
-      // result keep the parameters of those they come from. Return the resulting
-      // volumes in `outDimTags', and the correspondance between input and
-      // resulting entities in `outDimTagsMap'. If `tag' is positive, try to set
-      // the tag explicitly (only valid if the boolean operation results in a
-      // single entity). Remove the object if `removeObject' is set. Remove the
-      // tool if `removeTool' is set.
+      // Compute the boolean difference between the volumes or surfaces
+      // `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs, each one
+      // of volumes only or of surfaces only) in the discrete CAD representation,
+      // exactly on their triangulations. A surface has no inside: a volume minus a
+      // surface is the volume cut by the part of the surface inside it (split into
+      // the volumes on its two sides where it goes across, the part embedded in
+      // the volume otherwise), a surface minus a volume the part of the surface
+      // outside it. The surfaces of the result keep the parameters of those they
+      // come from. Return the resulting volumes, and surfaces in no volume, in
+      // `outDimTags', and the correspondance between input and resulting entities
+      // in `outDimTagsMap'. If `tag' is positive, try to set the tag explicitly
+      // (only valid if the boolean operation results in a single entity). Remove
+      // the object if `removeObject' is set. Remove the tool if `removeTool' is
+      // set.
       GMSH_API void cut(const gmsh::vectorpair & objectDimTags,
                         const gmsh::vectorpair & toolDimTags,
                         gmsh::vectorpair & outDimTags,
@@ -4200,6 +4212,117 @@ namespace gmsh { // Top-level functions
                         const int tag = -1,
                         const bool removeObject = true,
                         const bool removeTool = true);
+
+      // gmsh::model::discrete::fragment
+      //
+      // Compute the boolean fragments (general fuse) of the volumes and surfaces
+      // `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs) in the
+      // discrete CAD representation, exactly on their triangulations: the pieces
+      // of space inside at least one of the volumes, split by all their surfaces,
+      // the volumes in contact sharing the surfaces between them (conformal
+      // interfaces); the surfaces given cut by the volumes and by each other,
+      // their parts inside a volume splitting it where they go across it, embedded
+      // in it otherwise. The surfaces of the result keep the parameters of those
+      // they come from. Return the resulting volumes, and surfaces in no volume,
+      // in `outDimTags', and the correspondance between input and resulting
+      // entities in `outDimTagsMap'. If `tag' is positive, try to set the tag
+      // explicitly (only valid if the boolean operation results in a single
+      // entity). Remove the object if `removeObject' is set. Remove the tool if
+      // `removeTool' is set.
+      GMSH_API void fragment(const gmsh::vectorpair & objectDimTags,
+                             const gmsh::vectorpair & toolDimTags,
+                             gmsh::vectorpair & outDimTags,
+                             std::vector<gmsh::vectorpair> & outDimTagsMap,
+                             const int tag = -1,
+                             const bool removeObject = true,
+                             const bool removeTool = true);
+
+      // gmsh::model::discrete::translate
+      //
+      // Translate the entities `dimTags' (given as a vector of (dim, tag) pairs)
+      // in the discrete CAD representation along (`dx', `dy', `dz'). The entities
+      // on their boundaries used by other entities are copied, and the copies
+      // translated.
+      GMSH_API void translate(const gmsh::vectorpair & dimTags,
+                              const double dx,
+                              const double dy,
+                              const double dz);
+
+      // gmsh::model::discrete::rotate
+      //
+      // Rotate the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+      // the discrete CAD representation by `angle' radians around the axis of
+      // revolution defined by the point (`x', `y', `z') and the direction (`ax',
+      // `ay', `az'). The entities on their boundaries used by other entities are
+      // copied, and the copies rotated.
+      GMSH_API void rotate(const gmsh::vectorpair & dimTags,
+                           const double x,
+                           const double y,
+                           const double z,
+                           const double ax,
+                           const double ay,
+                           const double az,
+                           const double angle);
+
+      // gmsh::model::discrete::dilate
+      //
+      // Scale the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+      // the discrete CAD representation by factors `a', `b' and `c' along the
+      // three coordinate axes; use (`x', `y', `z') as the center of the homothetic
+      // transformation. The analytic surfaces stay exact if the factors are equal
+      // (in absolute value), and become their triangulations otherwise. The
+      // entities on their boundaries used by other entities are copied, and the
+      // copies scaled.
+      GMSH_API void dilate(const gmsh::vectorpair & dimTags,
+                           const double x,
+                           const double y,
+                           const double z,
+                           const double a,
+                           const double b,
+                           const double c);
+
+      // gmsh::model::discrete::mirror
+      //
+      // Mirror the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+      // the discrete CAD representation, with respect to the plane of equation `a'
+      // * x + `b' * y + `c' * z + `d' = 0. The entities on their boundaries used
+      // by other entities are copied, and the copies mirrored.
+      GMSH_API void mirror(const gmsh::vectorpair & dimTags,
+                           const double a,
+                           const double b,
+                           const double c,
+                           const double d);
+
+      // gmsh::model::discrete::affineTransform
+      //
+      // Apply a general affine transformation matrix `affineTransform' (16 entries
+      // of a 4x4 matrix, by row; only the 12 first can be provided for
+      // convenience) to the entities `dimTags' (given as a vector of (dim, tag)
+      // pairs) in the discrete CAD representation. The analytic surfaces stay
+      // exact under similarities (rigid motions, symmetries and uniform scalings),
+      // and become their triangulations under the other transformations. The
+      // entities on their boundaries used by other entities are copied, and the
+      // copies transformed.
+      GMSH_API void affineTransform(const gmsh::vectorpair & dimTags,
+                                    const std::vector<double> & affineTransform);
+
+      // gmsh::model::discrete::copy
+      //
+      // Copy the entities `dimTags' (given as a vector of (dim, tag) pairs) in the
+      // discrete CAD representation, with the entities on their boundaries; the
+      // new entities are returned in `outDimTags'.
+      GMSH_API void copy(const gmsh::vectorpair & dimTags,
+                         gmsh::vectorpair & outDimTags);
+
+      // gmsh::model::discrete::remove
+      //
+      // Remove the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+      // the discrete CAD representation, provided that they are not on the
+      // boundary of higher-dimensional entities. If `recursive' is true, remove
+      // all the entities on their boundaries not used by other entities, down to
+      // dimension 0.
+      GMSH_API void remove(const gmsh::vectorpair & dimTags,
+                           const bool recursive = false);
 
       // gmsh::model::discrete::fillet
       //
@@ -4223,35 +4346,105 @@ namespace gmsh { // Top-level functions
       // gmsh::model::discrete::importShapes
       //
       // Import the triangulations of the surfaces of the mesh file `fileName'
-      // (STL, MSH, OBJ, PLY, OFF, VTK or MESH format) in the discrete CAD
-      // representation, and build their topology: the surfaces are the triangles
-      // of the same surface of the file connected across edges shared by two
-      // triangles whose normals make an angle smaller than `angle' (in radians),
-      // the curves are along the edges between two surfaces, the boundary edges
-      // (of one triangle), the non-manifold edges (of more than two triangles) and
-      // the sharp edges inside a surface (embedded in it), split where more or
-      // less than two of them meet and, if `curveAngle' is less than Pi, where
-      // they turn by more than `curveAngle', and the volumes are the cells of
-      // space bounded by the surfaces (the cells of a connected piece of the
-      // triangulation inside a cell of another one are volumes if its triangles
-      // point out of them, holes if they point into them, as STL normals point out
-      // of solids). Each surface is oriented outwards of a volume whose outer
-      // boundary it is on, if any (the included volume for the boundary of an
-      // inclusion). The surfaces whose nodes are at most `tolerance' away from a
-      // plane, a sphere, a cylinder, a cone or a torus
-      // (`Geometry.DiscreteTolerance' times the size of the triangulation if
-      // `tolerance' is not positive) are recognized as such and get the parameters
-      // of the corresponding primitives (with a seam, or split in two halves,
-      // where needed); the others are split into their pieces on such surfaces up
-      // to the precision of the coordinates of their nodes (for a part whose faces
-      // meet tangentially), the rest into pieces that a single map can
-      // parametrize. Return the volumes and the surfaces bounding no volume in
-      // `outDimTags'.
+      // (STL, MSH, OBJ, PLY, OFF, VTK or MESH format), or of the faces of the
+      // boundary representation `fileName' (BREP, STEP or IGES format,
+      // triangulated by OpenCASCADE within `Mesh.StlLinearDeflection' and
+      // `Mesh.StlAngularDeflection'), in the discrete CAD representation, and
+      // build their topology: the surfaces are the triangles of the same surface
+      // of the file connected across edges shared by two triangles whose normals
+      // make an angle smaller than `angle' (in radians), the curves are along the
+      // edges between two surfaces, the boundary edges (of one triangle), the non-
+      // manifold edges (of more than two triangles) and the sharp edges inside a
+      // surface (its embedded curves, but for the chains shorter than
+      // `Geometry.DiscreteCreaseLength'), split where more or less than two of
+      // them meet and, if `curveAngle' is less than Pi, where they turn by more
+      // than `curveAngle', and the volumes are the cells of space bounded by the
+      // surfaces (the cells of a connected piece of the triangulation inside a
+      // cell of another one are volumes if its triangles point out of them, holes
+      // if they point into them, as STL normals point out of solids). Each surface
+      // is oriented outwards of a volume whose outer boundary it is on, if any
+      // (the included volume for the boundary of an inclusion). The surfaces whose
+      // nodes are at most `tolerance' away from a plane, a sphere, a cylinder, a
+      // cone or a torus (`Geometry.DiscreteTolerance' times the size of the
+      // triangulation if `tolerance' is not positive) are recognized as such and
+      // get the parameters of the corresponding primitives (with a seam, or split
+      // in two halves, where needed); the others are split into their pieces on
+      // such surfaces up to the precision of the coordinates of their nodes (for a
+      // part whose faces meet tangentially), the rest parametrized as they are,
+      // cut open into a disk along seams (curves on both sides of which is the
+      // same surface) if they are not one. Return the volumes and the surfaces
+      // bounding no volume in `outDimTags'.
       GMSH_API void importShapes(const std::string & fileName,
                                  const double angle,
                                  gmsh::vectorpair & outDimTags,
                                  const double curveAngle = M_PI,
                                  const double tolerance = -1.);
+
+      // gmsh::model::discrete::importTriangulations
+      //
+      // Import the triangulations of the surfaces of the mesh file `fileName'
+      // (STL, MSH, OBJ, PLY, OFF, VTK or MESH format), or of the faces of the
+      // boundary representation `fileName' (BREP, STEP or IGES format,
+      // triangulated by OpenCASCADE), in the discrete CAD representation as they
+      // are read, the first step of `importShapes': a raw surface for each surface
+      // of the file, without curves (the nodes at the same coordinates merged), to
+      // be healed with `heal' and replaced by its topology with `classify'. Return
+      // the surfaces in `outDimTags'.
+      GMSH_API void importTriangulations(const std::string & fileName,
+                                         gmsh::vectorpair & outDimTags);
+
+      // gmsh::model::discrete::heal
+      //
+      // Heal together the raw surfaces `surfaceTags' of the discrete CAD
+      // representation (see `importTriangulations'; all of them if `surfaceTags'
+      // is empty): remove their degenerate triangles and their duplicated ones,
+      // zip their cracks (the nodes of their free edges, of one triangle, within
+      // `tolerance' of a node of another free edge merged into it, those within
+      // `tolerance' of the inside of a free edge inserted into it; the tolerance
+      // proposed from the distances between the free edges if `tolerance' is not
+      // positive), and orient their triangles, as their neighbors across the edges
+      // shared by two triangles, then each closed component so that its volume is
+      // positive and each open one so that the generalized winding number of all
+      // the triangles is the nearest to whole numbers around it.
+      GMSH_API void heal(const std::vector<int> & surfaceTags,
+                         const double tolerance = -1.);
+
+      // gmsh::model::discrete::classify
+      //
+      // Replace the raw surfaces `surfaceTags' of the discrete CAD representation
+      // (see `importTriangulations'; all of them if `surfaceTags' is empty) by
+      // their faces, as `importShapes' finds them before recognizing analytic
+      // surfaces, each raw surface a surface of the file: the triangles connected
+      // across edges shared by two triangles whose normals make an angle smaller
+      // than `angle' (in radians), with their curves (the sharp edges inside a
+      // surface its embedded curves, but for the chains shorter than
+      // `Geometry.DiscreteCreaseLength'), split where they turn by more than
+      // `curveAngle', and the volumes they bound, each face parametrized as it is
+      // (cut open into a disk along seams if it is not one). These classified
+      // surfaces are to be recognized with `recognize'. Return the volumes and the
+      // surfaces bounding no volume in `outDimTags'.
+      GMSH_API void classify(const std::vector<int> & surfaceTags,
+                             const double angle,
+                             gmsh::vectorpair & outDimTags,
+                             const double curveAngle = M_PI);
+
+      // gmsh::model::discrete::recognize
+      //
+      // Build again the classified surfaces `dimTags' of the discrete CAD
+      // representation (see `classify'), and those of the volumes `dimTags' (all
+      // of them if `dimTags' is empty), with the classified surfaces they share
+      // curves or volumes with, as `importShapes' builds them: the surfaces whose
+      // nodes are at most `tolerance' away from a plane, a sphere, a cylinder, a
+      // cone or a torus (`Geometry.DiscreteTolerance' times the size of their
+      // triangulation if `tolerance' is not positive) are made exact (their
+      // geometry, and that of the curves where two of them meet, given by the
+      // analytic surfaces), the others are split into their pieces on such
+      // surfaces (for faces meeting tangentially). The tags of the volumes, and of
+      // the surfaces left whole, are kept. Return the volumes and the surfaces
+      // bounding no volume in `outDimTags'.
+      GMSH_API void recognize(const gmsh::vectorpair & dimTags,
+                              gmsh::vectorpair & outDimTags,
+                              const double tolerance = -1.);
 
       // gmsh::model::discrete::addTriangulation
       //
@@ -4266,17 +4459,6 @@ namespace gmsh { // Top-level functions
                                      gmsh::vectorpair & outDimTags,
                                      const double curveAngle = M_PI,
                                      const double tolerance = -1.);
-
-      // gmsh::model::discrete::remove
-      //
-      // Remove the volumes, and the surfaces that bound no volume, among the
-      // entities `dimTags' (given as a vector of (dim, tag) pairs) in the discrete
-      // CAD representation; the other entities are left alone. If `recursive' is
-      // true, also remove the surfaces of the removed volumes that no other volume
-      // uses. The curves and the points are removed with the last surface that
-      // uses them.
-      GMSH_API void remove(const gmsh::vectorpair & dimTags,
-                           const bool recursive = false);
 
       // gmsh::model::discrete::synchronize
       //

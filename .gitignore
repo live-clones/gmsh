@@ -5,8 +5,11 @@ install/
 contrib/mobile/frameworks_*
 contrib/3M
 contrib/Parasolid
+contrib/MatGmsh
 *.db
 doc/cookbook/book
+doc/user_meeting/*/slides
+doc/user_meeting/*/pending
 doc/doxygen/html
 .DS_Store
 *~

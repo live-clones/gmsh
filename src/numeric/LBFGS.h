@@ -52,6 +52,7 @@ namespace LBFGS {
     // 1: function tolerance; 2: step tolerance; 4: gradient tolerance;
     // 5: iteration limit; -2: line search failed.
     int terminationType = 0;
+    // wall times, measured only with options.verbose
     double timeTotal = 0.;
     double timeFunction = 0.;
     double timeDirection = 0.;

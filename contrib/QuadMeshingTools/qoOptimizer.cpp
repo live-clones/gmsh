@@ -704,7 +704,7 @@ namespace QuadOpt {
         if(!project(candidate.center[k], guess, points[k], uv[k])) return false;
         Q.push_back(points[k]);
         // Judge the candidate with the true CAD normal of the new point.
-        SVector3 n = _gf->normal(SPoint2(uv[k][0], uv[k][1]));
+        SVector3 n = surfaceNormal(uv[k]);
         if(n.norm() > 0.) cavity.N[cavity.size() + k] = n * (1. / n.norm());
       }
       int triangles;
@@ -1215,7 +1215,7 @@ namespace QuadOpt {
             ++count;
             continue;
           }
-          SVector3 n = _gf->normal(SPoint2(uv[0], uv[1]));
+          SVector3 n = surfaceNormal(uv);
           count += !(quality(p.data(), c.n, n) > 0.);
         }
         return count;

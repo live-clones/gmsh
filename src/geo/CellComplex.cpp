@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include "Hash.h"
 #include "CellComplex.h"
+#include "Chain.h"
 #include "Context.h"
 #include "MElement.h"
 #include "GEntity.h"
@@ -1720,7 +1721,7 @@ bool CellComplex::relabel(std::vector<MElement *> &subdomainElements,
                           std::vector<MElement *> &immuneElements)
 {
   if(!_saveorig) return false;
-  if(_reduced && !restoreComplex()) return false;
+  if((_reduced || _periodic) && !restoreComplex()) return false;
 
   // clear the domain and immunity markings (the reductions and the chain
   // smoothening leave the immunity flags dirty)
@@ -1908,86 +1909,125 @@ int CellComplex::loadComplex(const std::string &filename)
   return 1;
 }
 
-// map the vertices of a cell through the periodic correspondence of their
-// entities. Returns false if any of them has no periodic counterpart, in
-// which case the cell cannot have a periodic image: only the cells with all
-// their vertices on a slave periodic entity are candidates. The candidates
-// are further restricted to the cells whose vertices lie in slaveNodes and
-// whose images lie in masterNodes, an empty set meaning no restriction on
-// that side. rejected is set if the cell was discarded because of the master
-// restriction alone, i.e. it links to an image outside of the requested
-// master boundary
-static bool periodicImageVertices(Cell *cell, std::vector<MVertex *> &image,
-                                  const std::set<MVertex *> &slaveNodes,
-                                  const std::set<MVertex *> &masterNodes,
-                                  bool &rejected)
+// A periodic correspondence: the mesh nodes of a slave entity and of its
+// boundary, with their images on the master entity
+struct PeriodicMap {
+  GEntity *slave;
+  std::map<MVertex *, MVertex *, MVertexPtrLessThan> image;
+};
+
+// The periodic correspondences declared in the model, one for each slave
+// entity of dimension lower than `dim'. The node map of an entity meshed by
+// Gmsh also holds the nodes of its boundary; if it does not (e.g. in a mesh
+// read from a file), the nodes of the boundary are mapped with the
+// correspondence of their own entity, if it leads to the same master. The
+// correspondences are restricted to the given slave and master entities (if
+// any); `rejected' counts the given slaves whose master is not one of the
+// given masters
+static std::vector<PeriodicMap>
+periodicMaps(GModel *m, int dim, const std::set<GEntity *> &slaves,
+             const std::set<GEntity *> &masters, int &rejected)
 {
-  image.clear();
-  for(int i = 0; i < cell->getNumVertices(); i++) {
-    MVertex *v = cell->getMeshVertex(i);
-    GEntity *ge = v->onWhat();
-    if(!ge) return false;
-    if(!slaveNodes.empty() && !slaveNodes.count(v)) return false;
-    auto it = ge->correspondingVertices.find(v);
-    if(it == ge->correspondingVertices.end() || !it->second) return false;
-    if(!masterNodes.empty() && !masterNodes.count(it->second)) {
-      rejected = true;
-      return false;
+  std::vector<PeriodicMap> maps;
+  std::vector<GEntity *> entities;
+  m->getEntities(entities);
+  for(GEntity *ge : entities) {
+    GEntity *master = ge->getMeshMaster();
+    if(ge->dim() >= dim || !master || master == ge) continue;
+    if(!slaves.empty() && !slaves.count(ge)) continue;
+    if(!masters.empty() && !masters.count(master)) {
+      if(!slaves.empty()) rejected++;
+      continue;
     }
-    image.push_back(it->second);
+    PeriodicMap pm;
+    pm.slave = ge;
+    for(auto &p : ge->correspondingVertices)
+      if(p.first && p.second) pm.image[p.first] = p.second;
+    std::set<MVertex *> onMaster;
+    master->addVerticesInSet(onMaster, true);
+    for(std::size_t i = 0; i < ge->getNumMeshElements(); i++) {
+      MElement *e = ge->getMeshElement(i);
+      for(std::size_t j = 0; j < e->getNumPrimaryVertices(); j++) {
+        MVertex *v = e->getVertex(j);
+        if(pm.image.count(v) || !v->onWhat() || v->onWhat() == ge) continue;
+        auto it = v->onWhat()->correspondingVertices.find(v);
+        if(it != v->onWhat()->correspondingVertices.end() && it->second &&
+           onMaster.count(it->second))
+          pm.image[v] = it->second;
+      }
+    }
+    if(pm.image.size()) maps.push_back(pm);
   }
-  return true;
+  return maps;
 }
+
+// The classes of periodically equivalent cells: a union-find structure that
+// also keeps the orientation of each cell relative to the root of its class
+class PeriodicClasses {
+private:
+  struct Link {
+    Cell *parent;
+    int sign; // orientation relative to the parent
+  };
+  std::map<Cell *, Link, CellPtrLessThan> _links;
+
+public:
+  // the root of the class of a cell, and the orientation of the cell relative
+  // to it
+  Cell *find(Cell *c, int &sign)
+  {
+    sign = 1;
+    auto it = _links.find(c);
+    if(it == _links.end()) return c;
+    std::vector<Cell *> path;
+    while(it->second.parent != it->first) {
+      path.push_back(it->first);
+      sign *= it->second.sign;
+      it = _links.find(it->second.parent);
+    }
+    Cell *root = it->first;
+    // path compression
+    int s = sign;
+    for(Cell *p : path) {
+      Link &l = _links[p];
+      int next = s * l.sign;
+      l.parent = root;
+      l.sign = s;
+      s = next;
+    }
+    return root;
+  }
+  // put two cells in the same class, b having the orientation `sign' relative
+  // to a; returns false if they were already in the same class with the other
+  // orientation
+  bool unite(Cell *a, Cell *b, int sign)
+  {
+    for(Cell *c : {a, b})
+      if(!_links.count(c)) _links[c] = {c, 1};
+    int sa, sb;
+    Cell *ra = find(a, sa), *rb = find(b, sb);
+    if(ra == rb) return sa * sb == sign;
+    _links[rb] = {ra, sa * sign * sb};
+    return true;
+  }
+  bool contains(Cell *c) const { return _links.count(c); }
+};
 
 // relative orientation of a cell and its periodic image, from the image
 // vertices (which are positionally aligned with the vertices of the cell
 // they came from) and the partner's own vertex order. Returns 0 if the two
-// do not have the same vertices at all.
-// Only cells of dimension lower than the domain's are identified, so this
-// only ever sees vertices, edges and 2D cells
+// do not have the same vertices at all
 static int periodicOrientation(Cell *partner,
                                const std::vector<MVertex *> &image)
 {
-  int n = partner->getNumVertices();
-  if((int)image.size() != n) return 0;
-
-  if(n == 1) return (image[0] == partner->getMeshVertex(0)) ? 1 : 0;
-
-  if(n == 2) {
-    if(image[0] == partner->getMeshVertex(0) &&
-       image[1] == partner->getMeshVertex(1))
-      return 1;
-    if(image[0] == partner->getMeshVertex(1) &&
-       image[1] == partner->getMeshVertex(0))
-      return -1;
-    return 0;
-  }
-
-  // 2D cells: the vertices of a cell are stored in cyclic order, so the two
-  // agree in orientation when the image runs around the partner the same
-  // way and disagree when it runs the other way. This is the rule for
-  // quadrangles as well as for triangles, unlike permutation parity
-  int k = -1;
-  for(int i = 0; i < n; i++) {
-    if(partner->getMeshVertex(i) == image[0]) {
-      k = i;
-      break;
-    }
-  }
-  if(k < 0) return 0;
-
-  bool forward = true, backward = true;
-  for(int i = 1; i < n; i++) {
-    if(partner->getMeshVertex((k + i) % n) != image[i]) forward = false;
-    if(partner->getMeshVertex((k - i + n) % n) != image[i]) backward = false;
-  }
-  if(forward) return 1;
-  if(backward) return -1;
-  return 0;
+  std::vector<MVertex *> v;
+  for(int i = 0; i < partner->getNumVertices(); i++)
+    v.push_back(partner->getMeshVertex(i));
+  return ElemChain::compareOrientation(partner->getDim(), v, image);
 }
 
-void CellComplex::periodicComplex(const std::set<MVertex *> &slaveNodes,
-                                  const std::set<MVertex *> &masterNodes)
+void CellComplex::periodicComplex(const std::set<GEntity *> &slaves,
+                                  const std::set<GEntity *> &masters)
 {
   if(_periodic) return;
   _periodic = true;
@@ -1999,55 +2039,101 @@ void CellComplex::periodicComplex(const std::set<MVertex *> &slaveNodes,
   Msg::StatusBar(true, "Identifying periodically equivalent cells...");
   double t1 = Cpu(), w1 = TimeOfDay();
 
-  int numIdentified = 0, numRejected = 0;
-  // ascending dimension: the boundary cells of a cell are already identified
-  // when the cell itself is, so that PeriodicCell sees the (co)boundary
-  // cells the two sides have come to share. Only cells of dimension lower
-  // than the domain's can lie on a periodic boundary
-  for(int dim = 0; dim < getDim(); dim++) {
-    std::vector<Cell *> toRemove;
-    std::vector<Cell *> toAdd;
-    // the removals are deferred to the end of the pass, so inComplex() does
-    // not yet tell whether a cell has been taken over. Without this, a chain
-    // of images (a cell whose partner is itself the partner of a third cell,
-    // which happens as soon as the domain is periodic in more than one
-    // direction) would absorb the middle cell into two PeriodicCells and
-    // corrupt the complex
-    std::set<Cell *> consumed;
-
-    for(auto cit = firstCell(dim); cit != lastCell(dim); cit++) {
-      Cell *cell = *cit;
-      if(consumed.count(cell)) continue;
-      std::vector<MVertex *> image;
-      bool rejected = false;
-      if(!periodicImageVertices(cell, image, slaveNodes, masterNodes,
-                                rejected)) {
-        if(rejected) numRejected++;
-        continue;
+  // the classes of equivalent cells, from all the declared correspondences:
+  // a cell on a slave entity is equivalent to the cell on the images of its
+  // nodes. A cell on several slave entities (e.g. on the curve shared by two
+  // slave surfaces of a domain periodic in two directions) is thus equivalent
+  // to several cells, and its class has more than two cells. The classes are
+  // all found before the complex is modified, while its containers are still
+  // ordered by vertex for the lookups
+  PeriodicClasses classes;
+  int numRejected = 0, numIncomplete = 0, numMissing = 0, numReversed = 0;
+  for(PeriodicMap &pm :
+      periodicMaps(_model, getDim(), slaves, masters, numRejected)) {
+    std::set<Cell *, CellPtrLessThan> done;
+    for(std::size_t i = 0; i < pm.slave->getNumMeshElements(); i++) {
+      // the element, its edges and its nodes
+      MElement *e = pm.slave->getMeshElement(i);
+      std::vector<std::vector<MVertex *>> sub(1);
+      for(std::size_t j = 0; j < e->getNumPrimaryVertices(); j++) {
+        sub[0].push_back(e->getVertex(j));
+        if(e->getDim() > 0) sub.push_back({e->getVertex(j)});
       }
+      if(e->getDim() > 1)
+        for(int j = 0; j < e->getNumEdges(); j++) {
+          MEdge edge = e->getEdge(j);
+          sub.push_back({edge.getVertex(0), edge.getVertex(1)});
+        }
+      for(std::vector<MVertex *> &v : sub) {
+        int dim = (v.size() == 1) ? 0 : (v.size() == 2) ? 1 : e->getDim();
+        Cell tmp(dim, v);
+        if(tmp.getNumSortedVertices() == 0) continue; // degenerate
+        Cell *cell = _findCellVertexOrder(&tmp);
+        if(!cell || !cell->inComplex() || !done.insert(cell).second) continue;
 
-      // the cell made of the image vertices is the periodic partner. The
-      // binary search is valid here because the complex is unreduced, so
-      // its containers are still ordered by vertex as well as by number
-      Cell tmp(dim, image);
-      if(tmp.getNumSortedVertices() == 0) continue; // degenerate
-      Cell *partner = _findCellVertexOrder(&tmp);
-      if(!partner || partner == cell || !partner->inComplex()) continue;
-      if(consumed.count(partner)) continue;
+        // the images of the nodes of the cell, in the order of the cell
+        std::vector<MVertex *> image;
+        for(int k = 0; k < cell->getNumVertices(); k++) {
+          auto it = pm.image.find(cell->getMeshVertex(k));
+          if(it == pm.image.end()) break;
+          image.push_back(it->second);
+        }
+        if((int)image.size() != cell->getNumVertices()) {
+          numIncomplete++;
+          continue;
+        }
 
-      int ori = periodicOrientation(partner, image);
-      if(ori == 0) continue;
-
-      toAdd.push_back(new PeriodicCell(cell, partner, ori == 1));
-      consumed.insert(cell);
-      consumed.insert(partner);
-      toRemove.push_back(cell);
-      toRemove.push_back(partner);
-      numIdentified++;
+        Cell tmp2(dim, image);
+        if(tmp2.getNumSortedVertices() == 0) continue;
+        Cell *partner = _findCellVertexOrder(&tmp2);
+        if(!partner || !partner->inComplex()) {
+          numMissing++;
+          continue;
+        }
+        int ori = periodicOrientation(partner, image);
+        if(ori == 0) continue;
+        if(partner == cell) { // e.g. on the axis of a rotation
+          if(ori < 0) numReversed++;
+          continue;
+        }
+        if(!classes.unite(cell, partner, ori)) numReversed++;
+      }
     }
+  }
 
-    // deferred, so that the containers are not modified while iterated and
-    // stay vertex-ordered for the lookups above
+  // one cell for each class. Ascending dimension: the boundary cells of the
+  // cells of a class are already glued when the cells themselves are, so that
+  // they all have the same boundary. Only cells of dimension lower than the
+  // domain's can lie on a periodic boundary
+  int numClasses = 0, numCells = 0;
+  for(int dim = 0; dim < getDim(); dim++) {
+    // in the order of the complex, the first cell of a class giving its
+    // orientation
+    std::map<Cell *, std::pair<std::vector<Cell *>, std::vector<int>>,
+             CellPtrLessThan>
+      members;
+    std::vector<Cell *> roots;
+    for(auto cit = firstCell(dim); cit != lastCell(dim); cit++) {
+      if(!classes.contains(*cit)) continue;
+      int sign;
+      Cell *root = classes.find(*cit, sign);
+      auto &m = members[root];
+      if(m.first.empty()) roots.push_back(root);
+      m.first.push_back(*cit);
+      m.second.push_back(sign);
+    }
+    // deferred, so that the containers are not modified while iterated
+    std::vector<Cell *> toRemove, toAdd;
+    for(Cell *root : roots) {
+      auto &m = members[root];
+      if(m.first.size() < 2) continue;
+      int s0 = m.second[0];
+      for(int &s : m.second) s *= s0;
+      toAdd.push_back(new PeriodicCell(m.first, m.second));
+      toRemove.insert(toRemove.end(), m.first.begin(), m.first.end());
+      numClasses++;
+      numCells += m.first.size();
+    }
     for(std::size_t i = 0; i < toRemove.size(); i++) removeCell(toRemove[i]);
     _deleteCount += toRemove.size();
     for(std::size_t i = 0; i < toAdd.size(); i++) insertCell(toAdd[i]);
@@ -2059,14 +2145,53 @@ void CellComplex::periodicComplex(const std::set<MVertex *> &slaveNodes,
                  "Done identifying periodically equivalent cells "
                  "(Wall %gs, CPU %gs)",
                  w2 - w1, t2 - t1);
-  Msg::Info("Identified %d pairs of periodically equivalent cells",
-            numIdentified);
+  Msg::Info("Identified %d classes of periodically equivalent cells (%d "
+            "cells)", numClasses, numCells);
   if(numRejected)
-    Msg::Warning("%d cells of the periodic boundary link to a master outside "
-                 "the given master physical groups: the periodic gluing is "
-                 "partial and the computed basis is not that of the periodic "
-                 "quotient",
+    Msg::Warning("%d entities of the given slave physical groups have their "
+                 "master outside the given master physical groups: the "
+                 "periodic gluing is partial and the computed basis is not "
+                 "that of the periodic quotient",
                  numRejected);
+  if(numIncomplete)
+    Msg::Warning("%d cells of the periodic boundary have nodes without "
+                 "periodic counterpart: the periodic gluing is partial and "
+                 "the computed basis is not that of the periodic quotient",
+                 numIncomplete);
+  if(numMissing)
+    Msg::Warning("%d cells of the periodic boundary have no periodic image in "
+                 "the domain: they are not glued",
+                 numMissing);
+  if(numReversed)
+    Msg::Warning("%d cells are periodically equivalent to themselves, or to "
+                 "another cell in two ways, with opposite orientations, which "
+                 "is not supported: the computed basis is not that of the "
+                 "periodic quotient",
+                 numReversed);
+  if(!numClasses)
+    Msg::Warning("No periodically equivalent cells found: check the "
+                 "periodicity of the mesh and the periodic physical groups");
+
+  // The reduction that omits the cells of the highest dimension assumes that
+  // the domain is orientable, which a gluing can break (e.g. a Klein bottle):
+  // the cells on both sides of a face must then have opposite incidences
+  PeriodicClasses orientation;
+  bool orientable = true;
+  for(auto cit = firstCell(getDim() - 1); cit != lastCell(getDim() - 1);
+      cit++) {
+    std::vector<std::pair<Cell *, int>> sides;
+    for(auto it = (*cit)->firstCoboundary(); it != (*cit)->lastCoboundary();
+        it++)
+      if(it->second.get()) sides.push_back({it->first, it->second.get()});
+    if(sides.size() == 2 &&
+       !orientation.unite(sides[0].first, sides[1].first,
+                          -sides[0].second * sides[1].second))
+      orientable = false;
+  }
+  if(!orientable)
+    Msg::Warning("The periodic quotient of the domain is not orientable: set "
+                 "ReductionOmit to 0 to compute its homology spaces of the "
+                 "highest dimension");
   Msg::Info("Periodic Cell Complex:");
   Msg::Info("%d volumes, %d faces, %d edges, and %d vertices", getSize(3),
             getSize(2), getSize(1), getSize(0));

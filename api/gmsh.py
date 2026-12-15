@@ -277,6 +277,23 @@ def _imetric(m):
                          "or a 3x3 matrix")
     return m
 
+# an exception raised in a callback cannot cross the C code that called it:
+# print it and return `failed' (NaN), which Gmsh reports as an error (raised as
+# an exception by the API function that triggered the callback)
+def _callback(f, failed):
+    def wrapper(*args):
+        try:
+            return f(*args)
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            return failed(*args)
+    return wrapper
+
+def _nan_metric(dim, tag, x, y, z, lc, metric, _):
+    for i in range(6):
+        metric[i] = float('nan')
+
 # Gmsh Python API begins here
 
 def initialize(argv=[], readConfigFiles=True, run=False, interruptible=True):
@@ -2558,7 +2575,8 @@ class model:
             gmsh.model.mesh.setOrder(order)
 
             Change the order of the elements in the mesh of the current model to
-            `order'.
+            `order'. High-order elements are optimized according to the
+            `Mesh.HighOrderOptimize' option.
 
             Types:
             - `order': integer
@@ -4983,7 +5001,7 @@ class model:
             global api_callback_type_
             api_callback_type_ = CFUNCTYPE(c_double, c_int, c_int, c_double, c_double, c_double, c_double, c_void_p)
             global api_callback_
-            api_callback_ = api_callback_type_(lambda dim, tag, x, y, z, lc, _ : callback(dim, tag, x, y, z, lc))
+            api_callback_ = api_callback_type_(_callback(lambda dim, tag, x, y, z, lc, _ : callback(dim, tag, x, y, z, lc), lambda *args : float('nan')))
             ierr = c_int()
             lib.gmshModelMeshSetSizeCallback(
                 api_callback_, None,
@@ -5038,7 +5056,7 @@ class model:
                 for i, v in enumerate(_imetric(m if r is None else r)):
                     metric[i] = v
             global api_metric_callback_
-            api_metric_callback_ = api_metric_callback_type_(api_metric_callback_wrapper_)
+            api_metric_callback_ = api_metric_callback_type_(_callback(api_metric_callback_wrapper_, _nan_metric))
             ierr = c_int()
             lib.gmshModelMeshSetMetricCallback(
                 api_metric_callback_, None,
@@ -10697,15 +10715,18 @@ class model:
             """
             gmsh.model.discrete.fuse(objectDimTags, toolDimTags, tag=-1, removeObject=True, removeTool=True)
 
-            Compute the boolean union (the fusion) of the volumes `objectDimTags' and
-            `toolDimTags' (vectors of (dim, tag) pairs) in the discrete CAD
-            representation, exactly on their triangulations. The surfaces of the result
-            keep the parameters of those they come from. Return the resulting volumes
-            in `outDimTags', and the correspondance between input and resulting
-            entities in `outDimTagsMap'. If `tag' is positive, try to set the tag
-            explicitly (only valid if the boolean operation results in a single
-            entity). Remove the object if `removeObject' is set. Remove the tool if
-            `removeTool' is set.
+            Compute the boolean union (the fusion) of the volumes or surfaces
+            `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs, each one of
+            volumes only or of surfaces only) in the discrete CAD representation,
+            exactly on their triangulations. A surface has no inside: the union of a
+            volume and a surface is the volume and the part of the surface outside it,
+            that of two surfaces both of them, cut along their intersection. The
+            surfaces of the result keep the parameters of those they come from. Return
+            the resulting volumes, and surfaces in no volume, in `outDimTags', and the
+            correspondance between input and resulting entities in `outDimTagsMap'. If
+            `tag' is positive, try to set the tag explicitly (only valid if the boolean
+            operation results in a single entity). Remove the object if `removeObject'
+            is set. Remove the tool if `removeTool' is set.
 
             Return `outDimTags', `outDimTagsMap'.
 
@@ -10743,15 +10764,18 @@ class model:
             """
             gmsh.model.discrete.intersect(objectDimTags, toolDimTags, tag=-1, removeObject=True, removeTool=True)
 
-            Compute the boolean intersection (the common parts) of the volumes
-            `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs) in the
-            discrete CAD representation, exactly on their triangulations. The surfaces
-            of the result keep the parameters of those they come from. Return the
-            resulting volumes in `outDimTags', and the correspondance between input and
-            resulting entities in `outDimTagsMap'. If `tag' is positive, try to set the
-            tag explicitly (only valid if the boolean operation results in a single
-            entity). Remove the object if `removeObject' is set. Remove the tool if
-            `removeTool' is set.
+            Compute the boolean intersection (the common parts) of the volumes or
+            surfaces `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs,
+            each one of volumes only or of surfaces only) in the discrete CAD
+            representation, exactly on their triangulations. A surface has no inside:
+            the intersection of a volume and a surface is the part of the surface
+            inside the volume. The surfaces of the result keep the parameters of those
+            they come from. Return the resulting volumes, and surfaces in no volume, in
+            `outDimTags', and the correspondance between input and resulting entities
+            in `outDimTagsMap'. If `tag' is positive, try to set the tag explicitly
+            (only valid if the boolean operation results in a single entity). Remove
+            the object if `removeObject' is set. Remove the tool if `removeTool' is
+            set.
 
             Return `outDimTags', `outDimTagsMap'.
 
@@ -10789,15 +10813,19 @@ class model:
             """
             gmsh.model.discrete.cut(objectDimTags, toolDimTags, tag=-1, removeObject=True, removeTool=True)
 
-            Compute the boolean difference between the volumes `objectDimTags' and
-            `toolDimTags' (vectors of (dim, tag) pairs) in the discrete CAD
-            representation, exactly on their triangulations. The surfaces of the result
-            keep the parameters of those they come from. Return the resulting volumes
-            in `outDimTags', and the correspondance between input and resulting
-            entities in `outDimTagsMap'. If `tag' is positive, try to set the tag
-            explicitly (only valid if the boolean operation results in a single
-            entity). Remove the object if `removeObject' is set. Remove the tool if
-            `removeTool' is set.
+            Compute the boolean difference between the volumes or surfaces
+            `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs, each one of
+            volumes only or of surfaces only) in the discrete CAD representation,
+            exactly on their triangulations. A surface has no inside: a volume minus a
+            surface is the volume cut by the part of the surface inside it (split into
+            the volumes on its two sides where it goes across, the part embedded in the
+            volume otherwise), a surface minus a volume the part of the surface outside
+            it. The surfaces of the result keep the parameters of those they come from.
+            Return the resulting volumes, and surfaces in no volume, in `outDimTags',
+            and the correspondance between input and resulting entities in
+            `outDimTagsMap'. If `tag' is positive, try to set the tag explicitly (only
+            valid if the boolean operation results in a single entity). Remove the
+            object if `removeObject' is set. Remove the tool if `removeTool' is set.
 
             Return `outDimTags', `outDimTagsMap'.
 
@@ -10829,6 +10857,263 @@ class model:
             return (
                 _ovectorpair(api_outDimTags_, api_outDimTags_n_.value),
                 _ovectorvectorpair(api_outDimTagsMap_, api_outDimTagsMap_n_, api_outDimTagsMap_nn_))
+
+        @staticmethod
+        def fragment(objectDimTags, toolDimTags, tag=-1, removeObject=True, removeTool=True):
+            """
+            gmsh.model.discrete.fragment(objectDimTags, toolDimTags, tag=-1, removeObject=True, removeTool=True)
+
+            Compute the boolean fragments (general fuse) of the volumes and surfaces
+            `objectDimTags' and `toolDimTags' (vectors of (dim, tag) pairs) in the
+            discrete CAD representation, exactly on their triangulations: the pieces of
+            space inside at least one of the volumes, split by all their surfaces, the
+            volumes in contact sharing the surfaces between them (conformal
+            interfaces); the surfaces given cut by the volumes and by each other, their
+            parts inside a volume splitting it where they go across it, embedded in it
+            otherwise. The surfaces of the result keep the parameters of those they
+            come from. Return the resulting volumes, and surfaces in no volume, in
+            `outDimTags', and the correspondance between input and resulting entities
+            in `outDimTagsMap'. If `tag' is positive, try to set the tag explicitly
+            (only valid if the boolean operation results in a single entity). Remove
+            the object if `removeObject' is set. Remove the tool if `removeTool' is
+            set.
+
+            Return `outDimTags', `outDimTagsMap'.
+
+            Types:
+            - `objectDimTags': vector of pairs of integers
+            - `toolDimTags': vector of pairs of integers
+            - `outDimTags': vector of pairs of integers
+            - `outDimTagsMap': vector of vectors of pairs of integers
+            - `tag': integer
+            - `removeObject': boolean
+            - `removeTool': boolean
+            """
+            api_objectDimTags_, api_objectDimTags_n_ = _ivectorpair(objectDimTags)
+            api_toolDimTags_, api_toolDimTags_n_ = _ivectorpair(toolDimTags)
+            api_outDimTags_, api_outDimTags_n_ = POINTER(c_int)(), c_size_t()
+            api_outDimTagsMap_, api_outDimTagsMap_n_, api_outDimTagsMap_nn_ = POINTER(POINTER(c_int))(), POINTER(c_size_t)(), c_size_t()
+            ierr = c_int()
+            lib.gmshModelDiscreteFragment(
+                api_objectDimTags_, api_objectDimTags_n_,
+                api_toolDimTags_, api_toolDimTags_n_,
+                byref(api_outDimTags_), byref(api_outDimTags_n_),
+                byref(api_outDimTagsMap_), byref(api_outDimTagsMap_n_), byref(api_outDimTagsMap_nn_),
+                c_int(tag),
+                c_int(bool(removeObject)),
+                c_int(bool(removeTool)),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return (
+                _ovectorpair(api_outDimTags_, api_outDimTags_n_.value),
+                _ovectorvectorpair(api_outDimTagsMap_, api_outDimTagsMap_n_, api_outDimTagsMap_nn_))
+
+        @staticmethod
+        def translate(dimTags, dx, dy, dz):
+            """
+            gmsh.model.discrete.translate(dimTags, dx, dy, dz)
+
+            Translate the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+            the discrete CAD representation along (`dx', `dy', `dz'). The entities on
+            their boundaries used by other entities are copied, and the copies
+            translated.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `dx': double
+            - `dy': double
+            - `dz': double
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            ierr = c_int()
+            lib.gmshModelDiscreteTranslate(
+                api_dimTags_, api_dimTags_n_,
+                c_double(dx),
+                c_double(dy),
+                c_double(dz),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+
+        @staticmethod
+        def rotate(dimTags, x, y, z, ax, ay, az, angle):
+            """
+            gmsh.model.discrete.rotate(dimTags, x, y, z, ax, ay, az, angle)
+
+            Rotate the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+            the discrete CAD representation by `angle' radians around the axis of
+            revolution defined by the point (`x', `y', `z') and the direction (`ax',
+            `ay', `az'). The entities on their boundaries used by other entities are
+            copied, and the copies rotated.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `x': double
+            - `y': double
+            - `z': double
+            - `ax': double
+            - `ay': double
+            - `az': double
+            - `angle': double
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            ierr = c_int()
+            lib.gmshModelDiscreteRotate(
+                api_dimTags_, api_dimTags_n_,
+                c_double(x),
+                c_double(y),
+                c_double(z),
+                c_double(ax),
+                c_double(ay),
+                c_double(az),
+                c_double(angle),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+
+        @staticmethod
+        def dilate(dimTags, x, y, z, a, b, c):
+            """
+            gmsh.model.discrete.dilate(dimTags, x, y, z, a, b, c)
+
+            Scale the entities `dimTags' (given as a vector of (dim, tag) pairs) in the
+            discrete CAD representation by factors `a', `b' and `c' along the three
+            coordinate axes; use (`x', `y', `z') as the center of the homothetic
+            transformation. The analytic surfaces stay exact if the factors are equal
+            (in absolute value), and become their triangulations otherwise. The
+            entities on their boundaries used by other entities are copied, and the
+            copies scaled.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `x': double
+            - `y': double
+            - `z': double
+            - `a': double
+            - `b': double
+            - `c': double
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            ierr = c_int()
+            lib.gmshModelDiscreteDilate(
+                api_dimTags_, api_dimTags_n_,
+                c_double(x),
+                c_double(y),
+                c_double(z),
+                c_double(a),
+                c_double(b),
+                c_double(c),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+
+        @staticmethod
+        def mirror(dimTags, a, b, c, d):
+            """
+            gmsh.model.discrete.mirror(dimTags, a, b, c, d)
+
+            Mirror the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+            the discrete CAD representation, with respect to the plane of equation `a'
+            * x + `b' * y + `c' * z + `d' = 0. The entities on their boundaries used by
+            other entities are copied, and the copies mirrored.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `a': double
+            - `b': double
+            - `c': double
+            - `d': double
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            ierr = c_int()
+            lib.gmshModelDiscreteMirror(
+                api_dimTags_, api_dimTags_n_,
+                c_double(a),
+                c_double(b),
+                c_double(c),
+                c_double(d),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+
+        @staticmethod
+        def affineTransform(dimTags, affineTransform):
+            """
+            gmsh.model.discrete.affineTransform(dimTags, affineTransform)
+
+            Apply a general affine transformation matrix `affineTransform' (16 entries
+            of a 4x4 matrix, by row; only the 12 first can be provided for convenience)
+            to the entities `dimTags' (given as a vector of (dim, tag) pairs) in the
+            discrete CAD representation. The analytic surfaces stay exact under
+            similarities (rigid motions, symmetries and uniform scalings), and become
+            their triangulations under the other transformations. The entities on their
+            boundaries used by other entities are copied, and the copies transformed.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `affineTransform': vector of doubles
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            api_affineTransform_, api_affineTransform_n_ = _ivectordouble(affineTransform)
+            ierr = c_int()
+            lib.gmshModelDiscreteAffineTransform(
+                api_dimTags_, api_dimTags_n_,
+                api_affineTransform_, api_affineTransform_n_,
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+        affine_transform = affineTransform
+
+        @staticmethod
+        def copy(dimTags):
+            """
+            gmsh.model.discrete.copy(dimTags)
+
+            Copy the entities `dimTags' (given as a vector of (dim, tag) pairs) in the
+            discrete CAD representation, with the entities on their boundaries; the new
+            entities are returned in `outDimTags'.
+
+            Return `outDimTags'.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `outDimTags': vector of pairs of integers
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            api_outDimTags_, api_outDimTags_n_ = POINTER(c_int)(), c_size_t()
+            ierr = c_int()
+            lib.gmshModelDiscreteCopy(
+                api_dimTags_, api_dimTags_n_,
+                byref(api_outDimTags_), byref(api_outDimTags_n_),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
+
+        @staticmethod
+        def remove(dimTags, recursive=False):
+            """
+            gmsh.model.discrete.remove(dimTags, recursive=False)
+
+            Remove the entities `dimTags' (given as a vector of (dim, tag) pairs) in
+            the discrete CAD representation, provided that they are not on the boundary
+            of higher-dimensional entities. If `recursive' is true, remove all the
+            entities on their boundaries not used by other entities, down to dimension
+            0.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `recursive': boolean
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            ierr = c_int()
+            lib.gmshModelDiscreteRemove(
+                api_dimTags_, api_dimTags_n_,
+                c_int(bool(recursive)),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
 
         @staticmethod
         def fillet(volumeTags, curveTags, radii, removeVolume=True):
@@ -10878,15 +11163,19 @@ class model:
             gmsh.model.discrete.importShapes(fileName, angle, curveAngle=pi, tolerance=-1.)
 
             Import the triangulations of the surfaces of the mesh file `fileName' (STL,
-            MSH, OBJ, PLY, OFF, VTK or MESH format) in the discrete CAD representation,
-            and build their topology: the surfaces are the triangles of the same
-            surface of the file connected across edges shared by two triangles whose
-            normals make an angle smaller than `angle' (in radians), the curves are
-            along the edges between two surfaces, the boundary edges (of one triangle),
-            the non-manifold edges (of more than two triangles) and the sharp edges
-            inside a surface (embedded in it), split where more or less than two of
-            them meet and, if `curveAngle' is less than Pi, where they turn by more
-            than `curveAngle', and the volumes are the cells of space bounded by the
+            MSH, OBJ, PLY, OFF, VTK or MESH format), or of the faces of the boundary
+            representation `fileName' (BREP, STEP or IGES format, triangulated by
+            OpenCASCADE within `Mesh.StlLinearDeflection' and
+            `Mesh.StlAngularDeflection'), in the discrete CAD representation, and build
+            their topology: the surfaces are the triangles of the same surface of the
+            file connected across edges shared by two triangles whose normals make an
+            angle smaller than `angle' (in radians), the curves are along the edges
+            between two surfaces, the boundary edges (of one triangle), the non-
+            manifold edges (of more than two triangles) and the sharp edges inside a
+            surface (its embedded curves, but for the chains shorter than
+            `Geometry.DiscreteCreaseLength'), split where more or less than two of them
+            meet and, if `curveAngle' is less than Pi, where they turn by more than
+            `curveAngle', and the volumes are the cells of space bounded by the
             surfaces (the cells of a connected piece of the triangulation inside a cell
             of another one are volumes if its triangles point out of them, holes if
             they point into them, as STL normals point out of solids). Each surface is
@@ -10898,9 +11187,10 @@ class model:
             parameters of the corresponding primitives (with a seam, or split in two
             halves, where needed); the others are split into their pieces on such
             surfaces up to the precision of the coordinates of their nodes (for a part
-            whose faces meet tangentially), the rest into pieces that a single map can
-            parametrize. Return the volumes and the surfaces bounding no volume in
-            `outDimTags'.
+            whose faces meet tangentially), the rest parametrized as they are, cut open
+            into a disk along seams (curves on both sides of which is the same surface)
+            if they are not one. Return the volumes and the surfaces bounding no volume
+            in `outDimTags'.
 
             Return `outDimTags'.
 
@@ -10924,6 +11214,143 @@ class model:
                 raise Exception(logger.getLastError())
             return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
         import_shapes = importShapes
+
+        @staticmethod
+        def importTriangulations(fileName):
+            """
+            gmsh.model.discrete.importTriangulations(fileName)
+
+            Import the triangulations of the surfaces of the mesh file `fileName' (STL,
+            MSH, OBJ, PLY, OFF, VTK or MESH format), or of the faces of the boundary
+            representation `fileName' (BREP, STEP or IGES format, triangulated by
+            OpenCASCADE), in the discrete CAD representation as they are read, the
+            first step of `importShapes': a raw surface for each surface of the file,
+            without curves (the nodes at the same coordinates merged), to be healed
+            with `heal' and replaced by its topology with `classify'. Return the
+            surfaces in `outDimTags'.
+
+            Return `outDimTags'.
+
+            Types:
+            - `fileName': string
+            - `outDimTags': vector of pairs of integers
+            """
+            api_outDimTags_, api_outDimTags_n_ = POINTER(c_int)(), c_size_t()
+            ierr = c_int()
+            lib.gmshModelDiscreteImportTriangulations(
+                c_char_p(fileName.encode()),
+                byref(api_outDimTags_), byref(api_outDimTags_n_),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
+        import_triangulations = importTriangulations
+
+        @staticmethod
+        def heal(surfaceTags, tolerance=-1.):
+            """
+            gmsh.model.discrete.heal(surfaceTags, tolerance=-1.)
+
+            Heal together the raw surfaces `surfaceTags' of the discrete CAD
+            representation (see `importTriangulations'; all of them if `surfaceTags' is
+            empty): remove their degenerate triangles and their duplicated ones, zip
+            their cracks (the nodes of their free edges, of one triangle, within
+            `tolerance' of a node of another free edge merged into it, those within
+            `tolerance' of the inside of a free edge inserted into it; the tolerance
+            proposed from the distances between the free edges if `tolerance' is not
+            positive), and orient their triangles, as their neighbors across the edges
+            shared by two triangles, then each closed component so that its volume is
+            positive and each open one so that the generalized winding number of all
+            the triangles is the nearest to whole numbers around it.
+
+            Types:
+            - `surfaceTags': vector of integers
+            - `tolerance': double
+            """
+            api_surfaceTags_, api_surfaceTags_n_ = _ivectorint(surfaceTags)
+            ierr = c_int()
+            lib.gmshModelDiscreteHeal(
+                api_surfaceTags_, api_surfaceTags_n_,
+                c_double(tolerance),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+
+        @staticmethod
+        def classify(surfaceTags, angle, curveAngle=pi):
+            """
+            gmsh.model.discrete.classify(surfaceTags, angle, curveAngle=pi)
+
+            Replace the raw surfaces `surfaceTags' of the discrete CAD representation
+            (see `importTriangulations'; all of them if `surfaceTags' is empty) by
+            their faces, as `importShapes' finds them before recognizing analytic
+            surfaces, each raw surface a surface of the file: the triangles connected
+            across edges shared by two triangles whose normals make an angle smaller
+            than `angle' (in radians), with their curves (the sharp edges inside a
+            surface its embedded curves, but for the chains shorter than
+            `Geometry.DiscreteCreaseLength'), split where they turn by more than
+            `curveAngle', and the volumes they bound, each face parametrized as it is
+            (cut open into a disk along seams if it is not one). These classified
+            surfaces are to be recognized with `recognize'. Return the volumes and the
+            surfaces bounding no volume in `outDimTags'.
+
+            Return `outDimTags'.
+
+            Types:
+            - `surfaceTags': vector of integers
+            - `angle': double
+            - `outDimTags': vector of pairs of integers
+            - `curveAngle': double
+            """
+            api_surfaceTags_, api_surfaceTags_n_ = _ivectorint(surfaceTags)
+            api_outDimTags_, api_outDimTags_n_ = POINTER(c_int)(), c_size_t()
+            ierr = c_int()
+            lib.gmshModelDiscreteClassify(
+                api_surfaceTags_, api_surfaceTags_n_,
+                c_double(angle),
+                byref(api_outDimTags_), byref(api_outDimTags_n_),
+                c_double(curveAngle),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
+
+        @staticmethod
+        def recognize(dimTags, tolerance=-1.):
+            """
+            gmsh.model.discrete.recognize(dimTags, tolerance=-1.)
+
+            Build again the classified surfaces `dimTags' of the discrete CAD
+            representation (see `classify'), and those of the volumes `dimTags' (all of
+            them if `dimTags' is empty), with the classified surfaces they share curves
+            or volumes with, as `importShapes' builds them: the surfaces whose nodes
+            are at most `tolerance' away from a plane, a sphere, a cylinder, a cone or
+            a torus (`Geometry.DiscreteTolerance' times the size of their triangulation
+            if `tolerance' is not positive) are made exact (their geometry, and that of
+            the curves where two of them meet, given by the analytic surfaces), the
+            others are split into their pieces on such surfaces (for faces meeting
+            tangentially). The tags of the volumes, and of the surfaces left whole, are
+            kept. Return the volumes and the surfaces bounding no volume in
+            `outDimTags'.
+
+            Return `outDimTags'.
+
+            Types:
+            - `dimTags': vector of pairs of integers
+            - `outDimTags': vector of pairs of integers
+            - `tolerance': double
+            """
+            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
+            api_outDimTags_, api_outDimTags_n_ = POINTER(c_int)(), c_size_t()
+            ierr = c_int()
+            lib.gmshModelDiscreteRecognize(
+                api_dimTags_, api_dimTags_n_,
+                byref(api_outDimTags_), byref(api_outDimTags_n_),
+                c_double(tolerance),
+                byref(ierr))
+            if ierr.value != 0:
+                raise Exception(logger.getLastError())
+            return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
 
         @staticmethod
         def addTriangulation(coord, triangles, angle, curveAngle=pi, tolerance=-1.):
@@ -10962,31 +11389,6 @@ class model:
                 raise Exception(logger.getLastError())
             return _ovectorpair(api_outDimTags_, api_outDimTags_n_.value)
         add_triangulation = addTriangulation
-
-        @staticmethod
-        def remove(dimTags, recursive=False):
-            """
-            gmsh.model.discrete.remove(dimTags, recursive=False)
-
-            Remove the volumes, and the surfaces that bound no volume, among the
-            entities `dimTags' (given as a vector of (dim, tag) pairs) in the discrete
-            CAD representation; the other entities are left alone. If `recursive' is
-            true, also remove the surfaces of the removed volumes that no other volume
-            uses. The curves and the points are removed with the last surface that uses
-            them.
-
-            Types:
-            - `dimTags': vector of pairs of integers
-            - `recursive': boolean
-            """
-            api_dimTags_, api_dimTags_n_ = _ivectorpair(dimTags)
-            ierr = c_int()
-            lib.gmshModelDiscreteRemove(
-                api_dimTags_, api_dimTags_n_,
-                c_int(bool(recursive)),
-                byref(ierr))
-            if ierr.value != 0:
-                raise Exception(logger.getLastError())
 
         @staticmethod
         def synchronize():

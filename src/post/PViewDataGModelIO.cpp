@@ -8,6 +8,34 @@
 #include "PViewDataGModel.h"
 #include "PViewDataList.h"
 #include "MVertex.h"
+#include "MElement.h"
+
+// the number of components of element node data, from the number of values
+// given for each element and its number of nodes; -1 if they do not agree
+template <class F>
+static int elementNodeDataComponents(GModel *model,
+                                     const std::vector<std::size_t> &tags,
+                                     F numValues)
+{
+  int numComp = -1;
+  for(std::size_t i = 0; i < tags.size(); i++) {
+    MElement *e = model->getMeshElementByTag(tags[i]);
+    if(!e) {
+      Msg::Error("Unknown element %zu in element node data", tags[i]);
+      return -1;
+    }
+    std::size_t n = e->getNumVertices(), v = numValues(i);
+    int c = (n && v % n == 0) ? (int)(v / n) : -1;
+    if(c < 1 || (numComp > 0 && c != numComp)) {
+      Msg::Error("Cannot infer the number of components of element node data "
+                 "(%zu values for element %zu with %zu nodes): give it",
+                 v, tags[i], n);
+      return -1;
+    }
+    numComp = c;
+  }
+  return numComp;
+}
 
 bool PViewDataGModel::addData(GModel *model,
                               const std::map<int, std::vector<double> > &data,
@@ -52,7 +80,9 @@ bool PViewDataGModel::addData(GModel *model,
 
   if(numComp < 0) {
     if(_type == ElementNodeData) {
-      numComp = 1; // cannot infer, as we can have different element types
+      numComp = elementNodeDataComponents(
+        model, tags, [&](std::size_t i) { return data[i].size(); });
+      if(numComp < 0) return false;
     }
     else {
       numComp = 9;
@@ -99,7 +129,9 @@ bool PViewDataGModel::addData(GModel *model,
 
   if(numComp < 0) {
     if(_type == ElementNodeData) {
-      numComp = 1; // cannot infer, as we can have different element types
+      numComp = elementNodeDataComponents(
+        model, tags, [&](std::size_t) { return stride; });
+      if(numComp < 0) return false;
     }
     else {
       numComp = (int)stride;

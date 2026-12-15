@@ -1637,7 +1637,7 @@ static bool readMSH4PeriodicNodes(GModel *const model, FILE *fp, bool binary,
       }
       else {
         char affine[256];
-        if(fscanf(fp, "%s", affine) != 1) { return false; }
+        if(fscanf(fp, "%255s", affine) != 1) { return false; }
         if(!strncmp(affine, "Affine", 6)) {
           if(!fgets(affine, sizeof(affine), fp)) { return false; }
           std::vector<double> tfo(16);
@@ -5172,6 +5172,10 @@ int GModel::_writePartitionedMSH4(const std::string &baseName, double version,
   // the ghost cells of all the partitions, found once
   msh4GhostCells ghostCells;
   getMSH4GhostCells(this, saveAll || noPhysicalGroups(), ghostCells);
+
+  // the threads only read the mesh edges and faces, once indexed
+  if(!_meshEdges.empty()) _meshEdges.index();
+  if(!_meshFaces.empty()) _meshFaces.index();
 
   bool exceptions = false;
 #pragma omp parallel for num_threads(nthreads)

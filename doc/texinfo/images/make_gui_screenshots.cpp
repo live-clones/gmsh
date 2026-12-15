@@ -20,7 +20,10 @@
 // and run `SCENE=<scene> ./make_gui_screenshots <dir>' for each of the scenes
 // gui, rectangle, mesh and tools: each writes the windows it shows into <dir>
 // with their offsets in a text file, which make_gui_screenshots.py composes
-// into the final pictures.
+// into the final pictures. The scene slides (run from the gmsh root
+// directory, for examples/boolean/boolean.geo) gives the pictures of the
+// graphical interface in doc/slides: a measurement and a query on a model,
+// with the options docked and searched.
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -47,6 +50,9 @@
 #include "optionWindow.h"
 #include "visibilityWindow.h"
 #include "Context.h"
+#include "sceneTool.h"
+#include "drawContext.h"
+#include "GmshMessage.h"
 
 static Fl_Window *m = nullptr, *mwFirst = nullptr;
 static std::string outdir, scene;
@@ -111,6 +117,20 @@ int main(int argc, char **argv)
   gmsh::option::setNumber("General.MessageHeight", 130);
   std::string geo = outdir + "/mymodel.geo";
   if(scene == "rectangle") { FILE *f = fopen(geo.c_str(), "w"); fclose(f); gmsh::open(geo); }
+  if(scene == "slides") {
+    gmsh::option::setNumber("General.GraphicsWidth", 1040);
+    gmsh::option::setNumber("General.GraphicsHeight", 600);
+    gmsh::open("examples/boolean/boolean.geo"); gmsh::model::mesh::generate(2);
+    gmsh::option::setNumber("Mesh.SurfaceFaces", 1);
+    gmsh::option::setNumber("Mesh.ColorCarousel", 0);
+    gmsh::option::setNumber("General.MouseHoverMeshes", 1);
+    gmsh::option::setColor("Mesh.Triangles", 178, 200, 222);
+    gmsh::option::setNumber("Geometry.Points", 0);
+    gmsh::option::setNumber("General.Trackball", 0);
+    gmsh::option::setNumber("General.RotationX", getenv("RX") ? atof(getenv("RX")) : -60);
+    gmsh::option::setNumber("General.RotationY", getenv("RY") ? atof(getenv("RY")) : 0);
+    gmsh::option::setNumber("General.RotationZ", getenv("RZ") ? atof(getenv("RZ")) : -35);
+  }
   if(scene == "mesh" || scene == "tools") {
     FILE *f = fopen(geo.c_str(), "w"); fprintf(f, "//+\nSetFactory(\"OpenCASCADE\");\nRectangle(1) = {0, 0, 0, 1, 0.5, 0};\n"); fclose(f);
     gmsh::open(geo); gmsh::model::mesh::generate(2);
@@ -159,6 +179,60 @@ int main(int argc, char **argv)
     Fl::e_state = FL_BUTTON1; Fl::e_keysym = FL_Button + 1; Fl::e_clicks = 1;
     glw->handle(FL_PUSH); // runs the menu until it is closed
     pump(10);
+  }
+  else if(scene == "slides") {
+    g->onelab->openTreeItem("0Modules/Mesh"); pump(10);
+    g->visibility->win->show(); pump(10);
+    g->options->showGroup(3); pump(10);
+    g->options->search->value(getenv("SEARCH") ? getenv("SEARCH") : "opacity");
+    g->options->search->do_callback(); pump(20);
+    openglWindow *gl = g->getCurrentOpenglWindow();
+    // a click of a tool at a point of the model: a pick there, then the tool
+    auto pickAt = [&](const double xyz[3], scenePicks &p) {
+      double win[2];
+      if(!gl->getDrawContext()->world2Window(xyz, win)) { printf("not in the picture\n"); return false; }
+      // (the window from its top, as the picks count)
+      bool ok = gl->pick(ENT_ALL, true, false, (int)win[0], gl->h() - (int)win[1], 5, 5, p, true);
+      double q[3]; bool pp = gl->getDrawContext()->pickPoint(q);
+      printf("pick at %g %g %g -> window %g %g: %d, point %d %g %g %g\n", xyz[0], xyz[1], xyz[2], win[0], win[1], ok, pp, q[0], q[1], q[2]);
+      return ok && pp;
+    };
+    const double R = 1.4, Rs = R * .7;
+    // the diameter of the hole on the face x = R
+    double a[3] = {R, 0., Rs}, b[3] = {R, 0., -Rs};
+    toggleTool("Measure"); pump(10);
+    scenePicks p;
+    if(pickAt(a, p)) gl->measureClick();
+    if(pickAt(b, p)) gl->measureClick();
+    Msg::StatusGl(""); // (the prompt of the tool, waiting for a new measurement)
+    updateModeButtons(); pump(20);
+    {
+      // the pointer over a surface, highlighted with its name
+      double h[3] = {getenv("HX") ? atof(getenv("HX")) : -R * .55, getenv("HY") ? atof(getenv("HY")) : -R * .9,
+                     getenv("HZ") ? atof(getenv("HZ")) : -R * .3}, win[2];
+      // (or at a position of the window, from its top left: HWX, HWY)
+      if(getenv("HWX") || gl->getDrawContext()->world2Window(h, win)) {
+        Fl_Widget *glw = gl;
+        Fl::e_x = getenv("HWX") ? atoi(getenv("HWX")) : (int)win[0];
+        Fl::e_y = getenv("HWY") ? atoi(getenv("HWY")) : gl->h() - (int)win[1];
+        Fl::e_x_root = m->x() + gl->x() + Fl::e_x; Fl::e_y_root = m->y() + gl->y() + Fl::e_y; Fl::e_state = 0;
+        // (twice: the first move builds the picking image)
+        glw->handle(FL_ENTER); glw->handle(FL_MOVE); pumpFor(.5);
+        Fl::e_x++; Fl::e_x_root++; glw->handle(FL_MOVE); pumpFor(1.);
+        printf("hover at %d %d\n", Fl::e_x, Fl::e_y);
+      }
+    }
+    captureAll("slides_measure");
+    { Fl_Widget *glw = gl; glw->handle(FL_LEAVE); pump(10); } // (no hover in the query)
+    toggleTool("Measure"); pump(10);
+    // a point of the sphere
+    double c[3] = {R * .62, -R * .62, R * .62};
+    toggleTool("Query"); pump(10);
+    p.clear();
+    if(pickAt(c, p)) gl->queryClick(p);
+    Msg::StatusGl("");
+    updateModeButtons(); pump(20);
+    captureAll("slides_query");
   }
   else if(scene == "tools") {
     g->options->showGroup(3); pump(10); // the mesh options, docked

@@ -598,6 +598,8 @@ Plugin(HomologyComputation) computes representative chains of basis elements of 
 @*
 Define physical groups in order to specify the computation domain and the relative subdomain. Otherwise the whole mesh is the domain and the relative subdomain is empty. @*
 @*
+If `PeriodicIdentification' is set, the periodic boundaries of the mesh are glued together, so that the spaces are those of the periodic domain (e.g. a torus for a rectangle periodic in two directions). All the periodicity constraints of the mesh are used, unless `PeriodicSlavePhysicalGroup' and/or `PeriodicMasterPhysicalGroup' select the slave and/or master entities (the surfaces of a 3D domain, the curves of a 2D one) whose constraints are to be used.@*
+@*
 Plugin(HomologyComputation) creates new views, one for each basis element. If `Filename' is provided, the plugin saves the resulting basis chains of desired dimension along with the mesh.
 String options:
 @table @code
@@ -1567,7 +1569,9 @@ Plugin(WindingNumber) shows the inside and the outside of the triangles of the s
 @*
 The triangles are those of the surface `Surface', or of all the surfaces if it is negative; of their connected piece `Piece' (0 for the largest, 1 for the next one... the pieces are listed in the messages), or of all of them if it is negative.@*
 @*
-Plugin(WindingNumber) creates list-based views: the winding number on the plane normal to the axis `Axis' (0, 1 or 2 for x, y or z; the three planes if it is negative) at `Position' (0 to 1) across the box of the triangles, with `Resolution' cells along the longest side of the plane; and, if `IsoSurface' is set, the surface where it is 1/2 (the closed surface the triangles bound), on a grid of `IsoResolution' cells along the longest side of the box.
+Plugin(WindingNumber) creates list-based views: the winding number on the plane normal to the axis `Axis' (0, 1 or 2 for x, y or z; the three planes if it is negative) at `Position' (0 to 1) across the box of the triangles, with `Resolution' cells along the longest side of the plane; and, if `IsoSurface' is set, the surface where it is 1/2 (the closed surface the triangles bound), on a grid of `IsoResolution' cells along the longest side of the box.@*
+@*
+If `Orient' is set, the degenerate and duplicated triangles are removed and the triangles oriented first, as the discrete CAD modeler heals them (see DiscreteCADHeal.h): as their neighbors, then each closed component so that its volume is positive, each open one so that the winding number is the nearest to whole numbers around it.
 Numeric options:
 @table @code
 @item Surface
@@ -1586,6 +1590,8 @@ Default value: @code{1}
 Default value: @code{100}
 @item Beta
 Default value: @code{2}
+@item Orient
+Default value: @code{1}
 @end table
 
 @end ftable
