@@ -39,8 +39,18 @@ Failla (2D fillet/offset and API additions), Julien Hess (multi-domain MMG3D),
 Arthur Bawin (automatic size field), Christos Georgiadis (quad meshing), Jeanne
 Pellerin (HXT/combine), Nicolas Marsic (ONELAB), Mahesh Madhav (bug fixes),
 Boris Martin (partition overlaps), Tim Gabriel (polytopes), Louis Denis
-(periodic homology). See comments in the sources for more information. If we
-forgot to list your contributions please send us an email!
+(periodic homology, boundary recovery fixes), Tristan Carrier Baudouin
+(hex-dominant meshing, frame fields), Gauthier Becker, Van Dung Nguyen and Boris
+Sedji (solver), Sebastien Blaise (mesh optimizer), Kilian Verhetsel
+(recombination of tetrahedra into hexahedra), Nawfel Benatia (hierarchical basis
+functions), Paul-Emile Bernard (background meshes), Bertrand Thierry (MATLAB
+export, plugins), Axel Modave (plugins), Brian Helenbrook (uniform mesh
+refinement), Algiane Froehly (MMG3D), Frederic Duboeuf (sub-elements), Maxime
+Melchior (VoroMetal plugin), Nicolas Kowalski (ThinLayer plugin, frame fields),
+Patrick Farrell (barycentric refinement), Simon Février (HXT optimization and
+refinement API, constrained triangulation and tetrahedralization). See comments
+in the sources for more information. If we forgot to list your contributions
+please send us an email!
 
 Thanks to the following folks who have contributed by providing fresh ideas on
 theoretical or programming topics, who have sent patches, requests for changes
@@ -69,20 +79,37 @@ Westland, Andreas Farley, Zoltan Csati, Thierry Hocquellet, Christophe Bourcier,
 Mattéo Couplet, Giuseppe Musacchio, Romin Tomasetti, Lin Qi Chen, Tim Furlan,
 Matthias Lang, Julien Chapelat, Thomas Pirottin, Kazuyoshi Furutaka, Mariusz
 Wozniak, Christophe Friebel, Thierry Thomas, Joonas Haapsaari, Jani V"alimaa,
-Erik Schaubelt, Francis Franklin, Florian Blachère, Aleksandr Artemyev, Carlos
-Ballesteros, Theodore Chang, Tom Gillam, Francisco Orlandini, Simon Février,
-Jules Zaleski, Valentin Boettcher, Lukas Hoghoj, Leo Lahti, Alex Hill, Jiri
-Szotkowski, Antoine Quiriny, Bert-Uwe Koehler, David F. Meretzki, Roland Greffe,
-Niko Savola, Hugh Carson, Lazaro Alejandro Guillen Campos, Guy Stein, Christian
-Messe.
+Erik Schnaubelt, Francis Franklin, Florian Blachère, Aleksandr Artemyev, Carlos
+Ballesteros, Theodore Chang, Tom Gillam, Francisco Orlandini, Jules Zaleski,
+Valentin Boettcher, Lukas Hoghoj, Leo Lahti, Alex Hill, Jiri Szotkowski, Antoine
+Quiriny, Bert-Uwe Koehler, David F. Meretzki, Roland Greffe, Niko Savola, Hugh
+Carson, Lazaro Alejandro Guillen Campos, Guy Stein, Christian Messe, Michel
+Rasquin, Bruno Seny, Tuomas Karna, Richard Comblen, Emilie Sauvage, Samuel
+Melchior, Maximilien Siavelis, Thomas De Maet, Abelin Kameni, Gregory Legrain,
+Thomas Boleman, Ling Wu, Ludovic Noels, Philippe Delandmeter, Jean-Sebastien
+Cagnone, Corentin Carton de Wiart, Gaetan Compere, Karim Slaoui, Claudine Bon,
+Innocent Niyonzima, Jacob Bedrossian, Akash Anand, Senthan Swaminathan.
 
 Special thanks to Bill Spitzak, Michael Sweet, Matthias Melcher, Greg Ercolano
 and others for the Fast Light Tool Kit on which Gmsh's GUI is based. See
 http://www.fltk.org for more info on this excellent object-oriented,
-cross-platform toolkit. Special thanks also to EDF for funding the original
-OpenCASCADE and MED integration in 2006-2007. Gmsh development was also
-financially supported by the PRACE project funded in part by the EU's Horizon
-2020 Research and Innovation programme (2014-2020) under grant agreement 823767.
+cross-platform toolkit.
+
+Gmsh development was financially supported by EDF (original OpenCASCADE and MED
+integration, 2006-2007); the Walloon Region under WIST 3 grants 1017074 (DOMHEX)
+and 1017086 (ONELAB) and Win2Wal grant 2010161 (EXPANSION); the
+Wallonia-Brussels Federation of Belgium through the ARC grants for Concerted
+Research Actions ARC WAVES 15/19-03 and ARC Discrete-IGA 23/27-08; the European
+Union's Seventh Framework Programme under grant agreement 265780 (IDIHOM); the
+European Research Council (ERC) under the European Union's Horizon 2020 research
+and innovation programme, grant agreement ERC-2015-AdG-694020 (HEXTREME); the
+PRACE project, funded in part by the European Union's Horizon 2020 research and
+innovation programme (2014-2020) under grant agreement 823767; and the European
+Regional Development Fund (ERDF/FEDER) and the Walloon Region through project
+1149 VirtualLab_ULiege (program 2021-2027). Computational resources have been
+provided by the Consortium des Equipements de Calcul Intensif (CECI), funded by
+the Fonds de la Recherche Scientifique de Belgique (F.R.S.-FNRS) under Grant No.
+2.5020.11 and by the Walloon Region.
 
 The TetGen/BR code (src/mesh/tetgenBR.{cpp,h}) is copyright (c) 2016 Hang Si,
 Weierstrass Institute for Applied Analysis and Stochatics. It is relicensed
