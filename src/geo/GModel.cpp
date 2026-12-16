@@ -1988,6 +1988,7 @@ static void createEdgesOrFaces(const std::vector<GEntity *> &entities, Set &set,
     for(std::size_t p = start[a]; p < start[b]; p++)
       numFirst[t + 1] += isFirst[p];
   }
+  if(!numFirst[nthreads]) return; // (nothing new: the set stays indexed)
   std::size_t first = set.append(numFirst[nthreads]);
   std::size_t num0 = set.maxNumber();
 #pragma omp parallel for schedule(static, 1) num_threads(nthreads)

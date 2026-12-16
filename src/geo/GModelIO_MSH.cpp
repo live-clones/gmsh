@@ -157,8 +157,15 @@ int GModel::writeMSHPartitions(const std::string &name,
     return 0;
   }
 
-  if(CTX::instance()->mesh.createEdges) createMEdges();
-  if(CTX::instance()->mesh.createFaces) createMFaces();
+  // (several threads can each write their partitions: they only read the mesh
+  // edges and faces, once created and indexed)
+#pragma omp critical(writeMSHPartitions)
+  {
+    if(CTX::instance()->mesh.createEdges) createMEdges();
+    if(CTX::instance()->mesh.createFaces) createMFaces();
+    if(!_meshEdges.empty()) _meshEdges.index();
+    if(!_meshFaces.empty()) _meshFaces.index();
+  }
 
   return _writeMSH4(name, version, binary, saveAll, saveParametric,
                     scalingFactor, false, partitions);
