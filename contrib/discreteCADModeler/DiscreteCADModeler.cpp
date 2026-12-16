@@ -3375,7 +3375,8 @@ void DiscreteCAD_Internals::_addTopology(
       if(j && t[j - 1] == i) continue;
       for(int k = 0; k < 3; k++) {
         const int a = triangles[i][k], b = triangles[i][(k + 1) % 3];
-        if(std::minmax(a, b) == ab)
+        const std::pair<int, int> edge = std::minmax(a, b);
+        if(edge == ab)
           onCurves.push_back({{rankOf[surfaceOf[i]], (int)i, k, (int)s}});
       }
     }
