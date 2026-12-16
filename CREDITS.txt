@@ -90,9 +90,9 @@ Thomas Boleman, Ling Wu, Ludovic Noels, Philippe Delandmeter, Jean-Sebastien
 Cagnone, Corentin Carton de Wiart, Gaetan Compere, Karim Slaoui, Claudine Bon,
 Innocent Niyonzima, Jacob Bedrossian, Akash Anand, Senthan Swaminathan.
 
-Special thanks to Bill Spitzak, Michael Sweet, Matthias Melcher, Greg Ercolano
-and others for the Fast Light Tool Kit on which Gmsh's GUI is based. See
-http://www.fltk.org for more info on this excellent object-oriented,
+Special thanks to Bill Spitzak, Michael Sweet, Matthias Melcher, Greg Ercolano,
+Manolo Gouy and others for the Fast Light Tool Kit on which Gmsh's GUI is
+based. See http://www.fltk.org for more info on this excellent object-oriented,
 cross-platform toolkit.
 
 Gmsh development was financially supported by EDF (original OpenCASCADE and MED
@@ -117,17 +117,34 @@ under the terms of LICENSE.txt for use in Gmsh thanks to a Software License
 Agreement between Weierstrass Institute for Applied Analysis and Stochastics and
 GMESH SPRL.
 
-The AVL tree code (src/common/avl.{cpp,h}) and the YUV image code
-(src/graphics/gl2yuv.{cpp,h}) are copyright (C) 1988-1993, 1995 The Regents of
-the University of California. Permission to use, copy, modify, and distribute
-this software and its documentation for any purpose and without fee is hereby
-granted, provided that the above copyright notice appear in all copies and that
-both that copyright notice and this permission notice appear in supporting
-documentation, and that the name of the University of California not be used in
-advertising or publicity pertaining to distribution of the software without
-specific, written prior permission. The University of California makes no
-representations about the suitability of this software for any purpose. It is
+The AVL tree code (src/common/avl.{cpp,h}) is copyright (C) 1988-1993 The
+Regents of the University of California. Permission to use, copy, modify, and
+distribute this software and its documentation for any purpose and without fee
+is hereby granted, provided that the above copyright notice appear in all copies
+and that both that copyright notice and this permission notice appear in
+supporting documentation, and that the name of the University of California not
+be used in advertising or publicity pertaining to distribution of the software
+without specific, written prior permission. The University of California makes
+no representations about the suitability of this software for any purpose. It is
 provided "as is" without express or implied warranty.
+
+The YUV image code (src/graphics/gl2yuv.{cpp,h}) and the MPEG encoder
+(contrib/mpeg_encode) are copyright (c) 1995 The Regents of the University of
+California. All rights reserved. Permission to use, copy, modify, and distribute
+this software and its documentation for any purpose, without fee, and without
+written agreement is hereby granted, provided that the above copyright notice
+and the following two paragraphs appear in all copies of this software.
+
+IN NO EVENT SHALL THE UNIVERSITY OF CALIFORNIA BE LIABLE TO ANY PARTY FOR
+DIRECT, INDIRECT, SPECIAL, INCIDENTAL, OR CONSEQUENTIAL DAMAGES ARISING OUT OF
+THE USE OF THIS SOFTWARE AND ITS DOCUMENTATION, EVEN IF THE UNIVERSITY OF
+CALIFORNIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+THE UNIVERSITY OF CALIFORNIA SPECIFICALLY DISCLAIMS ANY WARRANTIES, INCLUDING,
+BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A
+PARTICULAR PURPOSE. THE SOFTWARE PROVIDED HEREUNDER IS ON AN "AS IS" BASIS, AND
+THE UNIVERSITY OF CALIFORNIA HAS NO OBLIGATION TO PROVIDE MAINTENANCE, SUPPORT,
+UPDATES, ENHANCEMENTS, OR MODIFICATIONS.
 
 The picojson code (src/common/picojson.h) is Copyright 2009-2010 Cybozu Labs,
 Inc., Copyright 2011-2014 Kazuho Oku, All rights reserved. Redistribution and
@@ -188,16 +205,91 @@ The colorbar widget (src/fltk/colorbarWindow.cpp) was inspired by code from the
 Vis5d program for visualizing five dimensional gridded data sets, copyright (C)
 1990-1995, Bill Hibbard, Brian Paul, Dave Santek, and Andre Battaiola.
 
-The libOL code (src/common/libol1.{c,h}) is Copyright 2012-2018 - by Loïc
-Maréchal / INRIA. This program is a free software. You can redistribute it
-and/or modify it under the terms of the MIT License as published by the Open
-Source Initiative.
+The libOL code (src/common/libol1.{c,h}) is Copyright (c) 2012-2018 Loïc
+Maréchal / INRIA. The fast & memory efficient hashtable based on robin hood
+hashing (src/common/robin_hood.h) is Copyright (c) 2018-2021 Martin Ankerl. Both
+are licensed under the MIT License: Permission is hereby granted, free of
+charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify,
+merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+to permit persons to whom the Software is furnished to do so, subject to the
+following conditions: The above copyright notice and this permission notice
+shall be included in all copies or substantial portions of the Software. THE
+SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-The Fast & memory efficient hashtable based on robin hood hashing
-(src/common/robin_hood.h) is Copyright (c) 2018-2020 Martin Ankerl and is
-licensed under the MIT License.
+The projection of a point on a triangle in src/mesh/meshOctreeLibOL.cpp is
+adapted from the Geogram library, Copyright (c) 2000-2022 Inria. All rights
+reserved. Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met: *
+Redistributions of source code must retain the above copyright notice, this list
+of conditions and the following disclaimer. * Redistributions in binary form
+must reproduce the above copyright notice, this list of conditions and the
+following disclaimer in the documentation and/or other materials provided with
+the distribution. * Neither the name of Inria nor the names of its contributors
+may be used to endorse or promote products derived from this software without
+specific prior written permission. THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT
+HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT
+OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
+OF SUCH DAMAGE.
+
+The Turbo colormap (src/post/ColorTable.cpp) is Copyright 2019 Google LLC
+(author: Anton Mikhailov) and is licensed under the Apache License, Version 2.0.
+The Magma, Inferno, Plasma and Viridis colormaps are by Nathaniel J. Smith,
+Stefan van der Walt and Eric Firing (CC0). The robust predicates
+(src/numeric/robustPredicates.cpp) were placed in the public domain by Jonathan
+Richard Shewchuk. The R-tree code (src/common/rtree.h) is by Antonin Guttman,
+Michael Stonebraker, Melinda Green, Paul Brook and Greg Douglas.
 
 In addition, this version of Gmsh may contain optional codes provided for
 convenience in the contrib/ directory. These codes are not mandatory for
-standard Gmsh use and are each covered by their own respective license. Check
-the configuration options to see which have been enabled.
+standard Gmsh use and are each covered by their own respective license, listed
+in contrib/README.txt; the license files are distributed in the "licenses"
+directory of the binary packages. Check the configuration options to see which
+have been enabled. In particular:
+
+* The BoundaryLayer, DualMesh and NonConformalRefinement plugins, the discrete
+  CAD modeler (contrib/discreteCADModeler) and the web application
+  (contrib/webapp) are licensed under the GNU Affero General Public License
+  (AGPL), version 3 or later. A build of Gmsh that contains any of them, as the
+  binary packages distributed on https://gmsh.info do, is as a whole covered by
+  the AGPL, version 3 or later.
+
+* The Blossom IV (by William Cook and Andre Rohe) and Concorde (by David
+  Applegate, Robert Bixby, Vasek Chvatal and William Cook) codes in
+  contrib/blossom are available for academic research use; by special permission
+  of William Cook they can also be used for non-academic purposes, but only
+  within the Gmsh system.
+
+* Gmsh is based in part on the work of the SSCILIB Library
+  (http://sscilib.sourceforge.net/), for MathEx.
+
+* Netgen (by Joachim Schoeberl and others), bamg (by Frederic Hecht), gmm (by
+  Yves Renard, Julien Pommier and others) and MathEx are distributed under the
+  GNU Lesser General Public License (LGPL). METIS is Copyright 1995-2013,
+  Regents of the University of Minnesota, and is licensed under the Apache
+  License, Version 2.0. Eigen is licensed under the Mozilla Public License,
+  Version 2.0; its source code is available in contrib/eigen and on
+  https://eigen.tuxfamily.org.
+
+Depending on the configuration options, Gmsh can also be linked with external
+libraries, each covered by its own license, among which: FLTK
+(https://www.fltk.org), on the work of which Gmsh is based in part; OpenCASCADE
+(https://dev.opencascade.org, LGPL version 2.1 with an exception); MED and Mmg
+(LGPL version 3 or later); HDF5, PETSc and OpenBLAS (BSD-type licenses); MUMPS
+(CeCILL-C); CGNS, zlib and libpng; FreeType and libjpeg. Portions of this
+software are copyright (c) The FreeType Project (https://freetype.org). All
+rights reserved. This software is based in part on the work of the Independent
+JPEG Group.

@@ -4,7 +4,8 @@ Version 2 or later, with the following exception:
   The copyright holders of Gmsh give you permission to combine Gmsh with code
   included in the standard release of Netgen (from Joachim Sch"oberl), METIS
   (from George Karypis at the University of Minnesota), OpenCASCADE (from Open
-  CASCADE S.A.S) and ParaView (from Kitware, Inc.), as well as
+  CASCADE S.A.S) and ParaView (from Kitware, Inc.), as well as the Blossom IV and
+  Concorde codes in contrib/blossom (from William Cook et al.),
   contrib/BoundaryLayers, contrib/discreteCADModeler, contrib/DualMesh,
   contrib/NonConformalRefinement and contrib/webapp under their respective
   licenses. You may copy and distribute such a system following the terms of the

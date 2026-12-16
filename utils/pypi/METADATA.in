@@ -5,14 +5,14 @@ Summary: Gmsh is a three-dimensional finite element mesh generator with built-in
 Home-page: https://gmsh.info
 Maintainer: Christophe Geuzaine
 Maintainer-email: cgeuzaine@uliege.be
-License: GPLv2+
+License: AGPLv3+
 Keywords: fem,mesh,finite element method,cad
 Platform: Posix
 Platform: Windows
 Classifier: Development Status :: 5 - Production/Stable
 Classifier: Intended Audience :: Education
 Classifier: Intended Audience :: Science/Research
-Classifier: License :: OSI Approved :: GNU General Public License v2 or later (GPLv2+)
+Classifier: License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)
 Classifier: Operating System :: POSIX :: Linux
 Classifier: Operating System :: Microsoft :: Windows
 Classifier: Operating System :: MacOS :: MacOS X

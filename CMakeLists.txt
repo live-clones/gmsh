@@ -2269,6 +2269,17 @@ endif()
 install(FILES ${WELCOME_FILE} DESTINATION ${GMSH_DOC} RENAME README.txt)
 install(FILES ${LICENSE_FILE} DESTINATION ${GMSH_DOC})
 install(FILES ${CREDITS_FILE} DESTINATION ${GMSH_DOC})
+# the licenses of the codes in contrib/, which must accompany the binaries
+install(FILES contrib/README.txt DESTINATION ${GMSH_DOC}/licenses)
+foreach(FILE discreteCADModeler/LICENSE.txt eigen/COPYING.APACHE eigen/COPYING.BSD
+        eigen/COPYING.MINPACK eigen/COPYING.MPL2 fonts/OFL.txt gmm/COPYING
+        hxt/LICENSE.txt MathEx/license.txt metis/LICENSE.txt mpeg_encode/COPYRIGHT.txt
+        mt-metis/LICENSE mt-metis/domlib/LICENSE Netgen/LICENSE nii2mesh/LICENSE
+        tinyobjloader/LICENSE tinyxml2/LICENSE.txt voro++/LICENSE)
+  string(REGEX REPLACE "[/.]" "_" NAME ${FILE})
+  string(REGEX REPLACE "_txt$" "" NAME ${NAME})
+  install(FILES contrib/${FILE} DESTINATION ${GMSH_DOC}/licenses RENAME ${NAME}.txt)
+endforeach()
 install(FILES ${CHANGELOG_FILE} DESTINATION ${GMSH_DOC})
 install(FILES ${TUTORIALS_GEO_FILES} DESTINATION ${GMSH_DOC}/tutorials)
 install(FILES ${TUTORIALS_CPP_FILES} DESTINATION ${GMSH_DOC}/tutorials/c++)

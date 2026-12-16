@@ -3,7 +3,8 @@ standard Gmsh use. They are provided for convenience and are each covered by
 their own respective license:
 
 * bamg: GNU Lesser General Public License (LGPL) v. 2.1 or later
-* blossom: Gmsh License
+* blossom: academic research use; use for any purpose is granted only within the
+  Gmsh system (see blossom/README.txt)
 * BoundaryLayers: GNU Affero General Public License (AGPL) v. 3 or later
 * discreteCADModeler: GNU Affero General Public License (AGPL) v. 3 or later
 * domhex: Gmsh License
