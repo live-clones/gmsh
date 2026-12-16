@@ -700,41 +700,41 @@ int main(int argc, char **argv)
   <table style="font-size:0.74em">
     <thead><tr><th></th><th>Gmsh 4.15.2</th><th>Gmsh 5</th><th>Ratio</th></tr></thead>
     <tbody>
-      <tr><td>2D frontal-Delaunay, 12M triangles</td><td>241 s</td><td>25.4 s</td><td>9.5×</td></tr>
-      <tr><td>2D Delaunay, square, 13.7M triangles</td><td>245 s</td><td>32.9 s</td><td>7.4×</td></tr>
-      <tr><td>2D, square with 32,000 boundary nodes</td><td>184 s</td><td>2.2 s</td><td>84×</td></tr>
-      <tr><td>3D Delaunay, cube, 8.8M tetrahedra</td><td>144 s</td><td>19.8 s</td><td>7.3×</td></tr>
-      <tr><td>3D Delaunay, cube, 36M tetrahedra</td><td>736 s</td><td>86.4 s</td><td>8.5×</td></tr>
-      <tr><td>3D Delaunay, cube, 105M tetrahedra</td><td>2662 s</td><td>310 s</td><td>8.6×</td></tr>
+      <tr><td>2D frontal-Delaunay, square, 11.9M triangles</td><td>268 s</td><td>26.5 s</td><td>10.1×</td></tr>
+      <tr><td>2D Delaunay, square, 13.7M triangles</td><td>244 s</td><td>32.2 s</td><td>7.6×</td></tr>
+      <tr><td>2D, square with 32,000 boundary nodes</td><td>114 s</td><td>1.89 s</td><td>61×</td></tr>
+      <tr><td>3D Delaunay, cube, 8.6M tetrahedra</td><td>108 s</td><td>11.6 s</td><td>9.3×</td></tr>
+      <tr><td>3D Delaunay, cube, 35M tetrahedra</td><td>593 s</td><td>48.8 s</td><td>12.1×</td></tr>
+      <tr><td>3D Delaunay, cube, 102M tetrahedra</td><td>2181 s</td><td>151 s</td><td>14.4×</td></tr>
     </tbody>
   </table>
   <ul class="small" style="margin-top:0.8em">
     <li>Same meshes, node for node, as the code they replace: superlinear costs removed, circumspheres
       stored, flat arrays</li>
   </ul>
-  <p class="tiny">One thread of an Apple M2 Max, same compiler and options</p>
+  <p class="tiny">One thread of an Apple M2 Max, same compiler and options; meshing phases, without the final optimization</p>
   <p class="how">Nothing to change: <code>Mesh.Algorithm = "del2d"</code> or <code>"front2d"</code>, <code>Mesh.Algorithm3D = "del3d"</code></p>
   </div>
 </section>
 
 <section>
-  <h2>Parallel Delaunay (pdel3d): 10<sup>9</sup> tetrahedra in &lt; 5 minutes</h2>
+  <h2>Parallel Delaunay (pdel3d): 10<sup>9</sup> tetrahedra in &lt; 4 minutes</h2>
   <div class="body">
   <img src="images/nozzle_r1_wide.jpg" alt="" style="width:100%;height:330px;object-fit:cover">
   <div class="cols" style="margin-top:0.5em">
     <table style="flex:2.4">
-      <thead><tr><th>Tetrahedra</th><th>1D and 2D</th><th>Delaunay</th><th>Refinement</th><th>Optimization</th><th><b>pdel3d total</b></th><th>HXT</th></tr></thead>
+      <thead><tr><th>Tetrahedra</th><th>1D and 2D</th><th>Delaunay</th><th>Refinement</th><th>Optimization</th><th><b>pdel3d, 3D total</b></th><th>HXT, 3D</th></tr></thead>
       <tbody>
-        <tr><td>10.0 × 10<sup>6</sup></td><td>2.3 s</td><td>1.3 s</td><td>2.0 s</td><td>0.1 s</td><td><b>3.7 s</b></td><td>12.5 s</td></tr>
-        <tr><td>101 × 10<sup>6</sup></td><td>10.7 s</td><td>5.7 s</td><td>17.5 s</td><td>0.8 s</td><td><b>27.7 s</b></td><td>84.5 s</td></tr>
-        <tr><td>1008 × 10<sup>6</sup></td><td>48.9 s</td><td>30.4 s</td><td>189 s</td><td>7.3 s</td><td><b class="blue">262 s</b></td><td>933 s</td></tr>
+        <tr><td>10.0 × 10<sup>6</sup></td><td>0.8 s</td><td>1.2 s</td><td>1.7 s</td><td>0.1 s</td><td><b>3.3 s</b></td><td>13.8 s</td></tr>
+        <tr><td>101 × 10<sup>6</sup></td><td>3.8 s</td><td>5.3 s</td><td>16.8 s</td><td>1.0 s</td><td><b>26.1 s</b></td><td>144.5 s</td></tr>
+        <tr><td>1007 × 10<sup>6</sup></td><td>18.5 s</td><td>29.6 s</td><td>129.6 s</td><td>9.0 s</td><td><b class="blue">200.6 s</b></td><td>704.2 s</td></tr>
       </tbody>
     </table>
     <div class="center"><div class="blue" style="font-size:2.4em;font-weight:700;line-height:1">10<sup>9</sup></div>
-      <div class="small">tetrahedra</div><div class="small"><b>3.8M tets/s</b></div></div>
+      <div class="small">tetrahedra</div><div class="small"><b>5.0M tets/s</b></div></div>
   </div>
-  <p class="tiny" style="margin-top:0.6em">Jet nozzle, <code>-algo pdel3d -nt 48</code>, 48 threads of a node with two AMD EPYC 9455; radius
-    ratio: worst 0.15, average 0.77; 116 GB of memory at 10<sup>9</sup> tetrahedra</p>
+  <p class="tiny" style="margin-top:0.6em">Jet nozzle, <code>-algo pdel3d -nt 48</code>, 48 threads of a node with two AMD EPYC 9655; radius
+    ratio: worst 0.14, average 0.77; about 120 GB of memory at 10<sup>9</sup> tetrahedra</p>
   </div>
 </section>
 
@@ -783,7 +783,7 @@ int main(int argc, char **argv)
   <div class="row">
     <figure style="width:32%"><img src="images/grazer-raw-stl.jpg" alt=""><figcaption class="small">input STL</figcaption></figure>
     <figure style="width:32%"><img src="images/grazer-scaffold-10.jpg" alt=""><figcaption class="small">10% of the front insertions</figcaption></figure>
-    <figure style="width:32%"><img src="images/grazer-volume.jpg" alt=""><figcaption class="small">156,164 tetrahedra</figcaption></figure>
+    <figure style="width:32%"><img src="images/grazer-volume.jpg" alt=""><figcaption class="small">156,462 tetrahedra</figcaption></figure>
   </div>
   <ul class="small" style="margin-top:0.6em">
     <li>The grazer mesher: an advancing front that works directly on the triangulation (the “pasture”,
@@ -798,8 +798,8 @@ int main(int argc, char **argv)
   <div class="body center">
     <img src="images/dlr-f6.jpg" alt="" style="height:580px">
     <p class="small">DLR-F6 half-model, <code>Plugin(BoundaryLayer)</code> on an existing tetrahedral mesh: zero-thickness
-      prisms inserted at the wall, pushed into the fluid, split into nine graded layers – 516,654 prisms and
-      1,171,076 tetrahedra</p>
+      prisms inserted at the wall, pushed into the fluid, split into fifteen graded layers – 861,090 prisms and
+      2,272,962 tetrahedra</p>
   <p class="how"><code>Plugin(BoundaryLayer)</code>: <code>Volumes</code>, <code>Surfaces</code>, <code>Thickness</code>, <code>Size</code> · <a href="https://gitlab.onelab.info/gmsh/gmsh/-/blob/master/benchmarks/bl/3d_box.geo"><code>benchmarks/bl/3d_box.geo</code></a></p>
   </div>
 </section>
