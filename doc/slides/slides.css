@@ -32,12 +32,16 @@ html, body, .reveal-viewport { background: #fff; }
 .reveal h2::after { content: ""; display: block; width: 56px; height: 4px; margin-top: 14px;
   background: var(--blue); border-radius: 2px; }
 
-/* the footer: the two logos at the bottom left (the page number is at the
-   bottom right, see .slide-number) */
+/* the footer: the two logos at the bottom left, separated by a thin line: the
+   mark of the first one aligned with the title (its image has an empty margin),
+   "LIÈGE" and "UCLouvain" of the same height, the bottoms of "université" and
+   "UCLouvain" aligned (the page number is at the bottom right, see
+   .slide-number) */
 .reveal .slides > section:not(.title):not(.part):not(.fullvideo)::before {
   content: ""; position: absolute; left: 84px; bottom: 18px; width: 360px; height: 54px;
-  background: url(images/uliege.png) left bottom / auto 54px no-repeat,
-              url(images/uclouvain.png) 118px 80% / auto 26px no-repeat; }
+  background: url(images/uliege.png) -14px bottom / auto 58px no-repeat,
+              linear-gradient(#cdd3dc, #cdd3dc) 112px 11px / 1px 33px no-repeat,
+              url(images/uclouvain.png) 131px 20px / auto 22px no-repeat; }
 
 /* the part slides: a large left-aligned title, numbered by the data-part
    attribute of the title (a CSS counter would not count: reveal.js hides the
