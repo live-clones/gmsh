@@ -592,7 +592,7 @@ Default value: @code{0}@*
 Saved in: @code{-}
 
 @item View.Opacity
-Opacity factor applied to the colormap (1: unchanged, 0: fully transparent)@*
+Opacity factor applied to the colormap (1: unchanged, 0: fully transparent; shader pipeline only)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

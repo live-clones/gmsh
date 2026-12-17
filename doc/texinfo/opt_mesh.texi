@@ -632,7 +632,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Opacity
-Opacity factor applied to all mesh colors (1: opaque, 0: fully transparent)@*
+Opacity factor applied to the mesh colors, as set by Mesh.OpacityMode (1: opaque, 0: fully transparent; shader pipeline only)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

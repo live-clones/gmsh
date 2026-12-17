@@ -367,7 +367,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Geometry.Opacity
-Opacity factor applied to all geometry colors (1: opaque, 0: fully transparent)@*
+Opacity factor applied to the geometry colors, as set by Geometry.OpacityMode (1: opaque, 0: fully transparent; shader pipeline only)@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

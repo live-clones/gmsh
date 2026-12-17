@@ -1237,8 +1237,9 @@ StringXNumber GeometryOptions_Number[] = {
     "Use old newreg definition for geometrical transformations (compatibility "
     "option for old Gmsh geometries)" },
   { F|O, "Opacity" , opt_geometry_opacity , 1. ,
-    "Opacity factor applied to all geometry colors (1: opaque, 0: fully "
-    "transparent)" },
+    "Opacity factor applied to the geometry colors, as set by "
+    "Geometry.OpacityMode (1: opaque, 0: fully transparent; shader pipeline "
+    "only)" },
   { F|O, "OpacityMode" , opt_geometry_opacity_mode , 0. ,
     "What Geometry.Opacity applies to" },
   { F|O, "OrientedPhysicals" , opt_geometry_oriented_physicals, 1. ,
@@ -1685,8 +1686,9 @@ StringXNumber MeshOptions_Number[] = {
   { F|O, "OldInitialDelaunay2D" , opt_mesh_old_initial_delaunay_2d , 0. ,
     "Use old initial 2D Delaunay code" },
   { F|O, "Opacity" , opt_mesh_opacity , 1. ,
-    "Opacity factor applied to all mesh colors (1: opaque, 0: fully "
-    "transparent)" },
+    "Opacity factor applied to the mesh colors, as set by "
+    "Mesh.OpacityMode (1: opaque, 0: fully transparent; shader pipeline "
+    "only)" },
   { F|O, "OpacityMode" , opt_mesh_opacity_mode , 1. ,
     "What Mesh.Opacity applies to" },
   { F|O, "Optimize" , opt_mesh_optimize , 1. ,
@@ -2331,7 +2333,7 @@ StringXNumber ViewOptions_Number[] = {
 
   { F|O, "Opacity" , opt_view_opacity , 1. ,
     "Opacity factor applied to the colormap (1: unchanged, 0: fully "
-    "transparent)" },
+    "transparent; shader pipeline only)" },
   { F|O, "OutlineWidth" , opt_view_outline_width , 1.0 ,
     "Display width of the element outlines (in pixels, see View.ShowElement)" },
   { F|O, "PointSize" , opt_view_point_size , 6. ,
