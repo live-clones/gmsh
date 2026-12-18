@@ -158,13 +158,16 @@ macOS and Linux) can be downloaded from @uref{https://gmsh.info}.  Gmsh
 packages are also directly available in various Linux and BSD
 distributions (Debian, Fedora, Ubuntu, FreeBSD, ...).
 
-If you use Gmsh, we would appreciate that you mention it in your work by
-citing the following paper: C. Geuzaine and J.-F. Remacle, @emph{Gmsh: a
+If you use Gmsh 5, we would appreciate that you mention it in your work
+by citing the following paper: C. Geuzaine and J.-F. Remacle. @emph{Gmsh
+5: fast, parallel and robust mesh generation on exact and discrete
+geometries. arXiv preprint arXiv:2612.27461}. You can also refer to the
+original Gmsh paper: C. Geuzaine and J.-F. Remacle, @emph{Gmsh: a
 three-dimensional finite element mesh generator with built-in pre- and
 post-processing facilities}. International Journal for Numerical Methods
-in Engineering, Volume 79, Issue 11, pages 1309-1331, 2009.  A preprint
-of that paper as well as other references and the latest news about Gmsh
-development are available on @uref{https://gmsh.info}.
+in Engineering, Volume 79, Issue 11, pages 1309-1331, 2009. Other
+references and the latest news about Gmsh development are available on
+@uref{https://gmsh.info}.
 
 @c =========================================================================
 @c Copying Conditions
