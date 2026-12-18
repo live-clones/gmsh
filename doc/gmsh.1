@@ -1,4 +1,4 @@
-.TH Gmsh 1 "3 July 2025" "4.14" "Gmsh Manual Pages"
+.TH Gmsh 1 "18 December 2026" "5.0" "Gmsh Manual Pages"
 .UC 4
 .\" ********************************************************************
 .SH NAME
@@ -9,7 +9,7 @@ post-processor
 .B gmsh [file(s)] [option(s)]
 .\" ********************************************************************
 .SH DESCRIPTION
-\fIGmsh\fR is a 3D finite element mesh generator with a build-in CAD
+\fIGmsh\fR is a 3D finite element mesh generator with a built-in CAD
 engine and post-processor. Its design goal is to provide a fast, light
 and user-friendly meshing tool with parametric input and flexible
 visualization capabilities.
@@ -19,13 +19,17 @@ post-processing), which can be controlled with the graphical user interface,
 from the command line, using text files written in \fIGmsh\fR's own scripting
 language (\fI.geo\fR files), or through the C++, C, Python, Julia, Fortran and
 JavaScript application programming interface.
+.PP
+The most important options are listed below; \fBgmsh \-help\fR lists them
+all, and \fBgmsh \-help_options\fR lists all the options that can be set with
+\fB\-setnumber\fR and \fB\-setstring\fR.
 .\" ********************************************************************
 .SH GEOMETRY OPTIONS
 .TP 4
 .B \-0
-Output model, then exit.
+output model, then exit.
 .TP 4
-.B \-tol float
+.B \-tol value
 set geometrical tolerance.
 .\" ********************************************************************
 .SH MESH OPTIONS
@@ -33,44 +37,68 @@ set geometrical tolerance.
 .B \-1, \-2, \-3
 perform 1D, 2D or 3D mesh generation, then exit.
 .TP 4
-.B \-o file
-specify output file name.
-.TP 4
 .B \-format string
-set output mesh format (auto, msh, msh1, msh2, msh4, unv, vrml, stl, mesh, bdf, med, ...).
+set output mesh format (auto, msh, msh2, msh4, vtu, vtk, unv, stl, mesh, bdf,
+cgns, med, inp, su2, ...).
 .TP 4
 .B \-bin
-use binary format when available.
-.TP 4
-.B \-saveall
-save all elements (discard physical group definitions)
+create binary files when possible.
 .TP 4
 .B \-algo string
-select mesh algorithm (meshadapt, del2d, front2d, del3d, front3d, hxt, ...).
-.TP 4
-.B \-parametric
-save nodes with their parametric coordinates.
-.TP 4
-.B \-part int
-partition the mesh after batch mesh generation.
-.TP 4
-.B \-smooth int
-set number of mesh smoothing steps.
+select mesh algorithm (meshadapt, del2d, front2d, delquad, pack, del3d,
+pdel3d, front3d, hxt, ...).
 .TP 4
 .B \-order int
 set mesh order.
 .TP 4
-.B \-clscale float
-set global mesh element size scaling factor.
+.B \-clscale value
+set mesh element size factor.
 .TP 4
-.B \-clmin float
-set minimum mesh element size.
+.B \-clmin value, \-clmax value
+set minimum or maximum mesh element size.
 .TP 4
-.B \-clmax float
-set maximum mesh element size.
+.B \-clcurv value
+compute mesh element sizes from curvature, with value the target number of
+elements per 2*pi radians.
 .TP 4
-.B \-rand float
-set random perturbation factor.
+.B \-quad
+generate a full-quad surface mesh.
+.TP 4
+.B \-hybrid
+generate a hex-dominant mesh with prisms, pyramids and trihedra.
+.TP 4
+.B \-autoextrude
+mesh by extrusion the volumes that are sweeps of one of their surfaces.
+.TP 4
+.B \-optimize, \-optimize_netgen
+optimize the quality of tetrahedral elements.
+.TP 4
+.B \-optimize_ho
+optimize high-order meshes.
+.TP 4
+.B \-smooth int
+set number of mesh smoothing steps.
+.TP 4
+.B \-refine
+perform uniform mesh refinement, then exit.
+.TP 4
+.B \-reclassify angle
+reclassify surface mesh, then exit.
+.TP 4
+.B \-part int
+partition the mesh after batch mesh generation.
+.TP 4
+.B \-part_split
+save mesh partitions in separate files.
+.TP 4
+.B \-save_all
+save all elements (discard physical group definitions).
+.TP 4
+.B \-save_parametric
+save nodes with their parametric coordinates.
+.TP 4
+.B \-save_views
+save all post-processing views with the mesh.
 .TP 4
 .B \-bgm file
 load the post-processing view in file as the current background mesh.
@@ -81,7 +109,16 @@ perform various consistency checks on mesh.
 .SH POST-PROCESSING OPTIONS
 .TP 4
 .B \-combine
-combine input views into multi-time-step ones.
+combine views having identical names into multi-time-step views.
+.\" ********************************************************************
+.SH SOLVER OPTIONS
+.TP 4
+.B \-run
+run ONELAB solver(s).
+.TP 4
+.B \-listen string
+always listen to incoming connection requests on the given socket
+(a default socket is used if not specified).
 .\" ********************************************************************
 .SH DISPLAY OPTIONS
 .TP 4
@@ -99,6 +136,12 @@ specify display.
 .B \-
 parse input files, then exit.
 .TP 4
+.B \-save
+save output file, then exit.
+.TP 4
+.B \-o file
+specify output file name.
+.TP 4
 .B \-new
 create new model before merge next file.
 .TP 4
@@ -106,38 +149,37 @@ create new model before merge next file.
 merge next files.
 .TP 4
 .B \-open
-ppen next files.
+open next files.
 .TP 4
 .B \-a, \-g, \-m, \-s, \-p
 start in automatic, geometry, mesh, solver or post-processing mode.
 .TP 4
-.B \-pid
-print pid on stdout.
+.B \-setnumber name value
+set constant, ONELAB or option number name=value.
 .TP 4
-.B \-listen string
-always listen to incoming connection requests on the given socket
-(a default socket is used if not specified).
-.TP 4
-.B \-v int
-set verbosity level.
-.TP 4
-.B \-nopopup
-don't popup dialog windows in scripts.
-.TP 4
-.B \-setnumber "name" value
-set constant number name=value
-.TP 4
-.B \-setstring "name" "value"
-set constant string name=value
+.B \-setstring name value
+set constant, ONELAB or option string name=value.
 .TP 4
 .B \-string "string"
-parse option string at startup.
+parse command string at startup.
 .TP 4
 .B \-option file
 parse option file at startup.
 .TP 4
 .B \-convert files
-Convert files into latest binary formats, then exit.
+convert the mesh and the views of each file into a binary MSH file, then exit.
+.TP 4
+.B \-nt int
+set number of threads.
+.TP 4
+.B \-v int
+set verbosity level.
+.TP 4
+.B \-log file
+log all messages to file.
+.TP 4
+.B \-nopopup
+don't popup dialog windows in scripts.
 .TP 4
 .B \-version
 show version number.
@@ -146,7 +188,22 @@ show version number.
 show detailed version information.
 .TP 4
 .B \-help
-show help message.
+show all command line options.
+.TP 4
+.B \-help_options
+show all options.
+.\" ********************************************************************
+.SH EXAMPLES
+.TP 4
+.B gmsh model.geo
+open model.geo in the graphical user interface.
+.TP 4
+.B gmsh model.step \-3 \-clmax 0.1 \-o model.msh
+mesh a STEP file in 3D, with elements of size 0.1 at most, and save the mesh in
+model.msh.
+.TP 4
+.B gmsh model.geo \-2 \-order 2 \-format vtu
+generate a second order surface mesh and save it in VTK XML format.
 .\" ********************************************************************
 .SH AUTHORS
 Christophe Geuzaine (cgeuzaine@uliege.be) and Jean-Francois Remacle
