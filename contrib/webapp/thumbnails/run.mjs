@@ -48,7 +48,7 @@ const FS = Module.FS;
 gmsh.initialize([], false);
 
 // the files of the model, without what earlier runs left (as deploy.sh packs
-// them: those it tracks for a git checkout of its own)
+// them: those git tracks; all of them in a directory that is not in a checkout)
 const skip = /\.(msh|pre|res|pos|db|db\.json|png|jpg|jpeg|gif|mp4|out)$/i;
 function copy(src, dst) {
   for(const f of fs.readdirSync(src)) {
@@ -58,8 +58,13 @@ function copy(src, dst) {
   }
 }
 const work = '/model';
-if(fs.existsSync(path.join(dir, '.git'))) {
-  for(const f of execFileSync('git', ['ls-files'], {cwd: dir}).toString().split('\n'))
+let tracked = '';
+try {
+  tracked = execFileSync('git', ['ls-files'],
+                         {cwd: dir, stdio: ['ignore', 'pipe', 'ignore']}).toString();
+} catch(e) {}
+if(tracked) {
+  for(const f of tracked.split('\n'))
     if(f && !skip.test(f))
       writeFile(FS, work + '/' + f, fs.readFileSync(path.join(dir, f)));
 }
@@ -94,6 +99,10 @@ save(name + '.msh');
 const tags = gmsh.view.getTags();
 tags.forEach((tag, i) => {
   const f = `${name}_${i + 1}.pos`;
+  // (.pos files do not keep the high order interpolation of a view: one shown
+  // adapted is saved as it is drawn, refined)
+  gmsh.option.setNumber('PostProcessing.SaveAdapted',
+    gmsh.option.getNumber(`View[${i}].AdaptVisualizationGrid`));
   try {
     gmsh.view.write(tag, '/' + f);
   } catch(e) {
@@ -111,6 +120,7 @@ tags.forEach((tag, i) => {
   }
   save(f);
 });
+gmsh.option.setNumber('PostProcessing.SaveAdapted', 0);
 gmsh.write('/' + name + '.opt');
 save(name + '.opt');
 fs.writeFileSync(path.join(out, name + '.open'), file.slice(work.length + 1));

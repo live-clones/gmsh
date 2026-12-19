@@ -55,11 +55,15 @@
   addEventListener('appinstalled', () => { window.installPrompt = null; });
 </script>
 <div id="bar">
-  <strong>ONELAB</strong>
+  <a id="home" href="https://onelab.info/" title="The ONELAB site">ONELAB</a>
   <span id="open">
     <button id="openButton" aria-haspopup="menu" aria-expanded="false">Open model &#9662;</button>
     <span id="openMenu" role="menu" hidden>
-      <button id="openFolder" role="menuitem"><b>Its folder...</b>
+      <button id="openNew" role="menuitem"><b>New model</b>
+        <small>an empty geometry, to draw from scratch</small></button>
+      <button id="openCatalogue" role="menuitem"><b>Models and tutorials...</b>
+        <small>models ready to run, in place of this one</small></button>
+      <button id="openFolder" role="menuitem"><b>Model folder...</b>
         <small>the folder with the .pro, the .geo and the files they include
           (best for a GetDP model)</small></button>
       <button id="openFiles" role="menuitem"><b>Files...</b>
@@ -176,6 +180,46 @@
 </div>
 <div id="split" title="Drag to resize the panel, double-click for its default width"></div>
 <canvas id="canvas"></canvas>
+<!-- over the empty scene while no model is open (start.mjs), at once: before the
+     modules of the page and Gmsh are loaded -->
+<div id="start" hidden>
+  <nav><span class="home"><a href="https://onelab.info/">ONELAB</a> | </span><a
+    href="#gmsh">Gmsh tutorials</a> | <a href="#getdp">GetDP tutorials</a>
+    | <a href="#models">ONELAB models</a> | <a href="#about">About</a></nav>
+  <p class="new"><button id="startNew">New model</button> to draw a geometry from
+    scratch, or pick one of the models below</p>
+  <p id="startOffline" class="sub" hidden></p>
+  <p id="install" class="sub" hidden><button id="installButton">Install</button>
+    the app with all these models and tutorials, to use them offline</p>
+  <p id="installIOS" class="sub" hidden>To use the app offline, with all these
+    models and tutorials: tap <b>Share</b> <svg width="16" height="18"
+    viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.5"
+    stroke-linecap="round" stroke-linejoin="round"><path
+    d="M8 1.5v10M4.5 5L8 1.5 11.5 5M5 8H2.5v8.5h11V8H11"/></svg>, then <b>Add to
+    Home Screen</b>, and open it once from there.</p>
+<!-- MODELS -->
+  <h2 id="about">About</h2>
+  <p>The <a href="https://onelab.info">ONELAB</a> web app runs <a
+    href="https://gmsh.info">Gmsh</a> and <a href="https://getdp.info">GetDP</a>,
+    compiled to WebAssembly, entirely on your device: nothing is sent to a server.
+    The first visit downloads about 20 MB, kept on the device. It needs a recent
+    Chrome, Firefox, Edge or Safari with WebGL 2.</p>
+  <p>Your own model can be a <code>.geo</code>, a <code>.pro</code> with the
+    <code>.geo</code> of the same name and the files they include, a folder, or a
+    zip archive.</p>
+  <p>The web app is free software under the <a
+    href="https://www.gnu.org/licenses/agpl-3.0.html">GNU Affero General Public
+    License</a>, version 3 or later. Its source code and build recipe are in <a
+    href="https://gitlab.onelab.info/gmsh/gmsh/-/tree/master/contrib/webapp">contrib/webapp</a>
+    of the Gmsh repository; Gmsh and GetDP themselves are under the GNU General
+    Public License, version 2 or later. If you run a modified version of the app for
+    others, the license requires you to offer them its source code as well.</p>
+</div>
+<script>
+  // (unless a model is asked for, or the page is embedded in another)
+  if(!/[?&](zip|model|embed)=/.test(location.search))
+    document.getElementById('start').hidden = !document.querySelector('#start .card');
+</script>
 <details id="log"><summary>Messages</summary><div id="logSplit"
   title="Drag to resize the messages, double-click for their default height"></div><pre
   id="logText"></pre></details>

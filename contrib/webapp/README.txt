@@ -31,11 +31,20 @@ page.
 The demo at https://onelab.info/webapp/ is made, after ./build.sh, by
 deploy.sh: the pages, the module, and the Gmsh and GetDP tutorials and the
 models of onelab_doc (next to the Gmsh sources), packed as zips and shown as
-cards with their thumbnails on the landing page made from index.html, in
+cards with their thumbnails in the page of the app, onelab.html, in
 build/site, which it copies to the web server:
 
   ./deploy.sh --dry-run    # what would change on the server
   ./deploy.sh
+
+The cards are shown in the app while no model is open (start.mjs): they are only
+there in a site made by deploy.sh, to be served from build/site.
+
+A service worker (sw.js) keeps the page, all the models and the module on the
+device: the app starts from this copy, at once and offline too. A new version is
+copied in the background at the next visit, after which the page reloads, if no
+model is open. (While working on the page, reload it with the Shift key to go
+past the copy.)
 
 The thumbnails (thumbnails/*.jpg) are made once and kept in the sources: each
 model is run with the module under node and drawn by a native Gmsh (see

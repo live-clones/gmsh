@@ -159,7 +159,7 @@ export function scriptFile() {
   return /\.geo$/i.test(f) && FS.analyzePath(f).exists ? f : '';
 }
 // an empty .geo file, with the OpenCASCADE kernel, as a new model
-async function newModel() {
+export async function newModel() {
   const geo = `// Gmsh project created on ${new Date().toString()}\n` +
     'SetFactory("OpenCASCADE");\n';
   await openFiles([['untitled.geo', new TextEncoder().encode(geo)]]);

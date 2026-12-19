@@ -19,11 +19,12 @@
 
 import {$, FS, app, gmsh, log, progress, setStatus} from './app.mjs';
 import {web} from './gmshweb.mjs';
-import {showPanel} from './actions.mjs';
+import {newModel, showPanel} from './actions.mjs';
 import {findModel, removeDirectory, writeFile} from './files.mjs';
 import {applyColorScheme} from './options.mjs';
 import {getParameters} from './parameters.mjs';
 import {graphEdits, run, sent, showAll, worker, workerReady} from './solverClient.mjs';
+import {showStart} from './start.mjs';
 import {popupMenu, showSide} from './statusbar.mjs';
 import {Tool, setTool, tool} from './tools.mjs';
 import {allViewSettings, settledViews, viewOptionsOpen, viewSettings} from './views.mjs';
@@ -68,6 +69,7 @@ export async function openFiles(entries, open = '') {
     return;
   }
   forgetModel();
+  showStart(false);
   const dir = newModelDirectory();
   app.modelDir = dir;
   for(const [path, data] of entries) {
@@ -103,7 +105,7 @@ async function openModel(file) {
   const geo = file.replace(/\.pro$/, '.geo');
   app.hint = (geo !== file && !FS.analyzePath(geo).exists) ?
     `No ${geo.slice(geo.lastIndexOf('/') + 1)} next to ${base}: open the ` +
-    `model's folder instead (Open model > Its folder)` : '';
+    `model's folder instead (Open model > Model folder)` : '';
   // a model starts from the default options, as the options a model sets
   // (e.g. Mesh.ElementOrder) stay otherwise
   gmsh.option.restoreDefaults();
@@ -122,6 +124,15 @@ async function openModel(file) {
   web.resetView();
   await run('check');
   if(app.narrow.matches && getParameters().some((p) => p.visible && !p.name.includes('ONELAB Context/'))) showSide(true);
+}
+// an empty model, with the panel to draw it
+export async function createModel() {
+  if(app.busy) return;
+  await newModel();
+  // (not the model before, if the page is reloaded)
+  if(location.search) history.replaceState(null, '', location.pathname);
+  if(app.narrow.matches) showSide(true);
+  setStatus('New model: draw it with the Geometry module');
 }
 // The files of the folder of the model that Gmsh opens as a model, in the
 // menu of its name: the one picked opened instead, with the files of the
@@ -142,12 +153,16 @@ async function switchModel(file) {
   forgetModel(true);
   await openModel(file);
 }
-function clearModel() {
+// (no model open: those of the list offered again)
+export function clearModel() {
   if(app.busy) return;
   forgetModel();
   $('model').textContent = '';
   $('clearModel').hidden = true;
   showAll();
+  showStart(true);
+  // (nor one to open again if the page is reloaded)
+  if(location.search) history.replaceState(null, '', location.pathname);
   setStatus('Open a model, or drop its files here');
 }
 const readFile = async (f) => new Uint8Array(await f.arrayBuffer());
@@ -177,6 +192,8 @@ export function build() {
               r.left, r.bottom + 2, {owner: e.currentTarget});
   });
   $('openButton').addEventListener('click', () => openMenu($('openMenu').hidden));
+  $('openNew').addEventListener('click', () => { openMenu(false); createModel(); });
+  $('openCatalogue').addEventListener('click', () => { openMenu(false); clearModel(); });
   $('openFolder').addEventListener('click', () => { openMenu(false); $('folder').click(); });
   $('openFiles').addEventListener('click', () => { openMenu(false); $('files').click(); });
   $('clearModel').addEventListener('click', () => { openMenu(false); clearModel(); });

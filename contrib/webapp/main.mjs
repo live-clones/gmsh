@@ -36,7 +36,9 @@
 //   views and the loop that runs Gmsh and the solvers;
 // - options.mjs, clipping.mjs, visibility.mjs, plugins.mjs: the other tabs
 //   of the panel;
-// - editor.mjs, models.mjs: the editor of a file, the models opened.
+// - editor.mjs, models.mjs: the editor of a file, the models opened;
+// - start.mjs: the models offered while none is open;
+// - offline.mjs: the module to load, and the copy of the site for offline use.
 // To add a panel: a module with its build(), listed here and in deploy.sh; a
 // menu item or a module button: see Actions.h, then pageActions in
 // actions.mjs.
@@ -53,7 +55,9 @@ import * as editor from './editor.mjs';
 import * as views from './views.mjs';
 import * as solverClient from './solverClient.mjs';
 import * as models from './models.mjs';
-import {openFiles, fetchFile} from './models.mjs';
+import {openFiles, fetchFile, clearModel, createModel} from './models.mjs';
+import {buildDirectory, installed, keepOffline, onNewVersion} from './offline.mjs';
+import {starting, startReady} from './start.mjs';
 import {draw} from './scene.mjs';
 import {runNamed} from './actions.mjs';
 
@@ -92,28 +96,13 @@ const cannotLoad = (e) => {
   setStatus('Could not load Gmsh: ' + (e.message || e), true);
   throw e;
 };
-// The module: the 64-bit one (build64/, Memory64: up to 16 GB) where the
-// browser can run it and the site has it, else the 32-bit one (build/, 4 GB);
-// ?wasm=32 or ?wasm=64 in the address chooses
-const memory64 = WebAssembly.validate(new Uint8Array(
-  [0, 97, 115, 109, 1, 0, 0, 0, 5, 3, 1, 4, 1])); // a memory of 64-bit addresses
-async function buildDirectory() {
-  const want = new URLSearchParams(location.search).get('wasm');
-  if(want === '32' || !memory64) return './build/';
-  if(want === '64') return './build64/';
-  try {
-    const r = await fetch(new URL('./build64/libgmsh.wasm', import.meta.url), {method: 'HEAD'});
-    if(r.ok) return './build64/';
-  } catch(e) {}
-  return './build/';
-}
+const params = new URLSearchParams(location.search);
 const buildDir = await buildDirectory();
 const {default: createGmsh} = await import(buildDir + 'gmsh.mjs').catch(cannotLoad);
 const wasm = await compileWasm(new URL(buildDir + 'libgmsh.wasm', import.meta.url))
   .catch(cannotLoad);
 setStatus('Starting...');
 progress(true);
-const params = new URLSearchParams(location.search);
 // embedded in another page (?embed=1): the scene alone (see onelab.css)
 if(params.get('embed') === '1') document.body.classList.add('embed');
 // a test of the speed of the drawing (see scene.mjs): with ?pdb=0 the canvas
@@ -149,12 +138,11 @@ solverClient.build(wasm, buildDir);
 $('run').disabled = $('reset').disabled = false;
 setStatus('Open a model, or drop its files here');
 progress(false);
+async function openZip(url, file) {
+  await openFiles([[url.split('/').pop(), await fetchFile(url)]], file || '');
+}
 try {
-  if(params.get('zip')) {
-    const url = params.get('zip');
-    await openFiles([[url.split('/').pop(), await fetchFile(url)]],
-                    params.get('open') || '');
-  }
+  if(params.get('zip')) await openZip(params.get('zip'), params.get('open'));
   else if(params.get('model')) {
     const url = params.get('model');
     const base = url.slice(0, url.lastIndexOf('/') + 1);
@@ -169,6 +157,39 @@ try {
   progress(false);
 }
 draw();
+// a model of the list opened as by its address, which the history keeps: back
+// to the list, or to the model before
+const openAddress = async ({zip, open}) => {
+  try {
+    await openZip(zip, open);
+  } catch(e) {
+    setStatus(e.message, true);
+    progress(false);
+  }
+};
+startReady({
+  open: (m) => {
+    history.pushState(null, '', m.href);
+    openAddress(m);
+  },
+  create: createModel,
+});
+window.addEventListener('popstate', () => {
+  const p = new URLSearchParams(location.search);
+  if(p.get('zip')) openAddress({zip: p.get('zip'), open: p.get('open')});
+  else if(app.modelDir) clearModel(); // (not a link in the list)
+});
+// (a page with a model keeps the version it has)
+onNewVersion(() => { if(starting() && !app.modelDir) location.reload(); });
+// (once all is loaded, which the browser then has already)
+if(window.parent === window)
+  keepOffline(buildDir).then((ok) => {
+    if(!installed()) return;
+    $('startOffline').textContent = ok ?
+      'The app and all these models are available offline.' :
+      'The app could not be kept for offline use: open it again with a connection.';
+    $('startOffline').hidden = false;
+  });
 
 // A page of the same site that embeds this one in a frame (a talk's slides)
 // drives it with messages {id, cmd, ...}: 'open' a model (url of a zip, with
@@ -185,8 +206,7 @@ if(window.parent !== window) {
     const m = e.data;
     try {
       if(m.cmd === 'open') {
-        if(m.url.endsWith('.zip'))
-          await openFiles([[m.url.split('/').pop(), await fetchFile(m.url)]], m.open || '');
+        if(m.url.endsWith('.zip')) await openZip(m.url, m.open);
         else {
           const base = m.url.slice(0, m.url.lastIndexOf('/') + 1);
           const entries = [];

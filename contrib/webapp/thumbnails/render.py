@@ -13,7 +13,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-# The second half of a thumbnail of the landing page (see make.sh), drawn
+# The second half of a thumbnail of the web app (see make.sh), drawn
 # offscreen by a native Gmsh: the geometry of the model (its .geo, opened
 # here), with what run.mjs saved of its run in the web app (its views and
 # options), or, for a .geo alone, its mesh. Without the scales, axes and

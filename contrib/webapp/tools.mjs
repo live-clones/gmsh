@@ -24,6 +24,7 @@ import {moduleOf, showModelName, showPanel} from './actions.mjs';
 import {draw, lasso} from './scene.mjs';
 import {run, showAll} from './solverClient.mjs';
 import {closePopup, showSelection, showSide} from './statusbar.mjs';
+import {showStart} from './start.mjs';
 
 // The operations on entities picked in the scene, as the graphical interface
 // does them (src/graphics/selectionDriver.cpp, through webApp.cpp): started
@@ -90,6 +91,8 @@ export let tool = Tool.None;
 // a tool started, or stopped if it is under way
 export const toggleTool = (t) => setTool(tool === t ? Tool.None : t);
 export function setTool(t) {
+  // (a tool works in the scene, which the list of models would cover)
+  if(t) showStart(false);
   // (the operation under way stops, see gmshWebTool())
   if(tool === Tool.Operation) {
     showPanel(null);

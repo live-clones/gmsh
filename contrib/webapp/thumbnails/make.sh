@@ -15,7 +15,7 @@
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #
-# Make the missing thumbnails of the models of the landing page, name.jpg in
+# Make the missing thumbnails of the models of the web app, name.jpg in
 # this directory (remove one to make it again), from the list deploy.sh gives
 # (./deploy.sh --thumbnails runs this): a line per model, with its name, its
 # directory, the file it opens (if not the one onelab.html would find), the

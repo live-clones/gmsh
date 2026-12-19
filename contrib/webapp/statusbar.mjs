@@ -161,7 +161,7 @@ export function toggleFullscreen() {
   if(r && r.catch) r.catch((e) => log('*** ' + e.message));
 }
 // the page installed as an app (manifest.webmanifest), where the browser
-// offers it (Chrome, Edge, Android; see also the landing page)
+// offers it (Chrome, Edge, Android; see also start.mjs)
 export async function installApp() {
   const p = window.installPrompt;
   if(!p) return;

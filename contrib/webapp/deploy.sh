@@ -18,7 +18,7 @@
 # Deploy the web app demo on https://onelab.info/webapp/: the site is made in
 # build/site, with the pages, the modules of build.sh (run it first) and GetDP's
 # templates, and the models (the Gmsh and GetDP tutorials and those of
-# onelab_doc), packed as zips and shown on the landing page (index.html) with
+# onelab_doc), packed as zips and shown in the page (onelab.html) with
 # their thumbnails; then it is copied to the web server.
 #
 # Usage: ./deploy.sh [--dry-run | --thumbnails]
@@ -89,12 +89,13 @@ fi
 
 # the page, its stylesheet and modules (see README.txt), with the manifest
 # and the icons that make it an app on a phone's home screen
-cp "$HERE/onelab.html" "$HERE/onelab.css" "$HERE/main.mjs" "$HERE/app.mjs" \
+cp "$HERE/onelab.css" "$HERE/main.mjs" "$HERE/app.mjs" \
   "$HERE/gmshweb.mjs" "$HERE/scene.mjs" "$HERE/statusbar.mjs" "$HERE/tools.mjs" \
   "$HERE/actions.mjs" "$HERE/parameters.mjs" "$HERE/views.mjs" \
   "$HERE/solverClient.mjs" "$HERE/options.mjs" "$HERE/clipping.mjs" \
   "$HERE/visibility.mjs" "$HERE/plugins.mjs" "$HERE/editor.mjs" "$HERE/models.mjs" \
   "$HERE/shortcuts.js" "$HERE/solver.js" "$HERE/files.mjs" \
+  "$HERE/offline.mjs" "$HERE/sw.js" "$HERE/start.mjs" \
   "$HERE/manifest.webmanifest" "$SITE"
 mkdir -p "$SITE/icons"
 cp "$HERE"/icons/*.png "$SITE/icons"
@@ -103,7 +104,7 @@ rm -rf "$SITE/viewer.html" "$SITE/tutorials"
 
 # The models, without what earlier runs left (meshes, results, databases),
 # each directory packed once (models/<directory>.zip, shared by the models it
-# holds), and their cards on the landing page, with their thumbnails
+# holds), and their cards in the page, with their thumbnails
 # (thumbnails/, made by thumbnails/make.sh): section starts a part of the page
 # under a heading, with a line of text; group starts a set of cards under a
 # smaller heading; model adds a card for a directory (onelab.html opens its
@@ -114,8 +115,10 @@ rm -rf "$SITE/viewer.html" "$SITE/tutorials"
 # its thumbnail is drawn with and the ONELAB parameters it is run with for it
 # (see thumbnails/render.py and run.mjs), and the directory packed instead of
 # its own, for a model that includes files of the directories above (opened
-# in it). A directory that is a git checkout of its own is packed with the
-# files it tracks, not the results left in it (and still without meshes...)
+# in it), or for a directory in that of another model: bonus adds such a card,
+# for the bonus of a tutorial, with the options and parameters of its
+# thumbnail. A directory is packed with the files git tracks in it, not the
+# results or the drafts left there (and still without meshes...)
 html() { sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 rm -rf "$SITE/models" "$SITE/thumbnails"
 mkdir "$SITE/models" "$SITE/thumbnails"
@@ -159,6 +162,15 @@ model() {
         title=$(echo "${title:0:1}" | tr a-z A-Z)${title:1}
       fi
     fi
+    # a directory in another one: opened in the zip of that one
+    if [ -n "$root" ]; then
+      for open in "$dir"/*.pro; do
+        if [ -f "${open%.pro}.geo" ]; then break; fi
+      done
+      dir=${root%/}
+      open=${open#$dir/}
+      name=$(basename "$dir")-$name
+    fi
   fi
   if [ -z "$title" ]; then title=$name; fi
   zip=$(basename "$dir")
@@ -171,14 +183,9 @@ model() {
          zip -q "$SITE/models/$zip.zip" -@)
     fi
   elif [ ! -f "$SITE/models/$zip.zip" ]; then
-    if [ -d "$dir/.git" ]; then
-      (cd "$dir" && git ls-files |
-         grep -Eiv '\.(msh|pre|res|pos|db|db\.json|png|jpg|out|mp4)$' |
-         zip -q "$SITE/models/$zip.zip" -@)
-    else
-      (cd "$dir" && zip -q -r "$SITE/models/$zip.zip" . -x '*.msh' '*.pre' \
-         '*.res' '*.pos' '*.db' '*.db.json' '*.png' '*.jpg' '*.out' '*.mp4')
-    fi
+    (cd "$dir" && git ls-files |
+       grep -Eiv '\.(msh|pre|res|pos|db|db\.json|png|jpg|out|mp4)$' |
+       zip -q "$SITE/models/$zip.zip" -@)
   fi
   printf '%s|%s|%s|%s|%s\n' "$name" "$dir" "$open" "$options" \
     "$parameters" >> "$THUMBS"
@@ -201,6 +208,9 @@ model() {
     echo "</a>"
   } >> "$LIST"
   echo "$zip.zip: $title"
+}
+bonus() {
+  model "$1" "" "" "" "$2" "$3" "$(dirname "$1")"
 }
 
 section "Gmsh tutorials" gmsh \
@@ -230,6 +240,7 @@ model "$T/02-Thermal" "" "" "" \
    General.RotationX=-70; General.RotationY=0; General.RotationZ=-40;" \
   "Parameters/0Model dimension=3"
 model "$T/03-Magnetostatics" "" "" "" "View[2].Visible=1; View[4].Visible=0;"
+bonus "$T/03-Magnetostatics/bonus"
 model "$T/04-Magneto-quasistatics" "" "" "" \
   "View[5].ForceNumComponents=1; View[5].ComponentMap0=2; Geometry.Curves=0;"
 model "$T/05-Full_wave"
@@ -238,7 +249,7 @@ model "$T/06-Global_quantities" "" "" "" \
    General.ScaleX=2.2; General.ScaleY=2.2; General.TranslationX=0.0038;
    General.TranslationY=0.0038;" \
   "Parameters/3Display global basis functions=1"
-model "$T/07-Coupled_problems"
+model "$T/07-Multiphysics"
 model "$T/08-Circuit_coupling" "" "" "" \
   "View[2].Sampling=12; View[2].ArrowSizeMax=60; View[2].ArrowSizeMin=8;
    Mesh.SurfaceFaces=1; Mesh.SurfaceEdges=0; Mesh.ColorCarousel=0;
@@ -248,9 +259,34 @@ model "$T/09-Template_library" "" "" "" \
   "View[2].Visible=1; View[4].Visible=0; View[2].ScaleType=2;
    View[2].RangeType=2; View[2].CustomMin=1e-3; View[2].CustomMax=0.13;
    General.ScaleX=2.4; General.ScaleY=2.4;"
+bonus "$T/09-Template_library/bonus" "View[1].Visible=1;"
 model "$T/10-Gauging" "" "" "" \
   "View[0].Visible=1; View[0].TimeStep=1; View[3].TimeStep=1;
    Geometry.Curves=0; General.ScaleX=1; General.ScaleY=1; General.ScaleZ=1;"
+model "$T/11-High_order" "" "" "" \
+  "General.Trackball=0; General.RotationZ=90;"
+bonus "$T/11-High_order/bonus"
+bonus "$T/11-High_order/bonus2"
+model "$T/12-Cohomology" "" "" "" \
+  "General.ScaleX=2.6; General.ScaleY=2.6; General.ScaleZ=2.6;"
+# (the temperature on a cut through the middle of the plate)
+model "$T/13-Linear_solvers" "" "" "" \
+  "Plugin(CutPlane).A=0; Plugin(CutPlane).B=0; Plugin(CutPlane).C=1;
+   Plugin(CutPlane).D=0; Plugin(CutPlane).View=0; Plugin(CutPlane).Run;
+   View[0].Visible=0; View[1].ShowScale=0; View[1].Light=0;
+   General.Trackball=0; General.RotationX=-50; General.RotationZ=-30;
+   General.ScaleX=2.5; General.ScaleY=2.5; General.ScaleZ=2.5;"
+bonus "$T/13-Linear_solvers/bonus" \
+  "General.ScaleX=3; General.ScaleY=3; General.ScaleZ=3;"
+model "$T/14-Nonlinear_solvers"
+bonus "$T/14-Nonlinear_solvers/bonus" \
+  "View[1].TimeStep=10; View[1].Light=0; General.ScaleX=8; General.ScaleY=8;
+   General.TranslationX=0.043;"
+model "$T/15-Forces" "" "" "" \
+  "View[0].Visible=1; General.ScaleX=3; General.ScaleY=3;
+   General.TranslationY=-0.005;"
+model "$T/16-Movement"
+# (17 left out: it needs GetDP built with ENABLE_MULTIHARMONIC)
 
 section "ONELAB models" models \
   "Models of the <a href=\"https://onelab.info\">ONELAB</a> collection,
@@ -359,10 +395,29 @@ if [ $THUMBNAILS == 1 ]; then
 fi
 rm "$THUMBS"
 
-# the landing page, with the list of the models
+# the page, with the list of the models, shown while none is open (start.mjs);
+# it is also the one of the directory
 awk -v list="$LIST" '/<!-- MODELS -->/ { while((getline l < list) > 0) print l; next }
-  { print }' "$HERE/index.html" > "$SITE/index.html"
+  { print }' "$HERE/onelab.html" > "$SITE/onelab.html"
+ln -s onelab.html "$SITE/index.html"
 rm "$LIST"
+# the files kept on the device for offline use by sw.js, but the modules, which
+# it keeps when they are used, and versions that change when a file does
+(cd "$SITE"
+ version=$(find . -type f | LC_ALL=C sort | tr '\n' '\0' | xargs -0 shasum | shasum | cut -c1-16)
+ echo "const version = '$version';"
+ echo "const modules = {"
+ for d in build build64; do
+   if [ -f $d/libgmsh.wasm ]; then
+     echo "  '$d/': '$(cat $d/gmsh.mjs $d/libgmsh.mjs $d/libgmsh.wasm | shasum | cut -c1-16)',"
+   fi
+ done
+ echo "};"
+ echo "const files = ['./', 'index.html',"
+ find . -type f ! -name sw.js ! -name offlineFiles.js ! -name 'gmsh.mjs' \
+   ! -name 'libgmsh.*' | LC_ALL=C sort | sed "s|^\./\(.*\)|  '\1',|"
+ echo "];") > "$B/offlineFiles.js"
+mv "$B/offlineFiles.js" "$SITE"
 echo "Site in $SITE"
 
 if [ $DRY == 1 ]; then
