@@ -133,7 +133,8 @@ namespace {
       n[1] += (a.z() - b.z()) * (a.x() + b.x());
       n[2] += (a.x() - b.x()) * (a.y() + b.y());
     }
-    double eps = 1e-10 * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    // (cross() below is twice the area of a triangle times this norm)
+    double eps = 1e-10 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
     auto cross = [&](int ia, int ib, int ic) {
       const SPoint3 &a = p[ia], &b = p[ib], &c = p[ic];
       double u[3] = {b.x() - a.x(), b.y() - a.y(), b.z() - a.z()};
