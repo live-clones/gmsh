@@ -46,7 +46,8 @@ GMSH_NonConformalRefinementPlugin::GMSH_NonConformalRefinementPlugin()
                      {GMSH_FULLRC, "MaxLevel", nullptr, 4.},
                      {GMSH_FULLRC, "MaxLevelDifference", nullptr, 1.},
                      {GMSH_FULLRC, "OnGeometry", nullptr, 1.},
-                     {GMSH_FULLRC, "SampleSpacing", nullptr, 0.}})
+                     {GMSH_FULLRC, "SampleSpacing", nullptr, 0.},
+                     {GMSH_FULLRC, "NonSimplicesAsPolytopes", nullptr, 0.}})
 {
 }
 
@@ -68,7 +69,12 @@ std::string GMSH_NonConformalRefinementPlugin::getHelp() const
          "edge then holds at most 2^`MaxLevelDifference' - 1 hanging nodes): "
          "the sizes are graded away from the small ones, a factor 2 per level, "
          "without the field having to describe it. If `OnGeometry' is set, the "
-         "new nodes on curves and surfaces are placed on the geometry.";
+         "new nodes on curves and surfaces are placed on the geometry. If "
+         "`NonSimplicesAsPolytopes' is set, the quadrangles, hexahedra, prisms "
+         "and pyramids without hanging nodes are also turned into polygons and "
+         "polyhedra (triangles and tetrahedra without hanging nodes are kept): "
+         "the simplices of the polytopes, together with these triangles and "
+         "tetrahedra, then form a conforming mesh.";
 }
 
 namespace {
@@ -779,6 +785,7 @@ int GMSH_NonConformalRefinementPlugin::run()
   int maxDifference = std::max(0, (int)option(2));
   bool onGeometry = (int)option(3);
   double sampleSpacing = option(4);
+  bool nonSimplicesAsPolytopes = (int)option(5);
 
   double t0 = TimeOfDay();
 
@@ -1004,9 +1011,39 @@ int GMSH_NonConformalRefinementPlugin::run()
 
   double t1 = TimeOfDay();
 
-  // replace the mesh: the elements of highest dimension...
   std::size_t numPolytopes = 0, numElements = 0;
   Rings rings;
+  // a polyhedron, cut into tetrahedra from its centre
+  auto polyhedron = [&](const Leaf &l, GRegion *gr, std::size_t num) {
+    const Shape &s = *shape(l.type);
+    rings.clear();
+    for(int i = 0; i < s.numFaces; i++) {
+      V f[4];
+      for(int j = 0; j < s.faceSize[i]; j++) f[j] = l.v[s.faces[i][j]];
+      r.faces(f, s.faceSize[i], rings);
+    }
+    std::vector<V> tets, tris;
+    V o = r.newNode(l.v, s.numCorners, gr);
+    for(int i = 0; i < rings.size(); i++) {
+      tris.clear();
+      triangulate(rings.ring(i), rings.ringSize(i), tris, &r.flat);
+      for(std::size_t j = 0; j < tris.size(); j += 3)
+        tets.insert(tets.end(), {o, tris[j], tris[j + 1], tris[j + 2]});
+    }
+    auto p = new MPolyhedron(rings.nodes, num);
+    p->setPolygonsAndTetrahedra(rings.nodes, rings.offsets, tets);
+    return p;
+  };
+  // a polygon, triangulated without new nodes
+  auto polygon = [&](const V *ring, int n, std::size_t num) {
+    std::vector<V> tris;
+    auto p = new MPolygon(std::vector<V>(ring, ring + n), num);
+    triangulate(ring, n, tris, &r.flat);
+    p->setTriangles(tris);
+    return p;
+  };
+
+  // replace the mesh: the elements of highest dimension...
   for(std::size_t e = 0; e < entities.size(); e++) {
     if(dim == 3) {
       GRegion *gr = static_cast<GRegion *>(entities[e]);
@@ -1028,25 +1065,7 @@ int GMSH_NonConformalRefinementPlugin::run()
           continue;
         }
         delete orig;
-        const Shape &s = *shape(l.type);
-        rings.clear();
-        for(int i = 0; i < s.numFaces; i++) {
-          V f[4];
-          for(int j = 0; j < s.faceSize[i]; j++) f[j] = l.v[s.faces[i][j]];
-          r.faces(f, s.faceSize[i], rings);
-        }
-        // a polyhedron, cut into tetrahedra from its centre
-        std::vector<V> tets, tris;
-        V o = r.newNode(l.v, s.numCorners, gr);
-        for(int i = 0; i < rings.size(); i++) {
-          tris.clear();
-          triangulate(rings.ring(i), rings.ringSize(i), tris, &r.flat);
-          for(std::size_t j = 0; j < tris.size(); j += 3)
-            tets.insert(tets.end(), {o, tris[j], tris[j + 1], tris[j + 2]});
-        }
-        auto p = new MPolyhedron(rings.nodes);
-        p->setPolygonsAndTetrahedra(rings.nodes, rings.offsets, tets);
-        gr->addPolyhedron(p);
+        gr->addPolyhedron(polyhedron(l, gr, 0));
         numPolytopes++;
       }
       while(next < old.size()) delete old[next++];
@@ -1063,18 +1082,14 @@ int GMSH_NonConformalRefinementPlugin::run()
       for(auto &l : leaves[e]) {
         MElement *o = l.level ? nullptr : original(l, old, next);
         const Shape &s = *shape(l.type);
-        std::vector<V> ring, tris;
+        std::vector<V> ring;
         r.ring(l.v, s.numCorners, ring);
         if((int)ring.size() == s.numCorners) {
           gf->addElement(o ? o : standardElement(l));
           continue;
         }
         delete o;
-        // a polygon, triangulated without new nodes
-        auto p = new MPolygon(ring);
-        triangulate(ring.data(), (int)ring.size(), tris, &r.flat);
-        p->setTriangles(tris);
-        gf->addPolygon(p);
+        gf->addPolygon(polygon(ring.data(), (int)ring.size(), 0));
         numPolytopes++;
       }
       while(next < old.size()) delete old[next++];
@@ -1111,13 +1126,8 @@ int GMSH_NonConformalRefinementPlugin::run()
           std::copy(ring, ring + n, c.v);
           gf->addElement(standardElement(c));
         }
-        else {
-          std::vector<V> tris;
-          auto p = new MPolygon(std::vector<V>(ring, ring + n));
-          triangulate(ring, n, tris, &r.flat);
-          p->setTriangles(tris);
-          gf->addPolygon(p);
-        }
+        else
+          gf->addPolygon(polygon(ring, n, 0));
       }
     }
   }
@@ -1143,8 +1153,6 @@ int GMSH_NonConformalRefinementPlugin::run()
       }
     }
   }
-
-  for(auto v : r.newNodes) v->onWhat()->addMeshVertex(v);
 
   // put back on the straight edges the nodes of the volume elements that the
   // geometry inverts
@@ -1176,6 +1184,40 @@ int GMSH_NonConformalRefinementPlugin::run()
                    moved);
     if(inverted) Msg::Warning("%zu inverted elements", inverted);
   }
+
+  // the elements without hanging nodes that are not simplices become polytopes
+  // too if asked for, with the same tags: the faces are triangulated the same
+  // way on both sides, so that all the simplices form a conforming mesh
+  if(nonSimplicesAsPolytopes) {
+    Leaf l;
+    for(auto gr : m->getRegions()) {
+      std::vector<MElement *> old;
+      old.insert(old.end(), gr->hexahedra.begin(), gr->hexahedra.end());
+      old.insert(old.end(), gr->prisms.begin(), gr->prisms.end());
+      old.insert(old.end(), gr->pyramids.begin(), gr->pyramids.end());
+      gr->hexahedra.clear();
+      gr->prisms.clear();
+      gr->pyramids.clear();
+      for(auto e : old) {
+        leaf(e, l);
+        gr->addPolyhedron(polyhedron(l, gr, e->getNum()));
+        delete e;
+      }
+      numPolytopes += old.size();
+    }
+    for(auto gf : m->getFaces()) {
+      std::vector<MQuadrangle *> old;
+      old.swap(gf->quadrangles);
+      for(auto e : old) {
+        leaf(e, l);
+        gf->addPolygon(polygon(l.v, 4, e->getNum()));
+        delete e;
+      }
+      if(dim == 2) numPolytopes += old.size();
+    }
+  }
+
+  for(auto v : r.newNodes) v->onWhat()->addMeshVertex(v);
 
   // (the new nodes are not added to the periodic node correspondences)
   std::vector<GEntity *> all;
