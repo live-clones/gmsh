@@ -1,3 +1,5 @@
+(Work-in-progress): bug fixes.
+
 5.0.0 (December 18, 2026): new parallel 3D Delaunay mesher (pdel3d), used by
 default, and faster meshing throughout (reproducible multi-threaded 1D and 2D,
 high order, partitioning); high-order prisms of any order; ghost cells of all
