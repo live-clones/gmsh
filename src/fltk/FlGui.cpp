@@ -1349,6 +1349,7 @@ void FlGui::viewVisibilityChanged(int num)
 {
   if(onelab->getViewButton(num))
     onelab->getViewButton(num)->value(PView::list[num]->getOptions()->visible);
+  onelab->updateViewGroups();
 }
 
 void FlGui::viewOpenedOrClosed(int num) { onelab->openCloseViewButton(num); }

@@ -39,7 +39,7 @@ static void view_toggle_cb(Fl_Widget *w, void *data)
       }
     }
     else
-      opt_view_visible(num, GMSH_SET, but->value());
+      opt_view_visible(num, GMSH_SET | GMSH_GUI, but->value());
     drawContext::global()->draw();
   }
 }

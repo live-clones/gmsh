@@ -571,23 +571,73 @@ void onelabGroup::openCloseViewButton(int num)
   }
 }
 
-static void view_group_cb(Fl_Widget *w, void *data)
-{
-  if(!data) return;
-  std::string group((char *)data);
-  while(group.size() && group[0] == '/') group = group.substr(1);
-  while(group.size() && group[group.size() - 1] == '/')
-    group = group.substr(0, group.size() - 1);
-  // the views of the group and of its subgroups ("Res" and "Res/a", not
-  // "Results")
-  for(std::size_t i = 0; i < PView::list.size(); i++) {
-    PViewOptions *opt = PView::list[i]->getOptions();
-    std::string g = opt->group;
-    while(g.size() && g[0] == '/') g = g.substr(1);
-    if(g == group || g.compare(0, group.size() + 1, group + "/") == 0)
-      opt_view_visible(i, GMSH_SET | GMSH_GUI, !opt->visible);
+// The eye of a group of views in the tree ("" for all the views): open if a view
+// of the group or of its subgroups is visible, crossed out otherwise
+class viewGroupEye : public Fl_Button {
+private:
+  std::string _group;
+  int _open;
+  // without the slashes around it
+  static std::string _trim(const std::string &g)
+  {
+    std::size_t first = g.find_first_not_of('/');
+    if(first == std::string::npos) return "";
+    return g.substr(first, g.find_last_not_of('/') - first + 1);
   }
-  drawContext::global()->draw();
+  bool _has(int i) const
+  {
+    // ("Res" has "Res" and "Res/a", not "Results")
+    std::string g = _trim(PView::list[i]->getOptions()->group);
+    return _group.empty() || g == _group ||
+           g.compare(0, _group.size() + 1, _group + "/") == 0;
+  }
+  bool _anyVisible() const
+  {
+    for(std::size_t i = 0; i < PView::list.size(); i++)
+      if(_has(i) && PView::list[i]->getOptions()->visible) return true;
+    return false;
+  }
+  // hide the views of the group, or show them if none is visible; with Shift,
+  // show them alone
+  static void _cb(Fl_Widget *w, void *data)
+  {
+    viewGroupEye *e = (viewGroupEye *)w;
+    bool only = Fl::event_state(FL_SHIFT), show = only || !e->_anyVisible();
+    for(std::size_t i = 0; i < PView::list.size(); i++) {
+      if(e->_has(i))
+        opt_view_visible(i, GMSH_SET | GMSH_GUI, show);
+      else if(only)
+        opt_view_visible(i, GMSH_SET | GMSH_GUI, 0);
+    }
+    drawContext::global()->draw();
+  }
+
+public:
+  viewGroupEye(int x, int y, int w, int h, const std::string &group)
+    : Fl_Button(x, y, w, h), _group(_trim(group)), _open(-1)
+  {
+    box(FL_NO_BOX);
+    callback(_cb);
+    update();
+  }
+  void update()
+  {
+    int open = _anyVisible();
+    if(open == _open) return;
+    _open = open;
+    gmshIcon(this, open ? "eye" : "eye-off", FL_NORMAL_SIZE);
+    tooltip(open ? "Hide the views (Shift+click: hide the others)" :
+                   "Show the views (Shift+click: hide the others)");
+  }
+};
+
+void onelabGroup::updateViewGroups()
+{
+  for(Fl_Tree_Item *n = _tree->first(); n; n = n->next()) {
+    Fl_Group *row = dynamic_cast<Fl_Group *>(n->widget());
+    for(int i = 0; row && i < row->children(); i++)
+      if(viewGroupEye *e = dynamic_cast<viewGroupEye *>(row->child(i))) e->update();
+  }
 }
 
 static void highlight_physical_group_cb(Fl_Widget *w, void *data)
@@ -768,15 +818,11 @@ void onelabGroup::_rebuildTree()
         row = new Fl_Group(1, 1, ww, hh);
         but = new Fl_Box(1, 1, ww - bw, hh);
         but->align(FL_ALIGN_LEFT | FL_ALIGN_INSIDE | FL_ALIGN_CLIP);
-        Fl_Button *sw = new Fl_Button(1 + ww - bw, 1, bw, hh);
-        sw->box(FL_NO_BOX);
+        // (the path of the group under the module)
+        Fl_Button *sw = new viewGroupEye(1 + ww - bw, 1, bw, hh,
+                                         path.substr(pos + views.size()));
         sw->color(_tree->color());
         sw->selection_color(_tree->color());
-        sw->tooltip("Toggle visibility of child views");
-        gmshIcon(sw, "eye", FL_NORMAL_SIZE);
-        // (the path of the group under the module)
-        _treeStrings.push_back(path.substr(pos + views.size()));
-        sw->callback(view_group_cb, (void *)_treeStrings.back().c_str());
         ((Fl_Group *)row)->end();
       }
       else if((pos = path.find(physical)) != std::string::npos) {

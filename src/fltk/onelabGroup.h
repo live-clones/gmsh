@@ -100,6 +100,8 @@ public:
     return _manuallyClosed.find(path) != _manuallyClosed.end();
   }
   viewButton *getViewButton(int num);
+  // the eyes of the groups of views, after a change of visibility
+  void updateViewGroups();
   void openCloseViewButton(int num);
   void addSolver(const std::string &name, const std::string &exe,
                  const std::string &hostName, int index);
