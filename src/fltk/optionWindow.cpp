@@ -1767,6 +1767,14 @@ void optionWindow::updateViewTargets()
 
 void optionWindow::selectViews(const std::string &which)
 {
+  // the options always apply to the view shown: the first visible one, if the
+  // view shown is not
+  auto visible = [](PView *v) { return v->getOptions()->visible; };
+  if(which == "Visible" && view.index >= 0 &&
+     view.index < (int)PView::list.size() && !visible(PView::list[view.index])) {
+    auto it = std::find_if(PView::list.begin(), PView::list.end(), visible);
+    if(it != PView::list.end()) showGroup(6 + (it - PView::list.begin()), false);
+  }
   viewList->selectViews(which, 0, view.index);
   updateViewTargets();
 }
