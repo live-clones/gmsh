@@ -168,13 +168,32 @@ namespace {
     }
   }
 
-  void convertLag2Bez(const fullMatrix<double> &lag, int order,
-                      const fullVector<double> &x, fullMatrix<double> &bez,
-                      int start = -1, int inc = -1)
+  void generateLag2Bez1dMatrix(int order, const fullVector<double> &x,
+                               fullMatrix<double> &mat)
   {
-    if(start < 0) start = 0;
-    if(inc < 1) inc = 1;
-    convertLag2Bez<double>(lag, order, start, inc, x, bez);
+    const int npt = order + 1;
+    fullMatrix<double> identity(npt, npt);
+    for(int i = 0; i < npt; ++i) identity(i, i) = 1.;
+    mat.resize(npt, npt);
+    convertLag2Bez<double>(identity, order, 0, 1, x, mat);
+  }
+
+  void applyLag2Bez1d(const double *in, double *out, int r, int c, int start,
+                      int inc, int npt, const fullMatrix<double> &mat,
+                      double *scratch)
+  {
+    const double *m = mat.getDataPtr();
+    for(int j = 0; j < c; ++j) {
+      const double *inCol = in + j * r + start;
+      double *outCol = out + j * r + start;
+      for(int i = 0; i < npt; ++i) scratch[i] = inCol[i * inc];
+      for(int n = 0; n < npt; ++n) outCol[n * inc] = m[n] * scratch[0];
+      for(int k = 1; k < npt; ++k) {
+        const double fk = scratch[k];
+        const double *col = m + k * npt;
+        for(int n = 0; n < npt; ++n) outCol[n * inc] += col[n] * fk;
+      }
+    }
   }
 
 } // namespace
@@ -247,7 +266,9 @@ void bezierBasis::_construct()
     generateBez2LagMatrix(_exponents, samplingPntsBezDom, order, _dimSimplex);
   matBez2Lag.invert(_matrixLag2Bez);
 
-  gmshGenerateOrderedPointsLine(order, _ordered1dBezPoints);
+  fullVector<double> ordered1dBezPoints;
+  gmshGenerateOrderedPointsLine(order, ordered1dBezPoints);
+  generateLag2Bez1dMatrix(order, ordered1dBezPoints, _matrixLag2Bez1d);
   gmshGenerateOrderedPoints(_funcSpaceData, _samplingPntsLagDomain);
 }
 
@@ -273,6 +294,12 @@ void bezierBasis::_constructPyr()
   fullMatrix<double> matBez2Lag =
     generateBez2LagMatrixPyramid(_exponents, samplingPntsBezDom, pyr, nij, nk);
   matBez2Lag.invert(_matrixLag2Bez);
+
+  fullVector<double> xij, xk;
+  gmshGenerateOrderedPointsLine(nij, xij);
+  gmshGenerateOrderedPointsLine(nk, xk);
+  generateLag2Bez1dMatrix(nij, xij, _matrixLag2Bez1d);
+  generateLag2Bez1dMatrix(nk, xk, _matrixLag2Bez1dZ);
 
   gmshGenerateOrderedPoints(_funcSpaceData, _samplingPntsLagDomain);
 }
@@ -740,8 +767,8 @@ void bezierCoeff::_computeCoefficients(const double *lagCoeffDataConst)
   const int order = _funcSpaceData.getSpaceOrder();
   const int npt = order + 1;
   const fullMatrix<double> lag(const_cast<double *>(lagCoeffDataConst), _r, _c);
-  const fullVector<double> &x = _basis->_ordered1dBezPoints;
   fullMatrix<double> bez(_data, _r, _c);
+  const fullMatrix<double> &mat1d = _basis->_matrixLag2Bez1d;
 
   switch(type) {
   case TYPE_TRI:
@@ -751,41 +778,60 @@ void bezierCoeff::_computeCoefficients(const double *lagCoeffDataConst)
     // it is complex. It may be implemented in the future if it is necessary.
     _basis->_matrixLag2Bez.mult(lag, bez);
     return;
-  case TYPE_LIN: convertLag2Bez(lag, order, x, bez); return;
-  case TYPE_QUA:
-    for(int i = 0; i < npt; ++i) convertLag2Bez(lag, order, x, bez, i, npt);
-    for(int j = 0; j < npt; ++j) convertLag2Bez(bez, order, x, bez, j * npt, 1);
+  case TYPE_LIN: {
+    std::vector<double> scratch(npt);
+    applyLag2Bez1d(lagCoeffDataConst, _data, _r, _c, 0, 1, npt, mat1d,
+                   scratch.data());
     return;
-  case TYPE_HEX:
+  }
+  case TYPE_QUA: {
+    std::vector<double> scratch(npt);
+    for(int i = 0; i < npt; ++i) {
+      applyLag2Bez1d(lagCoeffDataConst, _data, _r, _c, i, npt, npt, mat1d,
+                     scratch.data());
+    }
+    for(int j = 0; j < npt; ++j) {
+      applyLag2Bez1d(_data, _data, _r, _c, j * npt, 1, npt, mat1d,
+                     scratch.data());
+    }
+    return;
+  }
+  case TYPE_HEX: {
+    std::vector<double> scratch(npt);
     for(int ij = 0; ij < npt * npt; ++ij) {
-      convertLag2Bez(lag, order, x, bez, ij, npt * npt);
+      applyLag2Bez1d(lagCoeffDataConst, _data, _r, _c, ij, npt * npt, npt,
+                     mat1d, scratch.data());
     }
     for(int i = 0; i < npt; ++i) {
       for(int k = 0; k < npt; ++k) {
-        convertLag2Bez(bez, order, x, bez, i + k * npt * npt, npt);
+        applyLag2Bez1d(_data, _data, _r, _c, i + k * npt * npt, npt, npt,
+                       mat1d, scratch.data());
       }
     }
     for(int jk = 0; jk < npt * npt; ++jk) {
-      convertLag2Bez(bez, order, x, bez, jk * npt, 1);
+      applyLag2Bez1d(_data, _data, _r, _c, jk * npt, 1, npt, mat1d,
+                     scratch.data());
     }
     return;
+  }
   case TYPE_PYR: {
     // Pyramids space is tensorial like the hex
     const int nbij = _funcSpaceData.getNij() + 1;
     const int nbk = _funcSpaceData.getNk() + 1;
-    fullVector<double> xij, xk;
-    gmshGenerateOrderedPointsLine(nbij - 1, xij);
-    gmshGenerateOrderedPointsLine(nbk - 1, xk);
+    std::vector<double> scratch(std::max(nbij, nbk));
     for(int ij = 0; ij < nbij * nbij; ++ij) {
-      convertLag2Bez(lag, nbk - 1, xk, bez, ij, nbij * nbij);
+      applyLag2Bez1d(lagCoeffDataConst, _data, _r, _c, ij, nbij * nbij, nbk,
+                     _basis->_matrixLag2Bez1dZ, scratch.data());
     }
     for(int i = 0; i < nbij; ++i) {
       for(int k = 0; k < nbk; ++k) {
-        convertLag2Bez(bez, nbij - 1, xij, bez, i + k * nbij * nbij, nbij);
+        applyLag2Bez1d(_data, _data, _r, _c, i + k * nbij * nbij, nbij, nbij,
+                       mat1d, scratch.data());
       }
     }
     for(int jk = 0; jk < nbij * nbk; ++jk) {
-      convertLag2Bez(bez, nbij - 1, xij, bez, jk * nbij, 1);
+      applyLag2Bez1d(_data, _data, _r, _c, jk * nbij, 1, nbij, mat1d,
+                     scratch.data());
     }
     return;
   }
@@ -804,8 +850,10 @@ void bezierCoeff::_computeCoefficients(const double *lagCoeffDataConst)
         fsTri->_matrixLag2Bez.mult(proxLag, proxBez);
       }
     }
+    std::vector<double> scratch(npt);
     for(int ij = 0; ij < nptTri; ++ij) {
-      convertLag2Bez(bez, order, x, bez, ij, nptTri);
+      applyLag2Bez1d(_data, _data, _r, _c, ij, nptTri, npt, mat1d,
+                     scratch.data());
     }
     return;
   }

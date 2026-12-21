@@ -26,7 +26,9 @@ private:
   bezierBasisRaiser *_raiser;
   fullMatrix<double> _exponents;
   fullMatrix<double> _matrixLag2Bez;
-  fullVector<double> _ordered1dBezPoints;
+  // 1D tensorial transforms; _matrixLag2Bez1dZ is the z axis of pyramids
+  fullMatrix<double> _matrixLag2Bez1d;
+  fullMatrix<double> _matrixLag2Bez1dZ;
   fullMatrix<double> _samplingPntsLagDomain;
 
   friend class bezierBasisRaiser;
