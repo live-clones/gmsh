@@ -14,6 +14,9 @@ class Vertex;
 class gmshSurface;
 
 Vertex InterpolateCurve(Curve *Curve, double u, int derivee);
+// Evaluate a point and its first derivative together when both share one
+// uniform-BSpline segment; returns false if the separate paths are needed.
+bool InterpolateCurvePointFirstDer(Curve *c, double u, Vertex &V, Vertex &D);
 Vertex InterpolateSurface(Surface *s, double u, double v, int derivee, int u_v);
 void InterpolateSurfaceFirstDer(Surface *s, double u, double v, Vertex &du,
                                 Vertex &dv);
