@@ -703,6 +703,18 @@ public:
     options["LcMax"] =
       new FieldOptionDouble(_lcMax, "[Deprecated]", nullptr, true);
   }
+  virtual double lowerBound() const
+  {
+    if(!std::isfinite(_lcMin) || !std::isfinite(_lcMax))
+      return -std::numeric_limits<double>::infinity();
+    double m = std::min(_lcMin, _lcMax);
+    double scale = std::max(std::abs(_lcMin), std::abs(_lcMax));
+    // the interpolation can round a few ulps below the smaller endpoint
+    double lb =
+      m - 16. * std::numeric_limits<double>::epsilon() * scale -
+      16. * std::numeric_limits<double>::denorm_min();
+    return std::min(lb, MAX_LC);
+  }
   using Field::operator();
   double operator()(double x, double y, double z, GEntity *ge = nullptr)
   {
@@ -714,6 +726,12 @@ public:
     }
     double d = (*field)(x, y, z, ge);
     if(_stopAtDistMax && d >= _dMax) return MAX_LC;
+    if(!_sigmoid && _dMax > _dMin && std::isfinite(_dMax - _dMin) &&
+       std::isfinite(_lcMin) && std::isfinite(_lcMax) && _lcMin != 0. &&
+       _lcMax != 0.) {
+      if(d <= _dMin) return _lcMin;
+      if(d >= _dMax) return _lcMax;
+    }
     double r = (d - _dMin) / (_dMax - _dMin);
     r = std::max(std::min(r, 1.), 0.);
     double lc;
@@ -1905,6 +1923,9 @@ public:
 
     double v = MAX_LC;
     for(auto f : _fields) {
+      // lowerBound() <= value, so a child bounded at or above v cannot
+      // change the min
+      if(f->lowerBound() >= v) continue;
       if(f->isotropic())
         v = std::min(v, (*f)(x, y, z, ge));
       else {

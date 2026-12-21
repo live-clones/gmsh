@@ -10,6 +10,7 @@
 #include <map>
 #include <vector>
 #include <list>
+#include <limits>
 #include "GmshConfig.h"
 #include "Context.h"
 #include "STensor3.h"
@@ -117,6 +118,11 @@ public:
   std::map<std::string, FieldCallback *> callbacks;
   virtual int numComponents() const { return 1; }
   virtual bool isotropic() const { return true; }
+  // lower bound on values returned by the scalar evaluation
+  virtual double lowerBound() const
+  {
+    return -std::numeric_limits<double>::infinity();
+  }
   // isotropic
   virtual double operator()(double x, double y, double z,
                             GEntity *ge = nullptr) = 0;
