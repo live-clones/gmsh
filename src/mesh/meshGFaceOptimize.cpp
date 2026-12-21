@@ -34,6 +34,15 @@
 #include "meshRelocateVertex.h"
 #include "Field.h"
 
+static inline void prefetchLine(const void *p)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  __builtin_prefetch(p);
+#else
+  (void)p;
+#endif
+}
+
 #if defined(HAVE_BLOSSOM)
 extern "C" struct CCdatagroup;
 extern "C" int perfect_match(int ncount, CCdatagroup *dat, int ecount,
@@ -582,6 +591,7 @@ struct vertexStar {
     exactTies = (CTX::instance()->mesh.flatRefine2D != 2);
     for(std::size_t i = 0; i < n; i++) {
       MElement *e = lt[i];
+      if(i + 2 < n) prefetchLine(lt[i + 2]);
       int m = (int)e->getNumVertices();
       nv[i] = m;
       iver[i] = -1; // stays -1 when the vertex is a high order node
@@ -895,6 +905,7 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
   // the other neighbours keep the parameters of their last occurrence
   pts.clear();
   for(std::size_t i = 0; i < nlt; i++) {
+    if(i + 2 < nlt) prefetchLine(lt[i + 2]);
     // for first order triangles and quadrangles (the only elements that
     // reach this point), edge j connects vertices j and j + 1
     int ne = lt[i]->getNumEdges();
@@ -1057,6 +1068,7 @@ void laplaceSmoothing(GFace *gf, int niter, bool infinity_norm)
   for(int i = 0; i < niter; i++) {
     for(std::size_t j = 0; j < adj.numVertices(); j++) {
       MVertex *v = adj.vertex(j);
+      if(j + 4 < adj.numVertices()) prefetchLine(adj.vertex(j + 4));
       if(vs.find(v) == vs.end()) {
         _relocate(gf, v, adj.elements(j), adj.numElements(j), pts, star);
       }
