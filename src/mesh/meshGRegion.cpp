@@ -128,6 +128,48 @@ bool orientRegionBoundary(GRegion *gr, std::map<GFace *, int> &inward)
   return true;
 }
 
+// The apex of the pyramid on quadrangle mf, whose element normal points into
+// the volume when inward is 1 and out of it when -1 (0: unknown, the apex is
+// at the barycenter). Not at the barycenter of
+// a warped quadrangle: the four triangles around it, recovered as the
+// boundary of the tets, would fold, and slivers on three of its corners
+// would leave no valid position for the apex (#2633). It is pushed into the
+// volume by 1% of the quadrangle's diagonal, further when the quadrangle is
+// warped, so that it is above the planes of the four triangles of its base by
+// that much. Mesh.OptimizePyramids < 0 gives the push explicitly
+SPoint3 pyramidApex(const MFace &mf, int inward)
+{
+  SPoint3 c = mf.barycenter();
+  SVector3 n = mf.normal() * (double)inward;
+  const double diag = std::max(mf.getVertex(0)->distance(mf.getVertex(2)),
+                               mf.getVertex(1)->distance(mf.getVertex(3)));
+  double t;
+  if(CTX::instance()->mesh.optimizePyramids < 0) {
+    t = std::abs(CTX::instance()->mesh.optimizePyramids) * diag;
+  }
+  else {
+    const double delta = 0.01 * diag;
+    t = delta;
+    static const int tri[4][3] = {{0, 1, 2}, {0, 2, 3}, {1, 2, 3}, {0, 1, 3}};
+    for(int i = 0; i < 4; i++) {
+      SPoint3 a = mf.getVertex(tri[i][0])->point();
+      SVector3 nt = crossprod(SVector3(a, mf.getVertex(tri[i][1])->point()),
+                              SVector3(a, mf.getVertex(tri[i][2])->point()));
+      if(nt.normalize() == 0.) continue;
+      double cosine = dot(nt, n);
+      if(cosine < 0.) {
+        nt *= -1.;
+        cosine = -cosine;
+      }
+      if(cosine < 0.5) continue; // badly warped: the pyramid is hopeless
+      // height of the barycenter above the plane of the triangle
+      const double h = dot(SVector3(a, c), nt);
+      t = std::max(t, (delta - h) / cosine);
+    }
+  }
+  return SPoint3(c.x() + t * n.x(), c.y() + t * n.y(), c.z() + t * n.z());
+}
+
 void splitQuadRecovery::orientPyramids(GRegion *gr)
 {
   const std::vector<GFace *> faces = gr->faces();
@@ -139,7 +181,8 @@ void splitQuadRecovery::orientPyramids(GRegion *gr)
     _inward.insert(inward.begin(), inward.end());
   else
     Msg::Warning("Cannot orient the boundary mesh of volume %d: pyramid apices "
-                 "are pushed along the quadrangle normals",
+                 "start at the barycenters of the quadrangles (or are pushed "
+                 "along their normals with Mesh.OptimizePyramids < 0)",
                  gr->tag());
 }
 
@@ -435,7 +478,7 @@ void MeshDelaunayVolume(std::vector<GRegion *> &regions)
   bool success;
   // the side of the pyramids, volume by volume: in the boundary of the whole
   // group, the smaller volumes would be taken for cavities of the largest one
-  if(CTX::instance()->mesh.optimizePyramids < 0 && sqr.doWeCreatePyramids()) {
+  if(sqr.doWeCreatePyramids()) {
     for(GRegion *r : regions) sqr.orientPyramids(r);
   }
   {

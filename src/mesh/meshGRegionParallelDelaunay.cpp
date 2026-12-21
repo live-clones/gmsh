@@ -3767,50 +3767,6 @@ namespace {
     std::map<std::uint32_t, std::vector<std::uint32_t>> siblings;
   };
 
-  // The apex of the pyramid on quadrangle mf, whose element normal points
-  // into the volume when inward is 1 and out of it when -1. del3d puts it at
-  // the barycenter, exactly on the quadrangle, which its boundary recovery
-  // and refinement handle exactly. Here the coordinates are perturbed: tets
-  // would be built between the quadrangle and the side triangles of the
-  // pyramid, colored inside when the perturbation puts the apex outside,
-  // and flattened when the coordinates are restored. The apex is pushed
-  // into the volume by 1% of the quadrangle's diagonal, further when the
-  // quadrangle is warped, so that it is above the planes of the four
-  // triangles of its base by that much and those tets are outside.
-  // Mesh.OptimizePyramids < 0 gives the push explicitly, as in del3d
-  SPoint3 pyramidApex(const MFace &mf, int inward)
-  {
-    SPoint3 c = mf.barycenter();
-    SVector3 n = mf.normal() * (double)inward;
-    const double diag = std::max(mf.getVertex(0)->distance(mf.getVertex(2)),
-                                 mf.getVertex(1)->distance(mf.getVertex(3)));
-    double t;
-    if(CTX::instance()->mesh.optimizePyramids < 0) {
-      t = std::abs(CTX::instance()->mesh.optimizePyramids) * diag;
-    }
-    else {
-      const double delta = 0.01 * diag;
-      t = delta;
-      static const int tri[4][3] = {{0, 1, 2}, {0, 2, 3}, {1, 2, 3}, {0, 1, 3}};
-      for(int i = 0; i < 4; i++) {
-        SPoint3 a = mf.getVertex(tri[i][0])->point();
-        SVector3 nt = crossprod(SVector3(a, mf.getVertex(tri[i][1])->point()),
-                                SVector3(a, mf.getVertex(tri[i][2])->point()));
-        if(nt.normalize() == 0.) continue;
-        double cosine = dot(nt, n);
-        if(cosine < 0.) {
-          nt *= -1.;
-          cosine = -cosine;
-        }
-        if(cosine < 0.5) continue; // badly warped: the pyramid is hopeless
-        // height of the barycenter above the plane of the triangle
-        const double h = dot(SVector3(a, c), nt);
-        t = std::max(t, (delta - h) / cosine);
-      }
-    }
-    return SPoint3(c.x() + t * n.x(), c.y() + t * n.y(), c.z() + t * n.z());
-  }
-
   // returns false when the input is not supported (polygons). The surfaces
   // are the boundary and embedded surfaces of the regions (a compound surface
   // replacing its members when their elements are not reclassified on them);

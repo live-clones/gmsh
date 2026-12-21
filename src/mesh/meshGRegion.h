@@ -134,13 +134,17 @@ public:
   // it (see orientRegionBoundary()); to be called for each volume of a group
   void orientPyramids(GRegion *gr);
   // 1 when the normals of the quadrangles of gf point into the volume, -1 when
-  // they point out of it (1 without orientation)
-  int inward(GFace *gf) const
+  // they point out of it (unknown without orientation)
+  int inward(GFace *gf, int unknown) const
   {
     auto it = _inward.find(gf);
-    return it == _inward.end() ? 1 : it->second;
+    return it == _inward.end() ? unknown : it->second;
   }
 };
+
+// the apex of the pyramid on quadrangle mf, pushed into the volume (inward: see
+// splitQuadRecovery::inward())
+SPoint3 pyramidApex(const MFace &mf, int inward);
 
 // adapt the mesh of a region
 class adaptMeshGRegion {

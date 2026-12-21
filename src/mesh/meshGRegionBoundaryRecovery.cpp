@@ -992,19 +992,11 @@ namespace tetgenBR {
               if(it->second) all.insert(it->second);
             }
             else if(sqr->doWeCreatePyramids()) {
-              SPoint3 p((v0->x() + v1->x() + v2->x() + v3->x()) * 0.25,
-                        (v0->y() + v1->y() + v2->y() + v3->y()) * 0.25,
-                        (v0->z() + v1->z() + v2->z() + v3->z()) * 0.25);
-              if(CTX::instance()->mesh.optimizePyramids < 0) {
-                // push the vertex along the face normal by fact * diam_face:
-                double fact = std::abs(CTX::instance()->mesh.optimizePyramids);
-                // into the (tetrahedral) volume it bounds, whichever way the
-                // quadrangles are oriented
-                SVector3 n = mf.normal();
-                n *= (double)sqr->inward(gf);
-                double diam = v0->distance(v2);
-                p = (p + fact * diam * n);
-              }
+              // (on an unknown side: at the barycenter, unless pushed
+              // explicitly along the normal)
+              const int in = sqr->inward(
+                gf, CTX::instance()->mesh.optimizePyramids < 0 ? 1 : 0);
+              SPoint3 p = pyramidApex(mf, in);
               MVertex *newv = new MVertex(p.x(), p.y(), p.z(), gf);
               // the extra vertex will be added in a GRegion (and reclassified
               // correctly on that GRegion) when the pyramid is generated
