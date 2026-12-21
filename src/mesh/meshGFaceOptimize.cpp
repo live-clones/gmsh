@@ -1068,7 +1068,12 @@ void laplaceSmoothing(GFace *gf, int niter, bool infinity_norm)
   for(int i = 0; i < niter; i++) {
     for(std::size_t j = 0; j < adj.numVertices(); j++) {
       MVertex *v = adj.vertex(j);
-      if(j + 4 < adj.numVertices()) prefetchLine(adj.vertex(j + 4));
+      if(j + 4 < adj.numVertices()) {
+        prefetchLine(adj.vertex(j + 4));
+        MElement *const *el = adj.elements(j + 4);
+        const std::size_t ne = adj.numElements(j + 4);
+        for(std::size_t k = 0; k < ne && k < 6; k++) prefetchLine(el[k]);
+      }
       if(vs.find(v) == vs.end()) {
         _relocate(gf, v, adj.elements(j), adj.numElements(j), pts, star);
       }
