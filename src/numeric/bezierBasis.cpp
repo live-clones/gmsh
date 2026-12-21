@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <map>
+#include <memory>
 #include <algorithm>
 #include "bezierBasis.h"
 #include "GmshDefines.h"
@@ -135,13 +136,30 @@ namespace {
     // "Computing the Bézier control points of the Lagrangian interpolant in
     // arbitrary dimension" by M. Ainsworth and M. A. Sánchez
     const int nColumns = lag.size2();
-    fullMatrix<D> f(order + 1, nColumns, false);
+    const int nTerms = order + 1;
+    constexpr int kStackTerms = 16;
+    constexpr int kStackEntries = 256;
+    D fSmall[kStackEntries], cSmall[kStackEntries], wSmall[kStackTerms];
+    std::unique_ptr<D[]> fLarge, cLarge, wLarge;
+    D *fData = fSmall, *cData = cSmall, *wData = wSmall;
+    if(nTerms > kStackTerms ||
+       nColumns > kStackEntries / std::max(1, nTerms)) {
+      fLarge.reset(new D[nTerms * nColumns]);
+      cLarge.reset(new D[nTerms * nColumns]);
+      wLarge.reset(new D[nTerms]);
+      fData = fLarge.get();
+      cData = cLarge.get();
+      wData = wLarge.get();
+    }
+    fullMatrix<D> f(fData, nTerms, nColumns);
     for(int i = start, n = 0; n <= order; i += inc, ++n) {
       for(int j = 0; j < nColumns; ++j) { f(n, j) = lag(i, j); }
     }
-    fullVector<D> w(order + 1);
-    w(0) = 1;
-    fullMatrix<D> c(order + 1, nColumns);
+    fullVector<D> w(wData, nTerms);
+    for(int i = 0; i < nTerms; ++i) wData[i] = D(0);
+    w(0) = D(1);
+    fullMatrix<D> c(cData, nTerms, nColumns);
+    for(int i = 0; i < nTerms * nColumns; ++i) cData[i] = D(0);
     for(int j = 0; j < nColumns; ++j) { c(0, j) = f(0, j); }
     for(int s = 1; s <= order; ++s) {
       for(int k = order; k >= s; --k) {
@@ -258,13 +276,23 @@ void bezierBasis::_construct()
     return;
   }
 
-  fullMatrix<double> samplingPntsBezDom;
-  gmshGenerateOrderedPoints(_funcSpaceData, samplingPntsBezDom, true);
   generateExponents(_funcSpaceData, _exponents);
 
-  fullMatrix<double> matBez2Lag =
-    generateBez2LagMatrix(_exponents, samplingPntsBezDom, order, _dimSimplex);
-  matBez2Lag.invert(_matrixLag2Bez);
+  switch(_funcSpaceData.getType()) {
+  case TYPE_QUA:
+  case TYPE_HEX:
+  case TYPE_PRI:
+    // converted axis by axis; the full tensor matrix is not used
+    break;
+  default: {
+    fullMatrix<double> samplingPntsBezDom;
+    gmshGenerateOrderedPoints(_funcSpaceData, samplingPntsBezDom, true);
+    fullMatrix<double> matBez2Lag =
+      generateBez2LagMatrix(_exponents, samplingPntsBezDom, order, _dimSimplex);
+    matBez2Lag.invert(_matrixLag2Bez);
+    break;
+  }
+  }
 
   fullVector<double> ordered1dBezPoints;
   gmshGenerateOrderedPointsLine(order, ordered1dBezPoints);
