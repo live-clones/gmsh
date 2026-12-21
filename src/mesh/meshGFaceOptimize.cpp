@@ -20,6 +20,7 @@
 #include "GEdge.h"
 #include "GVertex.h"
 #include "GModel.h"
+#include "gmshFace.h"
 #include "MVertex.h"
 #include "MTriangle.h"
 #include "MQuadrangle.h"
@@ -583,7 +584,8 @@ struct vertexStar {
   std::vector<char> isTri; // first order triangle?
   std::vector<triGeometry> tri; // fixed geometry of first order triangles
   bool exactTies; // near-ties of the qualities decided exactly?
-  void build(GFace *gf, MVertex *ver, MElement *const *lt, std::size_t nlt)
+  void build(GFace *gf, MVertex *ver, MElement *const *lt, std::size_t nlt,
+             const std::vector<std::pair<MVertex *, SPoint2> > *neighbors)
   {
     elements = lt;
     n = nlt;
@@ -599,38 +601,62 @@ struct vertexStar {
     exactTies = (CTX::instance()->mesh.flatRefine2D != 2);
     for(std::size_t i = 0; i < n; i++) {
       MElement *e = lt[i];
-      int m = (int)e->getNumVertices();
-      nv[i] = m;
       iver[i] = -1; // stays -1 when the vertex is a high order node
-      isTri[i] = (e->getType() == TYPE_TRI && e->getPolynomialOrder() == 1);
-      for(int j = 0; j < m; j++) {
-        MVertex *w = e->getVertex(j);
+      auto addCorner = [&](int j, MVertex *w) {
         if(w == ver) {
           iver[i] = j;
-          continue;
+          return;
         }
         // only the (up to 4) corners enter the area formula; higher order
         // elements should not get here (laplaceSmoothing rejects them), and
         // if one does, surface() warns and gives it a zero area, like
         // surfaceFaceUV
-        if(j >= 4) continue;
+        if(j >= 4) return;
         // a corner classified on the surface carries its parametric
         // coordinates, which is what reparamMeshVertexOnFace would return
         double uu, vv;
-        if(w->onWhat() == gf && w->getParameter(0, uu) &&
-           w->getParameter(1, vv)) {
-          u[4 * i + j] = uu;
-          v[4 * i + j] = vv;
+        GEntity *on = w->onWhat();
+        bool haveParam = false;
+        if(neighbors && on == gf) {
+          for(std::size_t k = 0; k < neighbors->size(); k++) {
+            if((*neighbors)[k].first == w) {
+              uu = (*neighbors)[k].second.x();
+              vv = (*neighbors)[k].second.y();
+              haveParam = true;
+              break;
+            }
+          }
         }
-        else {
-          SPoint2 q;
-          reparamMeshVertexOnFace(w, gf, q);
-          u[4 * i + j] = q.x();
-          v[4 * i + j] = q.y();
+        if(!haveParam) {
+          if(!(on == gf && w->getParameter(0, uu) &&
+               w->getParameter(1, vv))) {
+            SPoint2 q;
+            reparamMeshVertexOnFace(w, gf, q);
+            uu = q.x();
+            vv = q.y();
+          }
         }
+        u[4 * i + j] = uu;
+        v[4 * i + j] = vv;
         p[12 * i + 3 * j] = w->x();
         p[12 * i + 3 * j + 1] = w->y();
         p[12 * i + 3 * j + 2] = w->z();
+      };
+      int type = e->getType();
+      int m = (int)e->getNumVertices();
+      nv[i] = m;
+      isTri[i] = 0;
+      if(type == TYPE_TRI && m == 3 && e->getPolynomialOrder() == 1) {
+        MTriangle *t = static_cast<MTriangle *>(e);
+        isTri[i] = 1;
+        for(int j = 0; j < 3; j++) addCorner(j, t->getCorner(j));
+      }
+      else if(type == TYPE_QUA && m == 4) {
+        MQuadrangle *q = static_cast<MQuadrangle *>(e);
+        for(int j = 0; j < 4; j++) addCorner(j, q->getCorner(j));
+      }
+      else {
+        for(int j = 0; j < m; j++) addCorner(j, e->getVertex(j));
       }
       if(isTri[i] && iver[i] >= 0 && iver[i] < 3) {
         int k = iver[i];
@@ -698,7 +724,8 @@ struct vertexStar {
       int k = iver[i];
       q.e = elements[i];
       q.hasExact = false;
-      if(isTri[i] && k >= 0 && k < 3) {
+      const bool fastTri = isTri[i] && k >= 0 && k < 3;
+      if(fastTri) {
         const triGeometry &g = tri[i];
         double b0 = g.B[0] - xyzVer[0];
         double b1 = g.B[1] - xyzVer[1];
@@ -770,6 +797,19 @@ struct vertexStar {
   }
 };
 
+// mean-plane map of a gmshFace plane, with the arithmetic of gmshFace::point
+struct planeProjection {
+  double VX[3], VY[3];
+  double x, y, z;
+  void point(const SPoint2 &uv, double xyz[3]) const
+  {
+    const double u = uv.x(), v = uv.y();
+    xyz[0] = x + VX[0] * u + VY[0] * v;
+    xyz[1] = y + VX[1] * u + VY[1] * v;
+    xyz[2] = z + VX[2] * u + VY[2] * v;
+  }
+};
+
 // Move v1 from `before` to `after` if this does not increase the parametric
 // surface area of its star and does not decrease the minimum shape quality.
 // `surface` and `minq` hold the area and quality at `before`; they are
@@ -779,17 +819,26 @@ static bool _isItAGoodIdeaToMoveThatVertex(GFace *gf, vertexStar &star,
                                            MVertex *v1, const SPoint2 &before,
                                            const SPoint2 &after,
                                            double &surface,
-                                           elementQuality &minq)
+                                           elementQuality &minq,
+                                           const planeProjection *plane)
 {
-  GPoint gp = gf->point(after);
-  if(!gp.succeeded()) return false;
+  double xyz[3];
+  if(plane) {
+    plane->point(after, xyz);
+  }
+  else {
+    GPoint gp = gf->point(after);
+    if(!gp.succeeded()) return false;
+    xyz[0] = gp.x();
+    xyz[1] = gp.y();
+    xyz[2] = gp.z();
+  }
   SPoint3 pbefore(v1->x(), v1->y(), v1->z());
 
   v1->setParameter(0, after.x());
   v1->setParameter(1, after.y());
-  v1->setXYZ(gp.x(), gp.y(), gp.z());
+  v1->setXYZ(xyz[0], xyz[1], xyz[2]);
 
-  double xyz[3] = {gp.x(), gp.y(), gp.z()};
   double surface_new;
   elementQuality minq_new;
   const double maxSurface = (1. + 1.e-10) * surface;
@@ -804,7 +853,7 @@ static bool _isItAGoodIdeaToMoveThatVertex(GFace *gf, vertexStar &star,
     if(minq.isSin2Cos && !minq.hasExact) {
       v1->setXYZ(pbefore.x(), pbefore.y(), pbefore.z());
       minq.exact();
-      v1->setXYZ(gp.x(), gp.y(), gp.z());
+      v1->setXYZ(xyz[0], xyz[1], xyz[2]);
     }
     return qnew < minq.exact();
   };
@@ -965,7 +1014,8 @@ struct p1p2p3 {
 static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
                       std::size_t nlt,
                       std::vector<std::pair<MVertex *, SPoint2> > &pts,
-                      vertexStar &star, const double *planeMetric)
+                      vertexStar &star, const double *planeMetric,
+                      const planeProjection *plane)
 {
   if(ver->onWhat() != gf) return;
   MFaceVertex *fv = dynamic_cast<MFaceVertex *>(ver);
@@ -980,45 +1030,81 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
   // occurrence, on the other edge that joins it to the vertex, is skipped);
   // the other neighbours keep the parameters of their last occurrence
   pts.clear();
+  auto addNeighbor = [&](MVertex *e0, MVertex *e1, MVertex *nbr) {
+    std::pair<MVertex *, SPoint2> *entry = nullptr;
+    for(std::size_t k = 0; k < pts.size(); k++) {
+      if(pts[k].first == nbr) {
+        entry = &pts[k];
+        break;
+      }
+    }
+    GEntity *on = nbr->onWhat();
+    if(entry && on == gf) return;
+    // a neighbour classified on the surface carries its parametric
+    // coordinates, which is what reparamMeshEdgeOnFace would return
+    SPoint2 pn;
+    double uu, vv;
+    if(on == gf && nbr->getParameter(0, uu) && nbr->getParameter(1, vv)) {
+      pn = SPoint2(uu, vv);
+    }
+    else {
+      SPoint2 param0, param1;
+      reparamMeshEdgeOnFace(e0, e1, gf, param0, param1);
+      pn = (e0 == ver) ? param1 : param0;
+    }
+    if(entry)
+      entry->second = pn;
+    else
+      pts.push_back(std::pair<MVertex *, SPoint2>(nbr, pn));
+  };
   for(std::size_t i = 0; i < nlt; i++) {
     // for first order triangles and quadrangles (the only elements that
     // reach this point), edge j connects vertices j and j + 1
-    int ne = lt[i]->getNumEdges();
-    for(int j = 0; j < ne; j++) {
-      MVertex *e0 = lt[i]->getVertex(j);
-      MVertex *e1 = lt[i]->getVertex(j == ne - 1 ? 0 : j + 1);
-      MVertex *nbr;
-      if(e0 == ver)
-        nbr = e1;
-      else if(e1 == ver)
-        nbr = e0;
-      else
-        continue;
-      std::pair<MVertex *, SPoint2> *entry = nullptr;
-      for(std::size_t k = 0; k < pts.size(); k++) {
-        if(pts[k].first == nbr) {
-          entry = &pts[k];
-          break;
-        }
+    MElement *e = lt[i];
+    int type = e->getType();
+    if(type == TYPE_TRI) {
+      MTriangle *t = static_cast<MTriangle *>(e);
+      MVertex *c0 = t->getCorner(0), *c1 = t->getCorner(1),
+               *c2 = t->getCorner(2);
+      if(c0 == ver) {
+        addNeighbor(c0, c1, c1);
+        addNeighbor(c2, c0, c2);
       }
-      if(entry && nbr->onWhat() == gf) continue;
-      // a neighbour classified on the surface carries its parametric
-      // coordinates, which is what reparamMeshEdgeOnFace would return
-      SPoint2 pn;
-      double uu, vv;
-      if(nbr->onWhat() == gf && nbr->getParameter(0, uu) &&
-         nbr->getParameter(1, vv)) {
-        pn = SPoint2(uu, vv);
+      else if(c1 == ver) {
+        addNeighbor(c0, c1, c0);
+        addNeighbor(c1, c2, c2);
+      }
+      else if(c2 == ver) {
+        addNeighbor(c1, c2, c1);
+        addNeighbor(c2, c0, c0);
+      }
+    }
+    else if(type == TYPE_QUA) {
+      MQuadrangle *q = static_cast<MQuadrangle *>(e);
+      MVertex *cv[4] = {q->getCorner(0), q->getCorner(1), q->getCorner(2),
+                        q->getCorner(3)};
+      int k = 0;
+      while(k < 4 && cv[k] != ver) k++;
+      if(k == 4) continue;
+      if(k == 0) {
+        addNeighbor(cv[0], cv[1], cv[1]);
+        addNeighbor(cv[3], cv[0], cv[3]);
       }
       else {
-        SPoint2 param0, param1;
-        reparamMeshEdgeOnFace(e0, e1, gf, param0, param1);
-        pn = (e0 == ver) ? param1 : param0;
+        addNeighbor(cv[k - 1], cv[k], cv[k - 1]);
+        addNeighbor(cv[k], cv[(k + 1) % 4], cv[(k + 1) % 4]);
       }
-      if(entry)
-        entry->second = pn;
-      else
-        pts.push_back(std::pair<MVertex *, SPoint2>(nbr, pn));
+    }
+    else {
+      int ne = e->getNumEdges();
+      for(int j = 0; j < ne; j++) {
+        MVertex *e0 = e->getVertex(j);
+        MVertex *e1 = e->getVertex(j == ne - 1 ? 0 : j + 1);
+        if(e0 == ver)
+          addNeighbor(e0, e1, e1);
+        else if(e1 == ver)
+          addNeighbor(e0, e1, e0);
+      }
     }
   }
   // accumulate in increasing vertex number order, so that the target does
@@ -1030,25 +1116,31 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
             });
 
   SPoint2 before(initu, initv);
-  SPoint2 after(0, 0);
+  double sumx = 0., sumy = 0.;
   double COUNT = 0.0;
   for(auto it = pts.begin(); it != pts.end(); ++it) {
     SPoint2 adj = it->second;
-    SVector3 d(adj.x() - before.x(), adj.y() - before.y(), 0.0);
-    d.normalize();
+    double dx = adj.x() - before.x(), dy = adj.y() - before.y();
+    double n = std::sqrt(dx * dx + dy * dy);
+    if(n) {
+      double inv_n = 1.0 / n;
+      dx *= inv_n;
+      dy *= inv_n;
+    }
     double metric[3];
     const double *m = planeMetric;
     if(!m) {
       buildMetric(gf, adj, metric);
       m = metric;
     }
-    const double F =
-      sqrt(m[0] * d.x() * d.x() + 2 * m[1] * d.x() * d.y() +
-           m[2] * d.y() * d.y());
-    after += adj * F;
+    const double F = sqrt(m[0] * dx * dx + 2 * m[1] * dx * dy +
+                          m[2] * dy * dy);
+    sumx += adj.x() * F;
+    sumy += adj.y() * F;
     COUNT += F;
   }
-  after *= (1.0 / COUNT);
+  if(!(COUNT > 0.)) return;
+  SPoint2 after(sumx * (1.0 / COUNT), sumy * (1.0 / COUNT));
   // the trial positions only depend on `after` and `before`; when all are
   // bitwise the current position and its projection is the vertex's current
   // position, each accepted move would leave the vertex and the star as they
@@ -1066,16 +1158,25 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
     FACTOR /= 1.4;
   }
   if(stationary) {
-    GPoint gp = gf->point(before);
-    if(!gp.succeeded() || (_sameBits(gp.x(), ver->x()) &&
-                           _sameBits(gp.y(), ver->y()) &&
-                           _sameBits(gp.z(), ver->z())))
-      return;
+    if(plane) {
+      double xyz[3];
+      plane->point(before, xyz);
+      if(_sameBits(xyz[0], ver->x()) && _sameBits(xyz[1], ver->y()) &&
+         _sameBits(xyz[2], ver->z()))
+        return;
+    }
+    else {
+      GPoint gp = gf->point(before);
+      if(!gp.succeeded() || (_sameBits(gp.x(), ver->x()) &&
+                             _sameBits(gp.y(), ver->y()) &&
+                             _sameBits(gp.z(), ver->z())))
+        return;
+    }
   }
   // surface area and minimum quality of the elements around ver at its
   // current position: they only change when a trial move is accepted, in
   // which case _isItAGoodIdeaToMoveThatVertex updates them
-  star.build(gf, ver, lt, nlt);
+  star.build(gf, ver, lt, nlt, &pts);
   double xyz0[3] = {ver->x(), ver->y(), ver->z()};
   double surface;
   elementQuality minq;
@@ -1085,7 +1186,7 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
   for(int ITER = 0; ITER < MAXITER; ITER++) {
     SPoint2 trial = after * FACTOR + before * (1. - FACTOR);
     if(_isItAGoodIdeaToMoveThatVertex(gf, star, ver, actual, trial, surface,
-                                      minq)) {
+                                      minq, plane)) {
       actual = trial;
     }
     FACTOR /= 1.4;
@@ -1180,17 +1281,29 @@ void laplaceSmoothing(GFace *gf, int niter, bool infinity_norm)
   // vertices and sweeps
   const double *planeMetric = nullptr;
   double planeMetricValue[3];
+  planeProjection plane;
+  const planeProjection *planePtr = nullptr;
   if(gf->geomType() == GEntity::Plane && adj.numVertices() > 0) {
     double uv0[2] = {0., 0.};
     buildMetric(gf, uv0, planeMetricValue);
     planeMetric = planeMetricValue;
+    if(dynamic_cast<gmshFace *>(gf)) {
+      gf->getMeanPlaneData(plane.VX, plane.VY, plane.x, plane.y, plane.z);
+      planePtr = &plane;
+    }
+  }
+  std::vector<char> skip;
+  if(!vs.empty()) {
+    skip.resize(adj.numVertices(), 0);
+    for(std::size_t j = 0; j < adj.numVertices(); j++)
+      if(vs.find(adj.vertex(j)) != vs.end()) skip[j] = 1;
   }
   for(int i = 0; i < niter; i++) {
     for(std::size_t j = 0; j < adj.numVertices(); j++) {
       MVertex *v = adj.vertex(j);
-      if(vs.find(v) == vs.end()) {
+      if(skip.empty() || !skip[j]) {
         _relocate(gf, v, adj.elements(j), adj.numElements(j), pts, star,
-                  planeMetric);
+                  planeMetric, planePtr);
       }
     }
   }
