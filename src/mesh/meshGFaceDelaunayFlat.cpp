@@ -59,6 +59,16 @@
 
 namespace {
 
+// prefetch a cache line (a hint: doing nothing is always correct)
+static inline void prefetchLine(const void *p)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  __builtin_prefetch(p);
+#else
+  (void)p;
+#endif
+}
+
 constexpr double ONE_THIRD = 1.0 / 3.0;
 // radius threshold (in metric units) below which a triangle is small enough
 // and does not need to be refined
@@ -870,8 +880,18 @@ void findCavityAniso(GFace *gf, std::vector<flatEdgeFace> &shell,
     data.flags[current] |= TRI_DELETED;
     cavity.push_back(current);
 
+    const std::array<std::size_t, 3> ne = data.neigh[current];
     for(int i = 0; i < 3; i++) {
-      const std::size_t neigh = data.neigh[current][i];
+      const std::size_t nb = ne[i];
+      if(nb == FLAT_NONE) continue;
+      prefetchLine(&data.flags[nb]);
+      prefetchLine(&data.triangles[nb]);
+      prefetchLine(&data.neigh[nb]);
+      if(iso) prefetchLine(&data.circumCircle[nb]);
+    }
+
+    for(int i = 0; i < 3; i++) {
+      const std::size_t neigh = ne[i];
       flatEdgeFace exf(data, current, i);
       // take care of untouchable internal edges; exf.v is sorted and
       // internalEdgeIds stores sorted id pairs
