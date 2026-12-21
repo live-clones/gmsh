@@ -231,6 +231,15 @@ namespace pdel3d {
 
     inline int sign(double v) { return (v > 0.) - (v < 0.); }
 
+    inline void prefetchLine(const void *p)
+    {
+#if defined(__GNUC__) || defined(__clang__)
+      __builtin_prefetch(p);
+#else
+      (void)p;
+#endif
+    }
+
     inline int insphereSign(const double *pa, const double *pb,
                             const double *pc, const double *pd,
                             const double *pe)
@@ -572,8 +581,16 @@ namespace pdel3d {
           const std::uint16_t cflag = m.flag[cur];
           const bool facetConstrained = !perfect && (cflag & F_ALL_FACETS);
           if(!perfect && (cflag & F_ALL_EDGES)) edgeConstraint = true;
+          const tRef *curNeigh = &m.neigh[4 * cur];
+          // the breadth-first queue hides the load latency of the neighbor tets
           for(unsigned f = 0; f < 4; f++) {
-            const tRef r = m.neigh[4 * cur + f];
+            const tIdx t = curNeigh[f] >> 2;
+            prefetchLine(&m.flag[t]);
+            prefetchLine(&m.node[4 * t]);
+            prefetchLine(&m.neigh[4 * t]);
+          }
+          for(unsigned f = 0; f < 4; f++) {
+            const tRef r = curNeigh[f];
             const tIdx nb = r >> 2;
             const bool constrained =
               facetConstrained && (cflag & (F_FACET0 << f));
