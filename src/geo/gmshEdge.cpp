@@ -172,20 +172,28 @@ SPoint2 gmshEdge::reparamOnFace(const GFace *face, double epar, int dir) const
 
   bool periodic = (_c->end == _c->beg);
   if(s->geometry) {
+    List_T *controls = _c->Control_Points;
+    auto readVertex = [controls](int k) {
+      Vertex *v = nullptr;
+      List_Read(controls, k, &v);
+      return v;
+    };
     switch(_c->Typ) {
     case MSH_SEGM_LINE: {
       Vertex *v[3];
-      List_Read(_c->Control_Points, 0, &v[1]);
-      List_Read(_c->Control_Points, 1, &v[2]);
+      v[1] = readVertex(0);
+      v[2] = readVertex(1);
       SPoint2 p = v[1]->pntOnGeometry +
                   (v[2]->pntOnGeometry - v[1]->pntOnGeometry) * epar;
       return p;
     }
     case MSH_SEGM_BSPLN:
     case MSH_SEGM_BEZIER: {
-      int NbControlPoints = List_Nbr(_c->Control_Points);
+      int NbControlPoints = List_Nbr(controls);
       int NbCurves = NbControlPoints + (periodic ? -1 : 1);
-      int iCurve = (int)floor(epar * (double)NbCurves);
+      double uNbCurves = epar * (double)NbCurves;
+      int iCurve = (int)uNbCurves;
+      if(uNbCurves < (double)iCurve) iCurve -= 1;
       if(iCurve >= NbCurves)
         iCurve = NbCurves - 1;
       else if(iCurve < 0) // ? does it happen ?
@@ -199,13 +207,13 @@ SPoint2 gmshEdge::reparamOnFace(const GFace *face, double epar, int dir) const
         if(k < 0) k = periodic ? k + NbControlPoints - 1 : 0;
         if(k >= NbControlPoints)
           k = periodic ? k - NbControlPoints + 1 : NbControlPoints - 1;
-        List_Read(_c->Control_Points, k, &v[j]);
+        v[j] = readVertex(k);
       }
       return InterpolateCubicSpline(v, t, _c->mat, t1, t2, _c->geometry);
     }
     case MSH_SEGM_SPLN: {
       Vertex temp1, temp2;
-      int N = List_Nbr(_c->Control_Points);
+      int N = List_Nbr(controls);
       int i = (int)((double)(N - 1) * epar);
       if(i < 0) i = 0;
       if(i >= N - 1) i = N - 2;
@@ -213,27 +221,31 @@ SPoint2 gmshEdge::reparamOnFace(const GFace *face, double epar, int dir) const
       double t2 = (double)(i + 1) / (double)(N - 1);
       double t = (epar - t1) / (t2 - t1);
       Vertex *v[4];
-      List_Read(_c->Control_Points, i, &v[1]);
-      List_Read(_c->Control_Points, i + 1, &v[2]);
+      v[1] = readVertex(i);
+      v[2] = readVertex(i + 1);
       if(!i) {
-        if(_c->beg == _c->end) { List_Read(_c->Control_Points, N - 2, &v[0]); }
+        if(_c->beg == _c->end) {
+          v[0] = readVertex(N - 2);
+        }
         else {
           v[0] = &temp1;
           v[0]->pntOnGeometry = v[1]->pntOnGeometry * 2. - v[2]->pntOnGeometry;
         }
       }
       else {
-        List_Read(_c->Control_Points, i - 1, &v[0]);
+        v[0] = readVertex(i - 1);
       }
       if(i == N - 2) {
-        if(_c->beg == _c->end) { List_Read(_c->Control_Points, 1, &v[3]); }
+        if(_c->beg == _c->end) {
+          v[3] = readVertex(1);
+        }
         else {
           v[3] = &temp2;
           v[3]->pntOnGeometry = v[2]->pntOnGeometry * 2. - v[1]->pntOnGeometry;
         }
       }
       else {
-        List_Read(_c->Control_Points, i + 2, &v[3]);
+        v[3] = readVertex(i + 2);
       }
       return InterpolateCubicSpline(v, t, _c->mat, t1, t2, _c->geometry);
     }
