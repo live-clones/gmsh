@@ -2707,27 +2707,10 @@ public:
     ensureUpdated();
     if(!_kdtree) return MAX_LC;
     double pt[3] = {X, Y, Z};
-    nanoflann::KNNResultSet<double> res(1);
     std::size_t index = 0;
-    double outDistSqr;
-    res.init(&index, &outDistSqr);
+    double outDistSqr = 0.;
     const std::size_t hint = _outIndex.load(std::memory_order_relaxed);
-    bool seeded = false;
-    double hintDist = 0., hintBound = 0.;
-    if(hint < _pc.pts.size()) {
-      hintDist = _kdtree->distance(pt, hint, 3);
-      if(std::isfinite(hintDist)) {
-        // Nudge the seed up one ulp so an equidistant point still replaces it,
-        // keeping the search's tie choice, then the hint itself lowers it back.
-        hintBound =
-          std::nextafter(hintDist, std::numeric_limits<double>::infinity());
-        res.addPoint(hintBound, hint);
-        seeded = true;
-      }
-    }
-    _kdtree->findNeighbors(res, &pt[0], nanoflann::SearchParams(10));
-    // The hint is the nearest point when the search never replaced the seed.
-    if(seeded && outDistSqr == hintBound) outDistSqr = hintDist;
+    _kdtree->nearest(&pt[0], index, outDistSqr, hint);
     _outIndex.store(index, std::memory_order_relaxed);
     return sqrt(outDistSqr);
   }
@@ -2892,14 +2875,11 @@ public:
     std::vector<double> sbnd(bnd.size(), 0.), dbnd(bnd.size(), 0.);
     auto &search = (ge->dim() == 2) ? _searchCurves : _searchSurfaces;
     for(std::size_t i = 0; i < bnd.size(); i++) {
-      nanoflann::KNNResultSet<double> res(1);
       std::size_t index = 0;
       double dist2 = 0.;
-      res.init(&index, &dist2);
       auto it = search.find(bnd[i]); // not operator[]: threads read it
       if(it != search.end() && it->second.kdtree) {
-        it->second.kdtree->findNeighbors(res, &pt[0],
-                                         nanoflann::SearchParams(10));
+        it->second.kdtree->nearest(&pt[0], index, dist2);
         sbnd[i] = it->second.sizes[index];
       }
       // "unscale" the boundary size according to the per-entity and/or the
