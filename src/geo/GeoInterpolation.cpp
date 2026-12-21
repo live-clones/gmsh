@@ -225,21 +225,17 @@ static Vertex InterpolateBezier(Curve *Curve, double u)
 {
   int NbControls = List_Nbr(Curve->Control_Points);
 
-  List_T *controls = List_Create(NbControls, 1, sizeof(Coord));
+  std::vector<Coord> controls(NbControls);
 
   if(Curve->geometry) {
     for(int i = 0; i < NbControls; ++i) {
-      Vertex *v;
-      List_Read(Curve->Control_Points, i, &v);
-      Coord c = {v->pntOnGeometry.x(), v->pntOnGeometry.y(), 0};
-      List_Add(controls, &c);
+      Vertex *v = ControlPoint(Curve->Control_Points, i);
+      controls[i] = {v->pntOnGeometry.x(), v->pntOnGeometry.y(), 0};
     }
   }
   else {
     for(int i = 0; i < NbControls; ++i) {
-      Vertex *v;
-      List_Read(Curve->Control_Points, i, &v);
-      List_Add(controls, &v->Pos);
+      controls[i] = ControlPoint(Curve->Control_Points, i)->Pos;
     }
   }
 
@@ -247,20 +243,16 @@ static Vertex InterpolateBezier(Curve *Curve, double u)
   while(NbControls > 1) {
     NbControls--;
     for(int i = 0; i < NbControls; ++i) {
-      Coord c1;
-      Coord c2;
-      List_Read(controls, i, &c1);
-      List_Read(controls, i + 1, &c2);
+      Coord c1 = controls[i];
+      Coord c2 = controls[i + 1];
       c2.X = (1 - u) * c1.X + u * c2.X;
       c2.Y = (1 - u) * c1.Y + u * c2.Y;
       c2.Z = (1 - u) * c1.Z + u * c2.Z;
-      List_Write(controls, i, &c2);
+      controls[i] = c2;
     }
   }
 
-  Coord c;
-  List_Read(controls, 0, &c);
-  List_Delete(controls);
+  Coord c = controls[0];
 
   if(Curve->geometry) {
     SPoint2 pp(c.X, c.Y);
@@ -303,7 +295,7 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
       else {
         k = std::max(0, std::min(iCurve - 2 + i, NbControlPoints - 1));
       }
-      List_Read(Curve->Control_Points, k, &v[i]);
+      v[i] = ControlPoint(Curve->Control_Points, k);
     }
     SPoint2 pp = InterpolateCubicSpline(v, t, Curve->mat, t1, t2,
                                         Curve->geometry);
@@ -381,7 +373,7 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
     }
 
     if(k >= 0 && k < NbControlPoints) {
-      List_Read(Curve->Control_Points, k, &v[i]);
+      v[i] = ControlPoint(Curve->Control_Points, k);
     }
     else {
       Msg::Warning("Wrong control point index %d in bspline", k);
@@ -479,8 +471,7 @@ static Vertex InterpolateNurbs(Curve *Curve, double u)
   Vertex p;
   p.Pos.X = p.Pos.Y = p.Pos.Z = p.w = p.lc = 0.0;
   for(int i = Curve->degre; i >= 0; --i) {
-    Vertex *v;
-    List_Read(Curve->Control_Points, span - Curve->degre + i, &v);
+    Vertex *v = ControlPoint(Curve->Control_Points, span - Curve->degre + i);
     p.Pos.X += Nb[i] * v->Pos.X;
     p.Pos.Y += Nb[i] * v->Pos.Y;
     p.Pos.Z += Nb[i] * v->Pos.Z;
@@ -855,7 +846,7 @@ static Vertex InterpolateRuledSurface(Surface *s, double u, double v)
   }
 
   for(int i = 0; i < std::min(List_Nbr(s->Generatrices), 4); i++) {
-    List_Read(s->Generatrices, i, &C[i]);
+    C[i] = *(Curve **)List_Pointer_Fast(s->Generatrices, i);
     if(C[i]->Typ == MSH_SEGM_BND_LAYER || C[i]->Typ == MSH_SEGM_DISCRETE) {
       Msg::Error(
         "Cannot interpolate ruled surface with discrete bounding curves");
@@ -896,10 +887,9 @@ static Vertex InterpolateRuledSurface(Surface *s, double u, double v)
         isSphere = false;
       }
       else if(isSphere) {
-        if(!i) { List_Read(C[i]->Control_Points, 1, &O); }
+        if(!i) { O = ControlPoint(C[i]->Control_Points, 1); }
         else {
-          Vertex *tmp;
-          List_Read(C[i]->Control_Points, 1, &tmp);
+          Vertex *tmp = ControlPoint(C[i]->Control_Points, 1);
           if(CompareVertex(&O, &tmp)) isSphere = false;
         }
       }
