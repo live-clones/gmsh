@@ -62,22 +62,33 @@ public:
     if(elements.empty()) return;
     _pairs.reserve(_pairs.size() +
                    elements.size() * elements[0]->getNumVertices());
+    bool first = _pairs.empty();
+    std::size_t minNum = _minNum, maxNum = _maxNum;
+    auto addVertex = [&](MVertex *v, MElement *el) {
+      const std::size_t num = v->getNum();
+      if(first) {
+        minNum = maxNum = num;
+        first = false;
+      }
+      else {
+        if(num < minNum) minNum = num;
+        if(num > maxNum) maxNum = num;
+      }
+      // finalize() buckets by number, reading it back there chases a pointer
+      _pairs.push_back(Adjacency{v, el, num});
+    };
     for(std::size_t i = 0, elements_size = elements.size(); i < elements_size;
         i++) {
       T *const t = elements[i];
-      for(std::size_t j = 0, vertices_size = t->getNumVertices();
-          j < vertices_size; j++) {
-        MVertex *v = t->getVertex(j);
-        std::size_t num = v->getNum();
-        if(_pairs.empty()) { _minNum = _maxNum = num; }
-        else {
-          _minNum = std::min(_minNum, num);
-          _maxNum = std::max(_maxNum, num);
-        }
-        // finalize() buckets by number, reading it back there chases a pointer
-        _pairs.push_back(Adjacency{v, t, num});
-      }
+      const std::size_t vertices_size = t->getNumVertices();
+      const std::size_t corners = t->getNumCorners();
+      std::size_t j = 0;
+      for(; j < corners && j < vertices_size; j++)
+        addVertex(t->getCorner((int)j), t);
+      for(; j < vertices_size; j++) addVertex(t->getVertex((int)j), t);
     }
+    _minNum = minNum;
+    _maxNum = maxNum;
   }
   // sort the adjacency by increasing vertex number; must be called once,
   // after the last add() and before accessing the data

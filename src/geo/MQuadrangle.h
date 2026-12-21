@@ -63,6 +63,9 @@ public:
   virtual std::size_t getNumVertices() const { return 4; }
   virtual MVertex *getVertex(int num) { return _v[num]; }
   virtual const MVertex *getVertex(int num) const { return _v[num]; }
+  MVertex *getCorner(int num) { return _v[num]; }
+  const MVertex *getCorner(int num) const { return _v[num]; }
+  int getNumCorners() const { return 4; }
   virtual void setVertex(int num, MVertex *v) { _v[num] = v; }
   virtual MVertex *getVertexDIFF(int num)
   {
