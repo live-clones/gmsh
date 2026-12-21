@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <cstddef>
+#include <vector>
 #include "GmshMessage.h"
 #include "Geo.h"
 #include "GeoInterpolation.h"
@@ -38,49 +39,36 @@ static void InterpolateCatmullRom(Vertex *v[4], double t, Vertex &V)
 static Vertex InterpolateCubicSpline(Vertex *v[4], double t, double mat[4][4],
                                      double t1, double t2)
 {
-  Vertex V;
-  int i, j;
-  double vec[4], T[4];
+  const double px[4] = {v[0]->Pos.X, v[1]->Pos.X, v[2]->Pos.X, v[3]->Pos.X};
+  const double py[4] = {v[0]->Pos.Y, v[1]->Pos.Y, v[2]->Pos.Y, v[3]->Pos.Y};
+  const double pz[4] = {v[0]->Pos.Z, v[1]->Pos.Z, v[2]->Pos.Z, v[3]->Pos.Z};
+  double cx[4] = {0., 0., 0., 0.};
+  double cy[4] = {0., 0., 0., 0.};
+  double cz[4] = {0., 0., 0., 0.};
 
-  V.Pos.X = V.Pos.Y = V.Pos.Z = 0.0;
+  for(int j = 0; j < 4; j++) {
+    for(int i = 0; i < 4; i++) {
+      const double m = mat[i][j];
+      cx[i] += m * px[j];
+      cy[i] += m * py[j];
+      cz[i] += m * pz[j];
+    }
+  }
+
+  const double T[4] = {t * t * t, t * t, t, 1.};
+  double x = 0., y = 0., z = 0.;
+  for(int j = 0; j < 4; j++) {
+    x += T[j] * cx[j];
+    y += T[j] * cy[j];
+    z += T[j] * cz[j];
+  }
+
+  Vertex V;
+  V.Pos.X = x;
+  V.Pos.Y = y;
+  V.Pos.Z = z;
   V.lc = (1 - t) * v[1]->lc + t * v[2]->lc;
   V.w = (1 - t) * v[1]->w + t * v[2]->w;
-  T[3] = 1.;
-  T[2] = t;
-  T[1] = t * t;
-  T[0] = t * t * t;
-
-  for(i = 0; i < 4; i++) { vec[i] = 0.0; }
-
-  // X
-  for(i = 0; i < 4; i++) {
-    for(j = 0; j < 4; j++) { vec[i] += mat[i][j] * v[j]->Pos.X; }
-  }
-
-  for(j = 0; j < 4; j++) {
-    V.Pos.X += T[j] * vec[j];
-    vec[j] = 0.0;
-  }
-
-  // Y
-  for(i = 0; i < 4; i++) {
-    for(j = 0; j < 4; j++) { vec[i] += mat[i][j] * v[j]->Pos.Y; }
-  }
-
-  for(j = 0; j < 4; j++) {
-    V.Pos.Y += T[j] * vec[j];
-    vec[j] = 0.0;
-  }
-
-  // Z
-  for(i = 0; i < 4; i++) {
-    for(j = 0; j < 4; j++) { vec[i] += mat[i][j] * v[j]->Pos.Z; }
-  }
-  for(j = 0; j < 4; j++) {
-    V.Pos.Z += T[j] * vec[j];
-    vec[j] = 0.0;
-  }
-
   return V;
 }
 
@@ -88,24 +76,36 @@ static inline void InterpolateCubicSplineGeometryCoords(Vertex *v[4],
                                                         double mat[4][4],
                                                         SPoint2 coord[4])
 {
-  for(int i = 0; i < 4; i++) {
-    for(int j = 0; j < 4; j++) { coord[i] += v[j]->pntOnGeometry * mat[i][j]; }
+  const double qx[4] = {v[0]->pntOnGeometry.x(), v[1]->pntOnGeometry.x(),
+                        v[2]->pntOnGeometry.x(), v[3]->pntOnGeometry.x()};
+  const double qy[4] = {v[0]->pntOnGeometry.y(), v[1]->pntOnGeometry.y(),
+                        v[2]->pntOnGeometry.y(), v[3]->pntOnGeometry.y()};
+  double cx[4] = {0., 0., 0., 0.};
+  double cy[4] = {0., 0., 0., 0.};
+
+  for(int j = 0; j < 4; j++) {
+    for(int i = 0; i < 4; i++) {
+      const double m = mat[i][j];
+      const double dx = qx[j] * m;
+      const double dy = qy[j] * m;
+      cx[i] += dx;
+      cy[i] += dy;
+    }
   }
+  for(int i = 0; i < 4; i++) coord[i].setPosition(cx[i], cy[i]);
 }
 
 static inline SPoint2 InterpolateCubicSplineT(const SPoint2 coord[4], double t)
 {
-  int j;
-  double T[4] = {0., 0., 0., 0.};
-
-  T[3] = 1.;
-  T[2] = t;
-  T[1] = t * t;
-  T[0] = t * t * t;
-  SPoint2 p;
-
-  for(j = 0; j < 4; j++) { p += coord[j] * T[j]; }
-  return p;
+  const double T[4] = {t * t * t, t * t, t, 1.};
+  double x = 0., y = 0.;
+  for(int j = 0; j < 4; j++) {
+    const double dx = coord[j].x() * T[j];
+    const double dy = coord[j].y() * T[j];
+    x += dx;
+    y += dy;
+  }
+  return SPoint2(x, y);
 }
 
 struct UBSGeometrySegment {
@@ -121,11 +121,15 @@ static bool prepareUBSGeometrySegment(Curve *c, const double *pars, int n,
   int NbControlPoints = List_Nbr(c->Control_Points);
   int NbCurves = NbControlPoints + (periodic ? -1 : 1);
   if(NbControlPoints <= 0 || NbCurves <= 0) return false;
-  int iCurve = (int)floor(pars[0] * (double)NbCurves);
+  double firstScaled = pars[0] * (double)NbCurves;
+  int iCurve = (int)firstScaled;
+  if(firstScaled < (double)iCurve) iCurve -= 1;
   if(iCurve == NbCurves) iCurve -= 1;
   if(iCurve < 0 || iCurve >= NbCurves) return false;
   for(int i = 1; i < n; i++) {
-    int j = (int)floor(pars[i] * (double)NbCurves);
+    double scaled = pars[i] * (double)NbCurves;
+    int j = (int)scaled;
+    if(scaled < (double)j) j -= 1;
     if(j == NbCurves) j -= 1;
     if(j != iCurve) return false;
   }
@@ -139,38 +143,34 @@ static bool prepareUBSGeometrySegment(Curve *c, const double *pars, int n,
     else {
       k = std::max(0, std::min(iCurve - 2 + i, NbControlPoints - 1));
     }
-    List_Read(c->Control_Points, k, &v[i]);
+    v[i] = ControlPoint(c->Control_Points, k);
   }
   double InvNbCurves = 1.0 / (double)(NbCurves);
   seg.t1 = (double)(iCurve) * InvNbCurves;
   seg.t2 = (double)(iCurve + 1) * InvNbCurves;
-  for(int i = 0; i < 4; i++) {
-    seg.coord[i] = SPoint2();
-    for(int j = 0; j < 4; j++) {
-      seg.coord[i] += v[j]->pntOnGeometry * c->mat[i][j];
-    }
-  }
+  InterpolateCubicSplineGeometryCoords(v, c->mat, seg.coord);
   return true;
 }
 
 static SPoint2 evalUBSGeometrySegment(const UBSGeometrySegment &seg, double u)
 {
   double t = (u - seg.t1) / (seg.t2 - seg.t1);
-  double T[4] = {0., 0., 0., 0.};
-  T[3] = 1.;
-  T[2] = t;
-  T[1] = t * t;
-  T[0] = t * t * t;
-  SPoint2 p;
-  for(int j = 0; j < 4; j++) { p += seg.coord[j] * T[j]; }
-  return p;
+  const double T[4] = {t * t * t, t * t, t, 1.};
+  double x = 0., y = 0.;
+  for(int j = 0; j < 4; j++) {
+    const double dx = seg.coord[j].x() * T[j];
+    const double dy = seg.coord[j].y() * T[j];
+    x += dx;
+    y += dy;
+  }
+  return SPoint2(x, y);
 }
 
 static void evalUBSGeometryPoint(gmshSurface *s, const UBSGeometrySegment &seg,
                                  double u, Coord &pos)
 {
   SPoint2 p = evalUBSGeometrySegment(seg, u);
-  SPoint3 pt = s->point(p);
+  SPoint3 pt = s->point(p.x(), p.y());
   pos.X = pt.x();
   pos.Y = pt.y();
   pos.Z = pt.z();
@@ -305,6 +305,7 @@ void UpdateCurveGeometryCache(Curve *c)
 static Vertex InterpolateBezier(Curve *Curve, double u)
 {
   int NbControls = List_Nbr(Curve->Control_Points);
+  if(NbControls < 1) return Vertex();
 
   std::vector<Coord> controls(NbControls);
 
@@ -336,8 +337,7 @@ static Vertex InterpolateBezier(Curve *Curve, double u)
   Coord c = controls[0];
 
   if(Curve->geometry) {
-    SPoint2 pp(c.X, c.Y);
-    SPoint3 pt = Curve->geometry->point(pp);
+    SPoint3 pt = Curve->geometry->point(c.X, c.Y);
     Vertex V;
     V.Pos.X = pt.x();
     V.Pos.Y = pt.y();
@@ -354,13 +354,18 @@ static Vertex InterpolateBezier(Curve *Curve, double u)
 }
 
 // Uniform BSplines
-static Vertex InterpolateUBS(Curve *Curve, double u)
+static void InterpolateUBS(Curve *Curve, double u, Vertex &V)
 {
   if(Curve->geometry) {
+    gmshSurface *geometry = Curve->geometry;
+    List_T *controls = Curve->Control_Points;
     bool periodic = (Curve->end == Curve->beg);
-    int NbControlPoints = List_Nbr(Curve->Control_Points);
+    int NbControlPoints = List_Nbr(controls);
+    if(NbControlPoints < 1 || (periodic && NbControlPoints < 2)) return;
     int NbCurves = NbControlPoints + (periodic ? -1 : 1);
-    int iCurve = (int)floor(u * (double)NbCurves);
+    double uNbCurves = u * (double)NbCurves;
+    int iCurve = (int)uNbCurves;
+    if(uNbCurves < (double)iCurve) iCurve -= 1;
     if(iCurve == NbCurves) iCurve -= 1; // u = 1
     double InvNbCurves = 1.0 / (double)(NbCurves);
     double t1 = (double)(iCurve) * InvNbCurves;
@@ -371,33 +376,40 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
        coords.size() == (std::size_t)NbCurves * 4) {
       SPoint2 pp =
         InterpolateCubicSplineT(&coords[(std::size_t)iCurve * 4], t);
-      SPoint3 pt = Curve->geometry->point(pp);
-      Vertex V;
+      SPoint3 pt = geometry->point(pp.x(), pp.y());
       V.Pos.X = pt.x();
       V.Pos.Y = pt.y();
       V.Pos.Z = pt.z();
-      return V;
+      return;
     }
     Vertex *v[4];
-    for(int i = 0; i < 4; i++) {
-      int k;
-      if(periodic) {
-        k = (iCurve - 1 + i) % (NbControlPoints - 1);
-        if(k < 0) k += NbControlPoints - 1;
+    if(periodic) {
+      const int M = NbControlPoints - 1;
+      int k = iCurve - 1;
+      if(k < 0) {
+        k %= M;
+        if(k < 0) k += M;
       }
-      else {
-        k = std::max(0, std::min(iCurve - 2 + i, NbControlPoints - 1));
+      else if(k >= M) {
+        k %= M;
       }
-      v[i] = ControlPoint(Curve->Control_Points, k);
+      for(int i = 0; i < 4; i++) {
+        v[i] = ControlPoint(controls, k);
+        if(++k == M) k = 0;
+      }
     }
-    SPoint2 pp = InterpolateCubicSpline(v, t, Curve->mat, t1, t2,
-                                        Curve->geometry);
-    SPoint3 pt = Curve->geometry->point(pp);
-    Vertex V;
+    else {
+      for(int i = 0; i < 4; i++) {
+        int k = std::max(0, std::min(iCurve - 2 + i, NbControlPoints - 1));
+        v[i] = ControlPoint(controls, k);
+      }
+    }
+    SPoint2 pp = InterpolateCubicSpline(v, t, Curve->mat, t1, t2, geometry);
+    SPoint3 pt = geometry->point(pp.x(), pp.y());
     V.Pos.X = pt.x();
     V.Pos.Y = pt.y();
     V.Pos.Z = pt.z();
-    return V;
+    return;
   }
 
   // Mat for 2 control points (=> linear)
@@ -439,14 +451,18 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
                                   {-3. / 4, 1. / 4, .5, 0},
                                   {1. / 4, 7. / 12, 1. / 6, 0}};
 
+  List_T *controls = Curve->Control_Points;
   bool periodic = (Curve->end == Curve->beg);
 
-  int NbControlPoints = List_Nbr(Curve->Control_Points);
+  int NbControlPoints = List_Nbr(controls);
+  if(NbControlPoints < 1 || (periodic && NbControlPoints < 2)) return;
   int NbCurves = NbControlPoints + (periodic ? -1 : -3);
 
   NbCurves = std::max(NbCurves, 1);
 
-  int iCurve = static_cast<int>(std::floor(u * static_cast<double>(NbCurves)));
+  double uNbCurves = u * static_cast<double>(NbCurves);
+  int iCurve = static_cast<int>(uNbCurves);
+  if(uNbCurves < static_cast<double>(iCurve)) iCurve -= 1;
   if(iCurve == NbCurves) iCurve -= 1; // u = 1
 
   double t1 = static_cast<double>(iCurve) / static_cast<double>(NbCurves);
@@ -454,24 +470,38 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
   double t = (u - t1) / (t2 - t1);
 
   Vertex *v[4];
-  for(int i = 0; i < 4; i++) {
-    int k;
-    if(periodic) {
-      k = (iCurve - 1 + i) % (NbControlPoints - 1);
-      if(k < 0) k += NbControlPoints - 1;
+  if(periodic) {
+    const int M = NbControlPoints - 1;
+    int k = iCurve - 1;
+    if(k < 0) {
+      k %= M;
+      if(k < 0) k += M;
     }
-    else {
-      k = std::min(iCurve + i, NbControlPoints - 1);
+    else if(k >= M) {
+      k %= M;
+    }
+    for(int i = 0; i < 4; i++) {
+      if(k >= 0 && k < NbControlPoints) {
+        v[i] = ControlPoint(controls, k);
+      }
+      else {
+        Msg::Warning("Wrong control point index %d in bspline", k);
+        return;
+      }
+      if(++k == M) k = 0;
+    }
+  }
+  else {
+    for(int i = 0; i < 4; i++) {
+      int k = std::min(iCurve + i, NbControlPoints - 1);
       if(k < 0) k = 0;
-    }
-
-    if(k >= 0 && k < NbControlPoints) {
-      v[i] = ControlPoint(Curve->Control_Points, k);
-    }
-    else {
-      Msg::Warning("Wrong control point index %d in bspline", k);
-      Vertex V;
-      return V;
+      if(k >= 0 && k < NbControlPoints) {
+        v[i] = ControlPoint(controls, k);
+      }
+      else {
+        Msg::Warning("Wrong control point index %d in bspline", k);
+        return;
+      }
     }
   }
 
@@ -511,7 +541,7 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
     }
   }
 
-  return InterpolateCubicSpline(v, t, *matrix, t1, t2);
+  V = InterpolateCubicSpline(v, t, *matrix, t1, t2);
 }
 
 // Non Uniform BSplines
@@ -574,66 +604,9 @@ static Vertex InterpolateNurbs(Curve *Curve, double u)
   return p;
 }
 
-Vertex InterpolateCurve(Curve *c, double u, int const derivee)
+static Vertex InterpolateCurvePoint(Curve *c, double u)
 {
-  if(c->Num < 0) {
-    Curve *C0 = FindCurve(-c->Num);
-    if(!C0) {
-      Msg::Error("Unknown curve %d", -c->Num);
-      return Vertex(0., 0., 0.);
-    }
-    return InterpolateCurve(C0, C0->ubeg + (C0->uend - C0->ubeg) * (1.0 - u),
-                            derivee);
-  }
-
-  const double eps = (c->Typ == MSH_SEGM_LINE) ? 1e-5 : fd_eps;
-
   Vertex V;
-
-  if(derivee == 1) {
-    if(InterpolateUBSGeometryFirstDer(c, u, V)) return V;
-    const double eps1 = (u < eps) ? 0.0 : eps;
-    const double eps2 = (u > 1 - eps) ? 0.0 : eps;
-    const Vertex D0 = InterpolateCurve(c, u - eps1, 0);
-    const Vertex D1 = InterpolateCurve(c, u + eps2, 0);
-    const double inv_eps12 = 1.0 / (eps1 + eps2);
-    V.Pos.X = (D1.Pos.X - D0.Pos.X) * inv_eps12;
-    V.Pos.Y = (D1.Pos.Y - D0.Pos.Y) * inv_eps12;
-    V.Pos.Z = (D1.Pos.Z - D0.Pos.Z) * inv_eps12;
-    V.u = u;
-    return V;
-  }
-  else if(derivee == 2) {
-    if((c->Typ == MSH_SEGM_CIRC || c->Typ == MSH_SEGM_CIRC_INV ||
-        c->Typ == MSH_SEGM_ELLI || c->Typ == MSH_SEGM_ELLI_INV) &&
-       List_Nbr(c->Control_Points) >= 2) {
-      // exact for circles and ellipses: differences of differences are too
-      // noisy for the curvature computed from them
-      bool inv = (c->Typ == MSH_SEGM_CIRC_INV || c->Typ == MSH_SEGM_ELLI_INV);
-      double dt = c->Circle.t2 - c->Circle.t1;
-      double theta = c->Circle.t1 + dt * (inv ? 1. - u : u) - c->Circle.incl;
-      double x = -c->Circle.f1 * std::cos(theta);
-      double y = -c->Circle.f2 * std::sin(theta);
-      double ci = std::cos(c->Circle.incl), si = std::sin(c->Circle.incl);
-      V.Pos.X = dt * dt * (x * ci - y * si);
-      V.Pos.Y = dt * dt * (x * si + y * ci);
-      V.Pos.Z = 0.;
-      Projette(&V, c->Circle.invmat);
-      V.u = u;
-      return V;
-    }
-    double const eps1 = (u < eps) ? 0.0 : eps;
-    double const eps2 = (u > 1 - eps) ? 0.0 : eps;
-    const Vertex D0 = InterpolateCurve(c, u - eps1, 1);
-    const Vertex D1 = InterpolateCurve(c, u + eps2, 1);
-    const double inv_eps12 = 1.0 / (eps1 + eps2);
-    V.Pos.X = (D1.Pos.X - D0.Pos.X) * inv_eps12;
-    V.Pos.Y = (D1.Pos.Y - D0.Pos.Y) * inv_eps12;
-    V.Pos.Z = (D1.Pos.Z - D0.Pos.Z) * inv_eps12;
-    V.u = u;
-    return V;
-  }
-
   Vertex *v[5];
   double theta, t1, t2, t;
 
@@ -668,9 +641,12 @@ Vertex InterpolateCurve(Curve *c, double u, int const derivee)
         V.lc = (1. - t) * v[1]->lc + t * v[2]->lc;
       }
       else {
-        SPoint2 p =
-          v[1]->pntOnGeometry + (v[2]->pntOnGeometry - v[1]->pntOnGeometry) * t;
-        SPoint3 pp = c->geometry->point(p);
+        const SPoint2 &p1 = v[1]->pntOnGeometry;
+        const SPoint2 &p2 = v[2]->pntOnGeometry;
+        const double dx = (p2.x() - p1.x()) * t;
+        const double dy = (p2.y() - p1.y()) * t;
+        SPoint2 p(p1.x() + dx, p1.y() + dy);
+        SPoint3 pp = c->geometry->point(p.x(), p.y());
         V.Pos.X = pp.x();
         V.Pos.Y = pp.y();
         V.Pos.Z = pp.z();
@@ -715,7 +691,7 @@ Vertex InterpolateCurve(Curve *c, double u, int const derivee)
     break;
   }
 
-  case MSH_SEGM_BSPLN: V = InterpolateUBS(c, u); break;
+  case MSH_SEGM_BSPLN: InterpolateUBS(c, u, V); break;
 
   case MSH_SEGM_BEZIER: V = InterpolateBezier(c, u); break;
 
@@ -742,7 +718,7 @@ Vertex InterpolateCurve(Curve *c, double u, int const derivee)
         const std::vector<SPoint2> &coords = c->splineGeometryCoords;
         if(coords.size() == (std::size_t)(N - 1) * 4) {
           SPoint2 pp = InterpolateCubicSplineT(&coords[(std::size_t)i * 4], t);
-          SPoint3 pt = c->geometry->point(pp);
+          SPoint3 pt = c->geometry->point(pp.x(), pp.y());
           V.Pos.X = pt.x();
           V.Pos.Y = pt.y();
           V.Pos.Z = pt.z();
@@ -781,7 +757,7 @@ Vertex InterpolateCurve(Curve *c, double u, int const derivee)
       }
       if(c->geometry) {
         SPoint2 pp = InterpolateCubicSpline(v, t, c->mat, t1, t2, c->geometry);
-        SPoint3 pt = c->geometry->point(pp);
+        SPoint3 pt = c->geometry->point(pp.x(), pp.y());
         V.Pos.X = pt.x();
         V.Pos.Y = pt.y();
         V.Pos.Z = pt.z();
@@ -805,6 +781,69 @@ Vertex InterpolateCurve(Curve *c, double u, int const derivee)
   }
   V.u = u;
   return V;
+}
+
+Vertex InterpolateCurve(Curve *c, double u, int const derivee)
+{
+  if(c->Num < 0) {
+    Curve *C0 = FindCurve(-c->Num);
+    if(!C0) {
+      Msg::Error("Unknown curve %d", -c->Num);
+      return Vertex(0., 0., 0.);
+    }
+    return InterpolateCurve(C0, C0->ubeg + (C0->uend - C0->ubeg) * (1.0 - u),
+                            derivee);
+  }
+
+  if(derivee == 1) {
+    Vertex V;
+    if(InterpolateUBSGeometryFirstDer(c, u, V)) return V;
+    const double eps = (c->Typ == MSH_SEGM_LINE) ? 1e-5 : fd_eps;
+    const double eps1 = (u < eps) ? 0.0 : eps;
+    const double eps2 = (u > 1 - eps) ? 0.0 : eps;
+    const Vertex D0 = InterpolateCurvePoint(c, u - eps1);
+    const Vertex D1 = InterpolateCurvePoint(c, u + eps2);
+    const double inv_eps12 = 1.0 / (eps1 + eps2);
+    V.Pos.X = (D1.Pos.X - D0.Pos.X) * inv_eps12;
+    V.Pos.Y = (D1.Pos.Y - D0.Pos.Y) * inv_eps12;
+    V.Pos.Z = (D1.Pos.Z - D0.Pos.Z) * inv_eps12;
+    V.u = u;
+    return V;
+  }
+  else if(derivee == 2) {
+    Vertex V;
+    if((c->Typ == MSH_SEGM_CIRC || c->Typ == MSH_SEGM_CIRC_INV ||
+        c->Typ == MSH_SEGM_ELLI || c->Typ == MSH_SEGM_ELLI_INV) &&
+       List_Nbr(c->Control_Points) >= 2) {
+      // exact for circles and ellipses: differences of differences are too
+      // noisy for the curvature computed from them
+      bool inv = (c->Typ == MSH_SEGM_CIRC_INV || c->Typ == MSH_SEGM_ELLI_INV);
+      double dt = c->Circle.t2 - c->Circle.t1;
+      double theta = c->Circle.t1 + dt * (inv ? 1. - u : u) - c->Circle.incl;
+      double x = -c->Circle.f1 * std::cos(theta);
+      double y = -c->Circle.f2 * std::sin(theta);
+      double ci = std::cos(c->Circle.incl), si = std::sin(c->Circle.incl);
+      V.Pos.X = dt * dt * (x * ci - y * si);
+      V.Pos.Y = dt * dt * (x * si + y * ci);
+      V.Pos.Z = 0.;
+      Projette(&V, c->Circle.invmat);
+      V.u = u;
+      return V;
+    }
+    const double eps = (c->Typ == MSH_SEGM_LINE) ? 1e-5 : fd_eps;
+    const double eps1 = (u < eps) ? 0.0 : eps;
+    const double eps2 = (u > 1 - eps) ? 0.0 : eps;
+    const Vertex D0 = InterpolateCurve(c, u - eps1, 1);
+    const Vertex D1 = InterpolateCurve(c, u + eps2, 1);
+    const double inv_eps12 = 1.0 / (eps1 + eps2);
+    V.Pos.X = (D1.Pos.X - D0.Pos.X) * inv_eps12;
+    V.Pos.Y = (D1.Pos.Y - D0.Pos.Y) * inv_eps12;
+    V.Pos.Z = (D1.Pos.Z - D0.Pos.Z) * inv_eps12;
+    V.u = u;
+    return V;
+  }
+
+  return InterpolateCurvePoint(c, u);
 }
 
 // Transfinite interpolation on a quadrangle :

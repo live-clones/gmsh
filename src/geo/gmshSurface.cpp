@@ -92,10 +92,11 @@ SPoint3 gmshPolarSphere::point(double u, double v) const
   // u=-x/(r+z) v=-y/(r+z)
   double rp2 = u * u + v * v;
   double inv_rp21 = 1.0 / (1 + rp2);
-  SPoint3 p(-2 * r * u * inv_rp21, -2 * r * v * inv_rp21,
-            r * (1 - rp2) * inv_rp21);
-  p += o;
-  return p;
+  const double m2r = -2 * r;
+  const double x = m2r * u * inv_rp21;
+  const double y = m2r * v * inv_rp21;
+  const double z = r * (1 - rp2) * inv_rp21;
+  return SPoint3(x + o.x(), y + o.y(), z + o.z());
 }
 
 gmshSurface *gmshParametricSurface::NewParametricSurface(int iSurf,
