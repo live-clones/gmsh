@@ -29,7 +29,6 @@ public:
     P[0] = pt.P[0];
     P[1] = pt.P[1];
   }
-  virtual ~SPoint2() {}
   void setPosition(double xx, double yy);
   void getPosition(double *xx, double *yy) const;
   void position(double *) const;
