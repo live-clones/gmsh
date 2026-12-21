@@ -160,17 +160,51 @@ void GRegion::resetMeshAttributes()
   meshAttributes.outwardOrientation = false;
 }
 
+namespace {
+// the corner vertices live in the base element type itself, so the qualified
+// call reads them without virtual dispatch; higher order vertices still use
+// the virtual accessor
+template <class E>
+void addElementBounds(const std::vector<E *> &elements, double mn[3],
+                      double mx[3])
+{
+  auto add = [&](const MVertex *v) {
+    const double x = v->x(), y = v->y(), z = v->z();
+    // same comparisons as SBoundingBox3d::operator+=(const SPoint3 &); the
+    // bounds are kept in locals to avoid constructing a point per vertex
+    if(x < mn[0]) mn[0] = x;
+    if(x > mx[0]) mx[0] = x;
+    if(y < mn[1]) mn[1] = y;
+    if(y > mx[1]) mx[1] = y;
+    if(z < mn[2]) mn[2] = z;
+    if(z > mx[2]) mx[2] = z;
+  };
+  for(E *e : elements) {
+    const std::size_t nc = e->E::getNumVertices();
+    const std::size_t n = e->getNumVertices();
+    for(std::size_t j = 0; j < nc && j < n; j++)
+      add(e->E::getVertex(j));
+    for(std::size_t j = nc; j < n; j++) add(e->getVertex(j));
+  }
+}
+} // namespace
+
 SBoundingBox3d GRegion::bounds(bool fast)
 {
   SBoundingBox3d res;
   if(geomType() != DiscreteVolume && geomType() != PartitionVolume) {
-    for(auto gf : l_faces)
-      res += gf->bounds(fast);
+    for(auto gf : l_faces) res += gf->bounds(fast);
   }
   else {
-    for(std::size_t i = 0; i < getNumMeshElements(); i++)
-      for(std::size_t j = 0; j < getMeshElement(i)->getNumVertices(); j++)
-        res += getMeshElement(i)->getVertex(j)->point();
+    double mn[3] = {DBL_MAX, DBL_MAX, DBL_MAX};
+    double mx[3] = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
+    addElementBounds(tetrahedra, mn, mx);
+    addElementBounds(hexahedra, mn, mx);
+    addElementBounds(prisms, mn, mx);
+    addElementBounds(pyramids, mn, mx);
+    addElementBounds(trihedra, mn, mx);
+    addElementBounds(polyhedra, mn, mx);
+    res = SBoundingBox3d(mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]);
     // (not meshed yet, e.g. a volume of the discrete CAD modeler: the bounds
     // of its surfaces)
     if(res.empty())
