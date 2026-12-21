@@ -332,12 +332,12 @@ void componentKinds(const std::vector<std::array<double, 3> > &x,
 
   // (behind b and in front f: whole numbers one apart, not negative, around
   // a volume; half numbers one apart around a sheet)
-  auto near = [](double w, double to) { return std::abs(w - to) < 0.2; };
+  auto isClose = [](double w, double to) { return std::abs(w - to) < 0.2; };
   auto bounds = [&](double b, double f) {
-    return near(b - f, 1.) && near(b, std::round(b)) && f > -0.2;
+    return isClose(b - f, 1.) && isClose(b, std::round(b)) && f > -0.2;
   };
   auto sheet = [&](double b, double f) {
-    return near(b - f, 1.) && near(b - std::floor(b), 0.5);
+    return isClose(b - f, 1.) && isClose(b - std::floor(b), 0.5);
   };
   // (the points of the open components, the area of the triangle of each
   // pair; the winding numbers of all the triangles there in one go, those of
@@ -1444,14 +1444,14 @@ double zipTolerance(const std::vector<std::array<double, 3> > &x,
   std::vector<int> stamp(free.size(), -1);
   int visit = 0;
   for(auto &n : freeAt) {
-    std::set<std::size_t> near;
+    std::set<std::size_t> nearby;
     std::set<int> seen = {n.first};
     std::vector<int> front = {n.first};
     for(int depth = 0; depth < 3; depth++) {
       std::vector<int> next;
       for(int m : front)
         for(std::size_t k : freeAt[m]) {
-          near.insert(k);
+          nearby.insert(k);
           for(int q : {free[k].first, free[k].second})
             if(seen.insert(q).second) next.push_back(q);
         }
@@ -1468,7 +1468,7 @@ double zipTolerance(const std::vector<std::array<double, 3> > &x,
         const double s =
           project(x[free[k].first], x[free[k].second], x[n.first], d2);
         // (inside it within a thousandth of its length, as findDefects)
-        if(near.count(k) &&
+        if(nearby.count(k) &&
            (s <= 1e-3 || s >= 1. - 1e-3 ||
             d2 >= 1e-6 * distance2(x[free[k].first], x[free[k].second])))
           return;

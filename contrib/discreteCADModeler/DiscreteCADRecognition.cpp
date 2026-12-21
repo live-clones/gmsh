@@ -546,7 +546,7 @@ namespace {
     return 2. * std::atan(std::tan(s0 * c / (2. * r2)) / k) + 2. * pi * m;
   }
   // the angle a + 2 k pi nearest to the reference
-  double near(double a, double reference)
+  double nearAngle(double a, double reference)
   {
     return a + 2. * pi * std::round((reference - a) / (2. * pi));
   }
@@ -619,7 +619,7 @@ void DiscreteCADAnalyticMap::point(double u, double v, double x[3]) const
       }
       else {
         s = std::hypot(u, v);
-        t = near(std::atan2(v, u), reference) / sinHalf;
+        t = nearAngle(std::atan2(v, u), reference) / sinHalf;
       }
       for(int k = 0; k < 3; k++)
         x[k] = o[k] + s * (sinHalf * (std::cos(t) * e0[k] + std::sin(t) * e1[k]) +
@@ -665,7 +665,7 @@ void DiscreteCADAnalyticMap::parameters(const double x[3], const double *guess,
     if(surface.type == DiscreteCADAnalyticSurface::CYLINDER) {
       const double r = surface.r1;
       const double ref = guess ? guess[0] / r : reference;
-      uv[0] = r * near(t, ref);
+      uv[0] = r * nearAngle(t, ref);
       uv[1] = c2;
     }
     else {
@@ -683,8 +683,9 @@ void DiscreteCADAnalyticMap::parameters(const double x[3], const double *guess,
         // point: beyond, a developed sector wider than half a turn wraps onto
         // itself, and the developed point is that of another angle)
         const double ref =
-          guess ? near(std::atan2(guess[1], guess[0]), reference) : reference;
-        double phi = near(t, ref / sinHalf) * sinHalf;
+          guess ? nearAngle(std::atan2(guess[1], guess[0]), reference) :
+                  reference;
+        double phi = nearAngle(t, ref / sinHalf) * sinHalf;
         while(phi > reference + pi) phi -= 2. * pi * sinHalf;
         while(phi < reference - pi) phi += 2. * pi * sinHalf;
         uv[0] = s * std::cos(phi);
@@ -755,7 +756,7 @@ void DiscreteCADAnalyticMap::derivatives(double u, double v,
       const double sinHalf = std::sin(surface.r1);
       const double cosHalf = std::cos(surface.r1);
       const double s = std::hypot(u, v),
-                   t = near(std::atan2(v, u), reference) / sinHalf;
+                   t = nearAngle(std::atan2(v, u), reference) / sinHalf;
       const double co = std::cos(t), si = std::sin(t);
       double dx[5][3], dt[5];
       for(int k = 0; k < 3; k++) {

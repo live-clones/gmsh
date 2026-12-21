@@ -2284,11 +2284,11 @@ bool DiscreteCAD_Internals::booleanFragments(
       std::vector<Piece> next;
       bool ok = true;
       for(Piece &p : pieces) {
-        bool near = true;
+        bool isNear = true;
         for(int k = 0; k < 3; k++)
           if(p.t.lo[k] > v.hi[k] + margin || v.lo[k] > p.t.hi[k] + margin)
-            near = false;
-        if(!near) {
+            isNear = false;
+        if(!isNear) {
           next.push_back(p);
           continue;
         }

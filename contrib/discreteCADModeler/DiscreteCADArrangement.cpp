@@ -655,10 +655,10 @@ namespace {
             if(it == _grid.end()) continue;
             for(int c : it->second) {
               const Point &Q = _points[c];
-              bool near = true;
-              for(int k = 0; k < 3 && near; k++)
-                if(std::abs(P.x[k] - Q.x[k]) > P.e[k] + Q.e[k]) near = false;
-              if(!near) continue;
+              bool isNear = true;
+              for(int k = 0; k < 3 && isNear; k++)
+                if(std::abs(P.x[k] - Q.x[k]) > P.e[k] + Q.e[k]) isNear = false;
+              if(!isNear) continue;
               if(_same(P, Q)) return c;
               const std::array<Expansion, 4> &q = _hom(c);
               bool equal = true;

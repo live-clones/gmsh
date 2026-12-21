@@ -922,17 +922,17 @@ void adaptiveElements::addInView(double tol, int step, PViewData *in,
   // the elements, those a selection or a plugin may keep something of if
   // they say so from the spheres around them, without reading the others
   _listElements(in, step, type);
-  std::vector<std::pair<int, int> > near;
+  std::vector<std::pair<int, int> > nearby;
   bool bounded = (selection || plug) && !polytopes;
   if(bounded) {
     if(_spheres.empty()) _boundElements(in, step);
     for(std::size_t i = 0; i < _elements.size(); i++)
       if(selection ? selection->mayKeep(&_spheres[4 * i]) :
                      plug->mayKeep(&_spheres[4 * i]))
-        near.push_back(_elements[i]);
+        nearby.push_back(_elements[i]);
   }
   const std::vector<std::pair<int, int> > &elements =
-    bounded ? near : _elements;
+    bounded ? nearby : _elements;
   if(elements.empty()) return;
 
   // (the range of the data is that of all its steps)

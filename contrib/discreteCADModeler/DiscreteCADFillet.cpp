@@ -1474,7 +1474,7 @@ bool DiscreteCAD_Internals::_filletVolume(
     for(auto &t : tri)
       for(int k = 0; k < 3; k++)
         edgesOfVolume.insert(std::minmax(t[k], t[(k + 1) % 3]));
-    const double near = 1.e-9 * size, cell = size / 64.;
+    const double margin = 1.e-9 * size, cell = size / 64.;
     std::map<std::array<long, 3>, std::vector<std::pair<int, int> > > cells;
     auto cellOf = [&](double x, double y, double z) {
       return std::array<long, 3>{{(long)std::floor(x / cell),
@@ -1485,11 +1485,11 @@ bool DiscreteCAD_Internals::_filletVolume(
       // (in the cells its box overlaps, with the margin)
       const Vec &a = X[e.first], &b = X[e.second];
       const std::array<long, 3> lo =
-        cellOf(std::min(a[0], b[0]) - near, std::min(a[1], b[1]) - near,
-               std::min(a[2], b[2]) - near);
+        cellOf(std::min(a[0], b[0]) - margin, std::min(a[1], b[1]) - margin,
+               std::min(a[2], b[2]) - margin);
       const std::array<long, 3> hi =
-        cellOf(std::max(a[0], b[0]) + near, std::max(a[1], b[1]) + near,
-               std::max(a[2], b[2]) + near);
+        cellOf(std::max(a[0], b[0]) + margin, std::max(a[1], b[1]) + margin,
+               std::max(a[2], b[2]) + margin);
       for(long cx = lo[0]; cx <= hi[0]; cx++)
         for(long cy = lo[1]; cy <= hi[1]; cy++)
           for(long cz = lo[2]; cz <= hi[2]; cz++)
@@ -1505,7 +1505,7 @@ bool DiscreteCAD_Internals::_filletVolume(
               cellOf(_nodes[node][0], _nodes[node][1], _nodes[node][2]));
             if(it == cells.end()) continue;
             const Vec x = _nodes[node];
-            double best = near;
+            double best = margin;
             Vec y = x;
             for(auto &e : it->second) {
               const Vec &a = X[e.first], &b = X[e.second];

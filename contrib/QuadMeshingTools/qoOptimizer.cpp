@@ -1065,14 +1065,15 @@ namespace QuadOpt {
       for(int k = 0; k < I; ++k) {
         SVector3 guess(0., 0., 0.);
         for(int i = 0; i < B; ++i) guess += cavity.P[i] * rewrite.weight[k][i];
-        int near = 0; // the loop vertex closest to the guess starts the projection
+        // the loop vertex closest to the guess starts the projection
+        int iNear = 0;
         for(int i = 1; i < B; ++i)
-          if((cavity.P[i] - guess).norm() < (cavity.P[near] - guess).norm())
-            near = i;
+          if((cavity.P[i] - guess).norm() < (cavity.P[iNear] - guess).norm())
+            iNear = i;
         SVector3 point;
         double uv[2];
-        if(!ensureUV(cavity.loop[near]) ||
-           !project(guess, _v[cavity.loop[near]].uv, point, uv)) {
+        if(!ensureUV(cavity.loop[iNear]) ||
+           !project(guess, _v[cavity.loop[iNear]].uv, point, uv)) {
           undoVertices();
           return false;
         }

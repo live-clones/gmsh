@@ -1254,10 +1254,11 @@ namespace {
       for(int s = 0; s < 2 && !reflex; s++) {
         const face &f = open.at(e.second[s]), &g = open.at(e.second[1 - s]);
         for(int j = 0; j < 3; j++) {
-          Vert *far = g.v[j];
-          if(far->getNum() == e.first.first || far->getNum() == e.first.second)
+          Vert *vFar = g.v[j];
+          if(vFar->getNum() == e.first.first ||
+             vFar->getNum() == e.first.second)
             continue;
-          if(orient(f.v[0], f.v[1], f.v[2], far) * f.in < 0) reflex = true;
+          if(orient(f.v[0], f.v[1], f.v[2], vFar) * f.in < 0) reflex = true;
         }
       }
       if(reflex) queue.insert(queue.end(), e.second.begin(), e.second.end());
