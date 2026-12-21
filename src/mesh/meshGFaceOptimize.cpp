@@ -946,7 +946,7 @@ struct p1p2p3 {
 static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
                       std::size_t nlt,
                       std::vector<std::pair<MVertex *, SPoint2> > &pts,
-                      vertexStar &star)
+                      vertexStar &star, const double *planeMetric)
 {
   if(ver->onWhat() != gf) return;
   MFaceVertex *fv = dynamic_cast<MFaceVertex *>(ver);
@@ -1011,17 +1011,21 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
             });
 
   SPoint2 before(initu, initv);
-  double metric[3];
   SPoint2 after(0, 0);
   double COUNT = 0.0;
   for(auto it = pts.begin(); it != pts.end(); ++it) {
     SPoint2 adj = it->second;
     SVector3 d(adj.x() - before.x(), adj.y() - before.y(), 0.0);
     d.normalize();
-    buildMetric(gf, adj, metric);
+    double metric[3];
+    const double *m = planeMetric;
+    if(!m) {
+      buildMetric(gf, adj, metric);
+      m = metric;
+    }
     const double F =
-      sqrt(metric[0] * d.x() * d.x() + 2 * metric[1] * d.x() * d.y() +
-           metric[2] * d.y() * d.y());
+      sqrt(m[0] * d.x() * d.x() + 2 * m[1] * d.x() * d.y() +
+           m[2] * d.y() * d.y());
     after += adj * F;
     COUNT += F;
   }
@@ -1121,11 +1125,21 @@ void laplaceSmoothing(GFace *gf, int niter, bool infinity_norm)
   adj.finalize();
   std::vector<std::pair<MVertex *, SPoint2> > pts;
   vertexStar star;
+  // a plane's first derivative is constant, so one metric serves all
+  // vertices and sweeps
+  const double *planeMetric = nullptr;
+  double planeMetricValue[3];
+  if(gf->geomType() == GEntity::Plane && adj.numVertices() > 0) {
+    double uv0[2] = {0., 0.};
+    buildMetric(gf, uv0, planeMetricValue);
+    planeMetric = planeMetricValue;
+  }
   for(int i = 0; i < niter; i++) {
     for(std::size_t j = 0; j < adj.numVertices(); j++) {
       MVertex *v = adj.vertex(j);
       if(vs.find(v) == vs.end()) {
-        _relocate(gf, v, adj.elements(j), adj.numElements(j), pts, star);
+        _relocate(gf, v, adj.elements(j), adj.numElements(j), pts, star,
+                  planeMetric);
       }
     }
   }
