@@ -76,45 +76,62 @@ inline bool intersection_segments_2(double *p1, double *p2, double *q1,
   return 1;
 }
 
+// Metric (a b; b d) of one step, with the diagonal test and the doubled
+// coefficients resolved once: a cavity walk tests every neighbor in the same
+// metric. two_a holds 2.*a so the per-neighbor formulas do not recompute it.
+struct flatMetric {
+  double a, b, d;
+  double two_a, two_b, two_d;
+  bool diagonal;
+
+  explicit flatMetric(const double *metric)
+    : a(metric[0]), b(metric[1]), d(metric[2]), two_a(2. * metric[0]),
+      two_b(2. * metric[1]), two_d(2. * metric[2]),
+      diagonal(metric[1] == 0.0)
+  {
+  }
+};
+
 // Circumcenter x and squared circumradius Radius2 of the triangle (pa,pb,pc)
 // in the metric (a b; b d): x is equidistant from the three points, i.e.
 // (x-pb) M (x-pb) = (x-pa) M (x-pa) and the same for pc, a linear 2x2 system.
 // Same formulas as algo 6 (circumCenterMetric in
 // meshGFaceDelaunay.cpp); x is (0,0) if the system is singular.
-void circumCenterMetric(double *pa, double *pb, double *pc,
-                        const double *metric, double *x, double &Radius2)
+template <bool diagonal>
+inline void circumCenterMetric(const double *pa, const double *pb,
+                               const double *pc, const flatMetric &m,
+                               double *x, double &Radius2)
 {
   double sys[2][2];
   double rhs[2];
 
-  const double a = metric[0];
-  const double b = metric[1];
-  const double d = metric[2];
+  const double a = m.a;
+  const double d = m.d;
 
-  if(b == 0.0) {
+  if constexpr(diagonal) {
     // Diagonal metric: the cross terms "+ 2*b*(...)" are exactly zero, so
     // drop them. Bit-identical to the general branch below (adding 0.0),
     // with ~25% fewer operations. This is the common case.
-    sys[0][0] = 2. * a * (pa[0] - pb[0]);
-    sys[0][1] = 2. * d * (pa[1] - pb[1]);
-    sys[1][0] = 2. * a * (pa[0] - pc[0]);
-    sys[1][1] = 2. * d * (pa[1] - pc[1]);
+    sys[0][0] = m.two_a * (pa[0] - pb[0]);
+    sys[0][1] = m.two_d * (pa[1] - pb[1]);
+    sys[1][0] = m.two_a * (pa[0] - pc[0]);
+    sys[1][1] = m.two_d * (pa[1] - pc[1]);
     rhs[0] =
       a * (pa[0] * pa[0] - pb[0] * pb[0]) + d * (pa[1] * pa[1] - pb[1] * pb[1]);
     rhs[1] =
       a * (pa[0] * pa[0] - pc[0] * pc[0]) + d * (pa[1] * pa[1] - pc[1] * pc[1]);
   }
   else {
-    sys[0][0] = 2. * a * (pa[0] - pb[0]) + 2. * b * (pa[1] - pb[1]);
-    sys[0][1] = 2. * d * (pa[1] - pb[1]) + 2. * b * (pa[0] - pb[0]);
-    sys[1][0] = 2. * a * (pa[0] - pc[0]) + 2. * b * (pa[1] - pc[1]);
-    sys[1][1] = 2. * d * (pa[1] - pc[1]) + 2. * b * (pa[0] - pc[0]);
+    sys[0][0] = m.two_a * (pa[0] - pb[0]) + m.two_b * (pa[1] - pb[1]);
+    sys[0][1] = m.two_d * (pa[1] - pb[1]) + m.two_b * (pa[0] - pb[0]);
+    sys[1][0] = m.two_a * (pa[0] - pc[0]) + m.two_b * (pa[1] - pc[1]);
+    sys[1][1] = m.two_d * (pa[1] - pc[1]) + m.two_b * (pa[0] - pc[0]);
     rhs[0] = a * (pa[0] * pa[0] - pb[0] * pb[0]) +
              d * (pa[1] * pa[1] - pb[1] * pb[1]) +
-             2. * b * (pa[0] * pa[1] - pb[0] * pb[1]);
+             m.two_b * (pa[0] * pa[1] - pb[0] * pb[1]);
     rhs[1] = a * (pa[0] * pa[0] - pc[0] * pc[0]) +
              d * (pa[1] * pa[1] - pc[1] * pc[1]) +
-             2. * b * (pa[0] * pa[1] - pc[0] * pc[1]);
+             m.two_b * (pa[0] * pa[1] - pc[0] * pc[1]);
   }
 
   // Inlined sys2x2 (Numeric.cpp), which is otherwise a cross-TU call per
@@ -134,7 +151,8 @@ void circumCenterMetric(double *pa, double *pb, double *pc,
 
   Radius2 =
     (x[0] - pa[0]) * (x[0] - pa[0]) * a + (x[1] - pa[1]) * (x[1] - pa[1]) * d;
-  if(b != 0.0) Radius2 += 2. * (x[0] - pa[0]) * (x[1] - pa[1]) * b;
+  if constexpr(!diagonal)
+    Radius2 += 2. * (x[0] - pa[0]) * (x[1] - pa[1]) * m.b;
 }
 
 double lengthMetric(const double p[2], const double q[2],
@@ -798,7 +816,34 @@ void circumCenterMetric(std::size_t base, const double *metric,
   double pa[2] = {data.Us[tri[0]], data.Vs[tri[0]]};
   double pb[2] = {data.Us[tri[1]], data.Vs[tri[1]]};
   double pc[2] = {data.Us[tri[2]], data.Vs[tri[2]]};
-  circumCenterMetric(pa, pb, pc, metric, x, Radius2);
+  const flatMetric m(metric);
+  if(m.diagonal)
+    circumCenterMetric<true>(pa, pb, pc, m, x, Radius2);
+  else
+    circumCenterMetric<false>(pa, pb, pc, m, x, Radius2);
+}
+
+// Is uv inside the metric circumcircle of triangle tri in metric m? Same
+// arithmetic as inCircumCircleAniso with a caller-supplied metric, fused and
+// inlined for the cavity walk where the metric is loop-invariant.
+template <bool diagonal>
+inline bool inCircumCircleMetric(const std::array<std::size_t, 3> &tri,
+                                 const flatMetric &m, const double *uv,
+                                 const flatMeshData &data)
+{
+  double pa[2] = {data.Us[tri[0]], data.Vs[tri[0]]};
+  double pb[2] = {data.Us[tri[1]], data.Vs[tri[1]]};
+  double pc[2] = {data.Us[tri[2]], data.Vs[tri[2]]};
+  double x[2], Radius2;
+  circumCenterMetric<diagonal>(pa, pb, pc, m, x, Radius2);
+
+  const double d0 = (x[0] - uv[0]);
+  const double d1 = (x[1] - uv[1]);
+  // the cross term is exactly 0 for a diagonal metric (common case); skip
+  // it then (bit-identical, adding 0.0)
+  double d3 = d0 * d0 * m.a + d1 * d1 * m.d;
+  if constexpr(!diagonal) d3 += 2.0 * d0 * d1 * m.b;
+  return d3 < Radius2;
 }
 
 // Is uv inside the metric circumcircle of triangle base? Same computation as
@@ -819,33 +864,20 @@ int inCircumCircleAniso(GFace *gf, std::size_t base, const double *uv,
     return d0 * d0 + d1 * d1 < cc[2];
   }
 
-  double x[2], Radius2;
-  double metric[3];
-  if(!metricb) {
+  const double *metric = metricb;
+  double built[3];
+  if(!metric) {
     const std::array<std::size_t, 3> &tri = data.triangles[base];
     double pa[2] = {
       (data.Us[tri[0]] + data.Us[tri[1]] + data.Us[tri[2]]) * ONE_THIRD,
       (data.Vs[tri[0]] + data.Vs[tri[1]] + data.Vs[tri[2]]) * ONE_THIRD};
-    buildMetric(gf, pa, metric);
+    buildMetric(gf, pa, built);
+    metric = built;
   }
-  else {
-    metric[0] = metricb[0];
-    metric[1] = metricb[1];
-    metric[2] = metricb[2];
-  }
-  circumCenterMetric(base, metric, data, x, Radius2);
-
-  const double a = metric[0];
-  const double b = metric[1];
-  const double d = metric[2];
-
-  const double d0 = (x[0] - uv[0]);
-  const double d1 = (x[1] - uv[1]);
-  // the cross term is exactly 0 for a diagonal metric (common case); skip
-  // it then (bit-identical, adding 0.0)
-  double d3 = d0 * d0 * a + d1 * d1 * d;
-  if(b != 0.0) d3 += 2.0 * d0 * d1 * b;
-  return d3 < Radius2;
+  const std::array<std::size_t, 3> &tri = data.triangles[base];
+  const flatMetric m(metric);
+  if(m.diagonal) return inCircumCircleMetric<true>(tri, m, uv, data);
+  return inCircumCircleMetric<false>(tri, m, uv, data);
 }
 
 // Cache-line hint for the random per-slot arrays walked in findCavityAniso.
@@ -865,9 +897,11 @@ inline void prefetchLine(const void *p)
 // explicit stack of triangle ids; only the order in which entries are
 // collected differs, which permutes triangle slot reuse and therefore the
 // element order of the final export.
-void findCavityAniso(GFace *gf, std::vector<flatEdgeFace> &shell,
-                     std::vector<std::size_t> &cavity, double *metric,
-                     double *param, std::size_t t, flatMeshData &data)
+template <bool diagonal>
+void findCavityAnisoLoop(std::vector<flatEdgeFace> &shell,
+                         std::vector<std::size_t> &cavity,
+                         const flatMetric &m, double *param, std::size_t t,
+                         flatMeshData &data)
 {
   shell.clear();
   cavity.clear();
@@ -875,8 +909,7 @@ void findCavityAniso(GFace *gf, std::vector<flatEdgeFace> &shell,
   const bool noInternal = data.internalEdgeIds.empty();
   // in fast mode the isotropic circle test is hoisted out of the walk and
   // inlined: one branch per cavity instead of one call per edge
-  const bool iso = data.fastCircles && metric && metric[1] == 0.0 &&
-                   metric[0] == metric[2];
+  const bool iso = data.fastCircles && diagonal && m.a == m.d;
   const double pu = param[0], pv = param[1];
 
   std::vector<std::size_t> &stack = data.cavityStack;
@@ -928,13 +961,25 @@ void findCavityAniso(GFace *gf, std::vector<flatEdgeFace> &shell,
         circ = d0 * d0 + d1 * d1 < cc[2];
       }
       else
-        circ = inCircumCircleAniso(gf, neigh, param, metric, data);
+        circ = inCircumCircleMetric<diagonal>(data.triangles[neigh], m, param,
+                                              data);
       if(circ)
         stack.push_back(neigh);
       else
         shell.push_back(flatEdgeFace(tri, current, i));
     }
   }
+}
+
+void findCavityAniso(std::vector<flatEdgeFace> &shell,
+                     std::vector<std::size_t> &cavity, double *metric,
+                     double *param, std::size_t t, flatMeshData &data)
+{
+  const flatMetric m(metric);
+  if(m.diagonal)
+    findCavityAnisoLoop<true>(shell, cavity, m, param, t, data);
+  else
+    findCavityAnisoLoop<false>(shell, cavity, m, param, t, data);
 }
 
 bool invMapUV(std::size_t t, double *p, const flatMeshData &data,
@@ -1301,7 +1346,7 @@ bool insertAPoint(GFace *gf, double center[2], double metric[3],
 
   // if the point is able to break the bad triangle "worst"
   if(inCircumCircleAniso(gf, worst, center, metric, data)) {
-    findCavityAniso(gf, shell, cavity, metric, center, worst, data);
+    findCavityAniso(shell, cavity, metric, center, worst, data);
     for(auto itc = cavity.begin(); itc != cavity.end(); ++itc) {
       if(invMapUV(*itc, center, data, uv, 1.e-8)) {
         ptin = *itc;
@@ -1312,7 +1357,7 @@ bool insertAPoint(GFace *gf, double center[2], double metric[3],
   else {
     ptin = search4Triangle(worst, center, data, uv);
     if(ptin != FLAT_NONE) {
-      findCavityAniso(gf, shell, cavity, metric, center, ptin, data);
+      findCavityAniso(shell, cavity, metric, center, ptin, data);
     }
   }
 
