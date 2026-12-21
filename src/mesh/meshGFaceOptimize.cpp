@@ -4,6 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include <cstdint>
+#include <cstring>
 #include <unordered_map>
 #include <algorithm>
 #include <array>
@@ -553,6 +554,11 @@ struct elementQuality {
   }
 };
 
+static bool _sameBits(double a, double b)
+{
+  return std::memcmp(&a, &b, sizeof(double)) == 0;
+}
+
 // Everything needed to test the relocation of a vertex inside its star (the
 // elements that surround it), fetched once per vertex: the parametric and
 // cartesian coordinates of the corners, which corner is the relocated
@@ -678,19 +684,18 @@ struct vertexStar {
   // parametric position `uvVer` and cartesian position `xyzVer`; for the
   // (rare) elements that are not first order triangles the quality is
   // evaluated on the mesh, so the relocated vertex itself must be at
-  // `xyzVer` when calling this
-  void evaluate(const SPoint2 &uvVer, const double *xyzVer, double &surface_,
-                elementQuality &minq)
+  // `xyzVer` when calling this. With `oldMinq`, return false early once the
+  // running minimum is clearly lower than `oldMinq` or the partial area
+  // exceeds `surfaceLimit`; near ties stay for the full scan
+  bool evaluate(const SPoint2 &uvVer, const double *xyzVer, double &surface_,
+                elementQuality &minq,
+                const elementQuality *oldMinq = nullptr,
+                double surfaceLimit = std::numeric_limits<double>::infinity())
   {
     surface_ = 0;
     elementQuality q;
     for(std::size_t i = 0; i < n; i++) {
       int k = iver[i];
-      if(k >= 0 && k < 4) {
-        u[4 * i + k] = uvVer.x();
-        v[4 * i + k] = uvVer.y();
-      }
-      surface_ += surface(i);
       q.e = elements[i];
       q.hasExact = false;
       if(isTri[i] && k >= 0 && k < 3) {
@@ -739,6 +744,7 @@ struct vertexStar {
         q.val = elements[i]->etaShapeMeasure();
         q.isSin2Cos = false;
       }
+      bool newMin = (i == 0);
       if(i == 0) {
         minq = q;
         // cap the initial minimum at 1; only relevant for element types
@@ -747,8 +753,20 @@ struct vertexStar {
       }
       else if(q.lower(minq, exactTies)) {
         minq = q;
+        newMin = true;
       }
+      if(newMin && oldMinq) {
+        double x, y;
+        if(minq.fastComparable(*oldMinq, x, y) && x > y) return false;
+      }
+      if(k >= 0 && k < 4) {
+        u[4 * i + k] = uvVer.x();
+        v[4 * i + k] = uvVer.y();
+      }
+      surface_ += surface(i);
+      if(oldMinq && surfaceLimit < surface_) return false;
     }
+    return true;
   }
 };
 
@@ -774,7 +792,7 @@ static bool _isItAGoodIdeaToMoveThatVertex(GFace *gf, vertexStar &star,
   double xyz[3] = {gp.x(), gp.y(), gp.z()};
   double surface_new;
   elementQuality minq_new;
-  star.evaluate(after, xyz, surface_new, minq_new);
+  const double maxSurface = (1. + 1.e-10) * surface;
 
   // lower minimum quality than at `before`? With exact near-ties, the exact
   // eta of the minimum at `before` is evaluated with v1 put back there
@@ -791,7 +809,8 @@ static bool _isItAGoodIdeaToMoveThatVertex(GFace *gf, vertexStar &star,
     return qnew < minq.exact();
   };
 
-  if((1. + 1.e-10) * surface < surface_new || worse()) {
+  if(!star.evaluate(after, xyz, surface_new, minq_new, &minq, maxSurface) ||
+     maxSurface < surface_new || worse()) {
     v1->setParameter(0, before.x());
     v1->setParameter(1, before.y());
     v1->setXYZ(pbefore.x(), pbefore.y(), pbefore.z());
@@ -1030,6 +1049,29 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
     COUNT += F;
   }
   after *= (1.0 / COUNT);
+  // the trial positions only depend on `after` and `before`; when all are
+  // bitwise the current position and its projection is the vertex's current
+  // position, each accepted move would leave the vertex and the star as they
+  // are
+  const int MAXITER = 5;
+  bool stationary = true;
+  double FACTOR = 1.0;
+  for(int ITER = 0; ITER < MAXITER; ITER++) {
+    SPoint2 trial = after * FACTOR + before * (1. - FACTOR);
+    if(!_sameBits(trial.x(), before.x()) ||
+       !_sameBits(trial.y(), before.y())) {
+      stationary = false;
+      break;
+    }
+    FACTOR /= 1.4;
+  }
+  if(stationary) {
+    GPoint gp = gf->point(before);
+    if(!gp.succeeded() || (_sameBits(gp.x(), ver->x()) &&
+                           _sameBits(gp.y(), ver->y()) &&
+                           _sameBits(gp.z(), ver->z())))
+      return;
+  }
   // surface area and minimum quality of the elements around ver at its
   // current position: they only change when a trial move is accepted, in
   // which case _isItAGoodIdeaToMoveThatVertex updates them
@@ -1038,8 +1080,7 @@ static void _relocate(GFace *gf, MVertex *ver, MElement *const *lt,
   double surface;
   elementQuality minq;
   star.evaluate(before, xyz0, surface, minq);
-  double FACTOR = 1.0;
-  const int MAXITER = 5;
+  FACTOR = 1.0;
   SPoint2 actual = before;
   for(int ITER = 0; ITER < MAXITER; ITER++) {
     SPoint2 trial = after * FACTOR + before * (1. - FACTOR);
