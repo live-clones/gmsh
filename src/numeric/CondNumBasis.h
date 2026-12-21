@@ -30,6 +30,10 @@ private:
   };
   std::vector<int> _stencilStart;
   std::vector<StencilTerm> _stencil;
+  // Full tensor-product hexahedra and prisms: reference coefficients of the
+  // high-order nodes on the affine map of the primary corners.
+  int _affineType = 0;
+  std::vector<double> _affineCoef;
 
 public:
   CondNumBasis(int tag, int cnOrder = -1);
