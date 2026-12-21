@@ -189,6 +189,8 @@ struct flatEdgeFace {
   int ori;
 
   flatEdgeFace(const flatMeshData &data, std::size_t t, int iFac);
+  flatEdgeFace(const std::array<std::size_t, 3> &tri, std::size_t t,
+               int iFac);
 
   inline bool operator<(const flatEdgeFace &other) const
   {
@@ -543,17 +545,22 @@ std::size_t addTriangle(flatMeshData &data,
                        source);
 }
 
-flatEdgeFace::flatEdgeFace(const flatMeshData &data, std::size_t t,
-                                 int iFac)
+flatEdgeFace::flatEdgeFace(const std::array<std::size_t, 3> &tri,
+                           std::size_t t, int iFac)
   : t1(t), i1(iFac), ori(1)
 {
-  const std::array<std::size_t, 3> &tri = data.triangles[t1];
   v[0] = tri[iFac == 0 ? 2 : iFac - 1];
   v[1] = tri[iFac];
   if(v[0] > v[1]) {
     ori = -1;
     std::swap(v[0], v[1]);
   }
+}
+
+flatEdgeFace::flatEdgeFace(const flatMeshData &data, std::size_t t,
+                                 int iFac)
+  : flatEdgeFace(data.triangles[t], t, iFac)
+{
 }
 
 // Per-vertex mesh size of the initial mesh: length of the shortest incident
@@ -841,6 +848,16 @@ int inCircumCircleAniso(GFace *gf, std::size_t base, const double *uv,
   return d3 < Radius2;
 }
 
+// Cache-line hint for the random per-slot arrays walked in findCavityAniso.
+inline void prefetchLine(const void *p)
+{
+#if defined(__GNUC__) || defined(__clang__)
+  __builtin_prefetch(p);
+#else
+  (void)p;
+#endif
+}
+
 // Grow the cavity of triangles whose metric circumcircle contains the new
 // point param, collecting its boundary edges in the shell. Same cavity and
 // shell SETS as algo 6's recursive recurFindCavityAniso (the in-circle
@@ -869,35 +886,53 @@ void findCavityAniso(GFace *gf, std::vector<flatEdgeFace> &shell,
   while(!stack.empty()) {
     const std::size_t current = stack.back();
     stack.pop_back();
-    if(data.flags[current] & TRI_DELETED) continue;
-    data.flags[current] |= TRI_DELETED;
+    const TriangleFlag currentFlags = data.flags[current];
+    if(currentFlags & TRI_DELETED) continue;
+    data.flags[current] = currentFlags | TRI_DELETED;
     cavity.push_back(current);
 
+    const std::array<std::size_t, 3> tri = data.triangles[current];
+    const std::array<std::size_t, 3> ne = data.neigh[current];
     for(int i = 0; i < 3; i++) {
-      const std::size_t neigh = data.neigh[current][i];
-      flatEdgeFace exf(data, current, i);
-      // take care of untouchable internal edges; exf.v is sorted and
-      // internalEdgeIds stores sorted id pairs
-      const bool internal =
-        !noInternal && std::binary_search(data.internalEdgeIds.begin(),
-                                          data.internalEdgeIds.end(),
-                                          std::make_pair(exf.v[0], exf.v[1]));
-      if(neigh == FLAT_NONE || internal) { shell.push_back(exf); }
-      else if(!(data.flags[neigh] & TRI_DELETED)) {
-        bool circ;
-        if(iso) {
-          const std::array<double, 3> &cc = data.circumCircle[neigh];
-          const double d0 = cc[0] - pu;
-          const double d1 = cc[1] - pv;
-          circ = d0 * d0 + d1 * d1 < cc[2];
-        }
-        else
-          circ = inCircumCircleAniso(gf, neigh, param, metric, data);
-        if(circ)
-          stack.push_back(neigh);
-        else
-          shell.push_back(exf);
+      const std::size_t nb = ne[i];
+      if(nb == FLAT_NONE) continue;
+      prefetchLine(&data.flags[nb]);
+      prefetchLine(&data.triangles[nb]);
+      prefetchLine(&data.neigh[nb]);
+      if(iso) prefetchLine(&data.circumCircle[nb]);
+    }
+
+    for(int i = 0; i < 3; i++) {
+      const std::size_t neigh = ne[i];
+      if(neigh == FLAT_NONE) {
+        shell.push_back(flatEdgeFace(tri, current, i));
+        continue;
       }
+      if(!noInternal) {
+        flatEdgeFace exf(tri, current, i);
+        // take care of untouchable internal edges; exf.v is sorted and
+        // internalEdgeIds stores sorted id pairs
+        if(std::binary_search(data.internalEdgeIds.begin(),
+                              data.internalEdgeIds.end(),
+                              std::make_pair(exf.v[0], exf.v[1]))) {
+          shell.push_back(exf);
+          continue;
+        }
+      }
+      if(data.flags[neigh] & TRI_DELETED) continue;
+      bool circ;
+      if(iso) {
+        const std::array<double, 3> &cc = data.circumCircle[neigh];
+        const double d0 = cc[0] - pu;
+        const double d1 = cc[1] - pv;
+        circ = d0 * d0 + d1 * d1 < cc[2];
+      }
+      else
+        circ = inCircumCircleAniso(gf, neigh, param, metric, data);
+      if(circ)
+        stack.push_back(neigh);
+      else
+        shell.push_back(flatEdgeFace(tri, current, i));
     }
   }
 }
@@ -930,20 +965,20 @@ bool invMapUV(std::size_t t, double *p, const flatMeshData &data,
          uv[1] <= 1. + tol && 1. - uv[0] - uv[1] > -tol;
 }
 
-inline double getSurfUV(const std::array<std::size_t, 3> &tri,
-                        const flatMeshData &data)
+inline double getSurfUV(double u1, double v1, double u2, double v2,
+                        double u3, double v3)
 {
-  double u1 = data.Us[tri[0]];
-  double v1 = data.Vs[tri[0]];
-  double u2 = data.Us[tri[1]];
-  double v2 = data.Vs[tri[1]];
-  double u3 = data.Us[tri[2]];
-  double v3 = data.Vs[tri[2]];
-
   const double vv1[2] = {u2 - u1, v2 - v1};
   const double vv2[2] = {u3 - u1, v3 - v1};
 
   return 0.5 * (vv1[0] * vv2[1] - vv1[1] * vv2[0]);
+}
+
+inline double getSurfUV(const std::array<std::size_t, 3> &tri,
+                        const flatMeshData &data)
+{
+  return getSurfUV(data.Us[tri[0]], data.Vs[tri[0]], data.Us[tri[1]],
+                   data.Vs[tri[1]], data.Us[tri[2]], data.Vs[tri[2]]);
 }
 
 inline double getSurfUV(std::size_t t, const flatMeshData &data)
@@ -1084,19 +1119,29 @@ int insertVertexB(std::vector<flatEdgeFace> &shell,
   const std::array<double, 3> &pvv = data.vxyz[iv];
   constexpr double cosThreshSq = (2. * .9999) * (2. * .9999);
 
+  // after orderShell each shell edge ends where the next starts, so carry
+  // the end vertex's scattered fields into the next iteration
+  const double uiv = data.Us[iv], viv = data.Vs[iv];
+  const std::size_t first0 = shellStart(shell.front());
+  double size0 = data.vSizes[first0];
+  double sizeBGM0 = data.vSizesBGM[first0];
+  std::array<double, 3> pv0 = data.vxyz[first0];
+  char dim0 = data.vdim[first0];
+  double u0 = data.Us[first0], v0 = data.Vs[first0];
+
   for(auto it = shell.begin(); it != shell.end(); ++it) {
-    const std::size_t i0 = shellStart(*it);
     const std::size_t i1 = shellEnd(*it);
+    const double size1 = data.vSizes[i1];
+    const double sizeBGM1 = data.vSizesBGM[i1];
+    const std::array<double, 3> pv1 = data.vxyz[i1];
+    const char dim1 = data.vdim[i1];
+    const double u1 = data.Us[i1], v1 = data.Vs[i1];
 
     {
-      const double lc =
-        ONE_THIRD * (data.vSizes[i0] + data.vSizes[i1] + vSizeIv);
-      const double lcBGM =
-        ONE_THIRD * (data.vSizesBGM[i0] + data.vSizesBGM[i1] + vSizeBGMIv);
+      const double lc = ONE_THIRD * (size0 + size1 + vSizeIv);
+      const double lcBGM = ONE_THIRD * (sizeBGM0 + sizeBGM1 + vSizeBGMIv);
       const double LL = std::min(lc, lcBGM);
 
-      const std::array<double, 3> &pv0 = data.vxyz[i0];
-      const std::array<double, 3> &pv1 = data.vxyz[i1];
       auto dist3sq = [](const std::array<double, 3> &a,
                         const std::array<double, 3> &b) {
         const double dx = a[0] - b[0];
@@ -1110,7 +1155,7 @@ int insertVertexB(std::vector<flatEdgeFace> &shell,
       const double h = LL * .5;
       bool tooClose = d1sq < h * h || d2sq < h * h;
 
-      if(!tooClose && data.vdim[i0] != 2 && data.vdim[i1] != 2) {
+      if(!tooClose && dim0 != 2 && dim1 != 2) {
         // d4 = |v0v1 x v0v| / d3 < 0.4 LL  <=>  |cross|^2 < (0.4 LL)^2 d3^2
         const double ax = pv1[0] - pv0[0], ay = pv1[1] - pv0[1],
                      az = pv1[2] - pv0[2];
@@ -1130,8 +1175,7 @@ int insertVertexB(std::vector<flatEdgeFace> &shell,
       if(tooClose) onePointIsTooClose = true;
     }
 
-    const std::array<std::size_t, 3> tri = {{i0, i1, iv}};
-    double ss = std::abs(getSurfUV(tri, data));
+    double ss = std::abs(getSurfUV(u0, v0, u1, v1, uiv, viv));
     if(ss < 1.e-25) ss = 1.e22;
     newArea += ss;
 
@@ -1139,6 +1183,13 @@ int insertVertexB(std::vector<flatEdgeFace> &shell,
     if(otherSide != FLAT_NONE &&
        findOtherSideSlot(data, otherSide, it->t1) < 0)
       return -7;
+
+    size0 = size1;
+    sizeBGM0 = sizeBGM1;
+    pv0 = pv1;
+    dim0 = dim1;
+    u0 = u1;
+    v0 = v1;
   }
 
   // for adding a point we require that the area remains the same after
@@ -1159,15 +1210,20 @@ int insertVertexB(std::vector<flatEdgeFace> &shell,
 
     std::size_t first = FLAT_NONE;
     std::size_t prev = FLAT_NONE;
+    double prevSize = data.vSizes[first0];
+    double prevSizeBGM = data.vSizesBGM[first0];
     for(auto it = shell.begin(); it != shell.end(); ++it) {
       const std::size_t i0 = shellStart(*it);
       const std::size_t i1 = shellEnd(*it);
+      const double curSize = data.vSizes[i1];
+      const double curSizeBGM = data.vSizesBGM[i1];
 
-      const double lc =
-        ONE_THIRD * (data.vSizes[i0] + data.vSizes[i1] + vSizeIv);
+      const double lc = ONE_THIRD * (prevSize + curSize + vSizeIv);
       const double lcBGM =
-        ONE_THIRD * (data.vSizesBGM[i0] + data.vSizesBGM[i1] + vSizeBGMIv);
+        ONE_THIRD * (prevSizeBGM + curSizeBGM + vSizeBGMIv);
       const double radiusLc = data.extend1d ? std::min(lc, lcBGM) : lcBGM;
+      prevSize = curSize;
+      prevSizeBGM = curSizeBGM;
 
       const std::size_t otherSide = data.neigh[it->t1][it->i1];
       const std::size_t nt = addTriangle(data, {{i0, i1, iv}}, radiusLc, gf);
