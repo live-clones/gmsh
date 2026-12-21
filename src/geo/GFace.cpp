@@ -1243,6 +1243,30 @@ GPoint GFace::closestPoint(const SPoint3 &queryPoint,
   SPoint3 spnt(pnt.x(), pnt.y(), pnt.z());
   double min_dist = queryPoint.distance(spnt);
 
+  // On affine and translation-extruded ruled surfaces an interpolated guess
+  // can lie exactly on the surface. A zero distance keeps the grid from
+  // replacing the guess and a zero gradient stops LBFGS before it moves, so
+  // the full search would return this very point.
+  if(initialGuess && min_dist == 0. && std::isfinite(min_u) &&
+     std::isfinite(min_v) &&
+     (geomType() == GEntity::Plane ||
+      (geomType() == GEntity::RuledSurface && meshAttributes.extrude &&
+       meshAttributes.extrude->geo.Mode == EXTRUDED_ENTITY &&
+       meshAttributes.extrude->geo.Type == TRANSLATE))) {
+    try {
+      SVector3 d(queryPoint.x() - pnt.x(), queryPoint.y() - pnt.y(),
+                 queryPoint.z() - pnt.z());
+      std::pair<SVector3, SVector3> der = firstDer(SPoint2(min_u, min_v));
+      double g0 = -d.x() * der.first.x() - d.y() * der.first.y() -
+                  d.z() * der.first.z();
+      double g1 = -d.x() * der.second.x() - d.y() * der.second.y() -
+                  d.z() * der.second.z();
+      if(g0 == 0. && g1 == 0.) return pnt;
+    } catch(...) {
+      // fall through to the regular search
+    }
+  }
+
   // Try to find a better initial guess by sampling full parameter range
   const double nGuesses = 10.;
   const Range<double> uu = parBounds(0);
