@@ -913,6 +913,31 @@ static MVertex **readMSH4Nodes(GModel *const model, FILE *fp, bool binary,
   return verticesRead;
 }
 
+// (the element type is dispatched once per chunk; the constructors of the
+// first-order elements take the vertex pointers directly)
+template <typename MakeElement>
+static const std::size_t *makeFirstOrderChunk(
+  GModel *const model, GEntity *entity, int numVert, std::size_t first,
+  const std::size_t *data, std::size_t start, std::size_t end,
+  std::pair<MElement *, GEntity *> *elementsRead, std::size_t &minNum,
+  std::size_t &maxNum, MakeElement make)
+{
+  MVertex *vertices[8];
+  const std::size_t stride = 1 + numVert;
+  for(std::size_t j = start; j < end; j++) {
+    const std::size_t *d = data + j * stride;
+    int k = 0;
+    for(; k < numVert; k++)
+      if(!(vertices[k] = model->findMeshVertexByTag(d[k + 1]))) break;
+    MElement *e = (k == numVert) ? make(vertices, d[0]) : nullptr;
+    if(!e) return d;
+    elementsRead[first + j] = std::make_pair(e, entity);
+    minNum = std::min(minNum, d[0]);
+    maxNum = std::max(maxNum, d[0]);
+  }
+  return nullptr;
+}
+
 static std::pair<MElement *, GEntity *> *
 readMSH4Elements(GModel *const model, FILE *fp, bool binary, bool &dense,
                  std::size_t &totalNumRead, std::size_t &maxElementNum,
@@ -995,28 +1020,94 @@ readMSH4Elements(GModel *const model, FILE *fp, bool binary, bool &dense,
       if(bad) continue;
       const pendingBlock &p = pending[chunks[c].first];
       std::size_t end = std::min(p.num, chunks[c].second + chunk);
-      std::vector<MVertex *> vertices(p.numVert);
-      MElementFactory factory;
-      for(std::size_t j = chunks[c].second; j < end; j++) {
-        const std::size_t *d = &pendingData[p.offset + j * (1 + p.numVert)];
-        MElement *e = nullptr;
-        int k = 0;
-        for(; k < p.numVert; k++)
-          if(!(vertices[k] = model->findMeshVertexByTag(d[k + 1]))) break;
-        if(k == p.numVert)
-          e = factory.create(p.type, vertices, d[0], 0, false, 0, nullptr);
-        if(!e) {
-#pragma omp critical
-          if(!bad) {
-            badData = d;
-            badBlock = &p;
-            bad = true;
+      const std::size_t *data = &pendingData[p.offset];
+      const std::size_t *badDataChunk = nullptr;
+      switch(p.type) {
+      case MSH_PNT:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MPoint(v[0], num, 0);
+          });
+        break;
+      case MSH_LIN_2:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MLine(v[0], v[1], num, 0);
+          });
+        break;
+      case MSH_TRI_3:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MTriangle(v[0], v[1], v[2], num, 0);
+          });
+        break;
+      case MSH_QUA_4:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MQuadrangle(v[0], v[1], v[2], v[3], num, 0);
+          });
+        break;
+      case MSH_TET_4:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MTetrahedron(v[0], v[1], v[2], v[3], num, 0);
+          });
+        break;
+      case MSH_HEX_8:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MHexahedron(v[0], v[1], v[2], v[3], v[4], v[5], v[6],
+                                   v[7], num, 0);
+          });
+        break;
+      case MSH_PRI_6:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MPrism(v[0], v[1], v[2], v[3], v[4], v[5], num, 0);
+          });
+        break;
+      case MSH_PYR_5:
+        badDataChunk = makeFirstOrderChunk(
+          model, p.entity, p.numVert, p.first, data, chunks[c].second, end,
+          elementsRead, minNum, maxNum, [](MVertex **v, std::size_t num) {
+            return new MPyramid(v[0], v[1], v[2], v[3], v[4], num, 0);
+          });
+        break;
+      default: {
+        std::vector<MVertex *> vertices(p.numVert);
+        MElementFactory factory;
+        for(std::size_t j = chunks[c].second; j < end; j++) {
+          const std::size_t *d = &pendingData[p.offset + j * (1 + p.numVert)];
+          MElement *e = nullptr;
+          int k = 0;
+          for(; k < p.numVert; k++)
+            if(!(vertices[k] = model->findMeshVertexByTag(d[k + 1]))) break;
+          if(k == p.numVert)
+            e = factory.create(p.type, vertices, d[0], 0, false, 0, nullptr);
+          if(!e) {
+            badDataChunk = d;
+            break;
           }
-          break;
+          elementsRead[p.first + j] = std::make_pair(e, p.entity);
+          minNum = std::min(minNum, d[0]);
+          maxNum = std::max(maxNum, d[0]);
         }
-        elementsRead[p.first + j] = std::make_pair(e, p.entity);
-        minNum = std::min(minNum, d[0]);
-        maxNum = std::max(maxNum, d[0]);
+      }
+      }
+      if(badDataChunk) {
+#pragma omp critical
+        if(!bad) {
+          badData = badDataChunk;
+          badBlock = &p;
+          bad = true;
+        }
       }
     }
     if(bad) {
