@@ -3403,7 +3403,8 @@ template <class It>
 static void writeMSH4EntityNodes(GEntity *ge, FILE *fp, bool binary,
                                  int saveParametric, double scalingFactor,
                                  double version, It begin, It end,
-                                 size_t numVerts)
+                                 size_t numVerts, std::vector<std::size_t> &tags,
+                                 std::vector<double> &coord)
 {
   int parametric = saveParametric;
   if(ge->dim() != 1 && ge->dim() != 2)
@@ -3428,21 +3429,21 @@ static void writeMSH4EntityNodes(GEntity *ge, FILE *fp, bool binary,
   if(parametric) n += ge->dim();
 
   if(binary) {
-    std::vector<size_t> tags;
-    tags.reserve(numVerts);
-    for(auto it = begin; it != end; ++it) tags.push_back((*it)->getNum());
-    fwrite(&tags[0], sizeof(std::size_t), numVerts, fp);
-    std::vector<double> coord(n * numVerts);
-    std::size_t j = 0;
+    if(tags.size() < numVerts) tags.resize(numVerts);
+    const std::size_t numCoords = n * numVerts;
+    if(coord.size() < numCoords) coord.resize(numCoords);
+    std::size_t j = 0, k = 0;
     for(auto it = begin; it != end; ++it) {
       MVertex *mv = *it;
+      tags[k++] = mv->getNum();
       coord[j++] = mv->x() * scalingFactor;
       coord[j++] = mv->y() * scalingFactor;
       coord[j++] = mv->z() * scalingFactor;
       if(n >= 4) mv->getParameter(0, coord[j++]);
       if(n == 5) mv->getParameter(1, coord[j++]);
     }
-    fwrite(&coord[0], sizeof(double), n * numVerts, fp);
+    fwrite(tags.data(), sizeof(std::size_t), numVerts, fp);
+    fwrite(coord.data(), sizeof(double), numCoords, fp);
   }
   else {
     char line[256];
@@ -3789,6 +3790,8 @@ writeMSH4Nodes(GModel *const model, FILE *fp, bool partitioned,
     }
   }
 
+  std::vector<std::size_t> tags;
+  std::vector<double> coord;
   auto saveEntity = [&](GEntity *entity) {
     auto subset = entitiesWithSubsetToExport.find(entity);
     if(subset == entitiesWithSubsetToExport.end()) {
@@ -3796,12 +3799,13 @@ writeMSH4Nodes(GModel *const model, FILE *fp, bool partitioned,
       writeMSH4EntityNodes(entity, fp, binary, saveParametric, scalingFactor,
                            version, entity->getMeshVertexBegin(),
                            entity->getMeshVertexEnd(),
-                           entity->getNumMeshVertices());
+                           entity->getNumMeshVertices(), tags, coord);
     }
     else {
       writeMSH4EntityNodes(entity, fp, binary, saveParametric, scalingFactor,
                            version, subset->second.begin(),
-                           subset->second.end(), subset->second.size());
+                           subset->second.end(), subset->second.size(), tags,
+                           coord);
     }
   };
 
@@ -3946,6 +3950,75 @@ static void writeMSH4Polytopes(
   fprintf(fp, "$EndPolytopes\n");
 }
 
+template <class E>
+static void collectMSH4Elements(
+  int entityTag, const std::vector<E *> &elements,
+  std::map<std::pair<int, int>, std::vector<MElement *>> &byType,
+  std::size_t &count)
+{
+  count += elements.size();
+  // elements of an entity usually share one type; look the block up only on a
+  // change
+  int type = 0;
+  std::vector<MElement *> *block = nullptr;
+  for(E *e : elements) {
+    const int t = e->getTypeForMSH();
+    if(!block || t != type) {
+      type = t;
+      block = &byType[std::make_pair(entityTag, t)];
+    }
+    block->push_back(e);
+  }
+}
+
+static void
+writeMSH4ElementsGeneric(FILE *fp, const std::vector<MElement *> &elements,
+                         int elmType, std::vector<std::size_t> &buffer)
+{
+  const std::size_t N = elements.size();
+  const int numVertPerElm = MElement::getInfoMSH(elmType);
+  const std::size_t n = 1 + numVertPerElm, block = 1 << 20;
+  const std::size_t need = std::min(N, block) * n;
+  if(buffer.size() < need) buffer.resize(need);
+  for(std::size_t first = 0; first < N; first += block) {
+    const std::size_t last = std::min(N, first + block);
+    std::size_t k = 0;
+    for(std::size_t i = first; i < last; i++) {
+      MElement *e = elements[i];
+      buffer[k] = e->getNum();
+      for(int j = 0; j < numVertPerElm; j++)
+        buffer[k + 1 + j] = e->getVertex(j)->getNum();
+      k += n;
+    }
+    fwrite(buffer.data(), sizeof(std::size_t), k, fp);
+  }
+}
+
+// First-order blocks are keyed by MSH type, so all their elements share the
+// concrete vertex layout; the base getNum and getVertex avoid virtual calls
+template <class E, int NumVert>
+static void
+writeMSH4ElementsTyped(FILE *fp, const std::vector<MElement *> &elements,
+                       std::vector<std::size_t> &buffer)
+{
+  const std::size_t N = elements.size();
+  const std::size_t n = 1 + NumVert, block = 1 << 20;
+  const std::size_t need = std::min(N, block) * n;
+  if(buffer.size() < need) buffer.resize(need);
+  for(std::size_t first = 0; first < N; first += block) {
+    const std::size_t last = std::min(N, first + block);
+    std::size_t k = 0;
+    for(std::size_t i = first; i < last; i++) {
+      E *e = static_cast<E *>(elements[i]);
+      buffer[k] = e->MElement::getNum();
+      for(int j = 0; j < NumVert; j++)
+        buffer[k + 1 + j] = e->E::getVertex(j)->getNum();
+      k += n;
+    }
+    fwrite(buffer.data(), sizeof(std::size_t), k, fp);
+  }
+}
+
 static void writeMSH4Elements(
   GModel *const model, FILE *fp, bool partitioned,
   const std::vector<int> &partitionsToSave, bool binary, bool saveAll,
@@ -4022,22 +4095,16 @@ static void writeMSH4Elements(
   for(auto it = vertices.begin(); it != vertices.end(); ++it) {
     if(!saveAll && (*it)->physicals.size() == 0) continue;
 
-    numElements += (*it)->points.size();
-    for(std::size_t i = 0; i < (*it)->points.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->points[i]->getTypeForMSH());
-      elementsByType[0][p].push_back((*it)->points[i]);
-    }
+    collectMSH4Elements((*it)->tag(), (*it)->points, elementsByType[0],
+                        numElements);
   }
 
   for(auto it = edges.begin(); it != edges.end(); ++it) {
     if(!saveAll && (*it)->physicals.size() == 0 && overlapBnd2D.count(*it) == 0)
       continue;
 
-    numElements += (*it)->lines.size();
-    for(std::size_t i = 0; i < (*it)->lines.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->lines[i]->getTypeForMSH());
-      elementsByType[1][p].push_back((*it)->lines[i]);
-    }
+    collectMSH4Elements((*it)->tag(), (*it)->lines, elementsByType[1],
+                        numElements);
   }
 
   for(auto it = faces.begin(); it != faces.end(); ++it) {
@@ -4045,22 +4112,12 @@ static void writeMSH4Elements(
        overlapBnd3D.count(*it) == 0)
       continue;
 
-    numElements += (*it)->triangles.size();
-    for(std::size_t i = 0; i < (*it)->triangles.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->triangles[i]->getTypeForMSH());
-      elementsByType[2][p].push_back((*it)->triangles[i]);
-    }
-    numElements += (*it)->quadrangles.size();
-    for(std::size_t i = 0; i < (*it)->quadrangles.size(); i++) {
-      std::pair<int, int> p((*it)->tag(),
-                            (*it)->quadrangles[i]->getTypeForMSH());
-      elementsByType[2][p].push_back((*it)->quadrangles[i]);
-    }
-    numPolytopes += (*it)->polygons.size();
-    for(std::size_t i = 0; i < (*it)->polygons.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->polygons[i]->getTypeForMSH());
-      polytopesByType[2][p].push_back((*it)->polygons[i]);
-    }
+    collectMSH4Elements((*it)->tag(), (*it)->triangles, elementsByType[2],
+                        numElements);
+    collectMSH4Elements((*it)->tag(), (*it)->quadrangles, elementsByType[2],
+                        numElements);
+    collectMSH4Elements((*it)->tag(), (*it)->polygons, polytopesByType[2],
+                        numPolytopes);
   }
 
   // Overlap faces - TODO: ensure it's exported only if not all partitions are
@@ -4089,37 +4146,18 @@ static void writeMSH4Elements(
   for(auto it = regions.begin(); it != regions.end(); ++it) {
     if(!saveAll && (*it)->physicals.size() == 0) continue;
 
-    numElements += (*it)->tetrahedra.size();
-    for(std::size_t i = 0; i < (*it)->tetrahedra.size(); i++) {
-      std::pair<int, int> p((*it)->tag(),
-                            (*it)->tetrahedra[i]->getTypeForMSH());
-      elementsByType[3][p].push_back((*it)->tetrahedra[i]);
-    }
-    numElements += (*it)->hexahedra.size();
-    for(std::size_t i = 0; i < (*it)->hexahedra.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->hexahedra[i]->getTypeForMSH());
-      elementsByType[3][p].push_back((*it)->hexahedra[i]);
-    }
-    numElements += (*it)->prisms.size();
-    for(std::size_t i = 0; i < (*it)->prisms.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->prisms[i]->getTypeForMSH());
-      elementsByType[3][p].push_back((*it)->prisms[i]);
-    }
-    numElements += (*it)->pyramids.size();
-    for(std::size_t i = 0; i < (*it)->pyramids.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->pyramids[i]->getTypeForMSH());
-      elementsByType[3][p].push_back((*it)->pyramids[i]);
-    }
-    numElements += (*it)->trihedra.size();
-    for(std::size_t i = 0; i < (*it)->trihedra.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->trihedra[i]->getTypeForMSH());
-      elementsByType[3][p].push_back((*it)->trihedra[i]);
-    }
-    numPolytopes += (*it)->polyhedra.size();
-    for(std::size_t i = 0; i < (*it)->polyhedra.size(); i++) {
-      std::pair<int, int> p((*it)->tag(), (*it)->polyhedra[i]->getTypeForMSH());
-      polytopesByType[3][p].push_back((*it)->polyhedra[i]);
-    }
+    collectMSH4Elements((*it)->tag(), (*it)->tetrahedra, elementsByType[3],
+                        numElements);
+    collectMSH4Elements((*it)->tag(), (*it)->hexahedra, elementsByType[3],
+                        numElements);
+    collectMSH4Elements((*it)->tag(), (*it)->prisms, elementsByType[3],
+                        numElements);
+    collectMSH4Elements((*it)->tag(), (*it)->pyramids, elementsByType[3],
+                        numElements);
+    collectMSH4Elements((*it)->tag(), (*it)->trihedra, elementsByType[3],
+                        numElements);
+    collectMSH4Elements((*it)->tag(), (*it)->polyhedra, polytopesByType[3],
+                        numPolytopes);
   }
 
   // Overlap regions - TODO: ensure it's exported only if not all partitions are
@@ -4190,6 +4228,7 @@ static void writeMSH4Elements(
         fprintf(fp, "%zu %zu\n", numSection, numElements);
     }
 
+    std::vector<std::size_t> tags;
     for(int dim = 0; dim <= 3; dim++) {
       for(auto it = elementsByType[dim].begin();
           it != elementsByType[dim].end(); ++it) {
@@ -4211,21 +4250,37 @@ static void writeMSH4Elements(
         if(binary) {
           // by blocks: a buffer for all the elements of a large mesh (16 GB
           // for 400M tets) on top of the mesh itself is what gets paged out
-          const int numVertPerElm = MElement::getInfoMSH(elmType);
-          const std::size_t n = 1 + numVertPerElm, block = 1 << 20;
-          std::vector<std::size_t> tags(std::min(N, block) * n);
-          for(std::size_t first = 0; first < N; first += block) {
-            const std::size_t last = std::min(N, first + block);
-            std::size_t k = 0;
-            for(std::size_t i = first; i < last; i++) {
-              MElement *e = it->second[i];
-              tags[k] = e->getNum();
-              for(int j = 0; j < numVertPerElm; j++) {
-                tags[k + 1 + j] = e->getVertex(j)->getNum();
-              }
-              k += n;
-            }
-            fwrite(&tags[0], sizeof(std::size_t), k, fp);
+          switch(elmType) {
+          case MSH_PNT:
+            writeMSH4ElementsTyped<MPoint, 1>(fp, it->second, tags);
+            break;
+          case MSH_LIN_2:
+            writeMSH4ElementsTyped<MLine, 2>(fp, it->second, tags);
+            break;
+          case MSH_TRI_3:
+            writeMSH4ElementsTyped<MTriangle, 3>(fp, it->second, tags);
+            break;
+          case MSH_QUA_4:
+            writeMSH4ElementsTyped<MQuadrangle, 4>(fp, it->second, tags);
+            break;
+          case MSH_TET_4:
+            writeMSH4ElementsTyped<MTetrahedron, 4>(fp, it->second, tags);
+            break;
+          case MSH_HEX_8:
+            writeMSH4ElementsTyped<MHexahedron, 8>(fp, it->second, tags);
+            break;
+          case MSH_PRI_6:
+            writeMSH4ElementsTyped<MPrism, 6>(fp, it->second, tags);
+            break;
+          case MSH_PYR_5:
+            writeMSH4ElementsTyped<MPyramid, 5>(fp, it->second, tags);
+            break;
+          case MSH_TRIH_4:
+            writeMSH4ElementsTyped<MTrihedron, 4>(fp, it->second, tags);
+            break;
+          default:
+            writeMSH4ElementsGeneric(fp, it->second, elmType, tags);
+            break;
           }
         }
         else {
