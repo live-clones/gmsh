@@ -482,8 +482,17 @@ inline void CondNumBasis::getInvCondNumGeneral(
 
   case 2: {
     fullMatrix<double> dxyzdX(nCondNumNodes, 3), dxyzdY(nCondNumNodes, 3);
-    dSMat_dX.mult(nodesXYZ, dxyzdX);
-    dSMat_dY.mult(nodesXYZ, dxyzdY);
+    bool sep = false;
+    if(nCondNumNodes == _gradBasis->getNumSamplingPoints() &&
+       &dSMat_dX == &_gradBasis->dShapeIdealMat_dX &&
+       &dSMat_dY == &_gradBasis->dShapeIdealMat_dY &&
+       &dSMat_dZ == &_gradBasis->dShapeIdealMat_dZ)
+      sep = _gradBasis->getSeparableGradients(nodesXYZ, true, &dxyzdX, &dxyzdY,
+                                              nullptr);
+    if(!sep) {
+      dSMat_dX.mult(nodesXYZ, dxyzdX);
+      dSMat_dY.mult(nodesXYZ, dxyzdY);
+    }
     for(int i = 0; i < nCondNumNodes; i++) {
       const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
                    &dzdX = dxyzdX(i, 2);
@@ -504,9 +513,18 @@ inline void CondNumBasis::getInvCondNumGeneral(
     }
     fullMatrix<double> dxyzdX(nCondNumNodes, 3), dxyzdY(nCondNumNodes, 3),
       dxyzdZ(nCondNumNodes, 3);
-    dSMat_dX.mult(nodesXYZ, dxyzdX);
-    dSMat_dY.mult(nodesXYZ, dxyzdY);
-    dSMat_dZ.mult(nodesXYZ, dxyzdZ);
+    bool sep = false;
+    if(nCondNumNodes == _gradBasis->getNumSamplingPoints() &&
+       &dSMat_dX == &_gradBasis->dShapeIdealMat_dX &&
+       &dSMat_dY == &_gradBasis->dShapeIdealMat_dY &&
+       &dSMat_dZ == &_gradBasis->dShapeIdealMat_dZ)
+      sep = _gradBasis->getSeparableGradients(nodesXYZ, true, &dxyzdX, &dxyzdY,
+                                              &dxyzdZ);
+    if(!sep) {
+      dSMat_dX.mult(nodesXYZ, dxyzdX);
+      dSMat_dY.mult(nodesXYZ, dxyzdY);
+      dSMat_dZ.mult(nodesXYZ, dxyzdZ);
+    }
     for(int i = 0; i < nCondNumNodes; i++) {
       const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
                    &dzdX = dxyzdX(i, 2);
@@ -703,8 +721,17 @@ inline void CondNumBasis::getInvCondNumAndGradientsGeneral(
 
   case 2: {
     fullMatrix<double> dxyzdX(nCondNumNodes, 3), dxyzdY(nCondNumNodes, 3);
-    dSMat_dX.mult(nodesXYZ, dxyzdX);
-    dSMat_dY.mult(nodesXYZ, dxyzdY);
+    bool sep = false;
+    if(nCondNumNodes == _gradBasis->getNumSamplingPoints() &&
+       &dSMat_dX == &_gradBasis->dShapeIdealMat_dX &&
+       &dSMat_dY == &_gradBasis->dShapeIdealMat_dY &&
+       &dSMat_dZ == &_gradBasis->dShapeIdealMat_dZ)
+      sep = _gradBasis->getSeparableGradients(nodesXYZ, true, &dxyzdX, &dxyzdY,
+                                              nullptr);
+    if(!sep) {
+      dSMat_dX.mult(nodesXYZ, dxyzdX);
+      dSMat_dY.mult(nodesXYZ, dxyzdY);
+    }
     for(int i = 0; i < nCondNumNodes; i++) {
       const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
                    &dzdX = dxyzdX(i, 2);
@@ -732,9 +759,18 @@ inline void CondNumBasis::getInvCondNumAndGradientsGeneral(
     }
     fullMatrix<double> dxyzdX(nCondNumNodes, 3), dxyzdY(nCondNumNodes, 3),
       dxyzdZ(nCondNumNodes, 3);
-    dSMat_dX.mult(nodesXYZ, dxyzdX);
-    dSMat_dY.mult(nodesXYZ, dxyzdY);
-    dSMat_dZ.mult(nodesXYZ, dxyzdZ);
+    bool sep = false;
+    if(nCondNumNodes == _gradBasis->getNumSamplingPoints() &&
+       &dSMat_dX == &_gradBasis->dShapeIdealMat_dX &&
+       &dSMat_dY == &_gradBasis->dShapeIdealMat_dY &&
+       &dSMat_dZ == &_gradBasis->dShapeIdealMat_dZ)
+      sep = _gradBasis->getSeparableGradients(nodesXYZ, true, &dxyzdX, &dxyzdY,
+                                              &dxyzdZ);
+    if(!sep) {
+      dSMat_dX.mult(nodesXYZ, dxyzdX);
+      dSMat_dY.mult(nodesXYZ, dxyzdY);
+      dSMat_dZ.mult(nodesXYZ, dxyzdZ);
+    }
     for(int i = 0; i < nCondNumNodes; i++) {
       const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
                    &dzdX = dxyzdX(i, 2);
