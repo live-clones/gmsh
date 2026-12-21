@@ -456,7 +456,7 @@ void JacobianBasis::getJacobianGeneral(
     for(int i = 0; i < nSamplingPnts; i++) jacobian(i) = 1.;
   } break;
   case 1: {
-    fullMatrix<double> normals(2, 3);
+    fullMatrix<double> normals(2, 3, false);
     const double invScale = getPrimNormals1D(nodesXYZ, normals);
     if(geomNormals) normals.setAll(*geomNormals);
     if(scaling) {
@@ -470,7 +470,7 @@ void JacobianBasis::getJacobianGeneral(
       normals(0, 1) *= scale;
       normals(0, 2) *= scale;
     }
-    fullMatrix<double> dxyzdX(nSamplingPnts, 3);
+    fullMatrix<double> dxyzdX(nSamplingPnts, 3, false);
     dSMat_dX.mult(nodesXYZ, dxyzdX);
     for(int i = 0; i < nSamplingPnts; i++) {
       const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
@@ -484,7 +484,7 @@ void JacobianBasis::getJacobianGeneral(
     }
   } break;
   case 2: {
-    fullMatrix<double> normal(1, 3);
+    fullMatrix<double> normal(1, 3, false);
     const double invScale = getPrimNormal2D(nodesXYZ, normal, idealNorm);
     if(geomNormals) normal.setAll(*geomNormals);
     if(scaling) {
@@ -498,7 +498,8 @@ void JacobianBasis::getJacobianGeneral(
       normal(0, 1) *= scale;
       normal(0, 2) *= scale;
     }
-    fullMatrix<double> dxyzdX(nSamplingPnts, 3), dxyzdY(nSamplingPnts, 3);
+    fullMatrix<double> dxyzdX(nSamplingPnts, 3, false),
+      dxyzdY(nSamplingPnts, 3, false);
     dSMat_dX.mult(nodesXYZ, dxyzdX);
     dSMat_dY.mult(nodesXYZ, dxyzdY);
     for(int i = 0; i < nSamplingPnts; i++) {
@@ -513,9 +514,8 @@ void JacobianBasis::getJacobianGeneral(
     }
   } break;
   case 3: {
-    fullMatrix<double> dum;
-    fullMatrix<double> dxyzdX(nSamplingPnts, 3), dxyzdY(nSamplingPnts, 3),
-      dxyzdZ(nSamplingPnts, 3);
+    fullMatrix<double> dxyzdX(nSamplingPnts, 3, false),
+      dxyzdY(nSamplingPnts, 3, false), dxyzdZ(nSamplingPnts, 3, false);
     dSMat_dX.mult(nodesXYZ, dxyzdX);
     dSMat_dY.mult(nodesXYZ, dxyzdY);
     dSMat_dZ.mult(nodesXYZ, dxyzdZ);
@@ -556,20 +556,20 @@ void JacobianBasis::getJacobianGeneral(
   } break;
   case 1: {
     const int numEl = nodesX.size2();
-    fullMatrix<double> dxdX(nSamplingPnts, numEl);
-    fullMatrix<double> dydX(nSamplingPnts, numEl);
-    fullMatrix<double> dzdX(nSamplingPnts, numEl);
+    fullMatrix<double> dxdX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dydX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dzdX(nSamplingPnts, numEl, false);
     dSMat_dX.mult(nodesX, dxdX);
     dSMat_dX.mult(nodesY, dydX);
     dSMat_dX.mult(nodesZ, dzdX);
     for(int iEl = 0; iEl < numEl; iEl++) {
-      fullMatrix<double> nodesXYZ(numPrimMapNodes, 3);
+      fullMatrix<double> nodesXYZ(numPrimMapNodes, 3, false);
       for(int i = 0; i < numPrimMapNodes; i++) {
         nodesXYZ(i, 0) = nodesX(i, iEl);
         nodesXYZ(i, 1) = nodesY(i, iEl);
         nodesXYZ(i, 2) = nodesZ(i, iEl);
       }
-      fullMatrix<double> normals(2, 3);
+      fullMatrix<double> normals(2, 3, false);
       const double invScale = getPrimNormals1D(nodesXYZ, normals);
       if(geomNormals) normals.setAll(*geomNormals);
       if(scaling) {
@@ -594,12 +594,12 @@ void JacobianBasis::getJacobianGeneral(
   } break;
   case 2: {
     const int numEl = nodesX.size2();
-    fullMatrix<double> dxdX(nSamplingPnts, numEl);
-    fullMatrix<double> dydX(nSamplingPnts, numEl);
-    fullMatrix<double> dzdX(nSamplingPnts, numEl);
-    fullMatrix<double> dxdY(nSamplingPnts, numEl);
-    fullMatrix<double> dydY(nSamplingPnts, numEl);
-    fullMatrix<double> dzdY(nSamplingPnts, numEl);
+    fullMatrix<double> dxdX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dydX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dzdX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dxdY(nSamplingPnts, numEl, false);
+    fullMatrix<double> dydY(nSamplingPnts, numEl, false);
+    fullMatrix<double> dzdY(nSamplingPnts, numEl, false);
     dSMat_dX.mult(nodesX, dxdX);
     dSMat_dX.mult(nodesY, dydX);
     dSMat_dX.mult(nodesZ, dzdX);
@@ -607,13 +607,13 @@ void JacobianBasis::getJacobianGeneral(
     dSMat_dY.mult(nodesY, dydY);
     dSMat_dY.mult(nodesZ, dzdY);
     for(int iEl = 0; iEl < numEl; iEl++) {
-      fullMatrix<double> nodesXYZ(numPrimMapNodes, 3);
+      fullMatrix<double> nodesXYZ(numPrimMapNodes, 3, false);
       for(int i = 0; i < numPrimMapNodes; i++) {
         nodesXYZ(i, 0) = nodesX(i, iEl);
         nodesXYZ(i, 1) = nodesY(i, iEl);
         nodesXYZ(i, 2) = nodesZ(i, iEl);
       }
-      fullMatrix<double> normal(1, 3);
+      fullMatrix<double> normal(1, 3, false);
       const double invScale = getPrimNormal2D(nodesXYZ, normal, idealNorm);
       if(geomNormals) normal.setAll(*geomNormals);
       if(scaling) {
@@ -637,15 +637,15 @@ void JacobianBasis::getJacobianGeneral(
   } break;
   case 3: {
     const int numEl = nodesX.size2();
-    fullMatrix<double> dxdX(nSamplingPnts, numEl);
-    fullMatrix<double> dydX(nSamplingPnts, numEl);
-    fullMatrix<double> dzdX(nSamplingPnts, numEl);
-    fullMatrix<double> dxdY(nSamplingPnts, numEl);
-    fullMatrix<double> dydY(nSamplingPnts, numEl);
-    fullMatrix<double> dzdY(nSamplingPnts, numEl);
-    fullMatrix<double> dxdZ(nSamplingPnts, numEl);
-    fullMatrix<double> dydZ(nSamplingPnts, numEl);
-    fullMatrix<double> dzdZ(nSamplingPnts, numEl);
+    fullMatrix<double> dxdX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dydX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dzdX(nSamplingPnts, numEl, false);
+    fullMatrix<double> dxdY(nSamplingPnts, numEl, false);
+    fullMatrix<double> dydY(nSamplingPnts, numEl, false);
+    fullMatrix<double> dzdY(nSamplingPnts, numEl, false);
+    fullMatrix<double> dxdZ(nSamplingPnts, numEl, false);
+    fullMatrix<double> dydZ(nSamplingPnts, numEl, false);
+    fullMatrix<double> dzdZ(nSamplingPnts, numEl, false);
     dSMat_dX.mult(nodesX, dxdX);
     dSMat_dX.mult(nodesY, dydX);
     dSMat_dX.mult(nodesZ, dzdX);
@@ -661,7 +661,7 @@ void JacobianBasis::getJacobianGeneral(
                                      dydX(i, iEl), dydY(i, iEl), dydZ(i, iEl),
                                      dzdX(i, iEl), dzdY(i, iEl), dzdZ(i, iEl));
       if(scaling) {
-        fullMatrix<double> nodesXYZ(numPrimMapNodes, 3);
+        fullMatrix<double> nodesXYZ(numPrimMapNodes, 3, false);
         for(int i = 0; i < numPrimMapNodes; i++) {
           nodesXYZ(i, 0) = nodesX(i, iEl);
           nodesXYZ(i, 1) = nodesY(i, iEl);
@@ -709,7 +709,7 @@ void JacobianBasis::getSignedJacAndGradientsGeneral(
     }
   } break;
   case 1: {
-    fullMatrix<double> dxyzdX(nSamplingPnts, 3);
+    fullMatrix<double> dxyzdX(nSamplingPnts, 3, false);
     dSMat_dX.mult(nodesXYZ, dxyzdX);
     for(int i = 0; i < nSamplingPnts; i++) {
       calcJDJ1D(dxyzdX(i, 0), normals(0, 0), normals(1, 0), dxyzdX(i, 1),
@@ -718,8 +718,8 @@ void JacobianBasis::getSignedJacAndGradientsGeneral(
     }
   } break;
   case 2: {
-    fullMatrix<double> dxyzdX(nSamplingPnts, 3);
-    fullMatrix<double> dxyzdY(nSamplingPnts, 3);
+    fullMatrix<double> dxyzdX(nSamplingPnts, 3, false);
+    fullMatrix<double> dxyzdY(nSamplingPnts, 3, false);
     dSMat_dX.mult(nodesXYZ, dxyzdX);
     dSMat_dY.mult(nodesXYZ, dxyzdY);
     for(int i = 0; i < nSamplingPnts; i++) {
@@ -729,9 +729,9 @@ void JacobianBasis::getSignedJacAndGradientsGeneral(
     }
   } break;
   case 3: {
-    fullMatrix<double> dxyzdX(nSamplingPnts, 3);
-    fullMatrix<double> dxyzdY(nSamplingPnts, 3);
-    fullMatrix<double> dxyzdZ(nSamplingPnts, 3);
+    fullMatrix<double> dxyzdX(nSamplingPnts, 3, false);
+    fullMatrix<double> dxyzdY(nSamplingPnts, 3, false);
+    fullMatrix<double> dxyzdZ(nSamplingPnts, 3, false);
     dSMat_dX.mult(nodesXYZ, dxyzdX);
     dSMat_dY.mult(nodesXYZ, dxyzdY);
     dSMat_dZ.mult(nodesXYZ, dxyzdZ);

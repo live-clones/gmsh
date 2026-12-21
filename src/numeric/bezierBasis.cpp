@@ -135,12 +135,11 @@ namespace {
     // "Computing the Bézier control points of the Lagrangian interpolant in
     // arbitrary dimension" by M. Ainsworth and M. A. Sánchez
     const int nColumns = lag.size2();
-    fullMatrix<D> f(order + 1, nColumns);
+    fullMatrix<D> f(order + 1, nColumns, false);
     for(int i = start, n = 0; n <= order; i += inc, ++n) {
       for(int j = 0; j < nColumns; ++j) { f(n, j) = lag(i, j); }
     }
     fullVector<D> w(order + 1);
-    w.setAll(0);
     w(0) = 1;
     fullMatrix<D> c(order + 1, nColumns);
     for(int j = 0; j < nColumns; ++j) { c(0, j) = f(0, j); }
@@ -921,14 +920,14 @@ int bezierCoeff::getIdxCornerCoeff(int i) const
 void bezierCoeff::getCornerCoeffs(fullVector<double> &v) const
 {
   const int n = getNumCornerCoeff();
-  v.resize(n);
+  v.resize(n, false);
   for(int i = 0; i < n; ++i) { v(i) = getCornerCoeff(i); }
 }
 
 void bezierCoeff::getCornerCoeffs(fullMatrix<double> &m) const
 {
   const int n = getNumCornerCoeff();
-  m.resize(n, _c);
+  m.resize(n, _c, false);
   for(int i = 0; i < n; ++i) {
     const int k = getIdxCornerCoeff(i);
     for(int j = 0; j < _c; ++j) { m(i, j) = _data[k + _r * j]; }
