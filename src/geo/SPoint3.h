@@ -35,7 +35,6 @@ public:
     P[1] = pt.P[1];
     P[2] = pt.P[2];
   }
-  virtual ~SPoint3() {}
   void setPosition(double xx, double yy, double zz);
   void setPosition(const SPoint3 &pt, const SPoint3 &dir, const double dist_)
   {
