@@ -340,12 +340,16 @@ namespace {
   // differ from the direct Bernstein range at the reported precision
   constexpr int maxTensorOrder = 2;
   constexpr int maxTensorN = maxTensorOrder + 1;
-  constexpr int maxTensorNodes = maxTensorN * maxTensorN * maxTensorN;
   constexpr int maxTensorJacNet = maxTensorOrder * maxTensorN * maxTensorN;
   constexpr int maxTensorPairNet =
     (2 * maxTensorOrder) * (2 * maxTensorOrder) * (2 * maxTensorOrder + 1);
-  constexpr int maxTensorDetNet =
-    (3 * maxTensorOrder) * (3 * maxTensorOrder) * (3 * maxTensorOrder);
+
+  constexpr int innerCols[3][2][2] = {{{1, 2}, {2, 1}},
+                                      {{0, 2}, {2, 0}},
+                                      {{0, 1}, {1, 0}}};
+
+  template <int DIM, int ORDER, int B, int D>
+  constexpr int jacDeg = (D < DIM) ? (D == B ? ORDER - 1 : ORDER) : 0;
 
   // Bernstein data for tensor-product quadrangle and hexahedron mappings:
   // 1D Lagrange-to-Bernstein matrix, node permutation and Bernstein product
@@ -354,6 +358,7 @@ namespace {
     int dim = 0, n = 0, q = 0, numNodes = 0;
     int binomStride = 0;
     bool valid = false;
+    bool built = false;
     std::vector<int> nodeToGrid;
     std::vector<double> lag2bez;
     std::vector<double> binom;
@@ -483,89 +488,248 @@ namespace {
         }
       }
     }
-    d.valid = true;
     return true;
   }
 
   const TensorBernsteinData *getTensorBernsteinData(int type, int order)
   {
-    static thread_local std::map<std::pair<int, int>, TensorBernsteinData>
-      cache;
-    const std::pair<int, int> key(type, order);
-    auto it = cache.find(key);
-    if(it != cache.end()) return it->second.valid ? &it->second : nullptr;
-    TensorBernsteinData data;
-    if(!buildTensorBernsteinData(type, order, data)) {
-      cache.emplace(key, std::move(data));
-      return nullptr;
+    if(type != TYPE_QUA && type != TYPE_HEX) return nullptr;
+    if(order < 1 || order > maxTensorOrder) return nullptr;
+    static thread_local TensorBernsteinData cache[2][maxTensorOrder];
+    TensorBernsteinData &slot =
+      cache[type == TYPE_HEX ? 1 : 0][order - 1];
+    if(!slot.built) {
+      slot.built = true;
+      slot.valid = buildTensorBernsteinData(type, order, slot);
     }
-    auto inserted = cache.emplace(key, std::move(data));
-    return inserted.first->second.valid ? &inserted.first->second : nullptr;
+    return slot.valid ? &slot : nullptr;
   }
 
-  inline void lag2BezLine(double *v, int stride, int n, const double *M)
+  template <int N, int STRIDE>
+  inline void lag2BezLine(double *v, const double *M)
   {
-    double in[maxTensorN], out[maxTensorN];
-    for(int a = 0; a < n; ++a) in[a] = v[a * stride];
-    for(int i = 0; i < n; ++i) {
+    double in[N], out[N];
+    for(int a = 0; a < N; ++a) in[a] = v[a * STRIDE];
+    for(int i = 0; i < N; ++i) {
       double s = 0.;
-      const double *row = M + i * n;
-      for(int a = 0; a < n; ++a) s += row[a] * in[a];
+      const double *row = M + i * N;
+      for(int a = 0; a < N; ++a) s += row[a] * in[a];
       out[i] = s;
     }
-    for(int i = 0; i < n; ++i) v[i * stride] = out[i];
+    for(int i = 0; i < N; ++i) v[i * STRIDE] = out[i];
   }
 
-  inline void bernsteinProduct(const double *A, const int degA[3],
-                               const double *B, const int degB[3],
-                               double *C, const TensorBernsteinData &td,
-                               double scale, bool accumulate)
+  template <int DA0, int DA1, int DA2, int DB0, int DB1, int DB2,
+            bool ACCUMULATE>
+  inline void bernsteinProductFixed(const double *A, const double *B, double *C,
+                                    const TensorBernsteinData &td, double scale)
   {
-    const int na0 = degA[0] + 1, na1 = degA[1] + 1;
-    const int nb0 = degB[0] + 1, nb1 = degB[1] + 1;
-    const int nc0 = degA[0] + degB[0] + 1;
-    const int nc1 = degA[1] + degB[1] + 1;
-    const int nc2 = degA[2] + degB[2] + 1;
-    const double *wx = td.weight(degA[0], degB[0]);
-    const double *wy = td.weight(degA[1], degB[1]);
-    const double *wz = td.weight(degA[2], degB[2]);
+    constexpr int na0 = DA0 + 1, na1 = DA1 + 1;
+    constexpr int nb0 = DB0 + 1, nb1 = DB1 + 1, nb2 = DB2 + 1;
+    constexpr int nc0 = DA0 + DB0 + 1, nc1 = DA1 + DB1 + 1,
+                  nc2 = DA2 + DB2 + 1;
+    const double *wx = td.weight(DA0, DB0);
+    const double *wy = td.weight(DA1, DB1);
+    const double *wz = td.weight(DA2, DB2);
     for(int K = 0; K < nc2; ++K) {
-      const int klo = std::max(0, K - degB[2]);
-      const int khi = std::min(degA[2], K);
+      const int klo = K > DB2 ? K - DB2 : 0;
+      const int khi = K < DA2 ? K : DA2;
       for(int J = 0; J < nc1; ++J) {
-        const int jlo = std::max(0, J - degB[1]);
-        const int jhi = std::min(degA[1], J);
+        const int jlo = J > DB1 ? J - DB1 : 0;
+        const int jhi = J < DA1 ? J : DA1;
         for(int I = 0; I < nc0; ++I) {
-          const int ilo = std::max(0, I - degB[0]);
-          const int ihi = std::min(degA[0], I);
+          const int ilo = I > DB0 ? I - DB0 : 0;
+          const int ihi = I < DA0 ? I : DA0;
           double s = 0.;
           for(int k = klo; k <= khi; ++k) {
             const int kp = K - k;
             const double wk =
-              wz[static_cast<std::size_t>(k) * (degB[2] + 1) + kp];
+              wz[static_cast<std::size_t>(k) * nb2 + kp];
             for(int j = jlo; j <= jhi; ++j) {
               const int jp = J - j;
               const double wjk =
-                wk * wy[static_cast<std::size_t>(j) * (degB[1] + 1) + jp];
+                wk * wy[static_cast<std::size_t>(j) * nb1 + jp];
               const double *aRow = A + na0 * (j + na1 * k);
               const double *bRow = B + nb0 * (jp + nb1 * kp);
               for(int i = ilo; i <= ihi; ++i) {
                 const int ip = I - i;
                 s += aRow[i] * bRow[ip] *
-                     (wjk *
-                      wx[static_cast<std::size_t>(i) * (degB[0] + 1) + ip]);
+                     (wjk * wx[static_cast<std::size_t>(i) * nb0 + ip]);
               }
             }
           }
           const std::size_t idx =
             static_cast<std::size_t>(I) + nc0 * (J + nc1 * K);
-          if(accumulate)
+          if constexpr(ACCUMULATE)
             C[idx] += scale * s;
           else
             C[idx] = scale * s;
         }
       }
     }
+  }
+
+  template <int DIM, int ORDER, int B>
+  inline void computeJacColumn(const double *src, double *dst)
+  {
+    constexpr int N = ORDER + 1;
+    constexpr int jd0 = jacDeg<DIM, ORDER, B, 0> + 1;
+    constexpr int jd1 = jacDeg<DIM, ORDER, B, 1> + 1;
+    constexpr int jd2 = jacDeg<DIM, ORDER, B, 2> + 1;
+    constexpr int stride = (B == 0) ? 1 : (B == 1 ? N : N * N);
+    // Derivative nets are in reference coordinates X = 2 t - 1.
+    constexpr double derivFactor = 0.5 * ORDER;
+    for(int k = 0; k < jd2; ++k) {
+      for(int j = 0; j < jd1; ++j) {
+        for(int i = 0; i < jd0; ++i) {
+          const int srcIdx = i + N * (j + N * k);
+          dst[i + jd0 * (j + jd1 * k)] =
+            derivFactor * (src[srcIdx + stride] - src[srcIdx]);
+        }
+      }
+    }
+  }
+
+  template <int DIM, int ORDER, int TERM>
+  inline void applyHexTerm(double jacNet[3][3][maxTensorJacNet],
+                           double *pairNet, double *detNet,
+                           const TensorBernsteinData &td)
+  {
+    constexpr int B1 = innerCols[TERM][0][0];
+    constexpr int B2 = innerCols[TERM][0][1];
+    constexpr int B3 = innerCols[TERM][1][0];
+    constexpr int B4 = innerCols[TERM][1][1];
+    constexpr int D10 = jacDeg<DIM, ORDER, B1, 0>;
+    constexpr int D11 = jacDeg<DIM, ORDER, B1, 1>;
+    constexpr int D12 = jacDeg<DIM, ORDER, B1, 2>;
+    constexpr int D20 = jacDeg<DIM, ORDER, B2, 0>;
+    constexpr int D21 = jacDeg<DIM, ORDER, B2, 1>;
+    constexpr int D22 = jacDeg<DIM, ORDER, B2, 2>;
+    bernsteinProductFixed<D10, D11, D12, D20, D21, D22, false>(
+      jacNet[1][B1], jacNet[2][B2], pairNet, td, 1.);
+    bernsteinProductFixed<jacDeg<DIM, ORDER, B3, 0>,
+                          jacDeg<DIM, ORDER, B3, 1>,
+                          jacDeg<DIM, ORDER, B3, 2>,
+                          jacDeg<DIM, ORDER, B4, 0>,
+                          jacDeg<DIM, ORDER, B4, 1>,
+                          jacDeg<DIM, ORDER, B4, 2>, true>(
+      jacNet[1][B3], jacNet[2][B4], pairNet, td, -1.);
+    constexpr double sign = (TERM == 1) ? -1. : 1.;
+    bernsteinProductFixed<jacDeg<DIM, ORDER, TERM, 0>,
+                          jacDeg<DIM, ORDER, TERM, 1>,
+                          jacDeg<DIM, ORDER, TERM, 2>, D10 + D20, D11 + D21,
+                          D12 + D22, true>(
+      jacNet[0][TERM], pairNet, detNet, td, sign);
+  }
+
+  template <int DIM, int ORDER>
+  inline void quadProduct(const double *A, const double *B, double *C,
+                          const TensorBernsteinData &td, double scale)
+  {
+    bernsteinProductFixed<jacDeg<DIM, ORDER, 0, 0>,
+                          jacDeg<DIM, ORDER, 0, 1>,
+                          jacDeg<DIM, ORDER, 0, 2>,
+                          jacDeg<DIM, ORDER, 1, 0>,
+                          jacDeg<DIM, ORDER, 1, 1>,
+                          jacDeg<DIM, ORDER, 1, 2>, true>(A, B, C, td, scale);
+  }
+
+  template <int DIM, int ORDER>
+  bool scaledJacRangeTensorOrder(const JacobianBasis *jac,
+                                 const fullMatrix<double> &nodesXYZ,
+                                 const TensorBernsteinData &td, double &jmin,
+                                 double &jmax)
+  {
+    static_assert((DIM == 2 || DIM == 3) && ORDER >= 1 &&
+                    ORDER <= maxTensorOrder,
+                  "unsupported tensor element");
+    constexpr int N = ORDER + 1;
+    constexpr int NUM_NODES = (DIM == 3) ? N * N * N : N * N;
+    constexpr int Q = (DIM == 3) ? 3 * ORDER - 1 : 2 * ORDER - 1;
+    constexpr int ND = Q + 1;
+    constexpr int DET_SIZE = (DIM == 3) ? ND * ND * ND : ND * ND;
+
+    double mapNet[3][NUM_NODES];
+    for(int node = 0; node < NUM_NODES; ++node) {
+      const int grid = td.nodeToGrid[node];
+      mapNet[0][grid] = nodesXYZ(node, 0);
+      mapNet[1][grid] = nodesXYZ(node, 1);
+      mapNet[2][grid] = nodesXYZ(node, 2);
+    }
+    // Work in t = (X + 1) / 2; the derivative factor maps back to X.
+    const double *M = td.lag2bez.data();
+    for(int c = 0; c < 3; ++c) {
+      if constexpr(DIM == 2) {
+        for(int j = 0; j < N; ++j) lag2BezLine<N, 1>(mapNet[c] + j * N, M);
+        for(int i = 0; i < N; ++i) lag2BezLine<N, N>(mapNet[c] + i, M);
+      }
+      else {
+        constexpr int N2 = N * N;
+        for(int k = 0; k < N; ++k)
+          for(int j = 0; j < N; ++j)
+            lag2BezLine<N, 1>(mapNet[c] + j * N + k * N2, M);
+        for(int k = 0; k < N; ++k)
+          for(int i = 0; i < N; ++i)
+            lag2BezLine<N, N>(mapNet[c] + i + k * N2, M);
+        for(int j = 0; j < N; ++j)
+          for(int i = 0; i < N; ++i)
+            lag2BezLine<N, N2>(mapNet[c] + i + j * N, M);
+      }
+    }
+
+    double jacNet[3][3][maxTensorJacNet];
+    for(int c = 0; c < 3; ++c) {
+      computeJacColumn<DIM, ORDER, 0>(mapNet[c], jacNet[c][0]);
+      computeJacColumn<DIM, ORDER, 1>(mapNet[c], jacNet[c][1]);
+      if constexpr(DIM == 3)
+        computeJacColumn<DIM, ORDER, 2>(mapNet[c], jacNet[c][2]);
+    }
+
+    double detNet[DET_SIZE];
+    std::fill(detNet, detNet + DET_SIZE, 0.);
+
+    double scaleFactor = 1.;
+    if constexpr(DIM == 3) {
+      const double prim = jac->getPrimJac3D(nodesXYZ);
+      if(!(prim > 0.) || !std::isfinite(prim)) return false;
+      scaleFactor = 1. / prim;
+      if(!std::isfinite(scaleFactor)) return false;
+      double pairNet[maxTensorPairNet];
+      applyHexTerm<DIM, ORDER, 0>(jacNet, pairNet, detNet, td);
+      applyHexTerm<DIM, ORDER, 1>(jacNet, pairNet, detNet, td);
+      applyHexTerm<DIM, ORDER, 2>(jacNet, pairNet, detNet, td);
+    }
+    else {
+      double normalData[3];
+      fullMatrix<double> normal(normalData, 1, 3);
+      const double norm0 = jac->getPrimNormal2D(nodesXYZ, normal, false);
+      if(!(norm0 > 0.) || !std::isfinite(norm0)) return false;
+      scaleFactor = 1. / norm0;
+      if(!std::isfinite(scaleFactor)) return false;
+      const double nx = normal(0, 0), ny = normal(0, 1), nz = normal(0, 2);
+      if(!std::isfinite(nx) || !std::isfinite(ny) || !std::isfinite(nz))
+        return false;
+      // Cross product of the mapping columns, dotted with the straight
+      // element unit normal (and divided by its norm below).
+      quadProduct<DIM, ORDER>(jacNet[1][0], jacNet[2][1], detNet, td, nx);
+      quadProduct<DIM, ORDER>(jacNet[2][0], jacNet[1][1], detNet, td, -nx);
+      quadProduct<DIM, ORDER>(jacNet[2][0], jacNet[0][1], detNet, td, ny);
+      quadProduct<DIM, ORDER>(jacNet[0][0], jacNet[2][1], detNet, td, -ny);
+      quadProduct<DIM, ORDER>(jacNet[0][0], jacNet[1][1], detNet, td, nz);
+      quadProduct<DIM, ORDER>(jacNet[1][0], jacNet[0][1], detNet, td, -nz);
+    }
+
+    double lo = std::numeric_limits<double>::infinity();
+    double hi = -std::numeric_limits<double>::infinity();
+    for(int i = 0; i < DET_SIZE; ++i) {
+      const double v = detNet[i] * scaleFactor;
+      if(!std::isfinite(v)) return false;
+      if(v < lo) lo = v;
+      if(v > hi) hi = v;
+    }
+    jmin = lo;
+    jmax = hi;
+    return true;
   }
 
   bool scaledJacRangeTensor(const MElement *ele, const JacobianBasis *jac,
@@ -587,137 +751,15 @@ namespace {
     if(static_cast<int>(ele->getNumVertices()) != td->numNodes) return false;
     if(nodesXYZ.size1() != td->numNodes || nodesXYZ.size2() != 3) return false;
 
-    const int dim = td->dim;
-    const int p = order;
-    const int n = td->n;
-
-    double mapNet[3][maxTensorNodes];
-    for(int node = 0; node < td->numNodes; ++node) {
-      const int grid = td->nodeToGrid[node];
-      mapNet[0][grid] = nodesXYZ(node, 0);
-      mapNet[1][grid] = nodesXYZ(node, 1);
-      mapNet[2][grid] = nodesXYZ(node, 2);
+    if(td->dim == 3) {
+      if(order == 1)
+        return scaledJacRangeTensorOrder<3, 1>(jac, nodesXYZ, *td, jmin,
+                                               jmax);
+      return scaledJacRangeTensorOrder<3, 2>(jac, nodesXYZ, *td, jmin, jmax);
     }
-    // Work in t = (X + 1) / 2; the derivative factor below maps back to X.
-    const double *M = td->lag2bez.data();
-    if(dim == 2) {
-      for(int c = 0; c < 3; ++c) {
-        for(int j = 0; j < n; ++j) lag2BezLine(mapNet[c] + j * n, 1, n, M);
-        for(int i = 0; i < n; ++i) lag2BezLine(mapNet[c] + i, n, n, M);
-      }
-    }
-    else {
-      const int n2 = n * n;
-      for(int c = 0; c < 3; ++c) {
-        for(int k = 0; k < n; ++k)
-          for(int j = 0; j < n; ++j)
-            lag2BezLine(mapNet[c] + j * n + k * n2, 1, n, M);
-        for(int k = 0; k < n; ++k)
-          for(int i = 0; i < n; ++i)
-            lag2BezLine(mapNet[c] + i + k * n2, n, n, M);
-        for(int j = 0; j < n; ++j)
-          for(int i = 0; i < n; ++i)
-            lag2BezLine(mapNet[c] + i + j * n, n2, n, M);
-      }
-    }
-
-    // Derivative nets are in the reference coordinates X = 2 t - 1, hence
-    // the factor 1/2.
-    int jdeg[3][3];
-    for(int b = 0; b < dim; ++b)
-      for(int d = 0; d < 3; ++d)
-        jdeg[b][d] = (d < dim) ? (d == b ? p - 1 : p) : 0;
-
-    double jacNet[3][3][maxTensorJacNet];
-    const int mapStride[3] = {1, n, n * n};
-    const double derivFactor = 0.5 * p;
-    for(int b = 0; b < dim; ++b) {
-      const int jd0 = jdeg[b][0] + 1;
-      const int jd1 = jdeg[b][1] + 1;
-      const int jd2 = jdeg[b][2] + 1;
-      const int stride = mapStride[b];
-      for(int c = 0; c < 3; ++c) {
-        const double *src = mapNet[c];
-        double *dst = jacNet[c][b];
-        for(int k = 0; k < jd2; ++k) {
-          for(int j = 0; j < jd1; ++j) {
-            for(int i = 0; i < jd0; ++i) {
-              const int srcIdx = i + n * (j + n * k);
-              dst[i + jd0 * (j + jd1 * k)] =
-                derivFactor * (src[srcIdx + stride] - src[srcIdx]);
-            }
-          }
-        }
-      }
-    }
-
-    const int detDeg[3] = {td->q, td->q, (type == TYPE_HEX) ? td->q : 0};
-    const int nd0 = detDeg[0] + 1, nd1 = detDeg[1] + 1, nd2 = detDeg[2] + 1;
-    const int detSize = nd0 * nd1 * nd2;
-    double detNet[maxTensorDetNet];
-    std::fill(detNet, detNet + detSize, 0.);
-
-    double scaleFactor = 1.;
-    if(type == TYPE_HEX) {
-      const double prim = jac->getPrimJac3D(nodesXYZ);
-      if(!(prim > 0.) || !std::isfinite(prim)) return false;
-      scaleFactor = 1. / prim;
-      if(!std::isfinite(scaleFactor)) return false;
-      static const int innerCols[3][2][2] = {{{1, 2}, {2, 1}},
-                                             {{0, 2}, {2, 0}},
-                                             {{0, 1}, {1, 0}}};
-      const double termSign[3] = {1., -1., 1.};
-      double pairNet[maxTensorPairNet];
-      for(int term = 0; term < 3; ++term) {
-        const int outerB = term;
-        const int b1 = innerCols[term][0][0], b2 = innerCols[term][0][1];
-        const int b3 = innerCols[term][1][0], b4 = innerCols[term][1][1];
-        int pairDeg[3];
-        for(int d = 0; d < 3; ++d) pairDeg[d] = jdeg[b1][d] + jdeg[b2][d];
-        bernsteinProduct(jacNet[1][b1], jdeg[b1], jacNet[2][b2], jdeg[b2],
-                         pairNet, *td, 1., false);
-        bernsteinProduct(jacNet[1][b3], jdeg[b3], jacNet[2][b4], jdeg[b4],
-                         pairNet, *td, -1., true);
-        bernsteinProduct(jacNet[0][outerB], jdeg[outerB], pairNet, pairDeg,
-                         detNet, *td, termSign[term], true);
-      }
-    }
-    else {
-      fullMatrix<double> normal(1, 3);
-      const double norm0 = jac->getPrimNormal2D(nodesXYZ, normal, false);
-      if(!(norm0 > 0.) || !std::isfinite(norm0)) return false;
-      scaleFactor = 1. / norm0;
-      if(!std::isfinite(scaleFactor)) return false;
-      const double nx = normal(0, 0), ny = normal(0, 1), nz = normal(0, 2);
-      if(!std::isfinite(nx) || !std::isfinite(ny) || !std::isfinite(nz))
-        return false;
-      // Cross product of the mapping columns, dotted with the straight
-      // element unit normal (and divided by its norm below).
-      bernsteinProduct(jacNet[1][0], jdeg[0], jacNet[2][1], jdeg[1], detNet,
-                       *td, nx, true);
-      bernsteinProduct(jacNet[2][0], jdeg[0], jacNet[1][1], jdeg[1], detNet,
-                       *td, -nx, true);
-      bernsteinProduct(jacNet[2][0], jdeg[0], jacNet[0][1], jdeg[1], detNet,
-                       *td, ny, true);
-      bernsteinProduct(jacNet[0][0], jdeg[0], jacNet[2][1], jdeg[1], detNet,
-                       *td, -ny, true);
-      bernsteinProduct(jacNet[0][0], jdeg[0], jacNet[1][1], jdeg[1], detNet,
-                       *td, nz, true);
-      bernsteinProduct(jacNet[1][0], jdeg[0], jacNet[0][1], jdeg[1], detNet,
-                       *td, -nz, true);
-    }
-
-    double lo = std::numeric_limits<double>::infinity();
-    double hi = -std::numeric_limits<double>::infinity();
-    for(int i = 0; i < detSize; ++i) {
-      const double v = detNet[i] * scaleFactor;
-      if(!std::isfinite(v)) return false;
-      if(v < lo) lo = v;
-      if(v > hi) hi = v;
-    }
-    jmin = lo;
-    jmax = hi;
-    return true;
+    if(order == 1)
+      return scaledJacRangeTensorOrder<2, 1>(jac, nodesXYZ, *td, jmin, jmax);
+    return scaledJacRangeTensorOrder<2, 2>(jac, nodesXYZ, *td, jmin, jmax);
   }
 
 } // namespace
