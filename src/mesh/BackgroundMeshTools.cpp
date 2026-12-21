@@ -253,13 +253,13 @@ static double smallestSize(const SMetric3 &m)
 
 // let the metric callback change the metric m, whose smallest size is lc; a
 // metric that is not positive definite is refused
-static void metricFromCallback(GEntity *ge, double X, double Y, double Z,
-                               double lc, SMetric3 &m)
+static void metricFromCallback(GEntity *ge, GModel *model, double X, double Y,
+                               double Z, double lc, SMetric3 &m)
 {
   int dim = (ge ? ge->dim() : -1);
   int tag = (ge ? ge->tag() : -1);
   SMetric3 m0(m);
-  GModel::current()->metricCallback(dim, tag, X, Y, Z, lc, m.data());
+  model->metricCallback(dim, tag, X, Y, Z, lc, m.data());
   if(!(smallestSize(m) > 0.)) { // (also NaN, e.g. a failed Python callback)
     Msg::Error("Mesh metric callback returned a metric that is not positive "
                "definite at point (%g, %g, %g)",
@@ -308,11 +308,12 @@ double BGM_MeshSizeWithoutScaling(GEntity *ge, double U, double V, double X,
   double lc = std::min(std::min(std::min(std::min(l1, l2), l3), l4), l5);
 
   // lc from callback
-  if(GModel::current()->lcCallback) {
+  GModel *model = ge ? ge->model() : GModel::current();
+  if(model->lcCallback) {
     int dim = (ge ? ge->dim() : -1);
     int tag = (ge ? ge->tag() : -1);
     double lc0 = lc;
-    lc = GModel::current()->lcCallback(dim, tag, X, Y, Z, lc);
+    lc = model->lcCallback(dim, tag, X, Y, Z, lc);
     if(std::isnan(lc)) { // e.g. a failed Python callback
       Msg::Error("Mesh size callback failed at point (%g, %g, %g)", X, Y, Z);
       lc = lc0;
@@ -320,9 +321,9 @@ double BGM_MeshSizeWithoutScaling(GEntity *ge, double U, double V, double X,
   }
 
   // smallest lc of the metric from callback
-  if(GModel::current()->metricCallback && lc > 0.) {
+  if(model->metricCallback && lc > 0.) {
     SMetric3 m(1. / (lc * lc));
-    metricFromCallback(ge, X, Y, Z, lc, m);
+    metricFromCallback(ge, model, X, Y, Z, lc, m);
     lc = smallestSize(m);
   }
 
@@ -409,16 +410,16 @@ SMetric3 BGM_MeshMetric(GEntity *ge, double U, double V, double X, double Y,
   // lc from callback: as in the isotropic case the callback gets the size
   // that would be prescribed without it (here the smallest one), and the size
   // it returns replaces the metric, unless it is the same
-  if(GModel::current()->lcCallback) {
+  GModel *model = ge ? ge->model() : GModel::current();
+  if(model->lcCallback) {
     double lc0 = smallestSize(m);
-    double lc1 =
-      GModel::current()->lcCallback(ge->dim(), ge->tag(), X, Y, Z, lc0);
+    double lc1 = model->lcCallback(ge->dim(), ge->tag(), X, Y, Z, lc0);
     if(lc1 != lc0 && lc1 > 0.) m = SMetric3(1. / (lc1 * lc1));
   }
 
   // metric from callback
-  if(GModel::current()->metricCallback)
-    metricFromCallback(ge, X, Y, Z, smallestSize(m), m);
+  if(model->metricCallback)
+    metricFromCallback(ge, model, X, Y, Z, smallestSize(m), m);
 
   // apply global size factor
   if(CTX::instance()->mesh.lcFactor != 0 &&
