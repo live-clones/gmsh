@@ -5,6 +5,7 @@
 
 #include <set>
 #include <sstream>
+#include <typeinfo>
 #include "GmshConfig.h"
 #include "GModel.h"
 #include "GRegion.h"
@@ -161,31 +162,57 @@ void GRegion::resetMeshAttributes()
 }
 
 namespace {
+struct Bounds3d {
+  double minx = DBL_MAX, miny = DBL_MAX, minz = DBL_MAX;
+  double maxx = -DBL_MAX, maxy = -DBL_MAX, maxz = -DBL_MAX;
+  // same comparisons as SBoundingBox3d::operator+=(const SPoint3 &), so NaNs
+  // leave the sentinel unchanged and an axis with no finite value stays empty
+  inline void add(const MVertex *v)
+  {
+    const double x = v->x(), y = v->y(), z = v->z();
+    minx = x < minx ? x : minx;
+    maxx = x > maxx ? x : maxx;
+    miny = y < miny ? y : miny;
+    maxy = y > maxy ? y : maxy;
+    minz = z < minz ? z : minz;
+    maxz = z > maxz ? z : maxz;
+  }
+};
+
 // the corner vertices live in the base element type itself, so the qualified
 // call reads them without virtual dispatch; higher order vertices still use
 // the virtual accessor
-template <class E>
-void addElementBounds(const std::vector<E *> &elements, double mn[3],
-                      double mx[3])
+template <class E, std::size_t NC>
+void addElementBounds(const std::vector<E *> &elements, Bounds3d &out)
 {
-  auto add = [&](const MVertex *v) {
-    const double x = v->x(), y = v->y(), z = v->z();
-    // same comparisons as SBoundingBox3d::operator+=(const SPoint3 &); the
-    // bounds are kept in locals to avoid constructing a point per vertex
-    if(x < mn[0]) mn[0] = x;
-    if(x > mx[0]) mx[0] = x;
-    if(y < mn[1]) mn[1] = y;
-    if(y > mx[1]) mx[1] = y;
-    if(z < mn[2]) mn[2] = z;
-    if(z > mx[2]) mx[2] = z;
-  };
+  // the six accumulators stay in locals while scanning
+  Bounds3d b = out;
   for(E *e : elements) {
-    const std::size_t nc = e->E::getNumVertices();
-    const std::size_t n = e->getNumVertices();
-    for(std::size_t j = 0; j < nc && j < n; j++)
-      add(e->E::getVertex(j));
-    for(std::size_t j = nc; j < n; j++) add(e->getVertex(j));
+    // type_info address comparison skips the virtual getNumVertices call for
+    // elements of the exact first-order type E
+    if(&typeid(*e) == &typeid(E)) {
+      for(std::size_t j = 0; j < NC; j++) b.add(e->E::getVertex(j));
+    }
+    else {
+      const std::size_t n = e->getNumVertices();
+      for(std::size_t j = 0; j < NC && j < n; j++)
+        b.add(e->E::getVertex(j));
+      for(std::size_t j = NC; j < n; j++) b.add(e->getVertex(j));
+    }
   }
+  out = b;
+}
+
+void addPolyhedronBounds(const std::vector<MPolyhedron *> &elements,
+                         Bounds3d &out)
+{
+  Bounds3d b = out;
+  for(MPolyhedron *e : elements) {
+    const std::size_t n = e->MPolyhedron::getNumVertices();
+    for(std::size_t j = 0; j < n; j++)
+      b.add(e->MPolyhedron::getVertex(j));
+  }
+  out = b;
 }
 } // namespace
 
@@ -196,15 +223,14 @@ SBoundingBox3d GRegion::bounds(bool fast)
     for(auto gf : l_faces) res += gf->bounds(fast);
   }
   else {
-    double mn[3] = {DBL_MAX, DBL_MAX, DBL_MAX};
-    double mx[3] = {-DBL_MAX, -DBL_MAX, -DBL_MAX};
-    addElementBounds(tetrahedra, mn, mx);
-    addElementBounds(hexahedra, mn, mx);
-    addElementBounds(prisms, mn, mx);
-    addElementBounds(pyramids, mn, mx);
-    addElementBounds(trihedra, mn, mx);
-    addElementBounds(polyhedra, mn, mx);
-    res = SBoundingBox3d(mn[0], mn[1], mn[2], mx[0], mx[1], mx[2]);
+    Bounds3d b;
+    addElementBounds<MTetrahedron, 4>(tetrahedra, b);
+    addElementBounds<MHexahedron, 8>(hexahedra, b);
+    addElementBounds<MPrism, 6>(prisms, b);
+    addElementBounds<MPyramid, 5>(pyramids, b);
+    addElementBounds<MTrihedron, 4>(trihedra, b);
+    addPolyhedronBounds(polyhedra, b);
+    res = SBoundingBox3d(b.minx, b.miny, b.minz, b.maxx, b.maxy, b.maxz);
     // (not meshed yet, e.g. a volume of the discrete CAD modeler: the bounds
     // of its surfaces)
     if(res.empty())
