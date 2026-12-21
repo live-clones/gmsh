@@ -615,9 +615,6 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
   ((paletteWindow *)manip->win)
     ->whenRevealed([](void *) { FlGui::instance()->manip->update(); }, nullptr);
 
-  if(CTX::instance()->showOptionsOnStartup) options->win->show();
-  if(CTX::instance()->showMessagesOnStartup) graph[0]->showMessages();
-
   // the core tells this interface what changes from now on
   SetGuiListener(this);
 }
@@ -781,6 +778,12 @@ FlGui *FlGui::create(int argc, char **argv, bool quitShouldExit,
     // set global bounding box in CTX (necessary if we run the gui without any
     // model/post-processing data)
     SetBoundingBox();
+    // (here, not in the constructor: showing a window runs callbacks that
+    // need the instance)
+    if(CTX::instance()->showOptionsOnStartup)
+      _instance->options->win->show();
+    if(CTX::instance()->showMessagesOnStartup)
+      _instance->graph[0]->showMessages();
   }
   return _instance;
 }
