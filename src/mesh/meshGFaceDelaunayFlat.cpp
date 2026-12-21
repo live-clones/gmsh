@@ -1576,6 +1576,12 @@ void transferDataStructure(GFace *gf, flatMeshData &data,
   releaseVector(data.circumRadius);
 
   for(std::size_t k = 0; k < order.size(); k++) {
+    if(k + 4 < order.size()) {
+      const std::size_t ahead = order[k + 4];
+      prefetchLine(&data.flags[ahead]);
+      prefetchLine(&data.triangles[ahead]);
+      prefetchLine(&data.sourceTriangles[ahead]);
+    }
     const std::size_t t = order[k];
     const std::array<std::size_t, 3> &tri = data.triangles[t];
     MTriangle *mt = data.sourceTriangles[t] ?
