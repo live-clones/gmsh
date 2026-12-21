@@ -1311,18 +1311,43 @@ void GModel::removeElementaryName(const std::string &name)
 
 void GModel::setSelection(int val)
 {
+  if(val == 0) {
+    // selection in elements is stored in the visibility flag to save space
+    auto reset = [](const auto &elements) {
+      for(auto *e : elements)
+        if(e->getVisibility() == 2) e->setVisibility(1);
+    };
+    for(GVertex *v : vertices) {
+      v->setSelection(0);
+      reset(v->points);
+    }
+    for(GEdge *e : edges) {
+      e->setSelection(0);
+      reset(e->lines);
+    }
+    for(GFace *f : faces) {
+      f->setSelection(0);
+      reset(f->triangles);
+      reset(f->quadrangles);
+      reset(f->polygons);
+    }
+    for(GRegion *r : regions) {
+      r->setSelection(0);
+      reset(r->tetrahedra);
+      reset(r->hexahedra);
+      reset(r->prisms);
+      reset(r->pyramids);
+      reset(r->trihedra);
+      reset(r->polyhedra);
+    }
+    return;
+  }
+
   std::vector<GEntity *> entities;
   getEntities(entities);
 
   for(std::size_t i = 0; i < entities.size(); i++) {
     entities[i]->setSelection(val);
-    // reset selection in elements (stored in the visibility flag to
-    // save space)
-    if(val == 0) {
-      for(std::size_t j = 0; j < entities[i]->getNumMeshElements(); j++)
-        if(entities[i]->getMeshElement(j)->getVisibility() == 2)
-          entities[i]->getMeshElement(j)->setVisibility(1);
-    }
   }
 }
 
