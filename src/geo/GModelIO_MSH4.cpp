@@ -3863,10 +3863,23 @@ static void writeMSH4Polytope(MElement *e, std::vector<std::size_t> &values,
   }
 }
 
+// Element tags are accumulated while the elements are collected; the section
+// header reads the resulting range
+struct msh4TagRange {
+  std::size_t minTag = std::numeric_limits<std::size_t>::max();
+  std::size_t maxTag = 0;
+  void add(const MElement *e)
+  {
+    const std::size_t num = e->getNum();
+    if(num < minTag) minTag = num;
+    if(num > maxTag) maxTag = num;
+  }
+};
+
 static void writeMSH4Polytopes(
   FILE *fp, bool binary,
   std::map<std::pair<int, int>, std::vector<MElement *>> polytopesByType[4],
-  std::size_t &numPolytopes)
+  std::size_t &numPolytopes, const msh4TagRange &tagRange)
 {
   if(!numPolytopes) return;
 
@@ -3875,25 +3888,15 @@ static void writeMSH4Polytopes(
   std::size_t numSection = 0;
   for(int dim = 0; dim <= 3; dim++) numSection += polytopesByType[dim].size();
 
-  std::size_t minTag = std::numeric_limits<std::size_t>::max(), maxTag = 0;
-  for(int dim = 0; dim <= 3; dim++) {
-    for(auto it = polytopesByType[dim].begin();
-        it != polytopesByType[dim].end(); ++it) {
-      for(std::size_t i = 0; i < it->second.size(); i++) {
-        minTag = std::min(minTag, it->second[i]->getNum());
-        maxTag = std::max(maxTag, it->second[i]->getNum());
-      }
-    }
-  }
-
   if(binary) {
     fwrite(&numSection, sizeof(std::size_t), 1, fp);
     fwrite(&numPolytopes, sizeof(std::size_t), 1, fp);
-    fwrite(&minTag, sizeof(std::size_t), 1, fp);
-    fwrite(&maxTag, sizeof(std::size_t), 1, fp);
+    fwrite(&tagRange.minTag, sizeof(std::size_t), 1, fp);
+    fwrite(&tagRange.maxTag, sizeof(std::size_t), 1, fp);
   }
   else {
-    fprintf(fp, "%zu %zu %zu %zu\n", numSection, numPolytopes, minTag, maxTag);
+    fprintf(fp, "%zu %zu %zu %zu\n", numSection, numPolytopes,
+            tagRange.minTag, tagRange.maxTag);
   }
 
   for(int dim = 0; dim <= 3; dim++) {
@@ -3954,7 +3957,7 @@ template <class E>
 static void collectMSH4Elements(
   int entityTag, const std::vector<E *> &elements,
   std::map<std::pair<int, int>, std::vector<MElement *>> &byType,
-  std::size_t &count)
+  std::size_t &count, msh4TagRange &tagRange)
 {
   count += elements.size();
   // elements of an entity usually share one type; look the block up only on a
@@ -3968,6 +3971,7 @@ static void collectMSH4Elements(
       block = &byType[std::make_pair(entityTag, t)];
     }
     block->push_back(e);
+    tagRange.add(e);
   }
 }
 
@@ -4091,12 +4095,13 @@ static void writeMSH4Elements(
   std::size_t numElements = 0;
   std::map<std::pair<int, int>, std::vector<MElement *>> polytopesByType[4];
   std::size_t numPolytopes = 0;
+  msh4TagRange elementTags, polytopeTags;
 
   for(auto it = vertices.begin(); it != vertices.end(); ++it) {
     if(!saveAll && (*it)->physicals.size() == 0) continue;
 
     collectMSH4Elements((*it)->tag(), (*it)->points, elementsByType[0],
-                        numElements);
+                        numElements, elementTags);
   }
 
   for(auto it = edges.begin(); it != edges.end(); ++it) {
@@ -4104,7 +4109,7 @@ static void writeMSH4Elements(
       continue;
 
     collectMSH4Elements((*it)->tag(), (*it)->lines, elementsByType[1],
-                        numElements);
+                        numElements, elementTags);
   }
 
   for(auto it = faces.begin(); it != faces.end(); ++it) {
@@ -4113,11 +4118,11 @@ static void writeMSH4Elements(
       continue;
 
     collectMSH4Elements((*it)->tag(), (*it)->triangles, elementsByType[2],
-                        numElements);
+                        numElements, elementTags);
     collectMSH4Elements((*it)->tag(), (*it)->quadrangles, elementsByType[2],
-                        numElements);
+                        numElements, elementTags);
     collectMSH4Elements((*it)->tag(), (*it)->polygons, polytopesByType[2],
-                        numPolytopes);
+                        numPolytopes, polytopeTags);
   }
 
   // Overlap faces - TODO: ensure it's exported only if not all partitions are
@@ -4138,6 +4143,7 @@ static void writeMSH4Elements(
         for(const auto &element : elements) {
           std::pair<int, int> p(tag, element->getTypeForMSH());
           elementsByType[2][p].push_back(element);
+          elementTags.add(element);
         }
       }
     }
@@ -4147,17 +4153,17 @@ static void writeMSH4Elements(
     if(!saveAll && (*it)->physicals.size() == 0) continue;
 
     collectMSH4Elements((*it)->tag(), (*it)->tetrahedra, elementsByType[3],
-                        numElements);
+                        numElements, elementTags);
     collectMSH4Elements((*it)->tag(), (*it)->hexahedra, elementsByType[3],
-                        numElements);
+                        numElements, elementTags);
     collectMSH4Elements((*it)->tag(), (*it)->prisms, elementsByType[3],
-                        numElements);
+                        numElements, elementTags);
     collectMSH4Elements((*it)->tag(), (*it)->pyramids, elementsByType[3],
-                        numElements);
+                        numElements, elementTags);
     collectMSH4Elements((*it)->tag(), (*it)->trihedra, elementsByType[3],
-                        numElements);
+                        numElements, elementTags);
     collectMSH4Elements((*it)->tag(), (*it)->polyhedra, polytopesByType[3],
-                        numPolytopes);
+                        numPolytopes, polytopeTags);
   }
 
   // Overlap regions - TODO: ensure it's exported only if not all partitions are
@@ -4178,6 +4184,7 @@ static void writeMSH4Elements(
         for(const auto &element : elements) {
           std::pair<int, int> p(tag, element->getTypeForMSH());
           elementsByType[3][p].push_back(element);
+          elementTags.add(element);
         }
       }
     }
@@ -4193,6 +4200,7 @@ static void writeMSH4Elements(
     for(MElement *e : g.second) {
       if(saved.count(e)) continue;
       elementsByType[dim][std::make_pair(tag, e->getTypeForMSH())].push_back(e);
+      elementTags.add(e);
       numElements++;
     }
   }
@@ -4203,27 +4211,16 @@ static void writeMSH4Elements(
     std::size_t numSection = 0;
     for(int dim = 0; dim <= 3; dim++) numSection += elementsByType[dim].size();
 
-    std::size_t minTag = std::numeric_limits<std::size_t>::max(), maxTag = 0;
-    for(int dim = 0; dim <= 3; dim++) {
-      for(auto it = elementsByType[dim].begin();
-          it != elementsByType[dim].end(); ++it) {
-        for(std::size_t i = 0; i < it->second.size(); i++) {
-          minTag = std::min(minTag, it->second[i]->getNum());
-          maxTag = std::max(maxTag, it->second[i]->getNum());
-        }
-      }
-    }
-
     if(binary) {
       fwrite(&numSection, sizeof(std::size_t), 1, fp);
       fwrite(&numElements, sizeof(std::size_t), 1, fp);
-      fwrite(&minTag, sizeof(std::size_t), 1, fp);
-      fwrite(&maxTag, sizeof(std::size_t), 1, fp);
+      fwrite(&elementTags.minTag, sizeof(std::size_t), 1, fp);
+      fwrite(&elementTags.maxTag, sizeof(std::size_t), 1, fp);
     }
     else {
       if(version >= 4.1)
-        fprintf(fp, "%zu %zu %zu %zu\n", numSection, numElements, minTag,
-                maxTag);
+        fprintf(fp, "%zu %zu %zu %zu\n", numSection, numElements,
+                elementTags.minTag, elementTags.maxTag);
       else
         fprintf(fp, "%zu %zu\n", numSection, numElements);
     }
@@ -4311,7 +4308,8 @@ static void writeMSH4Elements(
     Msg::Warning("Skipping %zu polygons and polyhedra: use MSH 4.2",
                  numPolytopes);
   else if(numPolytopes)
-    writeMSH4Polytopes(fp, binary, polytopesByType, numPolytopes);
+    writeMSH4Polytopes(fp, binary, polytopesByType, numPolytopes,
+                       polytopeTags);
 }
 
 // The mesh edges or faces of the elements of the partitions to save, as
