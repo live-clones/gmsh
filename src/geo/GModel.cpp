@@ -2108,11 +2108,40 @@ void GModel::renumberMeshCanonically(std::size_t maxVertexBefore,
                     firstE = std::max(1, CTX::instance()->mesh.firstElementTag);
   std::size_t nv = std::max(maxVertexBefore, firstV - 1),
               ne = std::max(maxElementBefore, firstE - 1);
-  for(GEntity *ge : entities) {
-    for(std::size_t j = 0; j < ge->getNumMeshElements(); j++) {
-      MElement *e = ge->getMeshElement(j);
-      if(e->getNum() > maxElementBefore) e->forceNum(++ne);
+  auto forEachElement = [](GEntity *ge, auto &&f) {
+    switch(ge->dim()) {
+    case 0:
+      for(MPoint *p : static_cast<GVertex *>(ge)->points) f(p);
+      break;
+    case 1:
+      for(MLine *l : static_cast<GEdge *>(ge)->lines) f(l);
+      break;
+    case 2: {
+      GFace *gf = static_cast<GFace *>(ge);
+      for(MTriangle *t : gf->triangles) f(t);
+      for(MQuadrangle *q : gf->quadrangles) f(q);
+      for(MPolygon *p : gf->polygons) f(p);
+      break;
     }
+    case 3: {
+      GRegion *gr = static_cast<GRegion *>(ge);
+      for(MTetrahedron *t : gr->tetrahedra) f(t);
+      for(MHexahedron *h : gr->hexahedra) f(h);
+      for(MPrism *p : gr->prisms) f(p);
+      for(MPyramid *p : gr->pyramids) f(p);
+      for(MTrihedron *t : gr->trihedra) f(t);
+      for(MPolyhedron *p : gr->polyhedra) f(p);
+      break;
+    }
+    default:
+      for(std::size_t j = 0; j < ge->getNumMeshElements(); j++)
+        f(ge->getMeshElement(j));
+    }
+  };
+  for(GEntity *ge : entities) {
+    forEachElement(ge, [&](MElement *e) {
+      if(e->MElement::getNum() > maxElementBefore) e->forceNum(++ne);
+    });
   }
   // the new nodes are told by their number: mark each with its entity (the new
   // numbers are given once all the entities are ordered, so that they do not
@@ -2120,9 +2149,10 @@ void GModel::renumberMeshCanonically(std::size_t maxVertexBefore,
   std::size_t minNum = std::numeric_limits<std::size_t>::max(), maxNum = 0;
   for(GEntity *ge : entities) {
     for(MVertex *v : ge->mesh_vertices) {
-      if(v->getNum() > maxVertexBefore) {
-        minNum = std::min(minNum, v->getNum());
-        maxNum = std::max(maxNum, v->getNum());
+      const std::size_t n = v->getNum();
+      if(n > maxVertexBefore) {
+        if(n < minNum) minNum = n;
+        if(n > maxNum) maxNum = n;
       }
     }
   }
@@ -2133,27 +2163,28 @@ void GModel::renumberMeshCanonically(std::size_t maxVertexBefore,
   }
   std::vector<unsigned int> owner(maxNum - minNum + 1, 0);
   for(std::size_t i = 0; i < entities.size(); i++)
-    for(MVertex *v : entities[i]->mesh_vertices)
-      if(v->getNum() >= minNum) owner[v->getNum() - minNum] = i + 1;
-  auto pending = [&](MVertex *v, std::size_t i) {
-    return v->getNum() >= minNum && v->getNum() <= maxNum &&
-           owner[v->getNum() - minNum] == i + 1;
-  };
+    for(MVertex *v : entities[i]->mesh_vertices) {
+      const std::size_t n = v->getNum();
+      if(n >= minNum) owner[n - minNum] = i + 1;
+    }
   std::vector<std::size_t> first(entities.size());
+  std::vector<std::size_t> curveBegin(entities.size() + 1, 0);
   std::vector<MVertex *> order;
+  std::vector<MVertex *> curvePending;
   // with curvesInOrder the nodes of a curve are listed along it, and stay so:
   // the new ones (those of a curve split by the surface mesher are among the
   // old ones) are numbered where they are
-  std::map<std::size_t, std::vector<MVertex *>> onCurve;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
     std::vector<MVertex *> &list = ge->mesh_vertices;
+    curveBegin[i] = curvePending.size();
     if(curvesInOrder && ge->dim() == 1) {
       first[i] = list.size();
       for(MVertex *v : list) {
-        if(!pending(v, i)) continue;
-        owner[v->getNum() - minNum] = 0;
-        onCurve[i].push_back(v);
+        const std::size_t n = v->getNum();
+        if(n < minNum || n > maxNum || owner[n - minNum] != i + 1) continue;
+        owner[n - minNum] = 0;
+        curvePending.push_back(v);
       }
       continue;
     }
@@ -2162,27 +2193,65 @@ void GModel::renumberMeshCanonically(std::size_t maxVertexBefore,
       if(v->getNum() <= maxVertexBefore) order.push_back(v);
     first[i] = order.size();
     if(first[i] == list.size()) continue;
-    for(std::size_t j = 0; j < ge->getNumMeshElements(); j++) {
-      MElement *e = ge->getMeshElement(j);
-      for(std::size_t k = 0; k < e->getNumVertices(); k++) {
-        MVertex *v = e->getVertex(k);
-        if(pending(v, i)) {
-          owner[v->getNum() - minNum] = 0;
-          order.push_back(v);
-        }
+    auto take = [&](MVertex *v) {
+      const std::size_t n = v->getNum();
+      if(n >= minNum && n <= maxNum && owner[n - minNum] == i + 1) {
+        owner[n - minNum] = 0;
+        order.push_back(v);
       }
+    };
+    auto scan = [&](auto *e, std::size_t corners) {
+      const std::size_t nVerts = e->getNumVertices();
+      std::size_t k = 0;
+      for(; k < corners && k < nVerts; k++) take(e->getCorner((int)k));
+      for(; k < nVerts; k++) take(e->getVertex((int)k));
+    };
+    auto scanGeneric = [&](MElement *e) {
+      const std::size_t nVerts = e->getNumVertices();
+      for(std::size_t k = 0; k < nVerts; k++) take(e->getVertex((int)k));
+    };
+    switch(ge->dim()) {
+    case 0:
+      for(MPoint *p : static_cast<GVertex *>(ge)->points) scanGeneric(p);
+      break;
+    case 1:
+      for(MLine *l : static_cast<GEdge *>(ge)->lines) scan(l, 2);
+      break;
+    case 2: {
+      GFace *gf = static_cast<GFace *>(ge);
+      for(MTriangle *t : gf->triangles) scan(t, 3);
+      for(MQuadrangle *q : gf->quadrangles) scan(q, 4);
+      for(MPolygon *p : gf->polygons) scanGeneric(p);
+      break;
+    }
+    case 3: {
+      GRegion *gr = static_cast<GRegion *>(ge);
+      for(MTetrahedron *t : gr->tetrahedra) scan(t, 4);
+      for(MHexahedron *h : gr->hexahedra) scan(h, 8);
+      for(MPrism *p : gr->prisms) scan(p, 6);
+      for(MPyramid *p : gr->pyramids) scan(p, 5);
+      for(MTrihedron *t : gr->trihedra) scanGeneric(t);
+      for(MPolyhedron *p : gr->polyhedra) scanGeneric(p);
+      break;
+    }
+    default:
+      for(std::size_t j = 0; j < ge->getNumMeshElements(); j++)
+        scanGeneric(ge->getMeshElement(j));
     }
     // nodes in no element of their entity: after the others, as listed
-    for(MVertex *v : list)
-      if(pending(v, i)) order.push_back(v);
+    for(MVertex *v : list) {
+      const std::size_t n = v->getNum();
+      if(n >= minNum && n <= maxNum && owner[n - minNum] == i + 1)
+        order.push_back(v);
+    }
     list.swap(order);
   }
+  curveBegin[entities.size()] = curvePending.size();
   for(std::size_t i = 0; i < entities.size(); i++) {
     std::vector<MVertex *> &list = entities[i]->mesh_vertices;
     for(std::size_t j = first[i]; j < list.size(); j++) list[j]->forceNum(++nv);
-    auto it = onCurve.find(i);
-    if(it != onCurve.end())
-      for(MVertex *v : it->second) v->forceNum(++nv);
+    for(std::size_t j = curveBegin[i]; j < curveBegin[i + 1]; j++)
+      curvePending[j]->forceNum(++nv);
   }
   resetMaxVertexNumber(nv);
   resetMaxElementNumber(ne);

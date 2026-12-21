@@ -358,10 +358,9 @@ void GetStatistics(double stat[50], double quality[3][101], bool visibleOnly)
 // d/dY = (2 (p2 - p0) - (p1 - p0)) / sqrt(3) (see
 // GradientBasis::calcMapFromIdealElement), and the formula below is
 // calcInvCondNum2D (CondNumBasis.cpp) verbatim.
-static double sicnStraightTriangle(const MElement *e)
+static double sicnStraightTriangle(const MVertex *v0, const MVertex *v1,
+                                   const MVertex *v2)
 {
-  const MVertex *v0 = e->getVertex(0), *v1 = e->getVertex(1),
-                *v2 = e->getVertex(2);
   static const double c1 = -1. / std::sqrt(3.), c2 = 2. / std::sqrt(3.);
   const double u1x = v1->x() - v0->x(), u1y = v1->y() - v0->y(),
                u1z = v1->z() - v0->z();
@@ -456,15 +455,35 @@ static void GetQualityFast(GModel *m, int dim, double &qmin, double &qavg)
   m->getEntities(entities, dim);
   double qm = 1e200, qa = 0;
   for(auto ge : entities) {
-    if(ge->dim() < 2) continue;
+    const int gdim = ge->dim();
+    if(gdim < 2) continue;
     std::size_t ne = ge->getNumMeshElements();
     N += ne;
+    if(gdim == 2) {
+      GFace *gf = static_cast<GFace *>(ge);
+      if(gf->quadrangles.empty() && gf->polygons.empty()) {
+#pragma omp parallel for num_threads(nthreads) reduction(min : qm)             \
+  reduction(+ : qa)
+        for(std::size_t i = 0; i < ne; i++) {
+          MTriangle *t = gf->triangles[i];
+          double q = (t->getTypeForMSH() == MSH_TRI_3) ?
+                       sicnStraightTriangle(t->getCorner(0), t->getCorner(1),
+                                            t->getCorner(2)) :
+                       t->minSICNShapeMeasure();
+          qm = std::min(qm, q);
+          qa += q;
+        }
+        continue;
+      }
+    }
 #pragma omp parallel for num_threads(nthreads) reduction(min : qm)             \
   reduction(+ : qa)
     for(std::size_t i = 0; i < ne; i++) {
       MElement *e = ge->getMeshElement(i);
       const int type = e->getTypeForMSH();
-      double q = (type == MSH_TRI_3) ? sicnStraightTriangle(e) :
+      double q = (type == MSH_TRI_3) ?
+                   sicnStraightTriangle(e->getVertex(0), e->getVertex(1),
+                                        e->getVertex(2)) :
                  (type == MSH_TET_4) ? sicnStraightTetrahedron(e) :
                                        e->minSICNShapeMeasure();
       qm = std::min(qm, q);

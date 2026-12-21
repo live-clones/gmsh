@@ -538,51 +538,58 @@ static void deleteUnusedVertices(GFace *gf)
   for(std::size_t i = 0; i < gf->mesh_vertices.size(); i++)
     gf->mesh_vertices[i]->setIndex(-1);
   for(std::size_t i = 0; i < gf->triangles.size(); i++) {
+    MTriangle *t = gf->triangles[i];
     for(int j = 0; j < 3; j++) {
-      MVertex *v = gf->triangles[i]->getVertex(j);
+      MVertex *v = t->getCorner(j);
       if(v->onWhat() == gf) v->setIndex(-2);
     }
   }
   for(std::size_t i = 0; i < gf->quadrangles.size(); i++) {
+    MQuadrangle *q = gf->quadrangles[i];
     for(int j = 0; j < 4; j++) {
-      MVertex *v = gf->quadrangles[i]->getVertex(j);
+      MVertex *v = q->getCorner(j);
       if(v->onWhat() == gf) v->setIndex(-2);
     }
   }
 
   // Filter mesh_vertices in place (stable): keeps the existing num-sorted
   // order in all normal flows, so no re-sort is needed below.
-  std::vector<MVertex *> allverts;
-  allverts.reserve(gf->mesh_vertices.size());
+  std::size_t kept = 0;
   for(std::size_t i = 0; i < gf->mesh_vertices.size(); i++) {
     MVertex *v = gf->mesh_vertices[i];
     if(v->getIndex() == -2) {
-      allverts.push_back(v);
+      gf->mesh_vertices[kept++] = v;
       v->setIndex(-3); // collected (also deduplicates)
     }
     else if(v->getIndex() == -1)
       delete v;
   }
+  gf->mesh_vertices.resize(kept);
 
   // Register used vertices that were missing from mesh_vertices, as the
   // previous implementation did (can only happen in exotic flows).
   auto collect = [&](MVertex *v) {
     if(v->onWhat() == gf && v->getIndex() == -2) {
-      allverts.push_back(v);
+      gf->mesh_vertices.push_back(v);
       v->setIndex(-3);
     }
   };
-  for(std::size_t i = 0; i < gf->triangles.size(); i++)
-    for(int j = 0; j < 3; j++) collect(gf->triangles[i]->getVertex(j));
-  for(std::size_t i = 0; i < gf->quadrangles.size(); i++)
-    for(int j = 0; j < 4; j++) collect(gf->quadrangles[i]->getVertex(j));
+  for(std::size_t i = 0; i < gf->triangles.size(); i++) {
+    MTriangle *t = gf->triangles[i];
+    for(int j = 0; j < 3; j++) collect(t->getCorner(j));
+  }
+  for(std::size_t i = 0; i < gf->quadrangles.size(); i++) {
+    MQuadrangle *q = gf->quadrangles[i];
+    for(int j = 0; j < 4; j++) collect(q->getCorner(j));
+  }
 
   // The historical contract is "sorted by num" (the original implementation
   // was a std::set<MVertex*, MVertexPtrLessThan>); only pay for the sort
   // when the preserved order does not already satisfy it.
-  if(!std::is_sorted(allverts.begin(), allverts.end(), MVertexPtrLessThan()))
-    std::sort(allverts.begin(), allverts.end(), MVertexPtrLessThan());
-  gf->mesh_vertices.swap(allverts);
+  if(!std::is_sorted(gf->mesh_vertices.begin(), gf->mesh_vertices.end(),
+                     MVertexPtrLessThan()))
+    std::sort(gf->mesh_vertices.begin(), gf->mesh_vertices.end(),
+              MVertexPtrLessThan());
 }
 
 // Write the two debug views of the BDS mesh, in real space and in parametric

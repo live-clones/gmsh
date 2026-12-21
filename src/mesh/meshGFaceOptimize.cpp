@@ -1063,24 +1063,34 @@ void VertexToElementCSR::finalize()
   if(range <= 2 * _pairs.size() + 1024) {
     // the vertex numbers span a compact range (the common case for a freshly
     // generated mesh): distribute the elements with a counting sort, in O(N)
-    std::vector<std::size_t> first(range + 1, 0);
-    std::vector<MVertex *> byNum(range, nullptr);
-    for(std::size_t i = 0; i < _pairs.size(); i++)
-      first[_pairs[i].num - minNum + 1]++;
-    for(std::size_t k = 0; k < range; k++) first[k + 1] += first[k];
-    std::vector<std::size_t> next(first.begin(), first.end() - 1);
-    for(std::size_t i = 0; i < _pairs.size(); i++) {
-      std::size_t k = _pairs[i].num - minNum;
-      byNum[k] = _pairs[i].v;
-      _elements[next[k]++] = _pairs[i].el;
+    const std::size_t total = _pairs.size();
+    _first.resize(range + 1, 0);
+    _vertices.resize(range);
+    for(std::size_t i = 0; i < total; i++) {
+      const std::size_t k = _pairs[i].num - minNum;
+      _first[k + 1]++;
+      _vertices[k] = _pairs[i].v;
     }
+    for(std::size_t k = 0; k < range; k++) _first[k + 1] += _first[k];
+    // scatter backwards so _first[k + 1] becomes the start of bucket k, and
+    // the elements of a bucket keep their insertion order
+    for(std::size_t i = total; i-- > 0;) {
+      const std::size_t k = _pairs[i].num - minNum;
+      _elements[--_first[k + 1]] = _pairs[i].el;
+    }
+    std::size_t kept = 0;
     for(std::size_t k = 0; k < range; k++) {
-      if(first[k + 1] != first[k]) {
-        _vertices.push_back(byNum[k]);
-        _first.push_back(first[k]);
+      const std::size_t beg = _first[k + 1];
+      const std::size_t end = (k + 1 < range) ? _first[k + 2] : total;
+      if(beg != end) {
+        _first[kept] = beg;
+        _vertices[kept] = _vertices[k];
+        kept++;
       }
     }
-    _first.push_back(_pairs.size());
+    _first[kept++] = total;
+    _first.resize(kept);
+    _vertices.resize(kept - 1);
   }
   else {
     // sparse vertex numbers: a stable sort keeps, for each vertex, the
@@ -1862,19 +1872,19 @@ void computeElementShapes(GFace *gf, double &worst, double &avg,
   greaterThan = 0;
   for(std::size_t i = 0; i < gf->triangles.size(); i++) {
     MTriangle *t = gf->triangles[i];
-    const MVertex *v0 = t->getVertex(0), *v1 = t->getVertex(1),
-                  *v2 = t->getVertex(2);
+    const MVertex *v0 = t->getCorner(0), *v1 = t->getCorner(1),
+                  *v2 = t->getCorner(2);
     // Same quantity as qmTriangle::gamma (2 * inradius / circumradius), in
     // the algebraically equivalent form 4 |u x v|^2 / (a b c (a + b + c)):
     // one cross product and three square roots instead of three vector
     // normalizations plus three cross-product norms. Values agree to
     // roundoff (max observed difference ~1e-14).
-    const double u1x = v1->x() - v0->x(), u1y = v1->y() - v0->y(),
-                 u1z = v1->z() - v0->z();
-    const double u2x = v2->x() - v0->x(), u2y = v2->y() - v0->y(),
-                 u2z = v2->z() - v0->z();
-    const double u3x = v2->x() - v1->x(), u3y = v2->y() - v1->y(),
-                 u3z = v2->z() - v1->z();
+    const double x0 = v0->x(), y0 = v0->y(), z0 = v0->z();
+    const double x1 = v1->x(), y1 = v1->y(), z1 = v1->z();
+    const double x2 = v2->x(), y2 = v2->y(), z2 = v2->z();
+    const double u1x = x1 - x0, u1y = y1 - y0, u1z = z1 - z0;
+    const double u2x = x2 - x0, u2y = y2 - y0, u2z = z2 - z0;
+    const double u3x = x2 - x1, u3y = y2 - y1, u3z = z2 - z1;
     const double cx = u1y * u2z - u1z * u2y, cy = u1z * u2x - u1x * u2z,
                  cz = u1x * u2y - u1y * u2x;
     const double c2 = cx * cx + cy * cy + cz * cz;

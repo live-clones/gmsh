@@ -317,7 +317,9 @@ struct flatMeshData {
   std::array<std::size_t, 3> faceKey(std::size_t t) const
   {
     std::array<std::size_t, 3> key = triangles[t];
-    std::sort(key.begin(), key.end());
+    if(key[1] < key[0]) std::swap(key[0], key[1]);
+    if(key[2] < key[1]) std::swap(key[1], key[2]);
+    if(key[1] < key[0]) std::swap(key[0], key[1]);
     return key;
   }
 };
@@ -1542,27 +1544,26 @@ void transferDataStructure(GFace *gf, flatMeshData &data,
   // triplet - which is the order the std::set of the classic kernel is
   // drained in, so the elements land in the mesh in the same order and the
   // reference triangle the orientation pass picks is the same one.
-  std::vector<std::size_t> order;
+  std::vector<flatQueueEntry> order;
   order.reserve(data.triangles.size());
   for(std::size_t t = 0; t < data.triangles.size(); t++) {
     if(data.flags[t] & TRI_DELETED) {
       if(data.sourceTriangles[t]) delete data.sourceTriangles[t];
       continue;
     }
-    order.push_back(t);
+    order.push_back({data.circumRadius[t], t});
   }
   {
     flatQueueCompare cmp{&data};
     std::sort(order.begin(), order.end(),
-              [&](std::size_t a, std::size_t b) {
-                return cmp({data.circumRadius[b], b},
-                           {data.circumRadius[a], a});
+              [&](const flatQueueEntry &a, const flatQueueEntry &b) {
+                return cmp(b, a);
               });
   }
   releaseVector(data.circumRadius);
 
   for(std::size_t k = 0; k < order.size(); k++) {
-    const std::size_t t = order[k];
+    const std::size_t t = order[k].t;
     const std::array<std::size_t, 3> &tri = data.triangles[t];
     MTriangle *mt = data.sourceTriangles[t] ?
                       data.sourceTriangles[t] :
