@@ -359,13 +359,14 @@ struct flatQueueCompare {
 //
 // What the queue holds depends on the algorithm: the frontal one keeps only
 // the active front (a triangle enters when it has an edge on the front),
-// while the plain Delaunay one keeps every triangle of the mesh, exactly as
-// its std::set counterpart does.
+// while the plain Delaunay one keeps every triangle large enough to refine
+// (circumRadius >= LIMIT_), matching the radius where its loop stops.
 struct flatQueue {
   flatMeshData *data;
   flatQueueCompare compare;
   std::vector<flatQueueEntry> heap;
-  // false = hold every triangle (plain Delaunay), true = hold the front only
+  // false = hold every triangle large enough to refine (plain Delaunay),
+  // true = hold the front only
   bool frontOnly = true;
 
   explicit flatQueue(flatMeshData *d) : data(d), compare{d} {}
@@ -1148,8 +1149,11 @@ int insertVertexB(std::vector<flatEdgeFace> &shell,
     // released only after the sweep, so the neigh[] rows of the deleted
     // cavity triangles read by the wiring stay valid.
     std::vector<std::size_t> &new_cavity = data.newCavityBuffer;
-    new_cavity.clear();
-    new_cavity.reserve(shell.size() * 2);
+    // only the frontal pass reads this list
+    if(activeTets.frontOnly) {
+      new_cavity.clear();
+      new_cavity.reserve(shell.size() * 2);
+    }
 
     std::size_t first = FLAT_NONE;
     std::size_t prev = FLAT_NONE;
@@ -1165,14 +1169,16 @@ int insertVertexB(std::vector<flatEdgeFace> &shell,
 
       const std::size_t otherSide = data.neigh[it->t1][it->i1];
       const std::size_t nt = addTriangle(data, {{i0, i1, iv}}, radiusLc, gf);
-      new_cavity.push_back(nt);
-      // plain Delaunay: every triangle is a candidate, so queue it right
-      // away (the front filter below is for the frontal algorithm only)
-      if(!activeTets.frontOnly) activeTets.push(nt);
+      if(activeTets.frontOnly)
+        new_cavity.push_back(nt);
+      // plain Delaunay: queue every candidate the main loop can pop; the
+      // negated break test also keeps a NaN radius queued like the loop does
+      else if(!(data.circumRadius[nt] < LIMIT_))
+        activeTets.push(nt);
 
       data.neigh[nt][1] = otherSide;
       if(otherSide != FLAT_NONE) {
-        new_cavity.push_back(otherSide);
+        if(activeTets.frontOnly) new_cavity.push_back(otherSide);
         for(int f = 0; f < 3; f++) {
           if(data.neigh[otherSide][f] == it->t1) {
             data.neigh[otherSide][f] = nt;
@@ -1621,8 +1627,9 @@ void bowyerWatsonFlat(GFace *gf, int MAXPNT,
 {
   flatMeshData DATA;
   flatQueue AllTris(&DATA);
-  // unlike the frontal algorithm, the queue is the whole mesh ordered by
-  // decreasing circumradius, and refinement stops when its top is small
+  // unlike the frontal algorithm, the queue holds only triangles large enough
+  // to refine, ordered by decreasing circumradius; refinement stops when it
+  // is empty or its top is small
   AllTris.frontOnly = false;
   if(!buildMeshGenerationDataStructures(gf, DATA, equivalence,
                                         parametricCoordinates)) {
@@ -1635,8 +1642,10 @@ void bowyerWatsonFlat(GFace *gf, int MAXPNT,
     return;
   }
 
+  // the loop breaks on a top radius below LIMIT_, so smaller triangles would
+  // never be popped for refinement; the negated break test keeps NaN queued
   for(std::size_t t = 0; t < DATA.triangles.size(); t++)
-    AllTris.pushUnordered(t);
+    if(!(DATA.circumRadius[t] < LIMIT_)) AllTris.pushUnordered(t);
   AllTris.makeHeap();
 
   int ITER = 0;
