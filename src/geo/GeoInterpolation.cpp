@@ -3,6 +3,7 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
+#include <cstddef>
 #include "GmshMessage.h"
 #include "Geo.h"
 #include "GeoInterpolation.h"
@@ -83,22 +84,25 @@ static Vertex InterpolateCubicSpline(Vertex *v[4], double t, double mat[4][4],
   return V;
 }
 
-// interpolation in the parametric space
-SPoint2 InterpolateCubicSpline(Vertex *v[4], double t, double mat[4][4],
-                               double t1, double t2, gmshSurface *s)
+static inline void InterpolateCubicSplineGeometryCoords(Vertex *v[4],
+                                                        double mat[4][4],
+                                                        SPoint2 coord[4])
 {
-  int i, j;
+  for(int i = 0; i < 4; i++) {
+    for(int j = 0; j < 4; j++) { coord[i] += v[j]->pntOnGeometry * mat[i][j]; }
+  }
+}
+
+static inline SPoint2 InterpolateCubicSplineT(const SPoint2 coord[4], double t)
+{
+  int j;
   double T[4] = {0., 0., 0., 0.};
 
   T[3] = 1.;
   T[2] = t;
   T[1] = t * t;
   T[0] = t * t * t;
-  SPoint2 coord[4], p;
-
-  for(i = 0; i < 4; i++) {
-    for(j = 0; j < 4; j++) { coord[i] += v[j]->pntOnGeometry * mat[i][j]; }
-  }
+  SPoint2 p;
 
   for(j = 0; j < 4; j++) { p += coord[j] * T[j]; }
   return p;
@@ -221,6 +225,83 @@ bool InterpolateCurvePointFirstDer(Curve *c, double u, Vertex &V, Vertex &D)
   return true;
 }
 
+// interpolation in the parametric space
+SPoint2 InterpolateCubicSpline(Vertex *v[4], double t, double mat[4][4],
+                               double t1, double t2, gmshSurface *s)
+{
+  SPoint2 coord[4];
+  InterpolateCubicSplineGeometryCoords(v, mat, coord);
+  return InterpolateCubicSplineT(coord, t);
+}
+
+void UpdateCurveGeometryCache(Curve *c)
+{
+  c->splineGeometryCoords.clear();
+  if(!c->geometry) return;
+  if(c->Typ == MSH_SEGM_BSPLN) {
+    int NbControlPoints = List_Nbr(c->Control_Points);
+    bool periodic = (c->end == c->beg);
+    if(NbControlPoints < (periodic ? 2 : 1)) return;
+    int NbCurves = NbControlPoints + (periodic ? -1 : 1);
+    c->splineGeometryCoords.resize((std::size_t)NbCurves * 4);
+    for(int iCurve = 0; iCurve < NbCurves; iCurve++) {
+      Vertex *v[4];
+      for(int i = 0; i < 4; i++) {
+        int k;
+        if(periodic) {
+          k = (iCurve - 1 + i) % (NbControlPoints - 1);
+          if(k < 0) k += NbControlPoints - 1;
+        }
+        else {
+          k = std::max(0, std::min(iCurve - 2 + i, NbControlPoints - 1));
+        }
+        v[i] = ControlPoint(c->Control_Points, k);
+      }
+      SPoint2 coord[4];
+      InterpolateCubicSplineGeometryCoords(v, c->mat, coord);
+      for(int i = 0; i < 4; i++)
+        c->splineGeometryCoords[(std::size_t)iCurve * 4 + i] = coord[i];
+    }
+  }
+  else if(c->Typ == MSH_SEGM_SPLN) {
+    int N = List_Nbr(c->Control_Points);
+    if(N < 2) return;
+    bool periodic = (c->end == c->beg);
+    int NbCurves = N - 1;
+    c->splineGeometryCoords.resize((std::size_t)NbCurves * 4);
+    for(int iCurve = 0; iCurve < NbCurves; iCurve++) {
+      Vertex temp1, temp2;
+      Vertex *v[4];
+      v[1] = ControlPoint(c->Control_Points, iCurve);
+      v[2] = ControlPoint(c->Control_Points, iCurve + 1);
+      if(!iCurve) {
+        if(periodic) { v[0] = ControlPoint(c->Control_Points, N - 2); }
+        else {
+          v[0] = &temp1;
+          v[0]->pntOnGeometry = v[1]->pntOnGeometry * 2. - v[2]->pntOnGeometry;
+        }
+      }
+      else {
+        v[0] = ControlPoint(c->Control_Points, iCurve - 1);
+      }
+      if(iCurve == N - 2) {
+        if(periodic) { v[3] = ControlPoint(c->Control_Points, 1); }
+        else {
+          v[3] = &temp2;
+          v[3]->pntOnGeometry = v[2]->pntOnGeometry * 2. - v[1]->pntOnGeometry;
+        }
+      }
+      else {
+        v[3] = ControlPoint(c->Control_Points, iCurve + 2);
+      }
+      SPoint2 coord[4];
+      InterpolateCubicSplineGeometryCoords(v, c->mat, coord);
+      for(int i = 0; i < 4; i++)
+        c->splineGeometryCoords[(std::size_t)iCurve * 4 + i] = coord[i];
+    }
+  }
+}
+
 static Vertex InterpolateBezier(Curve *Curve, double u)
 {
   int NbControls = List_Nbr(Curve->Control_Points);
@@ -285,6 +366,18 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
     double t1 = (double)(iCurve) * InvNbCurves;
     double t2 = (double)(iCurve + 1) * InvNbCurves;
     double t = (u - t1) / (t2 - t1);
+    const std::vector<SPoint2> &coords = Curve->splineGeometryCoords;
+    if(iCurve >= 0 && iCurve < NbCurves &&
+       coords.size() == (std::size_t)NbCurves * 4) {
+      SPoint2 pp =
+        InterpolateCubicSplineT(&coords[(std::size_t)iCurve * 4], t);
+      SPoint3 pt = Curve->geometry->point(pp);
+      Vertex V;
+      V.Pos.X = pt.x();
+      V.Pos.Y = pt.y();
+      V.Pos.Z = pt.z();
+      return V;
+    }
     Vertex *v[4];
     for(int i = 0; i < 4; i++) {
       int k;
@@ -644,6 +737,18 @@ Vertex InterpolateCurve(Curve *c, double u, int const derivee)
       t1 = static_cast<double>(i) / static_cast<double>(N - 1);
       t2 = static_cast<double>(i + 1) / static_cast<double>(N - 1);
       t = (u - t1) / (t2 - t1);
+
+      if(c->geometry) {
+        const std::vector<SPoint2> &coords = c->splineGeometryCoords;
+        if(coords.size() == (std::size_t)(N - 1) * 4) {
+          SPoint2 pp = InterpolateCubicSplineT(&coords[(std::size_t)i * 4], t);
+          SPoint3 pt = c->geometry->point(pp);
+          V.Pos.X = pt.x();
+          V.Pos.Y = pt.y();
+          V.Pos.Z = pt.z();
+          break;
+        }
+      }
 
       Vertex temp1, temp2;
       v[1] = ControlPoint(c->Control_Points, i);

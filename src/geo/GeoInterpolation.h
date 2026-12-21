@@ -22,4 +22,5 @@ void InterpolateSurfaceFirstDer(Surface *s, double u, double v, Vertex &du,
                                 Vertex &dv);
 SPoint2 InterpolateCubicSpline(Vertex *v[4], double t, double mat[4][4],
                                double t1, double t2, gmshSurface *s);
+void UpdateCurveGeometryCache(Curve *c);
 #endif
