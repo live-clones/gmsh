@@ -2674,7 +2674,23 @@ public:
     std::size_t index = 0;
     double outDistSqr;
     res.init(&index, &outDistSqr);
+    const std::size_t hint = _outIndex.load(std::memory_order_relaxed);
+    bool seeded = false;
+    double hintDist = 0., hintBound = 0.;
+    if(hint < _pc.pts.size()) {
+      hintDist = _kdtree->distance(pt, hint, 3);
+      if(std::isfinite(hintDist)) {
+        // Nudge the seed up one ulp so an equidistant point still replaces it,
+        // keeping the search's tie choice, then the hint itself lowers it back.
+        hintBound =
+          std::nextafter(hintDist, std::numeric_limits<double>::infinity());
+        res.addPoint(hintBound, hint);
+        seeded = true;
+      }
+    }
     _kdtree->findNeighbors(res, &pt[0], nanoflann::SearchParams(10));
+    // The hint is the nearest point when the search never replaced the seed.
+    if(seeded && outDistSqr == hintBound) outDistSqr = hintDist;
     _outIndex.store(index, std::memory_order_relaxed);
     return sqrt(outDistSqr);
   }
