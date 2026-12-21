@@ -652,6 +652,7 @@ public:
 class ThresholdField : public Field {
 protected:
   int _inField;
+  Field *_inFieldPtr;
   double _dMin, _dMax, _lcMin, _lcMax;
   bool _sigmoid, _stopAtDistMax;
 
@@ -667,6 +668,8 @@ public:
   ThresholdField()
   {
     _inField = 0;
+    _inFieldPtr = nullptr;
+    updateNeeded = true;
     _dMin = 1;
     _dMax = 10;
     _lcMin = 0.1;
@@ -674,9 +677,10 @@ public:
     _sigmoid = false;
     _stopAtDistMax = false;
 
-    options["InField"] =
-      new FieldOptionInt(_inField, "Tag of the field computing the input "
-                         "value, usually a distance");
+    options["InField"] = new FieldOptionInt(
+      _inField,
+      "Tag of the field computing the input value, usually a distance",
+      &updateNeeded);
     options["DistMin"] = new FieldOptionDouble(
       _dMin, "Value up to which the mesh size will be SizeMin");
     options["DistMax"] = new FieldOptionDouble(
@@ -697,7 +701,7 @@ public:
 
     // deprecated names
     options["IField"] =
-      new FieldOptionInt(_inField, "[Deprecated]", nullptr, true);
+      new FieldOptionInt(_inField, "[Deprecated]", &updateNeeded, true);
     options["LcMin"] =
       new FieldOptionDouble(_lcMin, "[Deprecated]", nullptr, true);
     options["LcMax"] =
@@ -715,14 +719,26 @@ public:
       16. * std::numeric_limits<double>::denorm_min();
     return std::min(lb, MAX_LC);
   }
+  void update()
+  {
+    if(!updateNeeded) return;
+    _inFieldPtr = (_inField == id) ?
+                    nullptr :
+                    GModel::current()->getFields()->get(_inField);
+    updateNeeded = false;
+  }
   using Field::operator();
   double operator()(double x, double y, double z, GEntity *ge = nullptr)
   {
     if(_inField == id) return MAX_LC;
-    Field *field = GModel::current()->getFields()->get(_inField);
+    ensureUpdated();
+    Field *field = _inFieldPtr;
     if(!field) {
-      Msg::Warning("Unknown Field %i", _inField);
-      return MAX_LC;
+      field = GModel::current()->getFields()->get(_inField);
+      if(!field) {
+        Msg::Warning("Unknown Field %i", _inField);
+        return MAX_LC;
+      }
     }
     double d = (*field)(x, y, z, ge);
     if(_stopAtDistMax && d >= _dMax) return MAX_LC;
