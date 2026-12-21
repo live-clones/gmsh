@@ -91,6 +91,8 @@ public:
   int degre;
   CircParam Circle;
   gmshSurface *geometry;
+  // per-segment cached parametric control sums for splines on a surface
+  std::vector<SPoint2> splineGeometryCoords;
   int ReverseMesh;
   int master;
   std::list<double> affineTransformation;

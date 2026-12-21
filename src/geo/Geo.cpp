@@ -434,6 +434,7 @@ bool EndCurve(Curve *c)
     }
   }
 
+  UpdateCurveGeometryCache(c);
   return ok;
 }
 
@@ -854,6 +855,7 @@ Curve *DuplicateCurve(Curve *c)
   }
   pc->beg = DuplicateVertex(c->beg);
   pc->end = DuplicateVertex(c->end);
+  UpdateCurveGeometryCache(pc);
   CreateReversedCurve(pc);
   return pc;
 }
@@ -1986,6 +1988,7 @@ static void ReplaceDuplicatePointsNew(double tol = -1.)
       List_Write(c->Control_Points, j,
                  &v2V[pos.find(V->Pos.X, V->Pos.Y, V->Pos.Z)]);
     }
+    UpdateCurveGeometryCache(c);
     // replace extrusion sources
     if(c->Extrude && c->Extrude->geo.Mode == EXTRUDED_ENTITY) {
       Vertex *V = FindPoint(std::abs(c->Extrude->geo.Source));
@@ -2143,6 +2146,7 @@ static void ReplaceDuplicatePoints(std::map<int, int> *v_report = nullptr)
       else
         List_Write(c->Control_Points, j, pv2);
     }
+    UpdateCurveGeometryCache(c);
     // replace extrusion sources
     if(c->Extrude && c->Extrude->geo.Mode == EXTRUDED_ENTITY) {
       v2 = FindPoint(std::abs(c->Extrude->geo.Source), points2delete);
