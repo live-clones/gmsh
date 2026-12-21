@@ -8,6 +8,7 @@
 
 #include "fullMatrix.h"
 #include "FuncSpaceData.h"
+#include <vector>
 
 class GradientBasis {
 public:
@@ -17,6 +18,13 @@ public:
 private:
   const int _elementTag;
   const FuncSpaceData _data;
+  bool _separable;
+  int _sepDim, _sepNodeCount, _sepSampleCount;
+  // 1D Lagrange factors stored as (node, sample); nodeOfGrid maps a tensor
+  // grid node index to the Gmsh node index.
+  fullMatrix<double> _sepVal, _sepDeriv;
+  std::vector<int> _sepNodeOfGrid;
+  void buildSeparableBasis(int numMapNodes);
 
 public:
   GradientBasis(int elementTag, FuncSpaceData);
@@ -25,6 +33,10 @@ public:
   int getNumSamplingPoints() const { return dShapeMat_dX.size1(); }
   int getNumMapNodes() const { return dShapeMat_dX.size2(); }
   void getGradientsFromNodes(const fullMatrix<double> &nodesCoord,
+                             fullMatrix<double> *dxyzdX,
+                             fullMatrix<double> *dxyzdY,
+                             fullMatrix<double> *dxyzdZ) const;
+  bool getSeparableGradients(const fullMatrix<double> &nodesCoord, bool ideal,
                              fullMatrix<double> *dxyzdX,
                              fullMatrix<double> *dxyzdY,
                              fullMatrix<double> *dxyzdZ) const;

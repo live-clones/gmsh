@@ -8,6 +8,7 @@
 #include "nodalBasis.h"
 #include "BasisFactory.h"
 #include "Numeric.h"
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -144,7 +145,8 @@ namespace {
 // Those partial derivatives are the components of the Jacobian matrix,
 // and the gradients are the rows of the Jacobian matrix.
 GradientBasis::GradientBasis(int elementTag, FuncSpaceData fsdata)
-  : _elementTag(elementTag), _data(fsdata)
+  : _elementTag(elementTag), _data(fsdata), _separable(false), _sepDim(0),
+    _sepNodeCount(0), _sepSampleCount(0)
 {
   // Matrix dShapeMat_dX, when multiplied by Lagrange coefficients
   // (i.e. node coordinates), gives the derivative of the mapping
@@ -179,6 +181,204 @@ GradientBasis::GradientBasis(int elementTag, FuncSpaceData fsdata)
   dShapeIdealMat_dZ = dShapeMat_dZ;
   mapFromIdealElement(_data.getType(), dShapeIdealMat_dX, dShapeIdealMat_dY,
                       dShapeIdealMat_dZ);
+
+  buildSeparableBasis(numMapNodes);
+}
+
+void GradientBasis::buildSeparableBasis(int numMapNodes)
+{
+  const int type = _data.getType();
+  if((type != TYPE_QUA && type != TYPE_HEX) || _data.getSerendipity() ||
+     _data.getSpaceOrder() < 0)
+    return;
+  const int dim = (type == TYPE_QUA) ? 2 : 3;
+  const int mapOrder = ElementType::getOrder(_elementTag);
+  if(mapOrder < 1 || mapOrder > 2) return;
+  if(ElementType::getParentType(_elementTag) != type) return;
+  const nodalBasis *mapBasis = BasisFactory::getNodalBasis(_elementTag);
+  if(!mapBasis || mapBasis->serendip ||
+     mapBasis->getNumShapeFunctions() != numMapNodes)
+    return;
+  const int N = mapOrder + 1;
+  if(numMapNodes != (dim == 2 ? N * N : N * N * N)) return;
+  const int p = _data.getSpaceOrder();
+  const int S = p + 1;
+  if(dShapeMat_dX.size1() != (dim == 2 ? S * S : S * S * S)) return;
+  const nodalBasis *lineBasis =
+    BasisFactory::getNodalBasis(ElementType::getType(TYPE_LIN, mapOrder, false));
+  if(!lineBasis || lineBasis->getNumShapeFunctions() != N) return;
+
+  fullMatrix<double> monomials =
+    (type == TYPE_QUA) ? gmshGenerateMonomialsQuadrangle(mapOrder) :
+                         gmshGenerateMonomialsHexahedron(mapOrder);
+  if(monomials.size1() != numMapNodes || monomials.size2() != dim) return;
+  std::vector<int> nodeOfGrid(numMapNodes, -1);
+  for(int node = 0; node < numMapNodes; ++node) {
+    const int a = static_cast<int>(monomials(node, 0) + .5);
+    const int b = static_cast<int>(monomials(node, 1) + .5);
+    const int c = (dim == 3) ? static_cast<int>(monomials(node, 2) + .5) : 0;
+    if(a < 0 || a >= N || b < 0 || b >= N || (dim == 3 && (c < 0 || c >= N)))
+      return;
+    const int flat = a + N * (b + N * c);
+    if(nodeOfGrid[flat] != -1) return;
+    nodeOfGrid[flat] = node;
+  }
+
+  fullMatrix<double> linePts(S, 1);
+  for(int i = 0; i < S; ++i)
+    linePts(i, 0) = (p == 0) ? 0. : i * (2. / p) - 1.;
+  fullMatrix<double> rawV, rawD;
+  lineBasis->f(linePts, rawV);
+  lineBasis->df(linePts, rawD);
+  if(rawV.size1() != S || rawV.size2() != N || rawD.size1() != 3 * S ||
+     rawD.size2() != N)
+    return;
+
+  _sepVal.resize(N, S);
+  _sepDeriv.resize(N, S);
+  for(int i = 0; i < S; ++i) {
+    for(int a = 0; a < N; ++a) {
+      const int m = (a == 0) ? 0 : (a == mapOrder ? 1 : a + 1);
+      _sepVal(a, i) = rawV(i, m);
+      _sepDeriv(a, i) = rawD(3 * i, m);
+    }
+  }
+  _sepDim = dim;
+  _sepNodeCount = N;
+  _sepSampleCount = S;
+  _sepNodeOfGrid.swap(nodeOfGrid);
+  _separable = true;
+}
+
+bool GradientBasis::getSeparableGradients(const fullMatrix<double> &nodesCoord,
+                                          bool ideal, fullMatrix<double> *dxyzdX,
+                                          fullMatrix<double> *dxyzdY,
+                                          fullMatrix<double> *dxyzdZ) const
+{
+  if(!_separable || !dxyzdX || !dxyzdY) return false;
+  const int dim = _sepDim, N = _sepNodeCount, S = _sepSampleCount;
+  if(dim != 2 && dim != 3) return false;
+  const int numNodes = (dim == 2) ? N * N : N * N * N;
+  const int nSamp = (dim == 2) ? S * S : S * S * S;
+  if(nodesCoord.size1() != numNodes || nodesCoord.size2() != 3) return false;
+  if(dxyzdX->size1() != nSamp || dxyzdX->size2() != 3 ||
+     dxyzdY->size1() != nSamp || dxyzdY->size2() != 3)
+    return false;
+  if(dim == 3 && (!dxyzdZ || dxyzdZ->size1() != nSamp || dxyzdZ->size2() != 3))
+    return false;
+
+  const double *v = _sepVal.getDataPtr();
+  const double *d = _sepDeriv.getDataPtr();
+  double *outX = dxyzdX->getDataPtr();
+  double *outY = dxyzdY->getDataPtr();
+  double *outZ = (dim == 3) ? dxyzdZ->getDataPtr() : nullptr;
+  const double scale = ideal ? 2. : 1.;
+  std::vector<double> ngrid(numNodes);
+  std::vector<double> tmp(N);
+  std::vector<double> pz;
+  if(dim == 3) pz.resize(S * N * N);
+
+  for(int comp = 0; comp < 3; ++comp) {
+    const double *coord = nodesCoord.getDataPtr() + numNodes * comp;
+    for(int flat = 0; flat < numNodes; ++flat)
+      ngrid[flat] = coord[_sepNodeOfGrid[flat]];
+    if(dim == 2) {
+      for(int js = 0; js < S; ++js) {
+        for(int a = 0; a < N; ++a) {
+          double sum = 0.;
+          for(int b = 0; b < N; ++b)
+            sum += v[b + N * js] * ngrid[a + N * b];
+          tmp[a] = sum;
+        }
+        for(int is = 0; is < S; ++is) {
+          double sum = 0.;
+          for(int a = 0; a < N; ++a) sum += d[a + N * is] * tmp[a];
+          outX[(is + S * js) + nSamp * comp] = scale * sum;
+        }
+      }
+      for(int is = 0; is < S; ++is) {
+        for(int b = 0; b < N; ++b) {
+          double sum = 0.;
+          for(int a = 0; a < N; ++a)
+            sum += v[a + N * is] * ngrid[a + N * b];
+          tmp[b] = sum;
+        }
+        for(int js = 0; js < S; ++js) {
+          double sum = 0.;
+          for(int b = 0; b < N; ++b) sum += d[b + N * js] * tmp[b];
+          outY[(is + S * js) + nSamp * comp] = scale * sum;
+        }
+      }
+    }
+    else {
+      for(int ks = 0; ks < S; ++ks) {
+        for(int a = 0; a < N; ++a) {
+          for(int b = 0; b < N; ++b) {
+            double sum = 0.;
+            for(int c = 0; c < N; ++c)
+              sum += v[c + N * ks] * ngrid[a + N * (b + N * c)];
+            pz[ks * N * N + a * N + b] = sum;
+          }
+        }
+      }
+      for(int ks = 0; ks < S; ++ks) {
+        const double *pzk = pz.data() + ks * N * N;
+        for(int js = 0; js < S; ++js) {
+          for(int a = 0; a < N; ++a) {
+            double sum = 0.;
+            for(int b = 0; b < N; ++b) sum += v[b + N * js] * pzk[a * N + b];
+            tmp[a] = sum;
+          }
+          for(int is = 0; is < S; ++is) {
+            double sum = 0.;
+            for(int a = 0; a < N; ++a) sum += d[a + N * is] * tmp[a];
+            outX[(is + S * (js + S * ks)) + nSamp * comp] = scale * sum;
+          }
+        }
+      }
+      for(int ks = 0; ks < S; ++ks) {
+        const double *pzk = pz.data() + ks * N * N;
+        for(int is = 0; is < S; ++is) {
+          for(int b = 0; b < N; ++b) {
+            double sum = 0.;
+            for(int a = 0; a < N; ++a) sum += v[a + N * is] * pzk[a * N + b];
+            tmp[b] = sum;
+          }
+          for(int js = 0; js < S; ++js) {
+            double sum = 0.;
+            for(int b = 0; b < N; ++b) sum += d[b + N * js] * tmp[b];
+            outY[(is + S * (js + S * ks)) + nSamp * comp] = scale * sum;
+          }
+        }
+      }
+      for(int ks = 0; ks < S; ++ks) {
+        for(int a = 0; a < N; ++a) {
+          for(int b = 0; b < N; ++b) {
+            double sum = 0.;
+            for(int c = 0; c < N; ++c)
+              sum += d[c + N * ks] * ngrid[a + N * (b + N * c)];
+            pz[ks * N * N + a * N + b] = sum;
+          }
+        }
+      }
+      for(int ks = 0; ks < S; ++ks) {
+        const double *pzk = pz.data() + ks * N * N;
+        for(int is = 0; is < S; ++is) {
+          for(int b = 0; b < N; ++b) {
+            double sum = 0.;
+            for(int a = 0; a < N; ++a) sum += v[a + N * is] * pzk[a * N + b];
+            tmp[b] = sum;
+          }
+          for(int js = 0; js < S; ++js) {
+            double sum = 0.;
+            for(int b = 0; b < N; ++b) sum += v[b + N * js] * tmp[b];
+            outZ[(is + S * (js + S * ks)) + nSamp * comp] = scale * sum;
+          }
+        }
+      }
+    }
+  }
+  return true;
 }
 
 void GradientBasis::getIdealGradientsFromNodes(
@@ -451,6 +651,14 @@ void JacobianBasis::getJacobianGeneral(
   const fullMatrix<double> &nodesXYZ, bool idealNorm, bool scaling,
   fullVector<double> &jacobian, const fullMatrix<double> *geomNormals) const
 {
+  const bool sepRegular =
+    _dim >= 2 && &dSMat_dX == &_gradBasis->dShapeMat_dX &&
+    &dSMat_dY == &_gradBasis->dShapeMat_dY &&
+    &dSMat_dZ == &_gradBasis->dShapeMat_dZ;
+  const bool sepIdeal =
+    _dim >= 2 && &dSMat_dX == &_gradBasis->dShapeIdealMat_dX &&
+    &dSMat_dY == &_gradBasis->dShapeIdealMat_dY &&
+    &dSMat_dZ == &_gradBasis->dShapeIdealMat_dZ;
   switch(_dim) {
   case 0: {
     for(int i = 0; i < nSamplingPnts; i++) jacobian(i) = 1.;
@@ -500,8 +708,19 @@ void JacobianBasis::getJacobianGeneral(
     }
     fullMatrix<double> dxyzdX(nSamplingPnts, 3, false),
       dxyzdY(nSamplingPnts, 3, false);
-    dSMat_dX.mult(nodesXYZ, dxyzdX);
-    dSMat_dY.mult(nodesXYZ, dxyzdY);
+    bool sep = false;
+    if(nSamplingPnts == _gradBasis->getNumSamplingPoints()) {
+      if(sepRegular)
+        sep = _gradBasis->getSeparableGradients(nodesXYZ, false, &dxyzdX,
+                                                &dxyzdY, nullptr);
+      else if(sepIdeal)
+        sep = _gradBasis->getSeparableGradients(nodesXYZ, true, &dxyzdX,
+                                                &dxyzdY, nullptr);
+    }
+    if(!sep) {
+      dSMat_dX.mult(nodesXYZ, dxyzdX);
+      dSMat_dY.mult(nodesXYZ, dxyzdY);
+    }
     for(int i = 0; i < nSamplingPnts; i++) {
       const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
                    &dzdX = dxyzdX(i, 2);
@@ -514,20 +733,64 @@ void JacobianBasis::getJacobianGeneral(
     }
   } break;
   case 3: {
-    fullMatrix<double> dxyzdX(nSamplingPnts, 3, false),
-      dxyzdY(nSamplingPnts, 3, false), dxyzdZ(nSamplingPnts, 3, false);
-    dSMat_dX.mult(nodesXYZ, dxyzdX);
-    dSMat_dY.mult(nodesXYZ, dxyzdY);
-    dSMat_dZ.mult(nodesXYZ, dxyzdZ);
-    for(int i = 0; i < nSamplingPnts; i++) {
-      const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
-                   &dzdX = dxyzdX(i, 2);
-      const double &dxdY = dxyzdY(i, 0), &dydY = dxyzdY(i, 1),
-                   &dzdY = dxyzdY(i, 2);
-      const double &dxdZ = dxyzdZ(i, 0), &dydZ = dxyzdZ(i, 1),
-                   &dzdZ = dxyzdZ(i, 2);
-      jacobian(i) =
-        calcDet3D(dxdX, dxdY, dxdZ, dydX, dydY, dydZ, dzdX, dzdY, dzdZ);
+    bool sep = false;
+    fullMatrix<double> dxyzdX, dxyzdY, dxyzdZ;
+    if(nSamplingPnts == _gradBasis->getNumSamplingPoints() &&
+       (sepRegular || sepIdeal)) {
+      dxyzdX.resize(nSamplingPnts, 3, false);
+      dxyzdY.resize(nSamplingPnts, 3, false);
+      dxyzdZ.resize(nSamplingPnts, 3, false);
+      sep = _gradBasis->getSeparableGradients(nodesXYZ, sepIdeal, &dxyzdX,
+                                              &dxyzdY, &dxyzdZ);
+    }
+    if(sep) {
+      for(int i = 0; i < nSamplingPnts; i++) {
+        const double &dxdX = dxyzdX(i, 0), &dydX = dxyzdX(i, 1),
+                     &dzdX = dxyzdX(i, 2);
+        const double &dxdY = dxyzdY(i, 0), &dydY = dxyzdY(i, 1),
+                     &dzdY = dxyzdY(i, 2);
+        const double &dxdZ = dxyzdZ(i, 0), &dydZ = dxyzdZ(i, 1),
+                     &dzdZ = dxyzdZ(i, 2);
+        jacobian(i) =
+          calcDet3D(dxdX, dxdY, dxdZ, dydX, dydY, dydZ, dzdX, dzdY, dzdZ);
+      }
+    }
+    else {
+      const int nNodes = dSMat_dX.size2();
+      // Matrices are column-major, so accumulate a block of sampling points
+      // while scanning each node column once.
+      const int blockSize = 64;
+      for(int i0 = 0; i0 < nSamplingPnts; i0 += blockSize) {
+        const int nb = std::min(blockSize, nSamplingPnts - i0);
+        double dxdX[blockSize] = {}, dydX[blockSize] = {},
+               dzdX[blockSize] = {}, dxdY[blockSize] = {},
+               dydY[blockSize] = {}, dzdY[blockSize] = {},
+               dxdZ[blockSize] = {}, dydZ[blockSize] = {},
+               dzdZ[blockSize] = {};
+        for(int j = 0; j < nNodes; j++) {
+          const double x = nodesXYZ(j, 0), y = nodesXYZ(j, 1),
+                       z = nodesXYZ(j, 2);
+          for(int k = 0; k < nb; k++) {
+            const int i = i0 + k;
+            const double dSX = dSMat_dX(i, j), dSY = dSMat_dY(i, j),
+                         dSZ = dSMat_dZ(i, j);
+            dxdX[k] += dSX * x;
+            dydX[k] += dSX * y;
+            dzdX[k] += dSX * z;
+            dxdY[k] += dSY * x;
+            dydY[k] += dSY * y;
+            dzdY[k] += dSY * z;
+            dxdZ[k] += dSZ * x;
+            dydZ[k] += dSZ * y;
+            dzdZ[k] += dSZ * z;
+          }
+        }
+        for(int k = 0; k < nb; k++) {
+          jacobian(i0 + k) =
+            calcDet3D(dxdX[k], dxdY[k], dxdZ[k], dydX[k], dydY[k], dydZ[k],
+                      dzdX[k], dzdY[k], dzdZ[k]);
+        }
+      }
     }
     if(scaling) {
       const double scale = 1. / getPrimJac3D(nodesXYZ);
