@@ -177,16 +177,28 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
     double t2 = (double)(iCurve + 1) * InvNbCurves;
     double t = (u - t1) / (t2 - t1);
     Vertex *v[4];
+    bool fastPeriodic = periodic && NbControlPoints > 2 && iCurve >= 0 &&
+                        iCurve < NbControlPoints - 1;
     for(int i = 0; i < 4; i++) {
       int k;
-      if(periodic) {
+      if(fastPeriodic) {
+        k = iCurve - 1 + i;
+        if(k < 0)
+          k += NbControlPoints - 1;
+        else if(k >= NbControlPoints - 1)
+          k -= NbControlPoints - 1;
+      }
+      else if(periodic) {
         k = (iCurve - 1 + i) % (NbControlPoints - 1);
         if(k < 0) k += NbControlPoints - 1;
       }
       else {
         k = std::max(0, std::min(iCurve - 2 + i, NbControlPoints - 1));
       }
-      List_Read(Curve->Control_Points, k, &v[i]);
+      if(k >= 0 && k < NbControlPoints)
+        v[i] = ControlPoint(Curve->Control_Points, k);
+      else
+        List_Read(Curve->Control_Points, k, &v[i]);
     }
     SPoint2 pp = InterpolateCubicSpline(v, t, Curve->mat, t1, t2,
                                         Curve->geometry);
@@ -252,9 +264,18 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
   double t = (u - t1) / (t2 - t1);
 
   Vertex *v[4];
+  bool fastPeriodic = periodic && NbControlPoints > 2 && iCurve >= 0 &&
+                      iCurve < NbControlPoints - 1;
   for(int i = 0; i < 4; i++) {
     int k;
-    if(periodic) {
+    if(fastPeriodic) {
+      k = iCurve - 1 + i;
+      if(k < 0)
+        k += NbControlPoints - 1;
+      else if(k >= NbControlPoints - 1)
+        k -= NbControlPoints - 1;
+    }
+    else if(periodic) {
       k = (iCurve - 1 + i) % (NbControlPoints - 1);
       if(k < 0) k += NbControlPoints - 1;
     }
@@ -264,7 +285,7 @@ static Vertex InterpolateUBS(Curve *Curve, double u)
     }
 
     if(k >= 0 && k < NbControlPoints) {
-      List_Read(Curve->Control_Points, k, &v[i]);
+      v[i] = ControlPoint(Curve->Control_Points, k);
     }
     else {
       Msg::Warning("Wrong control point index %d in bspline", k);
