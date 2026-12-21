@@ -561,6 +561,13 @@ struct elementQuality {
 // (ordered like the eta of etaShapeMeasure, up to round-off - see
 // elementQuality) of the whole star for a candidate position of the vertex.
 struct vertexStar {
+  // fixed corners B, C of a first order triangle whose third corner moves;
+  // e = C - B is the fixed edge opposite the moved corner
+  struct triGeometry {
+    double B[3];
+    double e[3];
+    double e2;
+  };
   MElement *const *elements;
   std::size_t n;
   std::vector<double> u, v; // parametric coordinates, 4 corners per element
@@ -568,17 +575,21 @@ struct vertexStar {
   std::vector<int> nv; // number of corners of each element
   std::vector<int> iver; // corner index of the relocated vertex
   std::vector<char> isTri; // first order triangle?
+  std::vector<triGeometry> tri; // fixed geometry of first order triangles
   bool exactTies; // near-ties of the qualities decided exactly?
   void build(GFace *gf, MVertex *ver, MElement *const *lt, std::size_t nlt)
   {
     elements = lt;
     n = nlt;
-    u.resize(4 * n);
-    v.resize(4 * n);
-    p.resize(12 * n);
-    nv.resize(n);
-    iver.resize(n);
-    isTri.resize(n);
+    // grow only: shrinking would reinitialise the slots when the next star
+    // is larger
+    if(u.size() < 4 * n) u.resize(4 * n);
+    if(v.size() < 4 * n) v.resize(4 * n);
+    if(p.size() < 12 * n) p.resize(12 * n);
+    if(nv.size() < n) nv.resize(n);
+    if(iver.size() < n) iver.resize(n);
+    if(isTri.size() < n) isTri.resize(n);
+    if(tri.size() < n) tri.resize(n);
     exactTies = (CTX::instance()->mesh.flatRefine2D != 2);
     for(std::size_t i = 0; i < n; i++) {
       MElement *e = lt[i];
@@ -614,6 +625,29 @@ struct vertexStar {
         p[12 * i + 3 * j] = w->x();
         p[12 * i + 3 * j + 1] = w->y();
         p[12 * i + 3 * j + 2] = w->z();
+      }
+      if(isTri[i] && iver[i] >= 0 && iver[i] < 3) {
+        int k = iver[i];
+        const double *pt = &p[12 * i];
+        const double *pb, *pc;
+        if(k == 0) {
+          pb = pt + 3;
+          pc = pt + 6;
+        }
+        else if(k == 1) {
+          pb = pt;
+          pc = pt + 6;
+        }
+        else {
+          pb = pt;
+          pc = pt + 3;
+        }
+        triGeometry &g = tri[i];
+        for(int c = 0; c < 3; c++) {
+          g.B[c] = pb[c];
+          g.e[c] = pc[c] - pb[c];
+        }
+        g.e2 = g.e[0] * g.e[0] + g.e[1] * g.e[1] + g.e[2] * g.e[2];
       }
     }
   }
@@ -655,15 +689,48 @@ struct vertexStar {
       if(k >= 0 && k < 4) {
         u[4 * i + k] = uvVer.x();
         v[4 * i + k] = uvVer.y();
-        double *pk = &p[12 * i + 3 * k];
-        pk[0] = xyzVer[0];
-        pk[1] = xyzVer[1];
-        pk[2] = xyzVer[2];
       }
       surface_ += surface(i);
       q.e = elements[i];
       q.hasExact = false;
-      if(isTri[i]) {
+      if(isTri[i] && k >= 0 && k < 3) {
+        const triGeometry &g = tri[i];
+        double b0 = g.B[0] - xyzVer[0];
+        double b1 = g.B[1] - xyzVer[1];
+        double b2 = g.B[2] - xyzVer[2];
+        double t = b0 * g.e[0] + b1 * g.e[1] + b2 * g.e[2];
+        double nb = b0 * b0 + b1 * b1 + b2 * b2;
+        // |b x (b + e)|^2 = |b|^2 |e|^2 - (b.e)^2
+        q.s2 = nb * g.e2 - t * t;
+        if(q.s2 < 0) q.s2 = 0; // round-off on degenerate triangles
+        // dots x at A, y at B, z at C, in p0, p1, p2 order
+        double x = nb + t;
+        double y = -t;
+        double z = t + g.e2;
+        if(k == 0) {
+          q.c = x;
+          if(y > q.c) q.c = y;
+          if(z > q.c) q.c = z;
+        }
+        else if(k == 1) {
+          q.c = y;
+          if(x > q.c) q.c = x;
+          if(z > q.c) q.c = z;
+        }
+        else {
+          q.c = y;
+          if(z > q.c) q.c = z;
+          if(x > q.c) q.c = x;
+        }
+        q.isSin2Cos = true;
+      }
+      else if(isTri[i]) {
+        if(k >= 0 && k < 4) {
+          double *pk = &p[12 * i + 3 * k];
+          pk[0] = xyzVer[0];
+          pk[1] = xyzVer[1];
+          pk[2] = xyzVer[2];
+        }
         _minCornerSin2Cos(&p[12 * i], &p[12 * i + 3], &p[12 * i + 6], q.s2,
                           q.c);
         q.isSin2Cos = true;
