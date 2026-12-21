@@ -703,6 +703,12 @@ public:
     options["LcMax"] =
       new FieldOptionDouble(_lcMax, "[Deprecated]", nullptr, true);
   }
+  // (with a margin for the rounding of the interpolation)
+  double lowerBound() const
+  {
+    double m = std::min(_lcMin, _lcMax);
+    return m - 1e-12 * std::abs(m);
+  }
   using Field::operator();
   double operator()(double x, double y, double z, GEntity *ge = nullptr)
   {
@@ -1905,6 +1911,8 @@ public:
 
     double v = MAX_LC;
     for(auto f : _fields) {
+      // a field that cannot go below v cannot change the min
+      if(f->lowerBound() >= v) continue;
       if(f->isotropic())
         v = std::min(v, (*f)(x, y, z, ge));
       else {
@@ -2674,7 +2682,17 @@ public:
     std::size_t index = 0;
     double outDistSqr;
     res.init(&index, &outDistSqr);
+    // start from the last nearest point, one ulp further away so that the
+    // choice between equidistant points does not change
+    const std::size_t hint = _outIndex.load(std::memory_order_relaxed);
+    double d = 0., seed = -1.;
+    if(hint < _pc.pts.size()) {
+      d = _kdtree->distance(pt, hint, 3);
+      seed = std::nextafter(d, std::numeric_limits<double>::max());
+      res.addPoint(seed, hint);
+    }
     _kdtree->findNeighbors(res, &pt[0], nanoflann::SearchParams(10));
+    if(outDistSqr == seed) outDistSqr = d;
     _outIndex.store(index, std::memory_order_relaxed);
     return sqrt(outDistSqr);
   }
