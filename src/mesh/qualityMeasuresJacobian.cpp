@@ -33,12 +33,12 @@ static void _computeCoeffLengthVectors(const fullMatrix<double> &mat,
   int sz1 = numCoeff > -1 ? numCoeff : mat.size1();
 
   switch(type) {
-  case TYPE_QUA: coeff.resize(sz1, 2); break;
-  case TYPE_TRI: coeff.resize(sz1, 3); break;
-  case TYPE_HEX: coeff.resize(sz1, 3); break;
-  case TYPE_PRI: coeff.resize(sz1, 4); break;
-  case TYPE_TET: coeff.resize(sz1, 6); break;
-  case TYPE_PYR: coeff.resize(sz1, 6); break;
+  case TYPE_QUA: coeff.resize(sz1, 2, false); break;
+  case TYPE_TRI: coeff.resize(sz1, 3, false); break;
+  case TYPE_HEX: coeff.resize(sz1, 3, false); break;
+  case TYPE_PRI: coeff.resize(sz1, 4, false); break;
+  case TYPE_TET: coeff.resize(sz1, 6, false); break;
+  case TYPE_PYR: coeff.resize(sz1, 6, false); break;
   default:
     Msg::Warning("Unknown element type %d for quality computation", type);
     coeff.resize(0, 0);
@@ -107,7 +107,7 @@ static void _computeIGE(const fullVector<double> &det,
                         int type)
 {
   int sz = std::min(det.size(), v.size1());
-  ige.resize(sz);
+  ige.resize(sz, false);
 
   switch(type) {
   case TYPE_QUA:
@@ -167,7 +167,7 @@ static void _computeICN(const fullVector<double> &det,
                         int dim)
 {
   int sz = std::min(det.size(), grad.size1());
-  icn.resize(sz);
+  icn.resize(sz, false);
 
   for(int i = 0; i < sz; i++) {
     double p = 0;
@@ -278,8 +278,10 @@ namespace jacobianBasedQuality {
     }
 
     // Sample jacobian determinant
-    fullMatrix<double> nodesXYZ(el->getNumVertices(), 3);
-    fullVector<double> coeffLag(jfs->getNumSamplingPnts());
+    static thread_local fullMatrix<double> nodesXYZ;
+    static thread_local fullVector<double> coeffLag;
+    nodesXYZ.resize(el->getNumVertices(), 3, false);
+    coeffLag.resize(jfs->getNumSamplingPnts(), false);
     el->getNodesCoord(nodesXYZ);
     jfs->getSignedJacobian(nodesXYZ, coeffLag, normals);
 
@@ -342,22 +344,30 @@ namespace jacobianBasedQuality {
     jacBasis = BasisFactory::getJacobianBasis(tag, jacDetSpace);
 
     // Sample gradients and jacobian determinant
-    fullMatrix<double> nodesXYZ(el->getNumVertices(), 3);
-    fullVector<double> coeffDetLag(jacBasis->getNumSamplingPnts());
-    fullMatrix<double> coeffMatLag(gradBasis->getNumSamplingPoints(), 9);
-    el->getNodesCoord(nodesXYZ);
-    jacBasis->getSignedJacobian(nodesXYZ, coeffDetLag, normals);
-    gradBasis->getAllGradientsFromNodes(nodesXYZ, coeffMatLag);
+    struct Scratch {
+      fullMatrix<double> nodesXYZ;
+      fullVector<double> coeffDetLag;
+      fullMatrix<double> coeffMatLag;
+    };
+    static thread_local Scratch scratch;
+    scratch.nodesXYZ.resize(el->getNumVertices(), 3, false);
+    scratch.coeffDetLag.resize(jacBasis->getNumSamplingPnts(), false);
+    scratch.coeffMatLag.resize(gradBasis->getNumSamplingPoints(), 9, false);
+    el->getNodesCoord(scratch.nodesXYZ);
+    jacBasis->getSignedJacobian(scratch.nodesXYZ, scratch.coeffDetLag, normals);
+    gradBasis->getAllGradientsFromNodes(scratch.nodesXYZ, scratch.coeffMatLag);
     // NB: If coeffDetLag(0) is negative, then all coefficients are negative
-    if(coeffDetLag(0) < 0) coeffDetLag.scale(-1);
-    if(el->getDim() == 2) coeffMatLag.resize(coeffMatLag.size1(), 6, false);
+    if(scratch.coeffDetLag(0) < 0) scratch.coeffDetLag.scale(-1);
+    fullMatrix<double> coeffMatLag2d(scratch.coeffMatLag, 0, 6);
+    const fullMatrix<double> *coeffMatLag =
+      (el->getDim() == 2) ? &coeffMatLag2d : &scratch.coeffMatLag;
 
     // Convert into Bezier coeff
-    bezierCoeff::usePools(static_cast<std::size_t>(coeffDetLag.size()),
-                          static_cast<std::size_t>(coeffMatLag.size1()) *
-                            static_cast<std::size_t>(coeffMatLag.size2()));
-    bezierCoeff *bezDet = new bezierCoeff(jacDetSpace, coeffDetLag, 0);
-    bezierCoeff *bezMat = new bezierCoeff(jacMatSpace, coeffMatLag, 1);
+    bezierCoeff::usePools(static_cast<std::size_t>(scratch.coeffDetLag.size()),
+                          static_cast<std::size_t>(coeffMatLag->size1()) *
+                            static_cast<std::size_t>(coeffMatLag->size2()));
+    bezierCoeff *bezDet = new bezierCoeff(jacDetSpace, scratch.coeffDetLag, 0);
+    bezierCoeff *bezMat = new bezierCoeff(jacMatSpace, *coeffMatLag, 1);
 
     // Compute measure and refine
     std::vector<_coeffData *> domains;
@@ -407,22 +417,32 @@ namespace jacobianBasedQuality {
     jacBasis = BasisFactory::getJacobianBasis(tag, jacDetSpace);
 
     // Sample gradients and jacobian determinant
-    fullMatrix<double> nodesXYZ(el->getNumVertices(), 3);
-    fullVector<double> coeffDetLag(jacBasis->getNumSamplingPnts());
-    fullMatrix<double> coeffMatLag(gradBasis->getNumSamplingPoints(), 9);
-    el->getNodesCoord(nodesXYZ);
-    jacBasis->getSignedIdealJacobian(nodesXYZ, coeffDetLag, normals);
-    gradBasis->getAllIdealGradientsFromNodes(nodesXYZ, coeffMatLag);
+    struct Scratch {
+      fullMatrix<double> nodesXYZ;
+      fullVector<double> coeffDetLag;
+      fullMatrix<double> coeffMatLag;
+    };
+    static thread_local Scratch scratch;
+    scratch.nodesXYZ.resize(el->getNumVertices(), 3, false);
+    scratch.coeffDetLag.resize(jacBasis->getNumSamplingPnts(), false);
+    scratch.coeffMatLag.resize(gradBasis->getNumSamplingPoints(), 9, false);
+    el->getNodesCoord(scratch.nodesXYZ);
+    jacBasis->getSignedIdealJacobian(scratch.nodesXYZ, scratch.coeffDetLag,
+                                     normals);
+    gradBasis->getAllIdealGradientsFromNodes(scratch.nodesXYZ,
+                                             scratch.coeffMatLag);
     // NB: If coeffDetLag(0) is negative, then all coefficients are negative
-    if(coeffDetLag(0) < 0) coeffDetLag.scale(-1);
-    if(el->getDim() == 2) coeffMatLag.resize(coeffMatLag.size1(), 6, false);
+    if(scratch.coeffDetLag(0) < 0) scratch.coeffDetLag.scale(-1);
+    fullMatrix<double> coeffMatLag2d(scratch.coeffMatLag, 0, 6);
+    const fullMatrix<double> *coeffMatLag =
+      (el->getDim() == 2) ? &coeffMatLag2d : &scratch.coeffMatLag;
 
     // Convert into Bezier coeff
-    bezierCoeff::usePools(static_cast<std::size_t>(coeffDetLag.size()),
-                          static_cast<std::size_t>(coeffMatLag.size1()) *
-                            static_cast<std::size_t>(coeffMatLag.size2()));
-    bezierCoeff *bezDet = new bezierCoeff(jacDetSpace, coeffDetLag, 0);
-    bezierCoeff *bezMat = new bezierCoeff(jacMatSpace, coeffMatLag, 1);
+    bezierCoeff::usePools(static_cast<std::size_t>(scratch.coeffDetLag.size()),
+                          static_cast<std::size_t>(coeffMatLag->size1()) *
+                            static_cast<std::size_t>(coeffMatLag->size2()));
+    bezierCoeff *bezDet = new bezierCoeff(jacDetSpace, scratch.coeffDetLag, 0);
+    bezierCoeff *bezMat = new bezierCoeff(jacMatSpace, *coeffMatLag, 1);
 
     // Compute measure and refine
     std::vector<_coeffData *> domains;
@@ -485,9 +505,10 @@ namespace jacobianBasedQuality {
     jacBasis = BasisFactory::getJacobianBasis(el->getTypeForMSH(), sampleSpace);
 
     // Sample jacobian determinant
-    fullMatrix<double> nodesXYZ(el->getNumVertices(), 3);
+    static thread_local fullMatrix<double> nodesXYZ;
+    nodesXYZ.resize(el->getNumVertices(), 3, false);
     el->getNodesCoord(nodesXYZ);
-    jac.resize(jacBasis->getNumSamplingPnts());
+    jac.resize(jacBasis->getNumSamplingPnts(), false);
     jacBasis->getSignedJacobian(nodesXYZ, jac, normals);
   }
 
@@ -503,19 +524,27 @@ namespace jacobianBasedQuality {
     jacBasis = BasisFactory::getJacobianBasis(tag, jacDetSpace);
 
     // Sample gradients and jacobian determinant
-    fullMatrix<double> nodesXYZ(el->getNumVertices(), 3);
-    fullVector<double> determinant(jacBasis->getNumSamplingPnts());
-    fullMatrix<double> gradients(gradBasis->getNumSamplingPoints(), 9);
-    el->getNodesCoord(nodesXYZ);
-    jacBasis->getSignedJacobian(nodesXYZ, determinant);
-    gradBasis->getAllGradientsFromNodes(nodesXYZ, gradients);
-    if(el->getDim() == 2) gradients.resize(gradients.size1(), 6, false);
+    struct Scratch {
+      fullMatrix<double> nodesXYZ;
+      fullVector<double> determinant;
+      fullMatrix<double> gradients;
+      fullMatrix<double> v;
+    };
+    static thread_local Scratch scratch;
+    scratch.nodesXYZ.resize(el->getNumVertices(), 3, false);
+    scratch.determinant.resize(jacBasis->getNumSamplingPnts(), false);
+    scratch.gradients.resize(gradBasis->getNumSamplingPoints(), 9, false);
+    el->getNodesCoord(scratch.nodesXYZ);
+    jacBasis->getSignedJacobian(scratch.nodesXYZ, scratch.determinant);
+    gradBasis->getAllGradientsFromNodes(scratch.nodesXYZ, scratch.gradients);
+    fullMatrix<double> gradients2d(scratch.gradients, 0, 6);
+    const fullMatrix<double> &gradients =
+      (el->getDim() == 2) ? gradients2d : scratch.gradients;
 
     // Compute measure
-    fullMatrix<double> v;
     const int type = el->getType();
-    _computeCoeffLengthVectors(gradients, v, type);
-    _computeIGE(determinant, v, ige, type);
+    _computeCoeffLengthVectors(gradients, scratch.v, type);
+    _computeIGE(scratch.determinant, scratch.v, ige, type);
   }
 
   void sampleICNMeasure(MElement *el, int deg, fullVector<double> &icn)
@@ -530,15 +559,25 @@ namespace jacobianBasedQuality {
     jacBasis = BasisFactory::getJacobianBasis(tag, jacDetSpace);
 
     // Sample gradients and jacobian determinant
-    fullMatrix<double> nodesXYZ(el->getNumVertices(), 3);
-    fullVector<double> determinant(jacBasis->getNumSamplingPnts());
-    fullMatrix<double> gradients(gradBasis->getNumSamplingPoints(), 9);
-    el->getNodesCoord(nodesXYZ);
-    jacBasis->getSignedIdealJacobian(nodesXYZ, determinant);
-    gradBasis->getAllIdealGradientsFromNodes(nodesXYZ, gradients);
+    struct Scratch {
+      fullMatrix<double> nodesXYZ;
+      fullVector<double> determinant;
+      fullMatrix<double> gradients;
+    };
+    static thread_local Scratch scratch;
+    scratch.nodesXYZ.resize(el->getNumVertices(), 3, false);
+    scratch.determinant.resize(jacBasis->getNumSamplingPnts(), false);
+    scratch.gradients.resize(gradBasis->getNumSamplingPoints(), 9, false);
+    el->getNodesCoord(scratch.nodesXYZ);
+    jacBasis->getSignedIdealJacobian(scratch.nodesXYZ, scratch.determinant);
+    gradBasis->getAllIdealGradientsFromNodes(scratch.nodesXYZ,
+                                             scratch.gradients);
+    fullMatrix<double> gradients2d(scratch.gradients, 0, 6);
+    const fullMatrix<double> &gradients =
+      (el->getDim() == 2) ? gradients2d : scratch.gradients;
 
     // Compute measure
-    _computeICN(determinant, gradients, icn, el->getDim());
+    _computeICN(scratch.determinant, gradients, icn, el->getDim());
   }
 
   // Virtual class _coeffData

@@ -34,11 +34,11 @@ private:
 public:
   // Instantiate a zero size fullVector
   fullVector(void) : _r(0), _data(0), _ownData(1) {}
-  // Instantiate a fullVector of size r filled with zeros
-  fullVector(int r) : _r(r), _ownData(1)
+  // Instantiate a fullVector of size r, filled with zeros if init0
+  fullVector(int r, bool init0 = true) : _r(r), _ownData(1)
   {
     _data = new scalar[_r];
-    setAll(scalar(0.));
+    if(init0) setAll(scalar(0.));
   }
   // Instantiate a proxy fullVector given by [original[0], original[1], ...,
   // original[r - 1]]
@@ -223,10 +223,10 @@ public:
     _ownData = true;
     if(init0) setAll(scalar(0.));
   }
-  fullMatrix(int r, int c, scalar *data)
+  fullMatrix(int r, int c, scalar *data, bool init0 = true)
     : _r(r), _c(c), _data(data), _ownData(false)
   {
-    setAll(scalar(0.));
+    if(init0) setAll(scalar(0.));
   }
   fullMatrix(const fullMatrix<scalar> &other) : _r(other._r), _c(other._c)
   {
