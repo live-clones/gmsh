@@ -104,6 +104,123 @@ SPoint2 InterpolateCubicSpline(Vertex *v[4], double t, double mat[4][4],
   return p;
 }
 
+struct UBSGeometrySegment {
+  double t1, t2;
+  SPoint2 coord[4];
+};
+
+static bool prepareUBSGeometrySegment(Curve *c, const double *pars, int n,
+                                      UBSGeometrySegment &seg)
+{
+  if(c->Num < 0 || c->Typ != MSH_SEGM_BSPLN || !c->geometry) return false;
+  bool periodic = (c->end == c->beg);
+  int NbControlPoints = List_Nbr(c->Control_Points);
+  int NbCurves = NbControlPoints + (periodic ? -1 : 1);
+  if(NbControlPoints <= 0 || NbCurves <= 0) return false;
+  int iCurve = (int)floor(pars[0] * (double)NbCurves);
+  if(iCurve == NbCurves) iCurve -= 1;
+  if(iCurve < 0 || iCurve >= NbCurves) return false;
+  for(int i = 1; i < n; i++) {
+    int j = (int)floor(pars[i] * (double)NbCurves);
+    if(j == NbCurves) j -= 1;
+    if(j != iCurve) return false;
+  }
+  Vertex *v[4];
+  for(int i = 0; i < 4; i++) {
+    int k;
+    if(periodic) {
+      k = (iCurve - 1 + i) % (NbControlPoints - 1);
+      if(k < 0) k += NbControlPoints - 1;
+    }
+    else {
+      k = std::max(0, std::min(iCurve - 2 + i, NbControlPoints - 1));
+    }
+    List_Read(c->Control_Points, k, &v[i]);
+  }
+  double InvNbCurves = 1.0 / (double)(NbCurves);
+  seg.t1 = (double)(iCurve) * InvNbCurves;
+  seg.t2 = (double)(iCurve + 1) * InvNbCurves;
+  for(int i = 0; i < 4; i++) {
+    seg.coord[i] = SPoint2();
+    for(int j = 0; j < 4; j++) {
+      seg.coord[i] += v[j]->pntOnGeometry * c->mat[i][j];
+    }
+  }
+  return true;
+}
+
+static SPoint2 evalUBSGeometrySegment(const UBSGeometrySegment &seg, double u)
+{
+  double t = (u - seg.t1) / (seg.t2 - seg.t1);
+  double T[4] = {0., 0., 0., 0.};
+  T[3] = 1.;
+  T[2] = t;
+  T[1] = t * t;
+  T[0] = t * t * t;
+  SPoint2 p;
+  for(int j = 0; j < 4; j++) { p += seg.coord[j] * T[j]; }
+  return p;
+}
+
+static void evalUBSGeometryPoint(gmshSurface *s, const UBSGeometrySegment &seg,
+                                 double u, Coord &pos)
+{
+  SPoint2 p = evalUBSGeometrySegment(seg, u);
+  SPoint3 pt = s->point(p);
+  pos.X = pt.x();
+  pos.Y = pt.y();
+  pos.Z = pt.z();
+}
+
+static void firstDerEps(double u, double &eps1, double &eps2)
+{
+  eps1 = (u < fd_eps) ? 0.0 : fd_eps;
+  eps2 = (u > 1 - fd_eps) ? 0.0 : fd_eps;
+}
+
+static bool InterpolateUBSGeometryFirstDer(Curve *c, double u, Vertex &D)
+{
+  if(!c || !c->geometry) return false;
+  double eps1, eps2;
+  firstDerEps(u, eps1, eps2);
+  const double pars[2] = {u - eps1, u + eps2};
+  UBSGeometrySegment seg;
+  if(!prepareUBSGeometrySegment(c, pars, 2, seg)) return false;
+  Coord pos[2];
+  evalUBSGeometryPoint(c->geometry, seg, pars[0], pos[0]);
+  evalUBSGeometryPoint(c->geometry, seg, pars[1], pos[1]);
+  D = Vertex();
+  const double inv_eps12 = 1.0 / (eps1 + eps2);
+  D.Pos.X = (pos[1].X - pos[0].X) * inv_eps12;
+  D.Pos.Y = (pos[1].Y - pos[0].Y) * inv_eps12;
+  D.Pos.Z = (pos[1].Z - pos[0].Z) * inv_eps12;
+  D.u = u;
+  return true;
+}
+
+bool InterpolateCurvePointFirstDer(Curve *c, double u, Vertex &V, Vertex &D)
+{
+  if(!c || !c->geometry) return false;
+  double eps1, eps2;
+  firstDerEps(u, eps1, eps2);
+  const double pars[3] = {u, u - eps1, u + eps2};
+  UBSGeometrySegment seg;
+  if(!prepareUBSGeometrySegment(c, pars, 3, seg)) return false;
+  Coord pos[3];
+  for(int i = 0; i < 3; i++)
+    evalUBSGeometryPoint(c->geometry, seg, pars[i], pos[i]);
+  V = Vertex();
+  V.Pos = pos[0];
+  V.u = u;
+  D = Vertex();
+  const double inv_eps12 = 1.0 / (eps1 + eps2);
+  D.Pos.X = (pos[2].X - pos[1].X) * inv_eps12;
+  D.Pos.Y = (pos[2].Y - pos[1].Y) * inv_eps12;
+  D.Pos.Z = (pos[2].Z - pos[1].Z) * inv_eps12;
+  D.u = u;
+  return true;
+}
+
 static Vertex InterpolateBezier(Curve *Curve, double u)
 {
   int NbControls = List_Nbr(Curve->Control_Points);
@@ -390,6 +507,7 @@ Vertex InterpolateCurve(Curve *c, double u, int const derivee)
   Vertex V;
 
   if(derivee == 1) {
+    if(InterpolateUBSGeometryFirstDer(c, u, V)) return V;
     const double eps1 = (u < eps) ? 0.0 : eps;
     const double eps2 = (u > 1 - eps) ? 0.0 : eps;
     const Vertex D0 = InterpolateCurve(c, u - eps1, 0);

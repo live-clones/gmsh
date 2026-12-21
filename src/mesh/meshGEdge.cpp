@@ -8,6 +8,8 @@
 #include "discreteEdge.h"
 #include "meshGEdge.h"
 #include "GEdge.h"
+#include "Geo.h"
+#include "GeoInterpolation.h"
 #include "MLine.h"
 #include "BackgroundMeshTools.h"
 #include "boundaryLayersData.h"
@@ -208,6 +210,13 @@ static double smoothPrimitive(GEdge *ge, double alpha,
   return Points[Points.size() - 1].p;
 }
 
+static bool edgePointFirstDer(GEdge *ge, double t, Vertex &p, Vertex &der)
+{
+  if(ge->getNativeType() != GEntity::GmshModel) return false;
+  Curve *c = static_cast<Curve *>(ge->getNativePtr());
+  return c && InterpolateCurvePointFirstDer(c, t, p, der);
+}
+
 struct F_LcB {
   double operator()(GEdge *ge, double t)
   {
@@ -219,7 +228,9 @@ struct F_LcB {
 struct F_Lc {
   double operator()(GEdge *ge, double t, double *xp = nullptr)
   {
-    GPoint p = ge->point(t);
+    Vertex V, D;
+    const bool fused = edgePointFirstDer(ge, t, V, D);
+    GPoint p = fused ? GPoint(V.Pos.X, V.Pos.Y, V.Pos.Z, ge, t) : ge->point(t);
     Range<double> bounds = ge->parBounds(0);
     double t_begin = bounds.low();
     double t_end = bounds.high();
@@ -230,7 +241,8 @@ struct F_Lc {
       lc_here = BGM_MeshSize(ge->getEndVertex(), t, 0, p.x(), p.y(), p.z());
 
     lc_here = std::min(lc_here, BGM_MeshSize(ge, t, 0, p.x(), p.y(), p.z()));
-    SVector3 der = ge->firstDer(t);
+    SVector3 der =
+      fused ? SVector3(D.Pos.X, D.Pos.Y, D.Pos.Z) : ge->firstDer(t);
     if(xp) *xp = der.norm();
     return norm(der) / lc_here;
   }
@@ -239,7 +251,9 @@ struct F_Lc {
 struct F_Lc_aniso {
   double operator()(GEdge *ge, double t, double *xp = nullptr)
   {
-    GPoint p = ge->point(t);
+    Vertex V, D;
+    const bool fused = edgePointFirstDer(ge, t, V, D);
+    GPoint p = fused ? GPoint(V.Pos.X, V.Pos.Y, V.Pos.Z, ge, t) : ge->point(t);
     SMetric3 lc_here;
 
     Range<double> bounds = ge->parBounds(0);
@@ -265,7 +279,8 @@ struct F_Lc_aniso {
       lc_here = intersection_conserveM1(lc_here, lc_bgm);
     }
 
-    SVector3 der = ge->firstDer(t);
+    SVector3 der =
+      fused ? SVector3(D.Pos.X, D.Pos.Y, D.Pos.Z) : ge->firstDer(t);
     if(xp) *xp = der.norm();
     return std::sqrt(dot(der, lc_here, der));
   }
@@ -996,12 +1011,22 @@ void meshGEdge::operator()(GEdge *ge)
         double const dlc = P2.lc - P1.lc;
         double const dp = P2.p - P1.p;
         double const t = P1.t + dt / dp * (d - P1.p);
-        SVector3 der = ge->firstDer(t);
-        const double d = norm(der);
-        double lc = d / (P1.lc + dlc / dp * (d - P1.p));
-        GPoint V = ge->point(t);
-        mesh_vertices[NUMP - 1] =
-          new MEdgeVertex(V.x(), V.y(), V.z(), ge, t, 0, lc);
+        Vertex Vv, Dv;
+        if(edgePointFirstDer(ge, t, Vv, Dv)) {
+          SVector3 der(Dv.Pos.X, Dv.Pos.Y, Dv.Pos.Z);
+          const double d = norm(der);
+          double lc = d / (P1.lc + dlc / dp * (d - P1.p));
+          mesh_vertices[NUMP - 1] =
+            new MEdgeVertex(Vv.Pos.X, Vv.Pos.Y, Vv.Pos.Z, ge, t, 0, lc);
+        }
+        else {
+          SVector3 der = ge->firstDer(t);
+          const double d = norm(der);
+          double lc = d / (P1.lc + dlc / dp * (d - P1.p));
+          GPoint V = ge->point(t);
+          mesh_vertices[NUMP - 1] =
+            new MEdgeVertex(V.x(), V.y(), V.z(), ge, t, 0, lc);
+        }
         NUMP++;
       }
       else {
