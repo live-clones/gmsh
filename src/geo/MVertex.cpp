@@ -112,9 +112,8 @@ void MVertex::writeMSH(FILE *fp, bool binary, bool saveParametric,
       if(!binary)
         fprintf(fp, "0 0 0\n");
       else {
-        fwrite(&zero, sizeof(int), 1, fp);
-        fwrite(&zero, sizeof(int), 1, fp);
-        fwrite(&zero, sizeof(int), 1, fp);
+        double uvw[3] = {0., 0., 0.};
+        fwrite(uvw, sizeof(double), 3, fp);
       }
       break;
     }
