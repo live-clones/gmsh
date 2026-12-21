@@ -52,6 +52,7 @@
 #include "meshGRegionParallelDelaunay.h"
 #include "meshGRegionParallelOptimize.h"
 #include "GmshMessage.h"
+#include "Prefetch.h"
 #include "robustPredicates.h"
 #include "OS.h"
 #include "Context.h"
@@ -230,15 +231,6 @@ namespace pdel3d {
       {1, 2, 3}, {2, 0, 3}, {0, 1, 3}, {1, 0, 2}};
 
     inline int sign(double v) { return (v > 0.) - (v < 0.); }
-
-    inline void prefetchLine(const void *p)
-    {
-#if defined(__GNUC__) || defined(__clang__)
-      __builtin_prefetch(p);
-#else
-      (void)p;
-#endif
-    }
 
     inline int insphereSign(const double *pa, const double *pb,
                             const double *pc, const double *pd,

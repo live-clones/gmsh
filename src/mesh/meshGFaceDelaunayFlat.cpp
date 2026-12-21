@@ -42,6 +42,7 @@
 #include <numeric>
 #include <functional>
 #include "GmshConfig.h"
+#include "Prefetch.h"
 #include "GmshMessage.h"
 #include "robustPredicates.h"
 #include "BackgroundMesh.h"
@@ -58,16 +59,6 @@
 #include "intersectCurveSurface.h"
 
 namespace {
-
-// prefetch a cache line (a hint: doing nothing is always correct)
-static inline void prefetchLine(const void *p)
-{
-#if defined(__GNUC__) || defined(__clang__)
-  __builtin_prefetch(p);
-#else
-  (void)p;
-#endif
-}
 
 constexpr double ONE_THIRD = 1.0 / 3.0;
 // radius threshold (in metric units) below which a triangle is small enough

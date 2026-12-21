@@ -33,15 +33,7 @@
 #include "SPoint3.h"
 #include "meshRelocateVertex.h"
 #include "Field.h"
-
-static inline void prefetchLine(const void *p)
-{
-#if defined(__GNUC__) || defined(__clang__)
-  __builtin_prefetch(p);
-#else
-  (void)p;
-#endif
-}
+#include "Prefetch.h"
 
 #if defined(HAVE_BLOSSOM)
 extern "C" struct CCdatagroup;
