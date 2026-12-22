@@ -98,9 +98,6 @@ public:
   // a curve along each bend of the mid-surface (MidSurfaceOptions::bendLines)
   Fl_Check_Button *bendLines;
   Fl_Check_Button *centerWalls;
-  // the extension first flattens the cusps of the walls that stay under the
-  // flat branches standing on them (see flattenCusps)
-  Fl_Check_Button *cusps;
   // the planes of the flat branches kept within what their branches own of
   // the solid (see MidSurfaceOptions::ownedExtension)
   Fl_Check_Button *owned;

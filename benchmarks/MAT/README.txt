@@ -70,8 +70,9 @@ graded "perfect" or "good" by at least one of the two chains of this tree:
   native, the benchmark recipe of 29 November 2026, 118 perfect and 32 good:
     1. gmshMat <case>.stp --thickness T --collapse-threshold 0
                --mesh-midsurface 0 --flatten-cusps
-       The benchmark flattens the cusps. Both gmshMat and the Midsurfacer
-       window keep them by default.
+       The benchmark flattens the cusps, which gmshMat and the Midsurfacer
+       window have always done since 22 December 2026 (--flatten-cusps is
+       no longer an option).
        T the largest thickness of the part. The MAT of contrib/MatGmsh,
        filtered (its wings removed whole, no collapse by thickness), then
        every branch extended to the skin and the extensions cut together
@@ -141,8 +142,10 @@ Use --evaluator legacy to reproduce the scoring method of corpus.json.
 The recorded verdicts always come from that method. Changing the evaluator
 can change a verdict even on identical geometry.
 
-The native chain always passes --flatten-cusps. Use --owned-extension to keep
-planes within their walls and --midsurface-quads for a quad-dominant mesh.
+The native chain asks for the checkpoints (--checkpoints: extended_all.msh is
+scored) and the automatic size of the mesh (--mesh-midsurface auto). Use
+--owned-extension to keep planes within their walls and --midsurface-quads
+for a quad-dominant mesh.
 Use --strict-refinement to reject an automatic refinement that improves
 chord error at the expense of another mesh requirement or a row around
 a hole. The original size can still fail a requirement. Compare both runs

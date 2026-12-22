@@ -401,7 +401,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // default dock width, otherwise the dock hides its contents as too wide.
   int width = TW - bar;
   // (8 rows: the options of the table without a widget of their own)
-  int height = 2 * WB + 44 * BH + 6 * section;
+  int height = 2 * WB + 43 * BH + 6 * section;
 #if defined(HAVE_PLATE_SOLVER)
   height += section + 3 * BH + WB;
 #endif
@@ -604,19 +604,6 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   layers = input("Layers of the bands", 12., 1., 100., 1.,
                  "Number of rows of triangles across the band that extends a "
                  "branch that is not flat");
-  cusps = new Fl_Check_Button(x, y, full, BH, "Flatten the cusps under the ribs");
-  cusps->value(0);
-  cusps->tooltip(
-    "Where a flat branch (a rib, a gusset) stands on a wall that is not flat "
-    "(a bend, a cylinder), the fillets at its foot raise the sheet of the "
-    "wall towards it (a cusp, up to a quarter of the thickness); ticked, "
-    "these cusps are put back on the chord of the wall before the extension "
-    "(bands wider than 1.1 thickness on a side, or higher than a third of "
-    "it, are left). Better mid-surfaces of bent and curved walls with ribs, "
-    "but slivers in the mesh of the mid-surface, and walls lifted off the "
-    "planes they meet, where several junctions cross on a wall (Doghouse, "
-    "DoubleShellCage): not ticked by default");
-  y += BH;
   owned = new Fl_Check_Button(x, y, full, BH, "Keep the planes within their walls");
   owned->value(0);
   owned->tooltip(
@@ -641,7 +628,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   action(Extension, "Extend",
          "Extend every branch of the filtered medial axis at once, as gmshMat "
          "does: the flat part of each plate made a branch of its own, the "
-         "cusps flattened if ticked; then every branch gets the surface that "
+         "cusps under the ribs flattened; then every branch gets the surface that "
          "extends it, not cut (the plane of the flat branches, a band along "
          "the free boundary of the others; view \"MAT surfaces before the "
          "cut\"), all these surfaces and the skin are cut together, once, "
@@ -824,7 +811,6 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   known("extension-length", length);
   known("branch-reach", branchReach);
   known("extension-layers", layers);
-  known("flatten-cusps", cusps);
   known("owned-extension", owned);
   known("local-trim", localTrim);
   known("mesh-midsurface", surfaceSize);
@@ -1069,8 +1055,7 @@ bool midsurfacerWindow::_extend(bool force)
   if(!force && s.extended && recipe.reach == last.reach &&
      o.construction == s.extensionOptions.construction &&
      recipe.branchReach == last.branchReach &&
-     recipe.layers == last.layers && recipe.flattenCusps == last.flattenCusps &&
-     recipe.planesBeforeCusps == last.planesBeforeCusps &&
+     recipe.layers == last.layers && recipe.planesBeforeCusps == last.planesBeforeCusps &&
      recipe.splitPlates == last.splitPlates && recipe.simplify == last.simplify &&
      recipe.ownedExtension == last.ownedExtension &&
      recipe.localTrim == last.localTrim) return true;

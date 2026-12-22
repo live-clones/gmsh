@@ -4,7 +4,7 @@
 Two chains, chosen with --chain:
 
   native (default), the benchmark recipe:
-    1. gmshMat <case>.stp --thickness T --flatten-cusps
+    1. gmshMat <case>.stp --thickness T --mesh-midsurface auto --checkpoints
        T is the largest thickness of the part. Gmsh extends each branch
        of the filtered MAT to the skin and cuts all the extensions together
        (extended_all.msh). Unless --no-mesh is set, Gmsh then meshes the
@@ -174,7 +174,7 @@ def native_case(case, source, work, output, stage, build, threads, environment, 
     result = dict(name=name, expected=chain["verdict"], verdict="failed", stage="mat")
     started = time.monotonic()
     command = [str(build / "gmshMat"), str(source / f"{name}.stp"), "--thickness", repr(chain["thickness"]),
-               "--threads", str(threads), "--flatten-cusps"]
+               "--threads", str(threads)]
     if owned_extension:
         command.append("--owned-extension")
     if midsurface_quads:
