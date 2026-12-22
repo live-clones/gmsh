@@ -181,8 +181,7 @@ def native_case(case, source, work, output, stage, build, threads, environment, 
         command.append("--midsurface-quads")
     if strict_refinement:
         command.append("--strict-refinement")
-    if not mesh:
-        command += ["--stage", "extended"]
+    command += ["--mesh-midsurface", "auto"] if mesh else ["--stage", "extended"]
     command += ["--output", str(work / "mat")]
     code = run(command, work / "mat.log", environment)
     surface = work / "mat/extended_all.msh"

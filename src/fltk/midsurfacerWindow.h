@@ -115,9 +115,10 @@ public:
   // matgmsh_native::runOptions), its default value given by the table
   std::vector<std::pair<const matgmsh_native::RunOption *, Fl_Widget *> > fields;
   // the options of the fields, over the defaults of the table (see
-  // matgmsh_native::runOptionsOfNumbers); validated with validate (see
-  // matgmsh_native::validRunOptions), false with what is wrong
-  bool options(matgmsh_native::RunOptions &o, std::string &error, bool validate = true) const;
+  // matgmsh_native::runOptionsOfNumbers), for the stages up to the one
+  // given, and validated for them (see matgmsh_native::validRunOptions; not
+  // for a negative stage), false with what is wrong
+  bool options(matgmsh_native::RunOptions &o, std::string &error, int stage) const;
 
   midsurfacerWindow(int deltaFontSize = 0);
   ~midsurfacerWindow();

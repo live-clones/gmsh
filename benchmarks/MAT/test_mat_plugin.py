@@ -60,6 +60,7 @@ Plugin(MatGmsh).Thickness = 1;
 Plugin(MatGmsh).Stage = 2;
 Plugin(MatGmsh).Construction = 0;
 Plugin(MatGmsh).SimplifyModel = 0;
+Plugin(MatGmsh).MeshMidsurface = -1;
 Plugin(MatGmsh).ExtensionLayers = 12;
 Plugin(MatGmsh).MidsurfaceQuads = 1;
 Plugin(MatGmsh).MidsurfaceTriangulation = "solid_midsurface_triangulation.msh";

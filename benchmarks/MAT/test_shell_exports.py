@@ -149,7 +149,8 @@ def check_exports(folder, report):
 def exercise(binary, root, mat_only):
     folder = root / ("mat" if mat_only else "cad")
     command = [binary, HERE / "corpus" / CASE / f"{CASE}.stp", "--threads", "1", "--thickness", "4",
-               "--owned-extension", "--flatten-cusps", "--midsurface-quads", "--output", folder]
+               "--owned-extension", "--flatten-cusps", "--midsurface-quads", "--mesh-midsurface", "auto",
+               "--output", folder]
     if mat_only:
         command += ["--construction", "mat"]
     execute(command, root, 1 if mat_only else 0)

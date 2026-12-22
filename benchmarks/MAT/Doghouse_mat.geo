@@ -8,4 +8,5 @@
 Include "Doghouse.geo";
 Mesh 2;
 Plugin(MatGmsh).Thickness = 4;
+Plugin(MatGmsh).MeshMidsurface = -1;
 Plugin(MatGmsh).Run;

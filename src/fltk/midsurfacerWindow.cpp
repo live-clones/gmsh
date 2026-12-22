@@ -663,11 +663,13 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   y += BH;
 
   title("5. Mesh of the mid-surface with Grazer (12)");
-  surfaceSize = input("Mesh size (0: automatic)", 0., 0., 1.e22, .01,
-                      "Target size for Grazer on the triangulated mid-surface. "
-                      "Set a positive size to mesh an open support without a "
-                      "thickness. Zero uses the thickness, with refinement "
-                      "for chord error and narrow ligaments on solid parts.");
+  surfaceSize = input("Mesh size (-1: automatic)", 0., -1., 1.e22, .01,
+                      "Target size for Grazer on the triangulated mid-surface "
+                      "(--mesh-midsurface of gmshMat), needed to mesh it: a "
+                      "positive size, or -1 for the automatic size, the "
+                      "thickness refined up to three times for the chord "
+                      "error and the narrow ligaments on solid parts. An open "
+                      "support without a thickness needs a positive size.");
   rawLines = new Fl_Check_Button(x, y, full, BH, "Keep the junction lines of the raw MAT");
   rawLines->tooltip(
     "Curves of the model, besides its boundaries and its junctions: the "
@@ -858,7 +860,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
 }
 
 bool midsurfacerWindow::options(matgmsh_native::RunOptions &o, std::string &error,
-                                bool validate) const
+                                int stage) const
 {
   // (a field the window greys out, as the box of the wings does the one of
   // the wall patches, gives the default of the table)
@@ -868,8 +870,12 @@ bool midsurfacerWindow::options(matgmsh_native::RunOptions &o, std::string &erro
     numbers[f.first->camel] = f.second->active() ? fieldValue(f.second) :
                                                   matgmsh_native::runOptionNumber(defaults, *f.first);
   o = defaults;
-  return matgmsh_native::runOptionsOfNumbers(numbers, {}, o, error) &&
-         (!validate || matgmsh_native::validRunOptions(o, error));
+  if(!matgmsh_native::runOptionsOfNumbers(numbers, {}, o, error)) return false;
+  if(stage < 0) return true;
+  o.stage = stage >= Mesh ? matgmsh_native::LastStage::Mesh :
+            stage == Extension ? matgmsh_native::LastStage::Extended :
+                                 matgmsh_native::LastStage::Filtered;
+  return matgmsh_native::validRunOptions(o, error);
 }
 
 midsurfacerWindow::~midsurfacerWindow()
@@ -1054,7 +1060,7 @@ bool midsurfacerWindow::_extend(bool force)
   State &s = *_state;
   matgmsh_native::RunOptions o;
   std::string error;
-  if(!options(o, error)) {
+  if(!options(o, error, Extension)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
     _say(Extension, "Invalid options", error);
     return false;
@@ -1113,7 +1119,7 @@ bool midsurfacerWindow::_extendAll(std::string &what)
   const Result &r = s.session.result();
   RunOptions o;
   std::string error;
-  if(!options(o, error)) {
+  if(!options(o, error, Extension)) {
     what = error;
     return false;
   }
@@ -1428,7 +1434,7 @@ bool midsurfacerWindow::_skin()
   GModel *model = GModel::current();
   matgmsh_native::RunOptions o;
   std::string error, said;
-  if(!options(o, error)) {
+  if(!options(o, error, Skin)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
     _say(Skin, "Invalid options", error);
     return false;
@@ -1493,7 +1499,7 @@ bool midsurfacerWindow::run(int target)
   RunOptions o;
   {
     std::string invalid;
-    if(!this->options(o, invalid)) {
+    if(!this->options(o, invalid, target)) {
       Msg::Error("Midsurfacer: %s", invalid.c_str());
       return false;
     }
@@ -1751,7 +1757,7 @@ void midsurfacerWindow::meshMidSurface()
   _dropMid();
   RunOptions o;
   std::string error;
-  if(!options(o, error)) {
+  if(!options(o, error, Mesh)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
     _say(Mesh, "Invalid options", error);
     return;
@@ -1827,7 +1833,7 @@ void midsurfacerWindow::meshOpenMidSurface()
   // those of a solid)
   RunOptions o;
   std::string invalid;
-  if(!options(o, invalid, false)) {
+  if(!options(o, invalid, -1)) {
     _say(Mesh, "Invalid options", invalid);
     return;
   }
