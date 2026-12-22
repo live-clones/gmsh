@@ -68,8 +68,8 @@ SHA-256 of the campaigns. The 152 are the cases whose mid-surface is
 graded "perfect" or "good" by at least one of the two chains of this tree:
 
   native, the benchmark recipe of 29 November 2026, 118 perfect and 32 good:
-    1. gmshMat <case>.stp --thickness T --wing-branches --collapse-threshold 0
-               --extend-all --mesh-midsurface 0 --flatten-cusps
+    1. gmshMat <case>.stp --thickness T --collapse-threshold 0
+               --mesh-midsurface 0 --flatten-cusps
        The benchmark flattens the cusps. Both gmshMat and the Midsurfacer
        window keep them by default.
        T the largest thickness of the part. The MAT of contrib/MatGmsh,

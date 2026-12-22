@@ -1,11 +1,11 @@
 {
- "description": "Corpus cases whose mid-surface is graded good or perfect by at least one of the two chains of this tree, with the verdicts of both. native: gmshMat --wing-branches --collapse-threshold 0 --extend-all --mesh-midsurface 0, thickness the largest of the part (what Tools > Midsurfacer does), extended_all.msh scored. fusion: gmshMat --raw tet --filter collapse, fusion with the shipped face-pairing walls (fuse.py --gentle --part), the fusion scored. Evaluator: projected_quality.measure(.., 4000, 'surface', True).",
+ "description": "Corpus cases whose mid-surface is graded good or perfect by at least one of the two chains of this tree, with the verdicts of both. native: gmshMat --collapse-threshold 0 --mesh-midsurface 0, thickness the largest of the part (what Tools > Midsurfacer does), extended_all.msh scored. fusion: gmshMat --raw tet --filter collapse, fusion with the shipped face-pairing walls (fuse.py --gentle --part), the fusion scored. Evaluator: projected_quality.measure(.., 4000, 'surface', True).",
  "measured": {
   "native": {
    "date": "2026-11-29",
    "machine": "dragon3 (Linux, GCC 14.3)",
    "code": "contrib/MatGmsh (private repository gmsh/matgmsh), working state of 29 November 2026, built as build_n21",
-   "command": "gmshMat <case>.stp --thickness <largest thickness> --threads 1 --wing-branches --collapse-threshold 0 --extend-all --mesh-midsurface 0",
+   "command": "gmshMat <case>.stp --thickness <largest thickness> --threads 1 --collapse-threshold 0 --mesh-midsurface 0",
    "mesh": "skin of size t/10 cached by the campaign (the one of the fusion chain); run_corpus.py meshes it from the STEP file",
    "evaluator_sha256": "64c437748f8d5930d9ba4d086c8cc5dfa150c1020ab3aad8512c15a4489f071a",
    "campaign": "once16; the panels and trim strips scored again with 120 GB of memory",
