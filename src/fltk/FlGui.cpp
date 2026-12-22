@@ -48,6 +48,7 @@
 #include "classificationEditor.h"
 #include "manipWindow.h"
 #include "midsurfacerWindow.h"
+#include "plateSolverWindow.h"
 #include "contextWindow.h"
 #include "onelabContextWindow.h"
 #include "onelabGroup.h"
@@ -598,6 +599,11 @@ FlGui::FlGui(int argc, char **argv, bool quitShouldExit,
 #else
   midsurfacer = nullptr;
 #endif
+#if defined(HAVE_PLATE_SOLVER)
+  plateSolver = tool(new plateSolverWindow(delta), "plate_solver");
+#else
+  plateSolver = nullptr;
+#endif
   help = new helpWindow();
 
   // draw
@@ -674,6 +680,9 @@ FlGui::~FlGui()
   gone(manip);
 #if defined(HAVE_MIDSURFACER)
   gone(midsurfacer);
+#endif
+#if defined(HAVE_PLATE_SOLVER)
+  gone(plateSolver);
 #endif
   gone(elementaryContext);
   gone(transformContext);

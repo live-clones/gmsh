@@ -712,16 +712,40 @@ namespace {
                        (_approx(a, j) - _approx(c, j)) *
                          (_approx(b, i) - _approx(c, i));
       if(certain(d)) return sign(d.v);
-      const std::array<Expansion, 4> &ha = _hom(a), &hb = _hom(b),
-                                     &hc = _hom(c);
-      const Expansion det =
-        sum(sub(product(ha[i], sub(product(hb[j], hc[3]),
-                                   product(hb[3], hc[j]))),
-                product(ha[j], sub(product(hb[i], hc[3]),
-                                   product(hb[3], hc[i])))),
-            product(ha[3],
-                    sub(product(hb[i], hc[j]), product(hb[j], hc[i]))));
-      return sign(det) * sign(ha[3]) * sign(hb[3]) * sign(hc[3]);
+      using Row = std::array<Expansion, 4>;
+      const Row &ha = _hom(a), &hb = _hom(b), &hc = _hom(c);
+      auto determinant = [i, j](const Row &x, const Row &y, const Row &z) {
+        const Expansion det =
+          sum(sub(product(x[i], sub(product(y[j], z[3]), product(y[3], z[j]))),
+                  product(x[j], sub(product(y[i], z[3]), product(y[3], z[i])))),
+              product(x[3], sub(product(y[i], z[j]), product(y[j], z[i]))));
+        return sign(det) * sign(x[3]) * sign(y[3]) * sign(z[3]);
+      };
+
+      // Low components of triple intersections can underflow in this
+      // determinant and turn exact collinearity into a crossing. For
+      // components >= 2^-280 in magnitude, the lowest bit of a triple
+      // product is >= 2^-996. Otherwise scale each homogeneous row by an
+      // exact power of two, keeping room for the products and splitter.
+      double small = 1., large = 0.;
+      for(const Row *r : {&ha, &hb, &hc})
+        for(int p : {i, j, 3}) {
+          const Expansion &e = (*r)[p];
+          if(e.front()) small = std::min(small, std::abs(e.front()));
+          large = std::max(large, std::abs(e.back()));
+        }
+      if(small >= 0x1p-280 || large >= 0x1p300)
+        return determinant(ha, hb, hc);
+      Row h[] = {ha, hb, hc};
+      for(Row &r : h) {
+        double largest = 0.;
+        for(int p : {i, j, 3})
+          largest = std::max(largest, std::abs(r[p].back()));
+        const int shift = 299 - std::ilogb(largest);
+        for(int p : {i, j, 3})
+          for(double &v : r[p]) v = std::scalbn(v, shift);
+      }
+      return determinant(h[0], h[1], h[2]);
     }
 
     // the sign of a_m - b_m

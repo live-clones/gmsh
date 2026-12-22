@@ -1546,9 +1546,10 @@ StringXNumber MeshOptions_Number[] = {
     "self-intersecting 1D meshes are detected"},
   { F|O, "RepairSelfIntersecting1DMesh" ,
     opt_mesh_repair_self_intersecting_1d_mesh, 1 ,
-    "Subdivide the curve meshes and retry when the surface meshers cannot "
-    "recover them, or when a surface fails to mesh (0: keep the curve meshes "
-    "and mark the surface as failed)" },
+    "Repair crossing curve meshes when meshing a surface (0: keep the curve "
+    "meshes and mark the surface as failed, 1: subdivide the curves and retry, "
+    "2: first try projecting the boundary nodes on non-periodic OpenCASCADE "
+    "B-spline surfaces without moving the 3D nodes, then subdivide if needed)" },
   { F|O, "MeshOnlyVisible" , opt_mesh_mesh_only_visible, 0. ,
     "Mesh only visible entities" },
   { F|O, "MeshOnlyEmpty" , opt_mesh_mesh_only_empty, 0. ,

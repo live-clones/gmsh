@@ -42,6 +42,7 @@
 #include "clippingWindow.h"
 #include "manipWindow.h"
 #include "midsurfacerWindow.h"
+#include "plateSolverWindow.h"
 #include "classificationEditor.h"
 #include "partitionDialog.h"
 #include "openglWindow.h"
@@ -161,6 +162,9 @@ static const std::map<std::string, fltkAction> &actions()
 #endif
 #if defined(HAVE_MIDSURFACER)
     {"midsurfacer", [] { FlGui::instance()->midsurfacer->show(); }},
+#endif
+#if defined(HAVE_PLATE_SOLVER)
+    {"plate_solver", [] { FlGui::instance()->plateSolver->show(); }},
 #endif
     {"statistics", [] { FlGui::instance()->stats->show(); }},
     {"console", showHideMessages},

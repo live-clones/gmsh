@@ -24,6 +24,7 @@ set(SRC
     clippingWindow.cpp
     manipWindow.cpp
     midsurfacerWindow.cpp
+    plateSolverWindow.cpp
     contextWindow.cpp
     editorWindow.cpp
     onelabContextWindow.cpp

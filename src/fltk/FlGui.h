@@ -55,6 +55,7 @@ class partitionWindow;
 class classificationEditor;
 class manipWindow;
 class midsurfacerWindow;
+class plateSolverWindow;
 class elementaryContextWindow;
 class transformContextWindow;
 class meshContextWindow;
@@ -133,6 +134,7 @@ public:
   manipWindow *manip;
   // null without the MatGmsh module
   midsurfacerWindow *midsurfacer;
+  plateSolverWindow *plateSolver;
   elementaryContextWindow *elementaryContext;
   transformContextWindow *transformContext;
   meshContextWindow *meshContext;

@@ -67,12 +67,11 @@ contrib/MatGmsh/tools/evaluation/generate_corpus.py), checked against the
 SHA-256 of the campaigns. The 152 are the cases whose mid-surface is
 graded "perfect" or "good" by at least one of the two chains of this tree:
 
-  native, what Gmsh does (Tools > Midsurfacer, "Extend" with the
-  defaults of the window), 118 perfect and 32 good:
+  native, the benchmark recipe of 29 November 2026, 118 perfect and 32 good:
     1. gmshMat <case>.stp --thickness T --wing-branches --collapse-threshold 0
                --extend-all --mesh-midsurface 0 --flatten-cusps
-       (since 30 November these are the defaults of gmshMat, but the cusps
-       flattened: off by default, the corpus is scored with them)
+       The benchmark flattens the cusps. Both gmshMat and the Midsurfacer
+       window keep them by default.
        T the largest thickness of the part. The MAT of contrib/MatGmsh,
        filtered (its wings removed whole, no collapse by thickness), then
        every branch extended to the skin and the extensions cut together
@@ -86,7 +85,7 @@ graded "perfect" or "good" by at least one of the two chains of this tree:
        --no-wing-branches
     2. fuse.py filtered.msh <case>_mid_ext.brep t fusion.msh --gentle --part <case>.stp
     3. projected_quality.measure(case, run, 4000, "surface", True) on fusion.msh
-    The walls are those of October, NOT recomputed here.
+    The chain reuses the walls computed in October.
 
 The evaluator gives the missing area and the area off the truth in units of
 t^2, the interior coverage, the largest distance in units of t, and the
@@ -106,19 +105,91 @@ triangle (gamma), triangles under 0.3; fusion: the thickness of the fusion
 and a summary of the MAT), and the SHA-256 of the files. Its list
 "not_included" gives the scores of the 68 other cases.
 
-Replaying the corpus:
+Replaying the corpus
+--------------------
 
   python3 benchmarks/MAT/run_corpus.py --output <new directory>
-          [--chain native|fusion] [--case <name>]... [--no-mesh]
+          [--chain native|fusion] [--evaluator triangles|legacy]
+          [--case <name> ... | --all] [--corpus <directory>]
+          [--owned-extension] [--midsurface-quads] [--strict-refinement]
+          [--no-mesh] [--check-final] [--require-perfect]
+          [--compact]
           [--threads n] [--build <build directory>]
 
-runs the chain (native by default) on every case graded good or perfect by
-it, or on the cases named, and prints the verdict obtained next to the
-recorded one; the exit code is nonzero if a case fails or falls below
-"good". It needs gmshMat and the shared Gmsh library in the build directory,
-Python with NumPy and SciPy, and a C++ compiler with OpenCASCADE and
-nlohmann/json for the tessellator of the evaluator (environment variables
-CXX, MATGMSH_OCC_ROOT, MATGMSH_JSON_INCLUDE_DIR). The native chain takes about five hours on one core for the 150 cases it
+By default the runner selects the recorded successes of the chosen chain
+(150 native or 71 fusion). Repeat --case to select individual parts. To
+measure the full corpus use --all --corpus <directory> with all 220 inputs
+including the 68 under "not_included". The runner lists missing cases before
+starting. Fusion also requires the wall files and the two thickness settings
+in the manifest, supplied here only for the 71 recorded successes.
+
+The default evaluator (triangles-v1) measures point-to-triangle distances in
+both directions. It meshes the reference at one sixth of its smallest local
+thickness, represents each QUAD4 by four triangles around its centre and
+checks all surface nodes and triangle centroids of the result. The verdict
+uses the thresholds above. Its maximum includes both nodes and centroids
+against the reference, as well as sampled free-edge and junction gaps.
+
+For the native chain it scores extended_all.msh and midsurface_mesh.msh
+separately. The runner prints both verdicts and coverages. In results.json
+each case has verdict and interior_coverage for the extended MAT or fusion,
+and final_mesh.verdict and final_mesh.interior_coverage for the final native
+mesh when available. See cases/<name>/quality.json for detailed scores.
+Use --evaluator legacy to reproduce the scoring method of corpus.json.
+The recorded verdicts always come from that method. Changing the evaluator
+can change a verdict even on identical geometry.
+
+The native chain always passes --flatten-cusps. Use --owned-extension to keep
+planes within their walls and --midsurface-quads for a quad-dominant mesh.
+Use --strict-refinement to reject an automatic refinement that improves
+chord error at the expense of another mesh requirement or a row around
+a hole. The original size can still fail a requirement. Compare both runs
+and their exported meshes as described in COMPARE.md.
+Use --no-mesh to stop after the extension. For example, to check a final mesh
+with both options enabled, run
+
+  python3 benchmarks/MAT/run_corpus.py --output /tmp/mat-plate \
+      --case plate_60x40 --owned-extension --midsurface-quads --check-final
+
+The exit code is nonzero on a failed case or if a previously good or perfect
+surface falls to review. A recorded review may stay review. --check-final
+also requires a valid MAT certificate, completed meshing and a good or
+perfect final geometry. The reports must show zero empty surfaces, volumes,
+missing export thicknesses and degenerate final triangles. See final_issues
+in results.json for failed or missing checks. This option requires the native
+chain, the triangles evaluator and meshing. Element quality and the separate
+mesh specification are reported in cases/<name>/mat/midsurface_mesh.json.
+The check does not assess mechanical accuracy or enforce that specification.
+
+Use --require-perfect for parts with a known reference mid-surface.
+It enables --check-final, requires a valid final link certificate, zero
+unused nodes and a perfect geometric verdict on BOTH the extended surface
+and the final mesh. By default this tests every distributed case, including
+historical review cases. Use --case to restrict the selection, or --all
+with --corpus to include the external cases.
+For long native runs, --compact removes the intermediate MSH files of
+each evaluated case, including extended_all.msh, even for a low score.
+It preserves the final MSH and PERMAS export, scores, JSON and logs.
+Omit it to inspect the intermediate geometry or replay from source.msh.
+
+The native runner also records construction (mat, paired_profile or
+wall_section or wall_section_offset), the final link certificate, unused nodes, ligament repair
+counts and volume balance if available. A shell with disconnected links
+fails the run with stage=topology before MSH or DAT publication, even for
+the legacy geometry evaluator. Older reports without a link certificate
+remain readable. Check both file formats and the step in wall thickness with
+
+  python3 -B benchmarks/MAT/test_shell_exports.py build/gmshMat --check-final
+
+The runner needs gmshMat and the shared Gmsh library in the build directory,
+Python with NumPy, and a C++17 compiler (CXX). Fusion and the legacy evaluator
+require SciPy. The legacy tessellator needs OpenCASCADE and nlohmann/json (environment
+variables MATGMSH_OCC_ROOT and MATGMSH_JSON_INCLUDE_DIR).
+
+Historical timings with the legacy evaluator
+--------------------------------------------
+
+The native chain takes about five hours on one core for the 150 cases it
 grades good or perfect (gmshMat on the machine of the measures: 4.8 hours,
 of which 2.9 for the 46 assemblies and 1.6 for the four panels, the
 largest panel_012, 31 minutes); the evaluation of a panel needs more
@@ -217,9 +288,9 @@ What these verdicts do and do not say:
   250 on an assembly. A verdict decided by that distance can change with any
   change of the mesh of the result (another platform, another skin), the
   geometry being the same where it is largest.
-- The evaluator scores extended_all.msh, not the mesh of the mid-surface
-  (midsurface_mesh.msh, what is exported to PERMAS), whose worst triangle
-  (gamma) corpus.json records under native.mesh. Of the 150 cases graded
+- The legacy evaluator scores extended_all.msh. For the mesh exported to
+  PERMAS (midsurface_mesh.msh), corpus.json records the worst triangle
+  (gamma) under native.mesh. Of the 150 cases graded
   good or perfect by the native chain, 138 have no triangle under 0.3 and 5
   have one under 0.1: assembly_056, assembly_084, panel_012, panel_015 and
   panel_019.

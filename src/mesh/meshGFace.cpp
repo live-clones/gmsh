@@ -6,6 +6,7 @@
 // Contributor(s):
 //   Michael Ermakov (ermakov@ipmnet.ru)
 
+#include <memory>
 #include <random>
 #include <limits>
 #include <sstream>
@@ -1077,7 +1078,8 @@ buildBDSPoints(GFace *gf, std::set<MVertex *, MVertexPtrLessThan> &all_vertices,
                BDS_Mesh *m, std::vector<BDS_Point *> &points,
                SBoundingBox3d &bbox,
                std::map<BDS_Point *, MVertex *, PointLessThan> &recoverMap,
-               std::map<MVertex *, BDS_Point *> &recoverMapInv)
+               std::map<MVertex *, BDS_Point *> &recoverMapInv,
+               const std::vector<SPoint2> &projected)
 {
   points.resize(all_vertices.size());
   int count = 0;
@@ -1085,7 +1087,8 @@ buildBDSPoints(GFace *gf, std::set<MVertex *, MVertexPtrLessThan> &all_vertices,
     MVertex *here = *it;
     GEntity *ge = here->onWhat();
     SPoint2 param;
-    reparamMeshVertexOnFace(here, gf, param);
+    if(projected.empty()) reparamMeshVertexOnFace(here, gf, param);
+    else param = projected[count];
     BDS_Point *pp = m->add_point(count, param[0], param[1], gf);
     m->add_geom(ge->tag(), ge->dim());
     BDS_GeomEntity *g = m->get_geom(ge->tag(), ge->dim());
@@ -1100,6 +1103,56 @@ buildBDSPoints(GFace *gf, std::set<MVertex *, MVertexPtrLessThan> &all_vertices,
   bbox.makeCube();
 }
 
+// Two pcurves can cross near a thin tip even though the 3D curves do
+// not. Try a second image of the same nodes in the surface parameter
+// plane. Only accept local projections that improve the fit in 3D.
+static bool projectBoundary(
+  GFace *gf, const std::vector<GEdge *> &edges,
+  const std::map<MVertex *, BDS_Point *> &original,
+  std::vector<SPoint2> &projected)
+{
+  if(gf->getNativeType() != GEntity::OpenCascadeModel ||
+     gf->geomType() != GEntity::BSplineSurface || gf->periodic(0) ||
+     gf->periodic(1) || !gf->getEmbeddedVertices().empty())
+    return false;
+
+  std::vector<double> size(original.size(), std::numeric_limits<double>::max());
+  for(GEdge *edge : edges) {
+    if(edge->isSeam(gf) || edge->isMeshDegenerated()) return false;
+    for(MLine *line : edge->lines) {
+      const double h = line->getLength();
+      for(int k = 0; k < 2; k++) {
+        const auto it = original.find(line->getVertex(k));
+        if(it == original.end() || !(h > 0.)) return false;
+        double &l = size[it->second->iD];
+        l = std::min(l, h);
+      }
+    }
+  }
+
+  projected.resize(original.size());
+  bool improved = false;
+  for(const auto &entry : original) {
+    BDS_Point *p = entry.second;
+    const SPoint3 x = entry.first->point();
+    double uv[2] = {p->u, p->v};
+    const GPoint old = gf->point(p->u, p->v);
+    const GPoint q = gf->closestPoint(x, uv);
+    if(!old.succeeded() || !q.succeeded() || !std::isfinite(q.u()) ||
+       !std::isfinite(q.v()))
+      return false;
+    const double d0 = x.distance(SPoint3(old.x(), old.y(), old.z()));
+    const double d1 = x.distance(SPoint3(q.x(), q.y(), q.z()));
+    const double h = size[p->iD];
+    if(h == std::numeric_limits<double>::max() ||
+       !(d0 < 0.1 * h && d1 <= d0 + 1.e-8 * h))
+      return false;
+    if(d1 + 1.e-8 * h < d0) improved = true;
+    projected[p->iD] = SPoint2(q.u(), q.v());
+  }
+  return improved;
+}
+
 // Build the initial triangulation of the boundary nodes: either the old
 // divide & conquer hull mesher, which only triangulates the points and leaves
 // boundary recovery and colouring to the caller, or the newer PolyMesh based
@@ -1109,12 +1162,14 @@ initialTriangulation(GFace *gf, BDS_Mesh *m, std::vector<BDS_Point *> &points,
                      SBoundingBox3d &bbox,
                      std::set<MVertex *, MVertexPtrLessThan> &all_vertices,
                      std::map<MVertex *, BDS_Point *> &recoverMapInv,
-                     std::vector<GEdge *> *replacementEdges, int recurIter)
+                     std::vector<GEdge *> *replacementEdges, int recurIter,
+                     bool projected)
 {
   // use a divide & conquer type algorithm to create a triangulation.
   // We add to the triangulation a box with 4 points that encloses the
   // domain.
-  if(CTX::instance()->mesh.oldInitialDelaunay2D) {
+  // PolyMesh would re-read the original pcurves. Use the supplied UVs.
+  if(projected || CTX::instance()->mesh.oldInitialDelaunay2D) {
     FacePerturbation perturbation(gf, recurIter);
     // compute the bounding box in parametric space
     SVector3 dd(bbox.max(), bbox.min());
@@ -1222,6 +1277,7 @@ initialTriangulation(GFace *gf, BDS_Mesh *m, std::vector<BDS_Point *> &points,
 
 // Outcome of recovering the 1D mesh inside the initial triangulation.
 enum class EdgeRecovery {
+  Crossed, // try a different parameterization before splitting curves
   Recovered, // every model edge is now an edge of the triangulation
   Failed, // unrecoverable, the face is marked FAILED
   Retry, // the 1D mesh self-intersects; it has been refined, mesh again
@@ -1229,12 +1285,6 @@ enum class EdgeRecovery {
            // faces are meshed serially
 };
 
-// Force the edges of the 1D mesh into the initial triangulation. Curves whose
-// mesh edges intersect cannot be recovered; those are split (when the caller
-// allows it) and the whole face has to be meshed again.
-//
-// The caller owns the BDS mesh and must delete it unless the result is
-// Recovered.
 // why the curve meshes of a failed surface are not subdivided, if the user
 // asked for it
 static const char *noSubdivisionHint()
@@ -1244,13 +1294,13 @@ static const char *noSubdivisionHint()
            " (Mesh.RepairSelfIntersecting1DMesh=0)";
 }
 
+// Force the model edges into the initial triangulation.
 static EdgeRecovery
 recoverBoundaryEdges(GFace *gf, BDS_Mesh *m, std::vector<GEdge *> &edges,
                      std::vector<GEdge *> &emb_edges,
                      std::map<MVertex *, BDS_Point *> &recoverMapInv,
                      std::set<EdgeToRecover> &edgesToRecover,
-                     std::set<EdgeToRecover> &edgesNotRecovered, int RECUR_ITER,
-                     bool repairSelfIntersecting1dMesh, bool debug)
+                     std::set<EdgeToRecover> &edgesNotRecovered)
 {
   // Recover the boundary edges and compute characteristic lenghts using mesh
   // edge spacing. If two of these edges intersect, then the 1D mesh have to be
@@ -1287,51 +1337,57 @@ recoverBoundaryEdges(GFace *gf, BDS_Mesh *m, std::vector<GEdge *> &edges,
   Msg::Debug("Recovering %d mesh edges (%d not recovered)",
              edgesToRecover.size(), edgesNotRecovered.size());
 
-  if(edgesNotRecovered.size() || gf->meshStatistics.refineAllEdges) {
-    std::ostringstream sstream;
-    for(auto itr = edgesNotRecovered.begin(); itr != edgesNotRecovered.end();
-        ++itr)
-      sstream << " " << itr->ge->tag();
-    if(!repairSelfIntersecting1dMesh) {
-      Msg::Error("Surface %d: %d intersections in the 1D mesh (curves%s), "
-                 "not subdivided%s",
-                 gf->tag(), edgesNotRecovered.size(), sstream.str().c_str(),
-                 noSubdivisionHint());
-      gf->meshStatistics.status = GFace::FAILED;
-      return EdgeRecovery::Failed;
-    }
-    // splitting the curves is not thread safe: it replaces their meshes and
-    // deletes those of the adjacent surfaces, which other threads may be
-    // reading or building. As for periodic surfaces, leave the surface for the
-    // passes that Mesh2D() runs serially
-    if(Msg::GetNumThreads() != 1) {
-      gf->meshStatistics.status = GFace::PENDING;
-      Msg::Info("Surface %d has self-intersections in its 1D mesh: serializing "
-                "this one",
-                gf->tag());
-      return EdgeRecovery::Deferred;
-    }
-    if(gf->meshStatistics.refineAllEdges) {
-      Msg::Info("8-| Splitting all edges and trying again");
-    }
-    else {
-      Msg::Info(":-( There are %d intersections in the 1D mesh (curves%s)",
-                edgesNotRecovered.size(), sstream.str().c_str());
-      Msg::Info("8-| Splitting those edges and trying again - level %d",
-                RECUR_ITER);
-    }
-    if(debug) {
-      char name[245];
-      sprintf(name, "surface%d-not_yet_recovered-real-%d.msh", gf->tag(),
-              RECUR_ITER);
-      gf->model()->writeMSH(name);
-    }
-    remeshUnrecoveredEdges(recoverMapInv, edgesNotRecovered);
-    gf->meshStatistics.refineAllEdges = false;
-    return EdgeRecovery::Retry;
-  }
+  return edgesNotRecovered.empty() && !gf->meshStatistics.refineAllEdges ?
+           EdgeRecovery::Recovered :
+           EdgeRecovery::Crossed;
+}
 
-  return EdgeRecovery::Recovered;
+static EdgeRecovery
+splitCrossingEdges(GFace *gf, std::map<MVertex *, BDS_Point *> &recoverMapInv,
+                   std::set<EdgeToRecover> &edgesNotRecovered, int RECUR_ITER,
+                   bool repairSelfIntersecting1dMesh, bool debug)
+{
+  std::ostringstream sstream;
+  for(auto itr = edgesNotRecovered.begin(); itr != edgesNotRecovered.end();
+      ++itr)
+    sstream << " " << itr->ge->tag();
+  if(!repairSelfIntersecting1dMesh) {
+    Msg::Error("Surface %d: %d intersections in the 1D mesh (curves%s), "
+               "not subdivided%s",
+               gf->tag(), edgesNotRecovered.size(), sstream.str().c_str(),
+               noSubdivisionHint());
+    gf->meshStatistics.status = GFace::FAILED;
+    return EdgeRecovery::Failed;
+  }
+  // splitting the curves is not thread safe: it replaces their meshes and
+  // deletes those of the adjacent surfaces, which other threads may be
+  // reading or building. As for periodic surfaces, leave the surface for the
+  // passes that Mesh2D() runs serially
+  if(Msg::GetNumThreads() != 1) {
+    gf->meshStatistics.status = GFace::PENDING;
+    Msg::Info("Surface %d has self-intersections in its 1D mesh: serializing "
+              "this one",
+              gf->tag());
+    return EdgeRecovery::Deferred;
+  }
+  if(gf->meshStatistics.refineAllEdges) {
+    Msg::Info("8-| Splitting all edges and trying again");
+  }
+  else {
+    Msg::Info(":-( There are %d intersections in the 1D mesh (curves%s)",
+              edgesNotRecovered.size(), sstream.str().c_str());
+    Msg::Info("8-| Splitting those edges and trying again - level %d",
+              RECUR_ITER);
+  }
+  if(debug) {
+    char name[245];
+    sprintf(name, "surface%d-not_yet_recovered-real-%d.msh", gf->tag(),
+            RECUR_ITER);
+    gf->model()->writeMSH(name);
+  }
+  remeshUnrecoveredEdges(recoverMapInv, edgesNotRecovered);
+  gf->meshStatistics.refineAllEdges = false;
+  return EdgeRecovery::Retry;
 }
 
 // Initial triangulation for a periodic face: add the embedded points and
@@ -1585,24 +1641,46 @@ bool meshGenerator(GFace *gf, int RECUR_ITER, bool repairSelfIntersecting1dMesh,
     return true;
   }
 
-  // Buid a BDS_Mesh structure that is convenient for doing the actual
-  // meshing procedure
-  BDS_Mesh *m = new BDS_Mesh;
+  BDS_Mesh *m = nullptr;
+  std::set<EdgeToRecover> edgesToRecover, edgesNotRecovered;
+  std::vector<SPoint2> projected;
+  const auto triangulate = [&]() {
+    m = new BDS_Mesh;
+    std::vector<BDS_Point *> points;
+    SBoundingBox3d bbox;
+    buildBDSPoints(gf, all_vertices, m, points, bbox, recoverMap, recoverMapInv,
+                   projected);
+    initialTriangulation(gf, m, points, bbox, all_vertices, recoverMapInv,
+                         replacementEdges, RECUR_ITER, !projected.empty());
+    if(debug && RECUR_ITER == 0) debugViews(m, gf, "initial");
+    return recoverBoundaryEdges(gf, m, edges, emb_edges, recoverMapInv,
+                                edgesToRecover, edgesNotRecovered);
+  };
 
-  std::vector<BDS_Point *> points;
-  SBoundingBox3d bbox;
-  buildBDSPoints(gf, all_vertices, m, points, bbox, recoverMap, recoverMapInv);
-
-  initialTriangulation(gf, m, points, bbox, all_vertices, recoverMapInv,
-                       replacementEdges, RECUR_ITER);
-
-  if(debug && RECUR_ITER == 0) debugViews(m, gf, "initial");
-
-  std::set<EdgeToRecover> edgesToRecover;
-  std::set<EdgeToRecover> edgesNotRecovered;
-  EdgeRecovery rec = recoverBoundaryEdges(
-    gf, m, edges, emb_edges, recoverMapInv, edgesToRecover, edgesNotRecovered,
-    RECUR_ITER, repairSelfIntersecting1dMesh, debug);
+  EdgeRecovery rec = triangulate();
+  if(rec == EdgeRecovery::Crossed && repairSelfIntersecting1dMesh &&
+     CTX::instance()->mesh.repairSelfIntersecting1dMesh == 2 &&
+     !RECUR_ITER && !replacementEdges && emb_edges.empty() &&
+     !gf->meshStatistics.refineAllEdges &&
+     projectBoundary(gf, edges, recoverMapInv, projected)) {
+    // Keep the original crossings for the usual subdivision if the
+    // projected boundary also crosses. Neither attempt moves a 3D node.
+    std::unique_ptr<BDS_Mesh> original(m);
+    auto nodes = std::move(recoverMapInv);
+    auto crossed = std::move(edgesNotRecovered);
+    recoverMap.clear();
+    recoverMapInv.clear();
+    edgesToRecover.clear();
+    edgesNotRecovered.clear();
+    Msg::Info("Surface %d: retrying with projected boundary nodes", gf->tag());
+    rec = triangulate();
+    if(rec == EdgeRecovery::Crossed)
+      rec = splitCrossingEdges(gf, nodes, crossed, RECUR_ITER,
+                               repairSelfIntersecting1dMesh, debug);
+  }
+  else if(rec == EdgeRecovery::Crossed)
+    rec = splitCrossingEdges(gf, recoverMapInv, edgesNotRecovered, RECUR_ITER,
+                             repairSelfIntersecting1dMesh, debug);
   if(rec != EdgeRecovery::Recovered) {
     delete m;
     if(rec == EdgeRecovery::Deferred) return true;
@@ -1716,7 +1794,8 @@ static bool buildConsecutiveListOfVertices(
   SBoundingBox3d &bbox, BDS_Mesh *m,
   std::map<BDS_Point *, MVertex *, PointLessThan> &recoverMap, int &count,
   int countTot, double tol, bool seam_the_first = false,
-  std::vector<std::vector<MVertex *>> *merged = nullptr, bool reorder = false)
+  std::vector<std::vector<MVertex *>> *merged = nullptr, bool reorder = false,
+  bool projectEnds = false)
 {
   result.clear();
   count = 0;
@@ -1826,6 +1905,31 @@ static bool buildConsecutiveListOfVertices(
         p.push_back(ge->reparamOnFace(gf, range.high(), 1));
         if(seam) p_alt.push_back(ge->reparamOnFace(gf, range.high(), -1));
         v.push_back(ge->getEndVertex()->mesh_vertices[0]);
+      }
+
+      if(projectEnds) {
+        // Use the common vertex's image for both pcurves. Keep all 3D
+        // nodes and interior parameters, and never cross a periodic cut.
+        if(seam || !ge->getBeginVertex() || !ge->getEndVertex() ||
+           v.size() < 3 || v.front() == v.back())
+          return false;
+        for(std::size_t k : {std::size_t(0), v.size() - 1}) {
+          const SPoint3 x = v[k]->point();
+          const SPoint2 uv = gf->parFromPoint(x);
+          for(int d = 0; d < 2; d++)
+            if(gf->periodic(d) &&
+               std::abs(uv[d] - p[k][d]) >= 0.5 * gf->period(d))
+              return false;
+          // Both images must be close on the scale of the end segment.
+          const double h = x.distance(v[k ? k - 1 : 1]->point());
+          auto close = [&](const SPoint2 &q) {
+            const GPoint y = gf->point(q);
+            return y.succeeded() &&
+                   x.distance(SPoint3(y.x(), y.y(), y.z())) < 0.1 * h;
+          };
+          if(!close(p[k]) || !close(uv)) return false;
+          p[k] = uv;
+        }
       }
 
       // get the reverse mesh
@@ -2200,12 +2304,21 @@ static bool meshGeneratorPeriodic(GFace *gf, int RECUR_ITER,
           break;
         }
       }
-      // last resort: let the parametric plane order the curves of the loop
+      // Let the parametric plane order the curves of the loop
       for(int i = 0; i < 6 && !ok; i++)
         for(int seamFirst = 0; seamFirst < 2 && !ok; seamFirst++)
           ok = buildConsecutiveListOfVertices(
             gf, *it, edgeLoop_BDS, bbox, m, recoverMap, nbPointsLocal,
             nbPointsTotal, fact[i] * LC2D, seamFirst, toMerge, true);
+      // On a thin cylindrical strip bounded by two curves, the pcurves
+      // can disagree by the full width of the strip at both tips. Retry
+      // with the shared vertices projected onto the cylinder.
+      if(!ok && gf->getNativeType() == GEntity::OpenCascadeModel &&
+         gf->geomType() == GEntity::Cylinder && gf->edgeLoops.size() == 1 &&
+         it->count() == 2)
+        ok = buildConsecutiveListOfVertices(
+          gf, *it, edgeLoop_BDS, bbox, m, recoverMap, nbPointsLocal,
+          nbPointsTotal, fact[0] * LC2D, false, nullptr, false, true);
       if(!ok) {
         gf->meshStatistics.status = GFace::FAILED;
         Msg::Error("The 1D mesh seems not to be forming a closed loop");

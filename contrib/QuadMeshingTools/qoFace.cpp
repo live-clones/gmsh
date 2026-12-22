@@ -17,7 +17,10 @@
 #include "boundaryLayersData.h"
 #include "meshGFace.h"
 #include "rtree.h"
+#include <algorithm>
+#include <functional>
 #include <limits>
+#include <map>
 #include <unordered_map>
 
 namespace QuadOpt {
@@ -161,6 +164,7 @@ namespace QuadOpt {
       }
       cells.push_back(cell);
     }
+    cutOpen(cells);
     if(!orient(cells)) return skip("not orientable or non-manifold");
     for(const Cell &c : cells)
       if(_he.add(c) < 0) return skip("overlapping cells");
@@ -174,6 +178,98 @@ namespace QuadOpt {
           _protected.insert(edgeKey(a->second, b->second));
       }
     return true;
+  }
+
+  // A mesh with edges of more than two cells (sheets of a mid-surface meeting
+  // along a curve embedded in their face, knots of its triangulation) cut open
+  // along them: each of their vertices copied once for each fan of its cells
+  // (those connected around it across edges of two cells), the copies the same
+  // node, fixed, the edges between them protected; the rest of the face
+  // optimized. (The main surface of the mid-surface of an industrial part was
+  // left as it was for six such edges in the knots of its junctions, 15
+  // December 2026.)
+  void FaceMesh::cutOpen(std::vector<Cell> &cells)
+  {
+    const int count = int(cells.size());
+    std::unordered_map<std::uint64_t, std::vector<int> > byEdge;
+    for(int k = 0; k < count; ++k)
+      for(int i = 0; i < cells[k].n; ++i)
+        byEdge[edgeKey(cells[k].v[i], cells[k].v[(i + 1) % cells[k].n])].push_back(k);
+    // the cells at each vertex of such an edge
+    std::map<int, std::vector<int> > at;
+    for(const auto &e : byEdge)
+      if(e.second.size() > 2) {
+        at[int(e.first >> 32)];
+        at[int(e.first & 0xffffffffu)];
+      }
+    if(at.empty()) return;
+    for(int k = 0; k < count; ++k)
+      for(int i = 0; i < cells[k].n; ++i) {
+        auto it = at.find(cells[k].v[i]);
+        if(it != at.end()) it->second.push_back(k);
+      }
+    std::map<int, int> original; // copy -> vertex copied
+    for(auto &entry : at) {
+      const int v = entry.first;
+      const std::vector<int> &ks = entry.second;
+      // the fans: the cells joined across their edges at v of two cells
+      std::map<int, int> up;
+      for(int k : ks) up[k] = k;
+      std::function<int(int)> root = [&](int k) {
+        while(up[k] != k) k = up[k] = up[up[k]];
+        return k;
+      };
+      for(int k : ks) {
+        const Cell &c = cells[k];
+        for(int i = 0; i < c.n; ++i) {
+          const int a = c.v[i], b = c.v[(i + 1) % c.n];
+          if(a != v && b != v) continue;
+          const std::vector<int> &two = byEdge[edgeKey(a, b)];
+          if(two.size() == 2) up[root(two[0])] = root(two[1]);
+        }
+      }
+      std::map<int, int> copyOf; // fan -> its vertex
+      for(int k : ks) {
+        const int r = root(k);
+        auto it = copyOf.find(r);
+        if(it == copyOf.end()) {
+          int w = v;
+          if(!copyOf.empty()) {
+            w = _he.addVertex();
+            const Vert copy = _v[v];
+            _v.push_back(copy);
+            original[w] = v;
+          }
+          it = copyOf.emplace(r, w).first;
+        }
+        for(int i = 0; i < cells[k].n; ++i)
+          if(cells[k].v[i] == v) cells[k].v[i] = it->second;
+      }
+      _v[v].fixed = true;
+      _v[v].hasUV = false;
+    }
+    for(const auto &o : original) {
+      _v[o.first].fixed = true;
+      _v[o.first].hasUV = false;
+    }
+    // the edges of the cut, protected
+    auto from = [&](int w) {
+      auto it = original.find(w);
+      return it == original.end() ? w : it->second;
+    };
+    for(const Cell &c : cells)
+      for(int i = 0; i < c.n; ++i) {
+        const int a = c.v[i], b = c.v[(i + 1) % c.n];
+        auto e = byEdge.find(edgeKey(from(a), from(b)));
+        if(e != byEdge.end() && e->second.size() > 2) _protected.insert(edgeKey(a, b));
+      }
+    Msg::Info("QuadOpt: face %d cut open along %d edges of more than two "
+              "cells (%d vertices copied)",
+              _gf->tag(), int(std::count_if(byEdge.begin(), byEdge.end(),
+                                            [](const std::pair<const std::uint64_t, std::vector<int> > &e) {
+                                              return e.second.size() > 2;
+                                            })),
+              int(original.size()));
   }
 
   // Orient every connected component coherently (neighbors traverse their

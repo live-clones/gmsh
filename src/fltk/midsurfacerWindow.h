@@ -21,6 +21,8 @@
 #include <FL/Fl_Hold_Browser.H>
 #include <FL/Fl_Value_Input.H>
 
+class GModel;
+
 // The mid-surface of a thin-walled solid, one stage of the pipeline of
 // contrib/MatGmsh at a time, with the recipe of gmshMat (see
 // matgmsh_native::MidSurfaceOptions):
@@ -56,13 +58,21 @@ public:
     NumViews
   };
   Fl_Window *win;
-  Fl_Value_Input *thickness, *meshSize, *threshold, *length, *layers, *surfaceSize;
+  Fl_Value_Input *thickness, *meshSize, *threshold, *length, *branchReach;
+  Fl_Value_Input *layers, *surfaceSize;
   // the branches of the MAT, filtered or extended (one is shown alone)
   Fl_Hold_Browser *browser;
   Fl_Button *reset, *saveAs;
+#if defined(HAVE_EIGEN)
+  Fl_Button *computeModesButton;
+  Fl_Choice *modeChoice;
+  Fl_Box *modeStatus;
+  bool computeModes();
+  void syncModes(GModel *model, const Fl_Choice &choices);
+#endif
   // the filter removes the wing branches of the raw MAT whole: the branches
   // that touch its free boundary and are seen under less than the angle
-  Fl_Check_Button *branches, *angles;
+  Fl_Check_Button *branches, *angles, *repairSkin, *protectWalls, *localTrim;
   // the junction lines of the raw MAT as curves of the mid-surface model
   Fl_Check_Button *rawLines;
   // the elements of the mesh of the mid-surface: triangles, or quadrangles
@@ -71,6 +81,12 @@ public:
   // with quadrangles: rows of quadrangles around the circular holes (see
   // MidSurfaceOptions::holeRows)
   Fl_Check_Button *holeRows;
+  // the points at the ends of a curve shorter than the shortest edge made one
+  // (MidSurfaceOptions::mergePoints)
+  Fl_Check_Button *mergePoints;
+  // a curve along each bend of the mid-surface (MidSurfaceOptions::bendLines)
+  Fl_Check_Button *bendLines;
+  Fl_Check_Button *centerWalls;
   // the extension first flattens the cusps of the walls that stay under the
   // flat branches standing on them (see flattenCusps)
   Fl_Check_Button *cusps;
@@ -89,7 +105,7 @@ public:
   ~midsurfacerWindow();
   void show();
   // runs the stage, after the earlier ones that are missing or out of date
-  void run(int stage);
+  bool run(int stage);
   // shows or hides the skin mesh or the view of a stage, as its box says
   void display(int stage, bool draw = true);
   // a parameter of the filter changed: filters again if it was filtered
@@ -118,6 +134,8 @@ private:
   void _say(int stage, const std::string &text, const std::string &more = "");
   void _view(int stage);
   void _listBranches(bool reset);
+  void _restoreFilter();
+  bool _extend(bool force);
   bool _extendAll(std::string &what);
   void _forget(int fromStage);
   void _showOnly(int stage);

@@ -942,6 +942,9 @@ static actionItem menuBar()
     group({
       guiAction("3M", "window_3m"),
       guiAction("Midsurfacer", "midsurfacer"),
+#if defined(HAVE_MATGMSH) && defined(HAVE_POST) && defined(HAVE_EIGEN)
+      guiAction("Plate/Shell solver", "plate_solver"),
+#endif
     }),
     group({
       guiAction("Statistics", "statistics", "Show statistics window")

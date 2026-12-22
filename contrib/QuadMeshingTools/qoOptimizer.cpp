@@ -63,6 +63,7 @@ namespace QuadOpt {
     constexpr int kMaxInterior = 3; // new points of a candidate
     constexpr std::size_t kMaxCandidates = 4000;
     constexpr double kPatchSizeSlack = 0.25; // a patch keeps its cell count
+    constexpr double kGrowth = 1.5; // see shortEnough()
 
     // A piece of a candidate: valid, and a quad neither nearly flat nor warped
     // beyond the limits (otherwise a merge would recreate what the final split
@@ -71,6 +72,17 @@ namespace QuadOpt {
     {
       return n == 3 ? q > kMinQuality
                     : q >= kFlatQuality && warpingWithin(p, maximumWarping);
+    }
+
+    // A rewrite adds no edge longer than the longest edge of the cells it
+    // replaces, or than kGrowth times the median edge of the face before the
+    // optimization: the quality is blind to the size, and merges would
+    // otherwise stretch the mesh step by step.
+    bool shortEnough(const SVector3 *p, int n, double longest)
+    {
+      for(int i = 0; i < n; ++i)
+        if((p[(i + 1) % n] - p[i]).norm() > longest) return false;
+      return true;
     }
 
     // Cost of a cell of quality q. The quality only sees the worst corner of a
@@ -129,6 +141,7 @@ namespace QuadOpt {
       std::vector<char> border; // the loop edge leaving the vertex bounds the face
       Points N; // CAD normals at the loop vertices, then at the interior points
       int triangles = 0;
+      double longest = 0.; // longest edge of the cells, see shortEnough()
       double energy = 0.; // current energy, valence included
       double deviation = -1.; // CAD deviation of the cells, computed lazily
       int size() const { return int(loop.size()); }
@@ -173,6 +186,8 @@ namespace QuadOpt {
       bool _final = false; // terminal phase: quads may be split
       std::size_t _patches = 0, _patchTries = 0;
       std::size_t _rewrites = 0, _splits = 0, _moves = 0, _cells0 = 0, _tri0 = 0;
+      double _typical = 0.; // kGrowth times the median edge before, see shortEnough()
+      double limit(const Cavity &cavity) const { return std::max(cavity.longest, _typical); }
       std::size_t _attempts = 0, _attemptBudget = 0; // of cavity rewrites
 
       double energyOf(const std::vector<int> &cells, const SVector3 &nref,
@@ -412,6 +427,8 @@ namespace QuadOpt {
         cavity.triangles += c.n == 3;
         for(int i = 0; i < c.n; ++i) {
           const int w = c.v[i], k = indexOf(cavity.loop, w);
+          cavity.longest = std::max(
+            cavity.longest, (_v[_he.next(c, i)].p - _v[w].p).norm() * (1. + 1.e-12));
           if(k < cavity.size())
             ++cavity.count[k];
           else if(indexOf(cavity.inner, w) == int(cavity.inner.size())) {
@@ -473,7 +490,8 @@ namespace QuadOpt {
         const SVector3 nv[4] = {cavity.N[a], cavity.N[b], cavity.N[c],
                                 d < 0 ? SVector3() : cavity.N[d]};
         return acceptable(q, p, n, _options.maximumWarping) &&
-                       alignment(p, nv, n) > kMinCadAlignment
+                       alignment(p, nv, n) > kMinCadAlignment &&
+                       shortEnough(p, n, limit(cavity))
                  ? cost(q, n, p)
                  : std::numeric_limits<double>::infinity();
       };
@@ -670,7 +688,8 @@ namespace QuadOpt {
         SVector3 nv[4];
         for(int i = 0; i < piece.n; ++i) nv[i] = cavity.N[piece.v[i]];
         if(!acceptable(q, p, piece.n, _options.maximumWarping) ||
-           alignment(p, nv, piece.n) <= kMinCadAlignment)
+           alignment(p, nv, piece.n) <= kMinCadAlignment ||
+           !shortEnough(p, piece.n, limit(cavity)))
           return std::numeric_limits<double>::infinity();
         energy += cost(q, piece.n, p);
         *triangles += piece.n == 3;
@@ -971,9 +990,16 @@ namespace QuadOpt {
     void FaceOptimizer::run()
     {
       growQueues();
+      std::vector<double> lengths;
       for(const Cell &c : _he.cells) {
         _cells0 += c.alive;
         _tri0 += c.alive && c.n == 3;
+        for(int i = 0; c.alive && i < c.n; ++i)
+          lengths.push_back((_v[c.v[(i + 1) % c.n]].p - _v[c.v[i]].p).norm());
+      }
+      if(!lengths.empty()) {
+        std::nth_element(lengths.begin(), lengths.begin() + lengths.size() / 2, lengths.end());
+        _typical = kGrowth * lengths[lengths.size() / 2];
       }
       _attemptBudget = 200 * _cells0 + 10000;
       if(!_options.quadsOnly) retriangulateBare();
@@ -1119,7 +1145,8 @@ namespace QuadOpt {
         better = better &&
                  acceptable(quality(p.data(), 4, cavity.normal), p.data(), 4,
                             _options.maximumWarping) &&
-                 align(c) > kMinCadAlignment;
+                 align(c) > kMinCadAlignment &&
+                 shortEnough(p.data(), 4, limit(cavity));
       }
       if(better) { // it must not cut the CAD more than the cells it replaces
         std::vector<Cell> now;
