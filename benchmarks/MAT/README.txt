@@ -113,7 +113,7 @@ Replaying the corpus
           [--case <name> ... | --all] [--corpus <directory>]
           [--owned-extension] [--midsurface-quads] [--strict-refinement]
           [--no-mesh] [--check-final] [--require-perfect]
-          [--compact]
+          [--compact] [--facepair <directory>]
           [--threads n] [--build <build directory>]
 
 By default the runner selects the recorded successes of the chosen chain
@@ -121,7 +121,9 @@ By default the runner selects the recorded successes of the chosen chain
 measure the full corpus use --all --corpus <directory> with all 220 inputs
 including the 68 under "not_included". The runner lists missing cases before
 starting. Fusion also requires the wall files and the two thickness settings
-in the manifest, supplied here only for the 71 recorded successes.
+in the manifest, supplied here only for the 71 recorded successes, and
+--facepair, the directory of fuse.py and hybrid.py (tools/facepair of the
+MatGmsh repository).
 
 The default evaluator (triangles-v1) measures point-to-triangle distances in
 both directions. It meshes the reference at one sixth of its smallest local
