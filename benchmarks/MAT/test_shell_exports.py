@@ -153,14 +153,18 @@ def exercise(binary, root, mat_only):
                "--output", folder]
     if mat_only:
         command += ["--construction", "mat"]
-    execute(command, root, 1 if mat_only else 0)
+    # (7: the mesh of the mid-surface refused, see gmshMat --help)
+    execute(command, root, 7 if mat_only else 0)
     report = json.loads((folder / "midsurface_mesh.json").read_text())
     links = report["links"]
     check(report["surfaces_without_triangles"] == 0 and links["faces"] > 0,
           "Meshing failed before the shell topology could be tested")
     if mat_only:
-        check(report["construction"] == "mat" and report["meshed"] is False and links["ok"] is False,
-              "The pinched MAT shell should be rejected")
+        check(report["construction"] == "mat" and report["meshed"] is False and links["ok"] is False
+              and report["status"] == "mesh", "The pinched MAT shell should be rejected")
+        run = json.loads((folder / "run.json").read_text())
+        check(run["status"] == "mesh" and run["code"] == 7 and run["construction_asked"] == "mat",
+              "run.json does not say that the mesh was refused")
         check(links["split_links"] == len(links["split_nodes"]) > 0, "Missing disconnected link diagnostics")
         for suffix in ("msh", "dat"):
             check(not (folder / f"midsurface_mesh.{suffix}").exists(),
