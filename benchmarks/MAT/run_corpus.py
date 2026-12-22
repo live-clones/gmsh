@@ -168,15 +168,12 @@ def fusion_case(case, source, work, output, stage, build, threads, environment, 
 
 
 def native_case(case, source, work, output, stage, build, threads, environment, mesh,
-                evaluator="legacy", owned_extension=False, midsurface_quads=False,
-                strict_refinement=False):
+                evaluator="legacy", midsurface_quads=False, strict_refinement=False):
     name, chain = case["name"], case["native"]
     result = dict(name=name, expected=chain["verdict"], verdict="failed", stage="mat")
     started = time.monotonic()
     command = [str(build / "gmshMat"), str(source / f"{name}.stp"), "--thickness", repr(chain["thickness"]),
                "--threads", str(threads)]
-    if owned_extension:
-        command.append("--owned-extension")
     if midsurface_quads:
         command.append("--midsurface-quads")
     if strict_refinement:
@@ -286,7 +283,6 @@ def main():
     parser.add_argument("--evaluator", choices=("triangles", "legacy"), default="triangles",
                         help="triangle distances (default), or the frozen evaluator of corpus.json")
     parser.add_argument("--no-mesh", action="store_true", help="native chain: do not mesh the mid-surface")
-    parser.add_argument("--owned-extension", action="store_true", help="native: keep planes within their walls")
     parser.add_argument("--midsurface-quads", action="store_true", help="native: request a quad-dominant mesh")
     parser.add_argument("--strict-refinement", action="store_true",
                         help="native: reject automatic refinement that worsens other mesh requirements")
@@ -306,8 +302,8 @@ def main():
         args.check_final = True
     if args.check_final and (args.chain != "native" or args.no_mesh or args.evaluator != "triangles"):
         parser.error("--check-final requires --chain native --evaluator triangles with meshing enabled")
-    if args.chain != "native" and (args.owned_extension or args.midsurface_quads):
-        parser.error("--owned-extension and --midsurface-quads require --chain native")
+    if args.chain != "native" and args.midsurface_quads:
+        parser.error("--midsurface-quads requires --chain native")
     if args.no_mesh and args.midsurface_quads:
         parser.error("--midsurface-quads requires meshing")
     if args.strict_refinement and (args.chain != "native" or args.no_mesh):
@@ -366,7 +362,7 @@ def main():
         try:
             if args.chain == "native":
                 result = native_case(case, source, work, output, output / "stage", build, args.threads, environment,
-                                     not args.no_mesh, args.evaluator, args.owned_extension, args.midsurface_quads,
+                                     not args.no_mesh, args.evaluator, args.midsurface_quads,
                                      args.strict_refinement)
             else:
                 result = fusion_case(case, source, work, output, output / "stage", build, args.threads, environment,
@@ -396,7 +392,6 @@ def main():
                 scores += " failed            -" if final else " -                 -"
         print(f"{result['name']:32} {result['expected']:9} {obtained:9} {scores} {result['seconds']:8.1f}", flush=True)
     summary = dict(chain=args.chain, evaluator=args.evaluator, threads=args.threads, no_mesh=args.no_mesh,
-                   owned_extension=args.owned_extension,
                    strict_refinement=args.strict_refinement,
                    midsurface_quads=args.midsurface_quads, check_final=args.check_final,
                    require_perfect=args.require_perfect, compact=args.compact, results=results)

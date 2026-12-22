@@ -98,9 +98,6 @@ public:
   // a curve along each bend of the mid-surface (MidSurfaceOptions::bendLines)
   Fl_Check_Button *bendLines;
   Fl_Check_Button *centerWalls;
-  // the planes of the flat branches kept within what their branches own of
-  // the solid (see MidSurfaceOptions::ownedExtension)
-  Fl_Check_Button *owned;
   // the extended MAT and the mesh of the mid-surface colored by the local
   // thickness of the MAT (twice the radius of its ball), or by branch
   Fl_Check_Button *byThickness;

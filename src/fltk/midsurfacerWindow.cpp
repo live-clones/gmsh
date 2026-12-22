@@ -401,7 +401,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // default dock width, otherwise the dock hides its contents as too wide.
   int width = TW - bar;
   // (8 rows: the options of the table without a widget of their own)
-  int height = 2 * WB + 43 * BH + 6 * section;
+  int height = 2 * WB + 42 * BH + 6 * section;
 #if defined(HAVE_PLATE_SOLVER)
   height += section + 3 * BH + WB;
 #endif
@@ -604,19 +604,6 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   layers = input("Layers of the bands", 12., 1., 100., 1.,
                  "Number of rows of triangles across the band that extends a "
                  "branch that is not flat");
-  owned = new Fl_Check_Button(x, y, full, BH, "Keep the planes within their walls");
-  owned->value(0);
-  owned->tooltip(
-    "The plane that extends a flat branch (a rib, a gusset) is kept only "
-    "within what the branch owns of the solid: the balls of the medial axis "
-    "centred on it and on what the filter removed around it, the places "
-    "where the plane is midway between two faces of the part, and the "
-    "pockets that the skin or another branch closes (the tip of a gusset "
-    "against the wall it stands on). Not ticked, the plane goes on as far "
-    "as the reach wherever nothing cuts it, inside the neighbouring walls "
-    "(the ribs of Sample4). Not ticked by default: under validation on the "
-    "corpus of benchmarks/MAT");
-  y += BH;
   localTrim = new Fl_Check_Button(x, y, full, BH, "Trim only near extended junctions");
   localTrim->tooltip(
     "Keep the parts of a curved sheet that cross the same plane far from "
@@ -811,7 +798,6 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   known("extension-length", length);
   known("branch-reach", branchReach);
   known("extension-layers", layers);
-  known("owned-extension", owned);
   known("local-trim", localTrim);
   known("mesh-midsurface", surfaceSize);
   known("midsurface-raw-lines", rawLines);

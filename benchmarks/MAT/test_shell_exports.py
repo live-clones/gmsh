@@ -151,7 +151,7 @@ def check_exports(folder, report):
 def exercise(binary, root, mat_only):
     folder = root / ("mat" if mat_only else "cad")
     command = [binary, HERE / "corpus" / CASE / f"{CASE}.stp", "--threads", "1", "--thickness", "4",
-               "--owned-extension", "--midsurface-quads", "--mesh-midsurface", "auto",
+               "--midsurface-quads", "--mesh-midsurface", "auto",
                "--output", folder]
     if mat_only:
         command += ["--construction", "mat"]
@@ -228,7 +228,7 @@ def main():
         if args.check_final:
             out = root / "scored"
             execute([sys.executable, "-B", HERE / "run_corpus.py", "--build", binary.parent,
-                     "--case", CASE, "--owned-extension", "--check-final", "--output", out], root)
+                     "--case", CASE, "--check-final", "--output", out], root)
             row, = json.loads((out / "results.json").read_text())["results"]
             check(row["name"] == CASE and not row["final_issues"] and row["links"]["ok"] is True
                   and row["links"]["split_links"] == 0 and row["final_mesh"]["verdict"] in ("perfect", "good"),

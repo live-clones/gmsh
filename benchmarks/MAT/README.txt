@@ -112,7 +112,7 @@ Replaying the corpus
   python3 benchmarks/MAT/run_corpus.py --output <new directory>
           [--chain native|fusion] [--evaluator triangles|legacy]
           [--case <name> ... | --all] [--corpus <directory>]
-          [--owned-extension] [--midsurface-quads] [--strict-refinement]
+          [--midsurface-quads] [--strict-refinement]
           [--no-mesh] [--check-final] [--require-perfect]
           [--compact] [--facepair <directory>]
           [--threads n] [--build <build directory>]
@@ -143,9 +143,9 @@ The recorded verdicts always come from that method. Changing the evaluator
 can change a verdict even on identical geometry.
 
 The native chain asks for the checkpoints (--checkpoints: extended_all.msh is
-scored) and the automatic size of the mesh (--mesh-midsurface auto). Use
---owned-extension to keep planes within their walls and --midsurface-quads
-for a quad-dominant mesh.
+scored) and the automatic size of the mesh (--mesh-midsurface auto). The
+planes are kept within their walls (the owned extension, no longer an option
+since 22 December 2026). Use --midsurface-quads for a quad-dominant mesh.
 Use --strict-refinement to reject an automatic refinement that improves
 chord error at the expense of another mesh requirement or a row around
 a hole. The original size can still fail a requirement. Compare both runs
@@ -154,7 +154,7 @@ Use --no-mesh to stop after the extension. For example, to check a final mesh
 with both options enabled, run
 
   python3 benchmarks/MAT/run_corpus.py --output /tmp/mat-plate \
-      --case plate_60x40 --owned-extension --midsurface-quads --check-final
+      --case plate_60x40 --midsurface-quads --check-final
 
 The exit code is nonzero on a failed case or if a previously good or perfect
 surface falls to review. A recorded review may stay review. --check-final
