@@ -192,6 +192,8 @@ matgmsh_native::MidSurfaceOptions recipeOf(const midsurfacerWindow &w)
   o.wingBranches = w.branches->value() != 0;
   o.protectWalls = o.wingBranches && w.protectWalls->value();
   o.localTrim = w.localTrim->value() != 0;
+  o.reconstructWalls = !w.matOnly->value();
+  if(!o.reconstructWalls) o.simplifyModel = 0.;
   o.branchAngle = std::min(180., std::max(1., w.angle->value()));
   o.collapseThreshold = std::max(0., w.threshold->value());
   o.flattenCusps = w.cusps->value() != 0;
@@ -410,7 +412,10 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // TW already includes the scrollbar: keep the whole window within the
   // default dock width, otherwise the dock hides its contents as too wide.
   int width = TW - bar;
-  int height = 2 * WB + 34 * BH + 6 * section;
+  int height = 2 * WB + 36 * BH + 6 * section;
+#if defined(HAVE_PLATE_SOLVER)
+  height += section + 3 * BH + WB;
+#endif
 
   // The widgets in a scroll, laid out inside TW, the scrollbar to
   // their right: the window takes the height the dock leaves it (it is too
@@ -536,6 +541,12 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
          "Filter the medial axis; the raw medial axis is not computed again");
 
   title("4. Extension");
+  matOnly = new Fl_Check_Button(x, y, full, BH, "MAT only (keep triangulated support)");
+  matOnly->tooltip(
+    "Use the extended medial axis as the support for Grazer. Skip automatic "
+    "reconstruction from paired CAD walls (--mat-only) and keep the support "
+    "at its original resolution. Click Extend or Mesh to apply the choice.");
+  y += BH;
   {
     static int widths[] = {0, 0, 0};
     widths[0] = full / 4;
@@ -615,13 +626,12 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   reset->tooltip("Take the extension back: back to the filtered medial axis");
   y += BH;
 
-  title("5. Mesh of the mid-surface");
+  title("5. Mesh of the mid-surface with Grazer (12)");
   surfaceSize = input("Mesh size (0: automatic)", 0., 0., 1.e22, .01,
-                      "The largest size of the triangles of the mesh of the "
-                      "mid-surface (Mesh.MeshSizeMax for this mesh); the "
-                      "smaller sizes asked for by the other mesh size options "
-                      "of Gmsh apply. 0 uses the thickness with refinement "
-                      "for chord error and narrow ligaments");
+                      "Target size for Grazer on the triangulated mid-surface. "
+                      "Set a positive size to mesh an open support without a "
+                      "thickness. Zero uses the thickness, with refinement "
+                      "for chord error and narrow ligaments on solid parts.");
   rawLines = new Fl_Check_Button(x, y, full, BH, "Keep the junction lines of the raw MAT");
   rawLines->tooltip(
     "Curves of the model, besides its boundaries and its junctions: the "
@@ -634,12 +644,13 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
     static Fl_Menu_Item kinds[] = {{"Triangles", 0, nullptr, nullptr},
                                    {"Quadrangles (quad-dominant)", 0, nullptr, nullptr},
                                    {nullptr}};
-    elements = new Fl_Choice(x, y, IW, BH, "Elements");
+    elements = new Fl_Choice(x, y, full - BB, BH, "Elements");
     elements->menu(kinds);
+    elements->value(0);
     elements->align(FL_ALIGN_RIGHT);
     elements->tooltip(
-      "Triangles: the Frontal-Delaunay algorithm on the triangulation of each "
-      "surface (Mesh.Algorithm 12). Quadrangles: its triangles placed along "
+      "Grazer (Mesh.Algorithm 12) runs on the triangulation of each surface. "
+      "With quadrangles, its triangles are placed along "
       "the cross field of the boundary and recombined (Blossom), then "
       "improved by the quad optimizer of Gmsh (QuadOpt); a few triangles may "
       "remain");
@@ -647,6 +658,12 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   }
   holeRows = new Fl_Check_Button(x, y, full, BH, "Rows of quadrangles around the circular holes");
   holeRows->value(1);
+  holeRows->deactivate();
+  elements->callback([](Fl_Widget *w, void *data) {
+    auto rows = static_cast<Fl_Check_Button *>(data);
+    if(static_cast<Fl_Choice *>(w)->value() == 1) rows->activate();
+    else rows->deactivate();
+  }, holeRows);
   holeRows->tooltip(
     "With quadrangles: a row of quadrangles around each circular hole (a "
     "rosette), two rows around a hole of more than 6 across, as wide as the "
@@ -693,6 +710,16 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
          "algorithm on the triangulation (Mesh.Algorithm 12) and the size map "
          "of Gmsh. The menus of Gmsh then act on it (mesh it again, save it)");
   push[Mesh]->callback(mesh_cb);
+  meshOpen = new Fl_Button(x, y, full, BH, "Mesh open mid-surface");
+  meshOpen->tooltip(
+    "Run Grazer (Mesh.Algorithm 12) directly on the current triangulated "
+    "mid-surface, e.g. an open MSH file. Set Mesh size above and choose "
+    "triangles or quadrangles. This skips steps 1 to 4. The input stays in "
+    "its original model. Use File > Save As to save the resulting mesh.");
+  meshOpen->callback([](Fl_Widget *, void *data) {
+    static_cast<midsurfacerWindow *>(data)->meshOpenMidSurface();
+  }, this);
+  y += BH;
 
 #if defined(HAVE_PLATE_SOLVER)
   title("6. Free vibration of the meshed shell");
@@ -763,8 +790,9 @@ midsurfacerWindow::~midsurfacerWindow()
 
 void midsurfacerWindow::show()
 {
-#if defined(HAVE_PLATE_SOLVER)
   GModel *mid = _state->midModel();
+  if(_state->mid.model && !mid && !modelBusy()) _dropMid();
+#if defined(HAVE_PLATE_SOLVER)
   if(!mid || !mid->getNumMeshElements(2)) {
     computeModesButton->deactivate();
     modeChoice->clear(); modeChoice->deactivate();
@@ -773,8 +801,8 @@ void midsurfacerWindow::show()
 #endif
   // the skin as it is now, whoever meshed it
   std::size_t faces, meshed, triangles;
-  GModel *model = _state->source();
-  if(!model) model = GModel::current();
+  GModel *model = GModel::current();
+  if(model == mid && _state->source()) model = _state->source();
   countSkin(model, faces, meshed, triangles);
   if(!faces)
     status[Skin]->copy_label("No surface in the model");
@@ -784,8 +812,10 @@ void midsurfacerWindow::show()
     status[Skin]->copy_label(
       text("%zu triangles on %zu of %zu surfaces", triangles, meshed, faces)
         .c_str());
-  visible[Skin]->value(opt_mesh_surface_edges(0, GMSH_GET, 0) ||
-                       opt_mesh_surface_faces(0, GMSH_GET, 0));
+  const bool shown = opt_mesh_surface_edges(0, GMSH_GET, 0) ||
+                     opt_mesh_surface_faces(0, GMSH_GET, 0);
+  visible[Skin]->value(model != mid && model->getVisibility() && shown);
+  visible[Mesh]->value(mid && mid->getVisibility() && shown);
   win->show();
 }
 
@@ -935,6 +965,7 @@ bool midsurfacerWindow::_extend(bool force)
   const auto recipe = recipeOf(*this);
   const auto &last = s.extensionOptions;
   if(!force && s.extended && recipe.reach == last.reach &&
+     recipe.reconstructWalls == last.reconstructWalls &&
      recipe.branchReach == last.branchReach &&
      recipe.layers == last.layers && recipe.flattenCusps == last.flattenCusps &&
      recipe.ownedExtension == last.ownedExtension &&
@@ -1011,12 +1042,12 @@ bool midsurfacerWindow::_extendAll(std::string &what)
                 e.addedTriangles,
                 e.reachesEnd ? "; a kept piece reaches the end of the band" : "");
   }
-  what = text("%zu branches extended at once: %zu surfaces cut together "
+  what = text("MAT: %zu branches extended at once, %zu surfaces cut together "
               "(%.2g s), kept pieces found in %d rounds%s",
               g.extended.size(), g.report.size(), g.seconds, g.rounds,
               g.settled ? "" : " (they alternate between two sets: the smaller one is taken)");
   if(g.construction != "mat")
-    what = text("%zu branches reconstructed from the CAD (%.2g s)", g.extended.size(), g.seconds);
+    what = text("CAD: %zu branches reconstructed (%.2g s)", g.extended.size(), g.seconds);
   if(g.specks)
     what += text("; %zu branches of less than %.3g left as they are", g.specks,
                  recipe.minArea());
@@ -1194,17 +1225,21 @@ void midsurfacerWindow::_dropMid()
 #endif
     // (deleting it changes the stamps of the models, not the part)
     const bool clean = !s.stamps.changed();
-    GModel *source = s.source();
-    if(source) {
+    GModel *source = s.source(), *current = GModel::current();
+    if(source && (current == mid || current == source)) {
       GModel::setCurrent(source);
       source->setVisibility(1);
     }
     delete mid;
+    // Removing a model can shift the index of another selected input.
+    if(current != mid && inList(current)) GModel::setCurrent(current);
     if(clean) s.stamps.record();
     FlGui::instance()->rebuildTree();
   }
   s.mid = matgmsh_native::MidSurfaceModel{};
   s.midSerial = 0;
+  visible[Skin]->label("Skin");
+  byThickness->activate();
   status[Mesh]->copy_label("");
   status[Mesh]->copy_tooltip("");
   visible[Mesh]->value(0);
@@ -1629,8 +1664,6 @@ void midsurfacerWindow::meshMidSurface()
   status[Mesh]->copy_label("Building the discrete model...");
   win->redraw();
   FlGui::check();
-  // (its triangulation made coarser, edges under a quarter of the thickness:
-  // it has the resolution of the skin, the mesh that of the thickness)
   const bool built = buildMidSurfaceModel(s.work, recipe, s.mid, error);
   if(inList(s.mid.model)) s.midSerial = s.mid.model->getSerial();
   if(!built) {
@@ -1670,15 +1703,7 @@ void midsurfacerWindow::meshMidSurface()
     s.tag[MeshThickness] = view->getTag();
     s.data[MeshThickness] = view->getData();
   }
-  s.stamps.record();
   const MidSurfaceModel &m = s.mid;
-  const double size = m.specification.target;
-  std::string what =
-    m.quadrangles ?
-      text("%zu quadrangles and %zu triangles of size %g on %zu surfaces (%.3g s)",
-           m.quadrangles, m.triangles, size, m.surfaces, m.buildSeconds + m.meshSeconds) :
-      text("%zu triangles of size %g on %zu surfaces (%.3g s)", m.triangles, size,
-           m.surfaces, m.buildSeconds + m.meshSeconds);
   std::string more =
     text("The discrete model \"MAT mid-surface\": %zu surfaces of %zu branches, %zu "
          "curves (%zu at junctions, %zu on the boundary), built in %.3g s; %zu nodes "
@@ -1694,8 +1719,99 @@ void midsurfacerWindow::meshMidSurface()
     more += ". The branches share no curve: where one stops on another, their "
             "meshes are not connected (the edges \"along another branch\" of "
             "Save...)";
-  if(m.failed) what += text(", %zu surfaces without elements", m.failed);
-  _say(Mesh, what, more);
+  _showMesh(more);
+}
+
+void midsurfacerWindow::meshOpenMidSurface()
+{
+  using namespace matgmsh_native;
+  modelLock lock(modelLock::ifFree);
+  if(!lock) return;
+  State &s = *_state;
+  MidSurfaceOptions recipe = recipeOf(*this);
+  recipe.reconstructWalls = false;
+  recipe.simplifyModel = 0.;
+  if(!(recipe.meshSize > 0.)) recipe.meshSize = recipe.thickness;
+  if(!(recipe.meshSize > 0.) || !std::isfinite(recipe.meshSize)) {
+    _say(Mesh, "Enter a positive mesh size",
+         "Set Mesh size in step 5. An open mid-surface needs no thickness.");
+    surfaceSize->take_focus();
+    return;
+  }
+
+  // Repeating the action while the result is current reuses its input.
+  GModel *current = GModel::current();
+  GModel *source = current == s.midModel() ? s.source() : current;
+  std::size_t faces = 0, meshed = 0, triangles = 0;
+  if(source) countSkin(source, faces, meshed, triangles);
+  if(!triangles) {
+    _say(Mesh, "No input triangles",
+         "Open a triangulated mid-surface first, or use Mesh for a solid.");
+    return;
+  }
+
+  // Keep the previous mesh and its views until Grazer succeeds.
+  EveryCore everyCore;
+  status[Mesh]->copy_label("Running Grazer (12)...");
+  win->redraw();
+  Fl::flush();
+  MidSurfaceModel result;
+  std::string error;
+  bool ok = false;
+  try {
+    ok = remeshTriangulatedMidSurface(source, recipe, result, error);
+  }
+  catch(const std::exception &e) { error = e.what(); }
+  catch(const std::string &e) { error = e; }
+  catch(const char *e) { error = e ? e : ""; }
+  catch(...) { error = "Unknown error during mid-surface meshing"; }
+  const bool separate = inList(result.model) && result.model != source &&
+                        result.model != s.midModel();
+  if(!FlGui::available() || !ok || !separate ||
+     !(result.triangles || result.quadrangles)) {
+    if(inList(current)) GModel::setCurrent(current);
+    if(separate) delete result.model;
+    if(!FlGui::available()) return;
+    if(error.empty()) error = "Grazer did not produce a mid-surface mesh";
+    _say(Mesh, "Grazer failed (see messages)", error);
+    Msg::Error("Midsurfacer: %s", error.c_str());
+    return;
+  }
+
+  _forget(Raw);
+  (void)s.session.take();
+  s.model = source;
+  s.mid = std::move(result);
+  s.midSerial = s.mid.model->getSerial();
+  visible[Skin]->label("Input");
+  status[Skin]->copy_label(text("%zu input triangles", triangles).c_str());
+  status[Skin]->copy_tooltip("The original triangulated mid-surface");
+  // A MAT parent or thickness view can cover the mesh even when its
+  // source model is hidden. Keep the data accessible in the views list.
+  for(PView *v : PView::list)
+    if(v->getData()->hasModel(source))
+      opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, 0);
+  byThickness->deactivate();
+  _showMesh(text("Open mid-surface with %zu input triangles on %zu surfaces. "
+                 "Grazer meshed %zu surfaces in %.3g s. The input model is "
+                 "unchanged. Use File > Save As to save the current mesh.",
+                 triangles, meshed, s.mid.surfaces,
+                 s.mid.buildSeconds + s.mid.meshSeconds));
+}
+
+void midsurfacerWindow::_showMesh(const std::string &details)
+{
+  State &s = *_state;
+  s.stamps.record();
+  const auto &m = s.mid;
+  std::string what = m.quadrangles ?
+    text("%zu quads, %zu triangles", m.quadrangles, m.triangles) :
+    text("%zu triangles", m.triangles);
+  if(m.failed) what = text("%zu empty surfaces, ", m.failed) + what;
+  _say(Mesh, what, text("Grazer (12), %s, target size %g. ", what.c_str(),
+                        m.specification.target) + details);
+  if(m.triangles) opt_mesh_triangles(0, GMSH_SET | GMSH_GUI, 1);
+  if(m.quadrangles) opt_mesh_quadrangles(0, GMSH_SET | GMSH_GUI, 1);
   visible[Mesh]->activate();
 #if defined(HAVE_PLATE_SOLVER)
   if(m.triangles || m.quadrangles) computeModesButton->activate();

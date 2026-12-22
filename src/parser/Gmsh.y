@@ -758,6 +758,8 @@ tSTRING_Reserved:
  | tStep     { $$ = (char *)Malloc(5 * sizeof(char)); strcpy($$, "Step"); }
  | tBox      { $$ = (char *)Malloc(4 * sizeof(char)); strcpy($$, "Box"); }
  | tCylinder { $$ = (char *)Malloc(9 * sizeof(char)); strcpy($$, "Cylinder"); }
+ | tMeshSize { $$ = (char *)Malloc(9 * sizeof(char)); strcpy($$, "MeshSize"); }
+ | tLayers   { $$ = (char *)Malloc(7 * sizeof(char)); strcpy($$, "Layers"); }
 
 Affectation :
 

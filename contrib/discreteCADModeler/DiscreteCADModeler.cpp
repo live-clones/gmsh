@@ -3654,7 +3654,7 @@ DiscreteCAD_Internals::_cells(const std::vector<std::array<int, 3> > &triangles,
 bool DiscreteCAD_Internals::_mergeNodes(
   const std::vector<double> &coord, const std::vector<std::size_t> &triangles,
   const std::vector<int> &pieces, std::vector<std::array<int, 3> > &tri,
-  std::vector<int> &piece, std::vector<int> *nodeOfIndex)
+  std::vector<int> &piece, std::vector<int> *nodeOfIndex, bool preserveNodeIds)
 {
   tri.clear();
   piece.clear();
@@ -3672,7 +3672,7 @@ bool DiscreteCAD_Internals::_mergeNodes(
     return false;
   }
 
-  // the nodes, those at the same coordinates merged
+  // By default merge points at the same coordinates across input patches.
   std::map<std::array<double, 3>, int> nodeOf;
   std::vector<int> node(nn, -1);
   for(std::size_t i = 0; i < triangles.size() / 3; i++) {
@@ -3682,10 +3682,14 @@ bool DiscreteCAD_Internals::_mergeNodes(
       if(node[n] < 0) {
         const std::array<double, 3> p = {
           {coord[3 * n], coord[3 * n + 1], coord[3 * n + 2]}};
-        auto it = nodeOf.find(p);
-        if(it == nodeOf.end())
-          it = nodeOf.insert({p, _addNode(p[0], p[1], p[2])}).first;
-        node[n] = it->second;
+        if(preserveNodeIds)
+          node[n] = _addNode(p[0], p[1], p[2]);
+        else {
+          auto it = nodeOf.find(p);
+          if(it == nodeOf.end())
+            it = nodeOf.insert({p, _addNode(p[0], p[1], p[2])}).first;
+          node[n] = it->second;
+        }
       }
       t[k] = node[n];
     }
@@ -4354,12 +4358,12 @@ bool DiscreteCAD_Internals::addTriangulation(
   const std::vector<int> &pieces, double angle, double curveAngle,
   double tolerance, std::vector<std::pair<int, int> > &outDimTags,
   bool parametrize, const std::vector<std::size_t> *features,
-  const std::vector<std::size_t> *ends)
+  const std::vector<std::size_t> *ends, bool preserveNodeIds)
 {
   outDimTags.clear();
   std::vector<std::array<int, 3> > tri;
   std::vector<int> piece, label, nodeOfIndex;
-  if(!_mergeNodes(coord, triangles, pieces, tri, piece, &nodeOfIndex) ||
+  if(!_mergeNodes(coord, triangles, pieces, tri, piece, &nodeOfIndex, preserveNodeIds) ||
      !_cleanTriangles(tri, piece))
     return false;
   // the features on the nodes of the modeler

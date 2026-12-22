@@ -34,7 +34,8 @@ class GModel;
 //                  others by a band along their free boundary, all cut
 //                  together by the skin and by each other
 //   5. mesh        the extended MAT in a discrete model of its own, meshed by
-//                  Gmsh (Mesh.Algorithm 12, on its triangulation)
+//                  Grazer (Mesh.Algorithm 12, on its triangulation). An
+//                  existing triangulated mid-surface can start here.
 //
 // Each stage has its parameters, a button that runs it, a line that says what
 // it gave and a view of its result. A button also runs the earlier stages
@@ -62,7 +63,7 @@ public:
   Fl_Value_Input *layers, *surfaceSize;
   // the branches of the MAT, filtered or extended (one is shown alone)
   Fl_Hold_Browser *browser;
-  Fl_Button *reset, *saveAs;
+  Fl_Button *reset, *saveAs, *meshOpen;
 #if defined(HAVE_EIGEN)
   Fl_Button *computeModesButton;
   Fl_Choice *modeChoice;
@@ -73,6 +74,8 @@ public:
   // the filter removes the wing branches of the raw MAT whole: the branches
   // that touch its free boundary and are seen under less than the angle
   Fl_Check_Button *branches, *angles, *repairSkin, *protectWalls, *localTrim;
+  // Keep the triangulated MAT instead of reconstructing paired CAD walls.
+  Fl_Check_Button *matOnly;
   // the junction lines of the raw MAT as curves of the mid-surface model
   Fl_Check_Button *rawLines;
   // the elements of the mesh of the mid-surface: triangles, or quadrangles
@@ -126,6 +129,8 @@ public:
   // puts the extended MAT (extended first if it is not) in a discrete model
   // of its own, made current, and meshes it
   void meshMidSurface();
+  // Mesh an existing triangulated mid-surface without extracting a MAT.
+  void meshOpenMidSurface();
 
 private:
   struct State;
@@ -143,6 +148,7 @@ private:
   void _dropMid();
   // the skin and the mesh of the mid-surface shown as their boxes say
   void _showModels();
+  void _showMesh(const std::string &details);
   // the view of the local thickness on the extended MAT
   void _thicknessView();
 };

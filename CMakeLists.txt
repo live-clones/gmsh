@@ -2041,6 +2041,10 @@ if(HAVE_MATGMSH AND (TARGET shared OR TARGET lib))
       add_test(NAME mat_native_compare_runs
         COMMAND ${PYTHON_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/MAT/test_compare_mat_runs.py)
       if(HAVE_OCC AND NOT CMAKE_CROSSCOMPILING)
+        if(TARGET gmsh AND HAVE_PARSER AND HAVE_PLUGINS AND HAVE_QUADMESHINGTOOLS)
+          add_test(NAME mat_native_plugin COMMAND ${PYTHON_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/MAT/test_mat_plugin.py $<TARGET_FILE:gmsh>)
+        endif()
         if(UNIX)
           add_test(NAME mat_native_checkpoints COMMAND ${PYTHON_EXECUTABLE} -B
             ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/MAT/test_mat_checkpoints.py $<TARGET_FILE:gmshMat>)

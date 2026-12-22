@@ -257,7 +257,8 @@ private:
                    const std::vector<std::size_t> &triangles,
                    const std::vector<int> &pieces,
                    std::vector<std::array<int, 3> > &tri,
-                   std::vector<int> &piece, std::vector<int> *nodeOfIndex = nullptr);
+                   std::vector<int> &piece, std::vector<int> *nodeOfIndex = nullptr,
+                   bool preserveNodeIds = false);
   // the degenerate triangles and the copies removed, the others oriented as
   // their neighbors across the edges of two triangles, as heal does (see
   // removeBadTriangles and orientAsNeighbors)
@@ -430,6 +431,8 @@ public:
   // are sharp whatever angle: curves, between two surfaces where they split
   // a piece, embedded in it where they do not. The nodes of ends (indices)
   // end the curves through them whatever angle: vertices.
+  // With preserveNodeIds, coincident nodes with different input indices
+  // stay separate, e.g. two independent sheets touching at a single point.
   bool addTriangulation(const std::vector<double> &coord,
                         const std::vector<std::size_t> &triangles,
                         const std::vector<int> &pieces, double angle,
@@ -437,7 +440,8 @@ public:
                         std::vector<std::pair<int, int> > &outDimTags,
                         bool parametrize = true,
                         const std::vector<std::size_t> *features = nullptr,
-                        const std::vector<std::size_t> *ends = nullptr);
+                        const std::vector<std::size_t> *ends = nullptr,
+                        bool preserveNodeIds = false);
   // the triangulations of the surfaces of a mesh file (STL, MSH, OBJ, PLY,
   // OFF, VTK, MESH), each surface of the file a piece, and their topology
   // (see addTriangulation)
