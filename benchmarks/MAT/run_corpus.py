@@ -14,8 +14,10 @@ Two chains, chosen with --chain:
   fusion, the chain of 25 November 2026:
     1. gmshMat --stage filtered --collapse-threshold 0.21 --no-wing-branches
        filtered MAT of the solid (the filter of 25 November)
-    2. facepair/fuse.py --gentle --part        fusion with the face-pairing walls
+    2. fuse.py --gentle --part                 fusion with the face-pairing walls
     3. Score the fusion.
+    fuse.py and hybrid.py are taken from the directory given with --facepair
+    (tools/facepair of the MatGmsh repository).
 
 Each case of corpus.json whose verdict recorded for the chain is good or
 perfect is run by default. Use --all for the full manifest or repeat --case.
@@ -72,16 +74,17 @@ out.write_text(json.dumps(quality, indent=1, default=float, allow_nan=False) + "
 """
 
 
-def make_stage(stage, root, build):
-    """The layout fuse.py and projected_quality.py were written for."""
+def make_stage(stage, root, build, facepair=None):
+    """The layout fuse.py and projected_quality.py were written for (fuse.py and
+    hybrid.py from the directory facepair, if given)."""
     library = "libgmsh.dylib" if platform.system() == "Darwin" else "libgmsh.so"
     if not (build / library).is_file() or not (build / "gmshMat").is_file():
         raise SystemExit(f"{build} must hold gmshMat and {library}: build the targets shared and gmshMat")
     module = root / "contrib/MatGmsh"
-    copies = [(module / "facepair/fuse.py", "MatGmsh-cleanup/tools/facepair"),
-              (module / "facepair/hybrid.py", "MatGmsh-cleanup/tools/facepair"),
-              (module / "tools/evaluation/direct_midsurface_cases.py", "MatGmsh-cleanup/tests"),
+    copies = [(module / "tools/evaluation/direct_midsurface_cases.py", "MatGmsh-cleanup/tests"),
               (root / "api/gmsh.py", "gmsh/api")]
+    if facepair:
+        copies += [(facepair / name, "MatGmsh-cleanup/tools/facepair") for name in ("fuse.py", "hybrid.py")]
     copies += [(module / "tools/evaluation" / name, "MatGmsh-cleanup/tests/corpus")
                for name in ("projected_quality.py", "label_branches.py", "run_corpus.py",
                             "generate_corpus.py", "tessellate.cpp", "surface_quality.py",
@@ -296,6 +299,8 @@ def main():
                         help="native: after successful evaluation remove intermediate MSH files, "
                              "keeping the final shell, scores, reports and logs")
     parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--facepair", type=Path,
+                        help="fusion: directory of fuse.py and hybrid.py (tools/facepair of the MatGmsh repository)")
     args = parser.parse_args()
     if args.require_perfect:
         args.check_final = True
@@ -309,6 +314,9 @@ def main():
         parser.error("--strict-refinement requires --chain native with meshing enabled")
     if args.compact and (args.no_mesh or args.chain != "native"):
         parser.error("--compact requires the native chain with meshing enabled")
+    if args.chain == "fusion" and not (args.facepair and all((args.facepair / name).is_file()
+                                                             for name in ("fuse.py", "hybrid.py"))):
+        parser.error("--chain fusion requires --facepair, a directory holding fuse.py and hybrid.py")
     root = args.root.resolve()
     build = (args.build or root / "build").resolve()
     output = args.output.resolve()
@@ -341,7 +349,7 @@ def main():
         if incomplete:
             raise SystemExit("Missing fusion thickness settings in the manifest: " + ", ".join(incomplete))
     output.mkdir(parents=True, exist_ok=False)
-    make_stage(output / "stage", root, build)
+    make_stage(output / "stage", root, build, args.facepair.resolve() if args.facepair else None)
     environment = dict(os.environ, OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1",
                        PYTHONDONTWRITEBYTECODE="1")
     results = []
