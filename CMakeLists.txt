@@ -2040,6 +2040,8 @@ if(HAVE_MATGMSH AND (TARGET shared OR TARGET lib))
         COMMAND ${PYTHON_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/MAT/test_run_corpus.py)
       add_test(NAME mat_native_compare_runs
         COMMAND ${PYTHON_EXECUTABLE} -B ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/MAT/test_compare_mat_runs.py)
+      add_test(NAME mat_native_plate_modes COMMAND ${PYTHON_EXECUTABLE} -B
+        ${CMAKE_CURRENT_SOURCE_DIR}/contrib/MatGmsh/tests/test_plate_modes.py $<TARGET_FILE:gmshMatPlate>)
       if(HAVE_OCC AND NOT CMAKE_CROSSCOMPILING)
         if(TARGET gmsh AND HAVE_PARSER AND HAVE_PLUGINS AND HAVE_QUADMESHINGTOOLS)
           add_test(NAME mat_native_plugin COMMAND ${PYTHON_EXECUTABLE} -B
