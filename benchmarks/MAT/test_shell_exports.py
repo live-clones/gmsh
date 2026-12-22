@@ -151,7 +151,7 @@ def exercise(binary, root, mat_only):
     command = [binary, HERE / "corpus" / CASE / f"{CASE}.stp", "--threads", "1", "--thickness", "4",
                "--owned-extension", "--flatten-cusps", "--midsurface-quads", "--output", folder]
     if mat_only:
-        command.append("--mat-only")
+        command += ["--construction", "mat"]
     execute(command, root, 1 if mat_only else 0)
     report = json.loads((folder / "midsurface_mesh.json").read_text())
     links = report["links"]

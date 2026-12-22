@@ -18,7 +18,7 @@ def interrupted(binary, root):
     # Keep the full triangulation (over 1 MiB) so the writer cannot finish
     # in the pipe buffer while the process reading the first byte wakes up.
     cmd = [binary, case, "--threads", "1", "--thickness", "4", "--mesh-size", "0.5",
-           "--owned-extension", "--mat-only", "--simplify-model", "0",
+           "--owned-extension", "--construction", "mat", "--simplify-model", "0",
            "--midsurface-triangulation", fifo, "--output", out]
     try:
         env = dict(os.environ, GMSH_HOME=str(root), OMP_NUM_THREADS="1")

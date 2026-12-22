@@ -12,6 +12,8 @@
 #define HAVE_MIDSURFACER
 
 #include <string>
+#include <utility>
+#include <vector>
 #include <FL/Fl.H>
 #include <FL/Fl_Window.H>
 #include <FL/Fl_Box.H>
@@ -22,10 +24,15 @@
 #include <FL/Fl_Value_Input.H>
 
 class GModel;
+namespace matgmsh_native {
+struct RunOption;
+struct RunOptions;
+}
 
 // The mid-surface of a thin-walled solid, one stage of the pipeline of
-// contrib/MatGmsh at a time, with the recipe of gmshMat (see
-// matgmsh_native::MidSurfaceOptions):
+// contrib/MatGmsh at a time, with the options of gmshMat and of
+// Plugin(MatGmsh) (see matgmsh_native::RunOptions: the same names, defaults
+// and validation; the stages are those of matgmsh_native::runChain):
 //
 //   1. skin        the surface mesh the medial axis is computed from
 //   2. medial axis the raw MAT, with its certificate
@@ -74,8 +81,9 @@ public:
   // the filter removes the wing branches of the raw MAT whole: the branches
   // that touch its free boundary and are seen under less than the angle
   Fl_Check_Button *branches, *angles, *repairSkin, *protectWalls, *localTrim;
-  // Keep the triangulated MAT instead of reconstructing paired CAD walls.
-  Fl_Check_Button *matOnly;
+  // what makes the mid-surface: the MAT, the CAD, or the CAD then the MAT
+  // (see matgmsh_native::Construction)
+  Fl_Choice *construction;
   // the junction lines of the raw MAT as curves of the mid-surface model
   Fl_Check_Button *rawLines;
   // the elements of the mesh of the mid-surface: triangles, or quadrangles
@@ -103,6 +111,13 @@ public:
   Fl_Button *push[NumStages];
   Fl_Box *status[NumStages];
   Fl_Check_Button *visible[NumStages];
+  // the field of each option of the table that the window offers (see
+  // matgmsh_native::runOptions), its default value given by the table
+  std::vector<std::pair<const matgmsh_native::RunOption *, Fl_Widget *> > fields;
+  // the options of the fields, over the defaults of the table (see
+  // matgmsh_native::runOptionsOfNumbers); validated with validate (see
+  // matgmsh_native::validRunOptions), false with what is wrong
+  bool options(matgmsh_native::RunOptions &o, std::string &error, bool validate = true) const;
 
   midsurfacerWindow(int deltaFontSize = 0);
   ~midsurfacerWindow();

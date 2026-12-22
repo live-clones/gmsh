@@ -58,35 +58,37 @@ Mesh.MeshSizeMin = 0;
 Mesh.MeshSizeMax = 1e22;
 Plugin(MatGmsh).Thickness = 1;
 Plugin(MatGmsh).Stage = 2;
-Plugin(MatGmsh).MatOnly = 1;
-Plugin(MatGmsh).Layers = 12;
-Plugin(MatGmsh).Quads = 1;
-Plugin(MatGmsh).SaveTriangulation = 1;
-Plugin(MatGmsh).OutputPrefix = "solid";
+Plugin(MatGmsh).Construction = 0;
+Plugin(MatGmsh).SimplifyModel = 0;
+Plugin(MatGmsh).ExtensionLayers = 12;
+Plugin(MatGmsh).MidsurfaceQuads = 1;
+Plugin(MatGmsh).MidsurfaceTriangulation = "solid_midsurface_triangulation.msh";
+Plugin(MatGmsh).Output = "solid";
 Plugin(MatGmsh).Run;
 """)
     if "construction: mat" not in log or "reconstructed from the CAD" in log:
-        raise AssertionError("MatOnly did not select the medial axis")
-    shell(root / "solid_midsurface_mesh.msh", thickness=True)
+        raise AssertionError("Construction 0 did not select the medial axis")
+    shell(root / "solid" / "midsurface_mesh.msh", thickness=True)
 
     log = run(gmsh, root, "open", """
 Merge "solid_midsurface_triangulation.msh";
+Plugin(NewView).Run;
 View[0].Visible = 1;
 n = PostProcessing.NbViews;
 Plugin(MatGmsh).TriangulatedInput = 1;
-Plugin(MatGmsh).MeshSize = .7;
-Plugin(MatGmsh).Quads = 1;
+Plugin(MatGmsh).MeshMidsurface = .7;
+Plugin(MatGmsh).MidsurfaceQuads = 1;
 Plugin(MatGmsh).HoleRows = 0;
-Plugin(MatGmsh).OutputPrefix = "open";
+Plugin(MatGmsh).Output = "open";
 Plugin(MatGmsh).Run;
 Printf("New views %g, source visible %g", PostProcessing.NbViews - n, View[0].Visible);
 Mesh.MshFileVersion = 4.1;
 Mesh.Binary = 0;
 Save "current.msh";
 """)
-    if "New views 1, source visible 0" not in log or (root / "open_report.json").exists():
+    if "New views 1, source visible 0" not in log or (root / "open" / "report.json").exists():
         raise AssertionError("Expected one new view, a hidden source view and no MAT extraction")
-    faces = shell(root / "open_midsurface_mesh.msh", thickness=False)
+    faces = shell(root / "open" / "midsurface_mesh.msh", thickness=False)
     if faces != shell(root / "current.msh", thickness=False):
         raise AssertionError("The remeshed shell is not the active model")
 
@@ -117,12 +119,12 @@ $EndElements
     run(gmsh, root, "touch", """
 Merge "contact.msh";
 Plugin(MatGmsh).TriangulatedInput = 1;
-Plugin(MatGmsh).MeshSize = 1;
-Plugin(MatGmsh).Quads = 1;
-Plugin(MatGmsh).OutputPrefix = "touch";
+Plugin(MatGmsh).MeshMidsurface = 1;
+Plugin(MatGmsh).MidsurfaceQuads = 1;
+Plugin(MatGmsh).Output = "touch";
 Plugin(MatGmsh).Run;
 """)
-    contact = root / "touch_midsurface_mesh.msh"
+    contact = root / "touch" / "midsurface_mesh.msh"
     shell(contact, thickness=False)
     if not all(f'"branch {n}"' in contact.read_text() for n in (0, 1)):
         raise AssertionError("A branch disappeared at the point of contact")
