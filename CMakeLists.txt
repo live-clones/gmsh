@@ -2029,6 +2029,12 @@ if(HAVE_MATGMSH AND (TARGET shared OR TARGET lib))
         if(TARGET gmsh AND HAVE_PARSER AND HAVE_PLUGINS AND HAVE_QUADMESHINGTOOLS)
           add_test(NAME mat_native_plugin COMMAND ${PYTHON_EXECUTABLE} -B
             ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/MAT/test_mat_plugin.py $<TARGET_FILE:gmsh>)
+          # gmshMat, the plugin and the options of the window: the same shell
+          add_executable(MatFrontEndsTest contrib/MatGmsh/tests/MatFrontEndsTest.cpp)
+          target_link_libraries(MatFrontEndsTest ${MATGMSH_LINK_TARGET})
+          add_test(NAME mat_native_front_ends COMMAND ${PYTHON_EXECUTABLE} -B
+            ${CMAKE_CURRENT_SOURCE_DIR}/contrib/MatGmsh/tests/test_front_ends.py
+            $<TARGET_FILE:gmshMat> $<TARGET_FILE:gmsh> $<TARGET_FILE:MatFrontEndsTest>)
         endif()
         if(UNIX)
           add_test(NAME mat_native_checkpoints COMMAND ${PYTHON_EXECUTABLE} -B
