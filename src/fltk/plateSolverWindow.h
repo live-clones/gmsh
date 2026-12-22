@@ -61,7 +61,6 @@ public:
   void display();
   void colorMesh();
   void invalidate();
-  bool hasSolution() const;
   std::string message() const;
 
 private:

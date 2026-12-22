@@ -312,7 +312,6 @@ void plateSolverWindow::_say(const std::string &message, bool error)
 }
 
 std::string plateSolverWindow::message() const { return _state->message; }
-bool plateSolverWindow::hasSolution() const { return _state->valid; }
 
 void plateSolverWindow::_syncModes()
 {

@@ -153,8 +153,6 @@ private:
   void _thicknessView();
 };
 
-void midsurfacer_cb(Fl_Widget *w, void *data);
-
 #endif
 
 #endif

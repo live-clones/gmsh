@@ -346,9 +346,6 @@ void display_cb(Fl_Widget *w, void *data)
 { FlGui::instance()->midsurfacer->display((int)(intptr_t)data, true); }
 } // namespace
 
-void midsurfacer_cb(Fl_Widget *w, void *data)
-{ FlGui::instance()->midsurfacer->show(); }
-
 struct midsurfacerWindow::State {
   matgmsh_native::Session session;
   // what the stages kept were computed with: the model and its stamps, the
