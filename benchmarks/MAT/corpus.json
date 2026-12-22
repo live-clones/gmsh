@@ -1,5 +1,5 @@
 {
- "description": "Corpus cases whose mid-surface is graded good or perfect by at least one of the two chains of this tree, with the verdicts of both. native: gmshMat --collapse-threshold 0 --mesh-midsurface 0, thickness the largest of the part (what Tools > Midsurfacer does), extended_all.msh scored. fusion: gmshMat --raw tet --filter collapse, fusion with the shipped face-pairing walls (fuse.py --gentle --part), the fusion scored. Evaluator: projected_quality.measure(.., 4000, 'surface', True).",
+ "description": "Corpus cases whose mid-surface is graded good or perfect by at least one of the two chains of this tree, with the verdicts of both. native (run_corpus.py native_case): gmshMat --thickness <the largest of the part> --mesh-midsurface auto --checkpoints, the defaults of gmshMat and of Tools > Midsurfacer (since 22 December 2026 they flatten the cusps, as the recipe of the verdicts did, and keep the planes within their walls), extended_all.msh scored. fusion (fusion_case): gmshMat --stage filtered --collapse-threshold 0.21 --no-wing-branches --checkpoints, fusion with the shipped face-pairing walls (fuse.py --gentle --part), the fusion scored. The verdicts recorded: see measured; evaluator projected_quality.measure(.., 4000, 'surface', True).",
  "measured": {
   "native": {
    "date": "2026-11-29",
