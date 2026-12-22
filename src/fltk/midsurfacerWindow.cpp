@@ -1730,8 +1730,9 @@ void midsurfacerWindow::save(const std::string &name)
   std::string error;
   const std::vector<double> thickness =
     matgmsh_native::localThickness(s.work, s.extended ? s.prepared : s.session.result().filtered);
+  // (an ASCII file, as it has always been)
   if(!matgmsh_native::writeClassifiedMesh(s.work, s.session.result().skin, file, c, error,
-                                          &thickness, "MAT local thickness")) {
+                                          &thickness, "MAT local thickness", nullptr, false)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
     return;
   }

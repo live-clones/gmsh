@@ -17,6 +17,8 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 CASE = "hat_holes"
+sys.path.insert(0, str(HERE.parents[1] / "contrib/MatGmsh/tests"))
+import msh2  # noqa: E402 (the checkpoints, binary MSH 2.2)
 
 
 def check(ok, message):
@@ -184,17 +186,24 @@ def check_gauge_step(binary, root):
                       'BooleanUnion{Volume{1}; Delete;}{Volume{2}; Delete;}\n')
     folder = root / "step"
     execute([binary, source, "--threads", "1", "--thickness", "16", "--mesh-size", "0.5",
-             "--mesh-midsurface", "2", "--output", folder], root)
+             "--mesh-midsurface", "2", "--checkpoints", "--output", folder], root)
     data = json.loads((folder / "midsurface_mesh.json").read_text())
     check(data["construction"] == "wall_section" and data["size"] == 2, "Wrong step or mesh size")
     for k in ("skin", "sum_area_thickness"):
         check(math.isclose(data["volume_balance"][k], 11264., rel_tol=1.e-10), "Wrong step volume")
     for name in ("extended_all", "extended_all_classified", "midsurface_mesh"):
-        lines = (folder / f"{name}.msh").read_text().splitlines()
-        i = lines.index('"MAT local thickness"')
-        check(lines[i - 2] == "$ElementData", "Smoothed a gauge step using nodal data")
-        block = lines[i + 7:i + 7 + int(lines[i + 6])]
-        gauges = {int(tag): float(t) for tag, t in (line.split() for line in block)}
+        if name == "midsurface_mesh":
+            lines = (folder / f"{name}.msh").read_text().splitlines()
+            i = lines.index('"MAT local thickness"')
+            check(lines[i - 2] == "$ElementData", "Smoothed a gauge step using nodal data")
+            block = lines[i + 7:i + 7 + int(lines[i + 6])]
+            gauges = {int(tag): float(t) for tag, t in (line.split() for line in block)}
+        else:
+            data = {(section, records["strings"][0]): records
+                    for section, records in msh2.sections(folder / f"{name}.msh")
+                    if section in ("ElementData", "NodeData")}
+            check(("ElementData", "MAT local thickness") in data, "Smoothed a gauge step using nodal data")
+            gauges = {tag: values[0] for tag, values in data["ElementData", "MAT local thickness"]["entries"]}
         check(set(gauges.values()) == {2., 16.}, "Incorrect wall separation")
         if name == "midsurface_mesh":
             xyz, elements = read_msh(folder / f"{name}.msh")

@@ -151,7 +151,7 @@ def fusion_case(case, source, work, output, stage, build, threads, environment, 
     started = time.monotonic()
     command = [str(build / "gmshMat"), str(source / f"{name}.stp"), "--thickness", repr(chain["thickness"]),
                "--threads", str(threads), "--stage", "filtered", "--collapse-threshold", "0.21",
-               "--no-wing-branches", "--output", str(work / "mat")]
+               "--no-wing-branches", "--checkpoints", "--output", str(work / "mat")]
     if run(command, work / "mat.log", environment):
         return result
     report = json.loads((work / "mat/report.json").read_text())
@@ -182,7 +182,8 @@ def native_case(case, source, work, output, stage, build, threads, environment, 
     if strict_refinement:
         command.append("--strict-refinement")
     command += ["--mesh-midsurface", "auto"] if mesh else ["--stage", "extended"]
-    command += ["--output", str(work / "mat")]
+    # (the extended MAT is scored from its file, a checkpoint)
+    command += ["--checkpoints", "--output", str(work / "mat")]
     code = run(command, work / "mat.log", environment)
     surface = work / "mat/extended_all.msh"
     if (work / "mat/report.json").is_file():
