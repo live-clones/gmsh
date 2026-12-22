@@ -38,7 +38,7 @@ set(SRC
   MVertex.cpp
   MEdge.cpp
   MFace.cpp
-  MElement.cpp MElementOctree.cpp
+  MElement.cpp MElementBoxTree.cpp
     MLine.cpp MTriangle.cpp MQuadrangle.cpp MTetrahedron.cpp
     MHexahedron.cpp MPrism.cpp MPyramid.cpp MTrihedron.cpp MSubElement.cpp
     MPolygon.cpp MPolyhedron.cpp

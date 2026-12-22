@@ -8,7 +8,7 @@
 #include "GmshConfig.h"
 #include "GModel.h"
 #include "MElement.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "FieldFromAmplitudePhase.h"
 
 GMSH_FieldFromAmplitudePhasePlugin::GMSH_FieldFromAmplitudePhasePlugin()
@@ -71,9 +71,9 @@ PView *GMSH_FieldFromAmplitudePhasePlugin::execute(PView *v)
     return v;
   }
 
-  OctreePost *oA = nullptr, *oPhi = nullptr;
-  oA = new OctreePost(va);
-  oPhi = new OctreePost(vphi);
+  BoxTreePost *oA = nullptr, *oPhi = nullptr;
+  oA = new BoxTreePost(va);
+  oPhi = new BoxTreePost(vphi);
 
   GModel::current()->setVisibility(0);
   GModel *umodel = new GModel;

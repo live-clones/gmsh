@@ -6,7 +6,7 @@
 #include <cmath>
 #include "GmshConfig.h"
 #include "StreamLines.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "Context.h"
 #include "PViewOptions.h"
 
@@ -93,8 +93,8 @@ PView *GMSH_StreamLinesPlugin::execute(PView *v)
     return v;
   }
 
-  OctreePost o1(v1);
-  OctreePost *o2 = data2 ? new OctreePost(v2) : nullptr;
+  BoxTreePost o1(v1);
+  BoxTreePost *o2 = data2 ? new BoxTreePost(v2) : nullptr;
 
   PView *v3 = new PView();
   PViewDataList *data3 = getDataList(v3);
@@ -117,7 +117,7 @@ PView *GMSH_StreamLinesPlugin::execute(PView *v)
   }
 
   // the velocity at a point, false outside of the domain or below MinSpeed
-  auto velocity = [&](const double *X, int step, OctreePost::Cache &cache,
+  auto velocity = [&](const double *X, int step, BoxTreePost::Cache &cache,
                       double *V) {
     if(!o1.searchVector(X[0], X[1], X[2], V, step, cache)) return false;
     return !(minSpeed > 0 &&
@@ -128,7 +128,7 @@ PView *GMSH_StreamLinesPlugin::execute(PView *v)
   //   X1 = X + a1 h V(X), X2 = X + a2 h V(X1), X3 = X + a3 h V(X2),
   //   X4 = X + a4 h V(X3), X = X + b1 (X1 - X) + ... + b4 (X4 - X)
   // false if it fails (outside or too slow)
-  auto rk4 = [&](double *X, double h, int step, OctreePost::Cache &cache) {
+  auto rk4 = [&](double *X, double h, int step, BoxTreePost::Cache &cache) {
     const double a[4] = {0.5, 0.5, 1., 1.};
     const double b[4] = {1. / 3., 2. / 3., 1. / 3., 1. / 6.};
     double Xs[4][3], val[3];
@@ -149,7 +149,7 @@ PView *GMSH_StreamLinesPlugin::execute(PView *v)
   // step with a stage outside of the domain is made smaller, to end the line
   // close to the boundary; false if it stops before the end, X being where
   // it stopped
-  auto rk45 = [&](double *X, double h, int step, OctreePost::Cache &cache,
+  auto rk45 = [&](double *X, double h, int step, BoxTreePost::Cache &cache,
                   double &hs) {
     static const double c[7][6] = {
       {0, 0, 0, 0, 0, 0},
@@ -213,7 +213,7 @@ PView *GMSH_StreamLinesPlugin::execute(PView *v)
     std::vector<double> val2(data2 ? data2->getNumTimeSteps() : 0);
     getPoint(seed / nbV, seed % nbV, XINIT);
     getPoint(seed / nbV, seed % nbV, X);
-    OctreePost::Cache cache;
+    BoxTreePost::Cache cache;
     double hs = std::abs(DT);
 
     if(data2) { o2->searchScalar(X[0], X[1], X[2], val2.data(), -1); }

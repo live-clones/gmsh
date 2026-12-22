@@ -3,16 +3,16 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
-#ifndef OCTREE_POST_H
-#define OCTREE_POST_H
+#ifndef BOXTREE_POST_H
+#define BOXTREE_POST_H
 
 class PView;
 class PViewData;
 class PViewDataList;
 class PViewDataGModel;
-class Octree;
+class BoxTree;
 
-class OctreePost {
+class BoxTreePost {
 public:
   // the element a search found, where the next one looks first: successive
   // searches close to each other (along a streamline) then mostly skip the
@@ -28,7 +28,7 @@ private:
   // for list data: the search structures of the lists of each number of
   // components (1, 3, 9) and kind of element (points, lines, triangles,
   // quadrangles, tetrahedra, hexahedra, prisms, pyramids)
-  Octree *_trees[3][8];
+  BoxTree *_trees[3][8];
   // the highest dimension of the elements of each of these lists
   int _topDim[3];
   PViewDataList *_theViewDataList;
@@ -45,9 +45,9 @@ private:
 public:
   // in the data of a view, refined as a whole if the view is adaptive (as
   // plugins see it), or in some data as it is (as PViewData::search*() do)
-  OctreePost(PView *v);
-  OctreePost(PViewData *data);
-  ~OctreePost();
+  BoxTreePost(PView *v);
+  BoxTreePost(PViewData *data);
+  ~BoxTreePost();
   // build what the searches in model data create when first needed (the
   // search structure of the mesh, the bases of its elements), for them to be
   // run in several threads afterwards; searches in list data only read

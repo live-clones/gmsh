@@ -12,7 +12,7 @@
 
 #include "GFace.h"
 #include "MEdge.h"
-#include "MElementOctree.h"
+#include "MElementBoxTree.h"
 #include "STensor3.h"
 #include "SPoint3KDTree.h"
 

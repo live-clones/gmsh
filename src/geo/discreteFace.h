@@ -14,13 +14,13 @@
 #include "SBoundingBox3d.h"
 #include "rtree.h"
 
-class MElementOctree;
+class MElementBoxTree;
 
 class discreteFace : public GFace {
 private:
   class param {
   public:
-    MElementOctree *oct;
+    MElementBoxTree *oct;
     mutable RTree<std::pair<MTriangle *, MTriangle *> *, double, 3> rtree3d;
     std::vector<std::pair<MTriangle *, MTriangle *> *> rtree3dData;
     std::vector<MVertex> v2d;

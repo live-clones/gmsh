@@ -22,7 +22,7 @@ set(SRC
   CreateFile.cpp
   VertexArray.cpp
   SmoothData.cpp
-  Octree.cpp
+  BoxTree.cpp
   StringUtils.cpp
   VTKXML.cpp
   ListUtils.cpp

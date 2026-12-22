@@ -23,7 +23,7 @@
   #include "discreteRegion.h"
   #include "discreteVertex.h"
   #include "MElement.h"
-  #include "MElementOctree.h"
+  #include "MElementBoxTree.h"
   #include "MVertex.h"
   #include "MTriangle.h"
   #include "MTetrahedron.h"
@@ -114,8 +114,8 @@ namespace std {
 %include "discreteRegion.h"
 %include "SPoint3.h"
 %include "MElement.h"
-%ignore MElementOctree::MElementOctree(GModel*);
-%include "MElementOctree.h"
+%ignore MElementBoxTree::MElementBoxTree(GModel*);
+%include "MElementBoxTree.h"
 %ignore MVertex::x();
 %ignore MVertex::y();
 %ignore MVertex::z();

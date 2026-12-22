@@ -20,7 +20,7 @@
 
 class GEntity;
 class GModel;
-class MElementOctree;
+class MElementBoxTree;
 class GFace;
 class GEdge;
 class MElement;
@@ -41,7 +41,7 @@ struct crossField2d {
 };
 
 class backgroundMesh : public simpleFunction<double> {
-  MElementOctree *_octree;
+  MElementBoxTree *_boxTree;
   std::vector<MVertex *> _vertices;
   std::vector<MElement *> _triangles;
   std::map<MVertex *, double> _sizes;

@@ -14,7 +14,7 @@
 
 template <class scalar> class simpleFunction;
 class MVertex;
-class MElementOctree;
+class MElementBoxTree;
 class STensor3;
 
 /**Anisotropic mesh size field based on a metric */
@@ -42,7 +42,7 @@ private:
 
   std::vector<MElement *> _elements;
   v2t_cont _adj;
-  MElementOctree *_octree;
+  MElementBoxTree *_boxTree;
   std::map<std::size_t, MVertex *> _vertexMap;
 
   std::map<MVertex *, double> vals;

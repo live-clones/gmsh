@@ -6,7 +6,7 @@
 #include <cmath>
 #include "GmshConfig.h"
 #include "Particles.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "Context.h"
 #include "PViewOptions.h"
 
@@ -81,7 +81,7 @@ PView *GMSH_ParticlesPlugin::execute(PView *v)
     timeStep = 0;
   }
 
-  OctreePost o1(v1);
+  BoxTreePost o1(v1);
 
   PView *v2 = new PView();
   PViewDataList *data2 = getDataList(v2);

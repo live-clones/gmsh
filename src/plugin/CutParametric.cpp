@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include "GmshConfig.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "CutParametric.h"
 #include "Context.h"
 #include "mathEvaluator.h"
@@ -244,7 +244,7 @@ PView *GMSH_CutParametricPlugin::execute(PView *v)
   int connect = (int)option(6);
   if(nbU < 2 && nbV < 2) connect = 0;
 
-  OctreePost o(v1);
+  BoxTreePost o(v1);
 
   PView *v2 = new PView();
   PViewDataList *data2 = getDataList(v2);

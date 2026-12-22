@@ -14,7 +14,7 @@
 #include "MLine.h"
 #include "rtree.h"
 #include "robustPredicates.h"
-#include "MElementOctree.h"
+#include "MElementBoxTree.h"
 
 struct MElement_Wrapper {
   bool _overlap;

@@ -11,7 +11,7 @@
 #include "Context.h"
 #include "GEntity.h"
 #include "GModel.h"
-#include "MElementOctree.h"
+#include "MElementBoxTree.h"
 #include "simpleFunction.h"
 #include "fullMatrix.h"
 #include "OS.h"
@@ -41,7 +41,7 @@ meshMetric::meshMetric(GModel *gm)
       }
     }
   }
-  _octree = new MElementOctree(_elements);
+  _boxTree = new MElementBoxTree(_elements);
   buildVertexToElement(_elements, _adj);
 }
 
@@ -58,7 +58,7 @@ meshMetric::meshMetric(std::vector<MElement *> elements)
     _elements.push_back(copy);
   }
 
-  _octree = new MElementOctree(_elements);
+  _boxTree = new MElementBoxTree(_elements);
   buildVertexToElement(_elements, _adj);
 }
 
@@ -209,7 +209,7 @@ void meshMetric::exportInfo(const char *fileendname)
 
 meshMetric::~meshMetric()
 {
-  if(_octree) delete _octree;
+  if(_boxTree) delete _boxTree;
   for(std::size_t i = 0; i < _elements.size(); i++) delete _elements[i];
 }
 
@@ -729,7 +729,7 @@ double meshMetric::operator()(double x, double y, double z, GEntity *ge)
     return 0.;
   }
   SPoint3 xyz(x, y, z), uvw;
-  MElement *e = _octree->find(x, y, z, _dim, false, 1.e-4);
+  MElement *e = _boxTree->find(x, y, z, _dim, false, 1.e-4);
   double value = 0.;
   if(e) {
     e->xyz2uvw(xyz, uvw);
@@ -797,7 +797,7 @@ void meshMetric::operator()(double x, double y, double z, SMetric3 &metr,
         // find other metrics here
         SMetric3 metric;
         SPoint3 xyz(x, y, z), uvw;
-        MElement *e = _octree->find(x, y, z, _dim, false, 1.e-4);
+        MElement *e = _boxTree->find(x, y, z, _dim, false, 1.e-4);
         if(e) {
           e->xyz2uvw(xyz, uvw);
           SMetric3 m1 = setOfMetrics[iMetric][e->getVertex(0)];
@@ -825,7 +825,7 @@ void meshMetric::operator()(double x, double y, double z, SMetric3 &metr,
   // INTERPOLATE DISCRETE MESH METRIC
   else {
     SPoint3 xyz(x, y, z), uvw;
-    MElement *e = _octree->find(x, y, z, _dim, false, 1.e-4);
+    MElement *e = _boxTree->find(x, y, z, _dim, false, 1.e-4);
 
     if(e) {
       e->xyz2uvw(xyz, uvw);

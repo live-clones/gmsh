@@ -4,7 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
 #include "GmshConfig.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "CutGrid.h"
 #include "Context.h"
 
@@ -208,7 +208,7 @@ PView *GMSH_CutGridPlugin::GenerateView(PView *v1, int connect)
   PView *v2 = new PView();
   PViewDataList *data2 = getDataList(v2);
 
-  OctreePost o(v1);
+  BoxTreePost o(v1);
 
   int nbs = data1->getNumScalars();
   int nbv = data1->getNumVectors();

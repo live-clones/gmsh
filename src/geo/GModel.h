@@ -38,7 +38,7 @@ class FieldManager;
 class PViewDataGModel;
 class discreteFace;
 class discreteRegion;
-class MElementOctree;
+class MElementBoxTree;
 class overlapFace;
 class overlapRegion;
 class partitionEdge;
@@ -139,10 +139,10 @@ protected:
   // deleted when the mesh is changed)
   std::multimap<std::size_t, short> _ghostCells;
 
-  // an octree for fast mesh element lookup
-  MElementOctree *_elementOctree;
-  // the octree of the mesh elements, built on first use
-  MElementOctree *_getElementOctree();
+  // a box tree for fast mesh element lookup
+  MElementBoxTree *_elementBoxTree;
+  // the box tree of the mesh elements, built on first use
+  MElementBoxTree *_getElementBoxTree();
 
   // global cache storage of discrete curvatures
   std::map<MVertex *, std::pair<SVector3, SVector3>> _curvatures;
@@ -677,13 +677,13 @@ public:
   // dimension and return the dimension
   std::size_t getNumMeshElements(unsigned c[6]);
 
-  // access a mesh element by coordinates (using an octree search)
+  // access a mesh element by coordinates (using a box tree search)
   MElement *getMeshElementByCoord(SPoint3 &p, SPoint3 &param, int dim = -1,
                                   bool strict = true);
   std::vector<MElement *> getMeshElementsByCoord(SPoint3 &p, int dim = -1,
                                                  bool strict = true);
   // the mesh element of dimension dim closest to a point, no farther than the
-  // distance (see MElementOctree::findClosest())
+  // distance (see MElementBoxTree::findClosest())
   MElement *getMeshElementClosestTo(const SPoint3 &p, int dim,
                                     double distance);
 

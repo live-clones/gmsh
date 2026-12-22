@@ -191,7 +191,7 @@ void sceneView::_hover()
   // the hover looks at them otherwise: what is highlighted is what a click
   // would take
   bool all = selectionMode || CTX::instance()->mouseHoverMeshes;
-  // (not the mesh element under the cursor, looked for in the octree of the
+  // (not the mesh element under the cursor, looked for in the box tree of the
   // model: a query asks for it on a click, a hover would ask on every move)
   bool res =
     _select(_selection, false, all, all, (int)_curr.win[0], (int)_curr.win[1],

@@ -19,9 +19,9 @@
 #if defined(HAVE_POST)
 #include "PView.h"
 #include "PViewData.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #else
-class OctreePost {
+class BoxTreePost {
   int dummy;
 };
 #endif
@@ -40,7 +40,7 @@ static double GetAveEdgeLength(std::vector<MVertex *> &elem_verts)
 
 template <class T>
 static void addExtrudeNormals(std::vector<T *> &elements, int invert,
-                              OctreePost *octree, bool gouraud, int index,
+                              BoxTreePost *boxTree, bool gouraud, int index,
                               bool skipScaleCalc)
 {
   if(index < 0 || index > 1) {
@@ -48,7 +48,7 @@ static void addExtrudeNormals(std::vector<T *> &elements, int invert,
     return;
   }
 
-  if(octree && !gouraud) { // get extrusion direction from post-processing view
+  if(boxTree && !gouraud) { // get extrusion direction from post-processing view
     std::set<MVertex *, MVertexPtrLessThan> verts;
     for(std::size_t i = 0; i < elements.size(); i++) {
       if(!ExtrudeParams::calcLayerScaleFactor[index]) {
@@ -75,7 +75,7 @@ static void addExtrudeNormals(std::vector<T *> &elements, int invert,
       MVertex *v = *it;
       double nn[3] = {0., 0., 0.};
 #if defined(HAVE_POST)
-      octree->searchVector(v->x(), v->y(), v->z(), nn, 0);
+      boxTree->searchVector(v->x(), v->y(), v->z(), nn, 0);
 #endif
       ExtrudeParams::normals[index]->add(v->x(), v->y(), v->z(), 3, nn);
     }
@@ -150,11 +150,11 @@ static void addExtrudeNormals(std::set<T *, GEntityPtrLessThan> &entities,
       int index = it2->second.first;
       int view = it2->second.second;
       bool gouraud = true;
-      OctreePost *octree = nullptr;
+      BoxTreePost *boxTree = nullptr;
 #if defined(HAVE_POST)
       if(view != -1) {
         if(view >= 0 && view < (int)PView::list.size()) {
-          octree = new OctreePost(PView::list[view]);
+          boxTree = new BoxTreePost(PView::list[view]);
           if(PView::list[view]->getData()->getNumVectors()) gouraud = false;
           datas.push_back(PView::list[view]->getData());
         }
@@ -176,12 +176,12 @@ static void addExtrudeNormals(std::set<T *, GEntityPtrLessThan> &entities,
       if(itskip != skipScaleCalcMap.end())
         skipScaleCalc = skipScaleCalcMap[ge->tag()];
       if(ge->dim() == 1)
-        addExtrudeNormals(((GEdge *)ge)->lines, invert, octree, gouraud, index,
+        addExtrudeNormals(((GEdge *)ge)->lines, invert, boxTree, gouraud, index,
                           skipScaleCalc);
       else if(ge->dim() == 2) {
-        addExtrudeNormals(((GFace *)ge)->triangles, invert, octree, gouraud,
+        addExtrudeNormals(((GFace *)ge)->triangles, invert, boxTree, gouraud,
                           index, skipScaleCalc);
-        addExtrudeNormals(((GFace *)ge)->quadrangles, invert, octree, gouraud,
+        addExtrudeNormals(((GFace *)ge)->quadrangles, invert, boxTree, gouraud,
                           index, skipScaleCalc);
       }
       if(!gouraud) normalize = false;

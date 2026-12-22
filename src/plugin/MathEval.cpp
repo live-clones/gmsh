@@ -7,7 +7,7 @@
 #include "GmshDefines.h"
 #include "MathEval.h"
 #include "mathEvaluator.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "GEntity.h"
 #include <algorithm>
 
@@ -139,12 +139,12 @@ PView *GMSH_MathEvalPlugin::execute(PView *view)
   if(expr.empty()) return view;
   std::vector<double> values(numVariables), res(numComp2);
 
-  OctreePost *octree = nullptr;
+  BoxTreePost *boxTree = nullptr;
   if(forceInterpolation ||
      (data1->getNumEntities() != otherData->getNumEntities()) ||
      (data1->getNumElements() != otherData->getNumElements())) {
     Msg::Info("Other view based on different grid: interpolating...");
-    octree = new OctreePost(otherView);
+    boxTree = new BoxTreePost(otherView);
   }
 
   PView *v2 = new PView();
@@ -178,7 +178,7 @@ PView *GMSH_MathEvalPlugin::execute(PView *view)
       if(!numNodes) continue;
       int type = data1->getType(timeBeg, ent, ele);
       int numComp = data1->getNumComponents(timeBeg, ent, ele);
-      int otherNumComp = (!otherData || octree) ?
+      int otherNumComp = (!otherData || boxTree) ?
                            9 :
                            otherData->getNumComponents(timeBeg, ent, ele);
       std::vector<double> *out = data2->incrementList(numComp2, type, numNodes);
@@ -198,17 +198,17 @@ PView *GMSH_MathEvalPlugin::execute(PView *view)
           for(int comp = 0; comp < numComp; comp++)
             data1->getValue(step, ent, ele, nod, comp, v[comp]);
           if(otherData) {
-            if(octree) {
+            if(boxTree) {
               int qn = forceInterpolation ? numNodes : 0;
-              if(!octree->searchScalar(x[nod], y[nod], z[nod], &w[0], step2,
-                                       nullptr, qn, &x[0], &y[0], &z[0],
-                                       false, dimension))
-                if(!octree->searchVector(x[nod], y[nod], z[nod], &w[0], step2,
-                                         nullptr, qn, &x[0], &y[0], &z[0],
-                                         false, dimension))
-                  octree->searchTensor(x[nod], y[nod], z[nod], &w[0], step2,
-                                       nullptr, qn, &x[0], &y[0], &z[0],
-                                       false, dimension);
+              if(!boxTree->searchScalar(x[nod], y[nod], z[nod], &w[0], step2,
+                                        nullptr, qn, &x[0], &y[0], &z[0], false,
+                                        dimension))
+                if(!boxTree->searchVector(x[nod], y[nod], z[nod], &w[0], step2,
+                                          nullptr, qn, &x[0], &y[0], &z[0],
+                                          false, dimension))
+                  boxTree->searchTensor(x[nod], y[nod], z[nod], &w[0], step2,
+                                        nullptr, qn, &x[0], &y[0], &z[0], false,
+                                        dimension);
             }
             else
               for(int comp = 0; comp < otherNumComp; comp++)
@@ -232,7 +232,7 @@ PView *GMSH_MathEvalPlugin::execute(PView *view)
   }
 
 end:
-  if(octree) delete octree;
+  if(boxTree) delete boxTree;
   if(failed) {
     delete v2;
     return view;

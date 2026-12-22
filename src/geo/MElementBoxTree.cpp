@@ -9,8 +9,8 @@
 #include "MElement.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
-#include "MElementOctree.h"
-#include "Octree.h"
+#include "MElementBoxTree.h"
+#include "BoxTree.h"
 #include "Context.h"
 #include "fullMatrix.h"
 #include "bezierBasis.h"
@@ -22,17 +22,18 @@
 // computed once per type rather than by evaluating each element at the
 // sampling points of its Bezier basis and converting them (MElement::
 // getBezierVerticesCoord), which took 11 us per element, i.e. most of the 28 s
-// the octree of 2.5 million second-order tetrahedra took to build. Kept per
-// thread, as octrees can be built concurrently.
+// the box tree of 2.5 million second-order tetrahedra took to build. Kept per
+// thread, as box trees can be built concurrently.
 static const fullMatrix<double> *lagrangeToBezier(MElement *e)
 {
-  thread_local std::map<int, fullMatrix<double> > cache;
+  thread_local std::map<int, fullMatrix<double>> cache;
   int type = e->getTypeForMSH();
   auto it = cache.find(type);
   if(it != cache.end()) return &it->second;
   const bezierBasis *basis =
     BasisFactory::getBezierBasis(e->getType(), e->getPolynomialOrder());
-  const fullMatrix<double> &uvw = basis->getSamplingPointsToComputeBezierCoeff();
+  const fullMatrix<double> &uvw =
+    basis->getSamplingPointsToComputeBezierCoeff();
   int n = e->getNumShapeFunctions();
   fullMatrix<double> sf(uvw.size1(), n);
   double f[1256];
@@ -151,11 +152,11 @@ static double offElement(MElement *e, const double *P, double tol)
                    (q.z() - P[2]) * (q.z() - P[2]));
 }
 
-void MElementOctree::_insert(MElement *e)
+void MElementBoxTree::_insert(MElement *e)
 {
   int dim = e->getDim();
   if(dim < 0 || dim > 3) return;
-  Octree_Insert(e, _octree[dim]);
+  BoxTree_Insert(e, _boxTree[dim]);
   // subdivide the polytopes now: the searches, which can run in several
   // threads, locate the points in their sub-simplices
   if(e->getType() == TYPE_POLYG)
@@ -165,10 +166,9 @@ void MElementOctree::_insert(MElement *e)
   _maxOrder = std::max(_maxOrder, e->getPolynomialOrder());
 }
 
-MElementOctree::MElementOctree(GModel *m) : _maxOrder(1), _maxTol(1.)
+MElementBoxTree::MElementBoxTree(GModel *m) : _maxOrder(1), _maxTol(1.)
 {
-  for(int d = 0; d < 4; d++)
-    _octree[d] = Octree_Create(MElementBB);
+  for(int d = 0; d < 4; d++) _boxTree[d] = BoxTree_Create(MElementBB);
   std::vector<GEntity *> entities;
   m->getEntities(entities);
   // do not add Gvertex non-associated to any GEdge
@@ -184,21 +184,20 @@ MElementOctree::MElementOctree(GModel *m) : _maxOrder(1), _maxTol(1.)
         _insert(entities[i]->getMeshElement(j));
     }
   }
-  for(int d = 0; d < 4; d++) Octree_Arrange(_octree[d]);
+  for(int d = 0; d < 4; d++) BoxTree_Arrange(_boxTree[d]);
 }
 
-MElementOctree::MElementOctree(const std::vector<MElement *> &v)
+MElementBoxTree::MElementBoxTree(const std::vector<MElement *> &v)
   : _maxOrder(1), _maxTol(0.1)
 {
-  for(int d = 0; d < 4; d++)
-    _octree[d] = Octree_Create(MElementBB);
+  for(int d = 0; d < 4; d++) _boxTree[d] = BoxTree_Create(MElementBB);
   for(std::size_t i = 0; i < v.size(); i++) _insert(v[i]);
-  for(int d = 0; d < 4; d++) Octree_Arrange(_octree[d]);
+  for(int d = 0; d < 4; d++) BoxTree_Arrange(_boxTree[d]);
 }
 
-MElementOctree::~MElementOctree()
+MElementBoxTree::~MElementBoxTree()
 {
-  for(int d = 0; d < 4; d++) Octree_Delete(_octree[d]);
+  for(int d = 0; d < 4; d++) BoxTree_Delete(_boxTree[d]);
 }
 
 // Get the elements of dimension dim (all if dim == -1) containing the point:
@@ -207,8 +206,8 @@ MElementOctree::~MElementOctree()
 // element is about that much larger). All of them, by increasing dimension, or
 // only one, trying the highest dimension first: the closest, and among those
 // as close (all the volumes holding the point) the first one inserted.
-void MElementOctree::_find(double *P, int dim, double tol, bool onlyFirst,
-                           std::vector<MElement *> &e) const
+void MElementBoxTree::_find(double *P, int dim, double tol, bool onlyFirst,
+                            std::vector<MElement *> &e) const
 {
   e.clear();
   int dmin = (dim < 0) ? 0 : dim, dmax = (dim < 0) ? 3 : dim;
@@ -220,14 +219,13 @@ void MElementOctree::_find(double *P, int dim, double tol, bool onlyFirst,
     // elements
     thread_local std::vector<void *> v; // (reused: no allocation per call)
     v.clear();
-    Octree_SearchAllNear(P, _octree[d], 4. * _maxOrder * tol, 0., &v);
+    BoxTree_SearchAllNear(P, _boxTree[d], 4. * _maxOrder * tol, 0., &v);
     MElement *best = nullptr;
     double bestOff = 0.;
     for(auto it = v.begin(); it != v.end(); ++it) {
       MElement *el = (MElement *)*it;
       double off = offElement(el, P, tol);
-      if(off < 0. || (d < 3 && off > 0. && off > tol * el->maxEdge()))
-        continue;
+      if(off < 0. || (d < 3 && off > 0. && off > tol * el->maxEdge())) continue;
       if(!onlyFirst)
         e.push_back(el);
       else if(off == 0.) { // (a volume, or right on a curve or a surface)
@@ -249,8 +247,8 @@ void MElementOctree::_find(double *P, int dim, double tol, bool onlyFirst,
 // Search with the tolerance tol (Mesh.ToleranceReferenceElement if negative),
 // then, if nothing is found and not strict, with the tolerance multiplied by
 // 10 until something is found or it reaches _maxTol.
-void MElementOctree::_find(double *P, int dim, double tol, bool strict,
-                           bool onlyFirst, std::vector<MElement *> &e) const
+void MElementBoxTree::_find(double *P, int dim, double tol, bool strict,
+                            bool onlyFirst, std::vector<MElement *> &e) const
 {
   e.clear();
   if(dim > 3) return;
@@ -263,9 +261,9 @@ void MElementOctree::_find(double *P, int dim, double tol, bool strict,
   }
 }
 
-std::vector<MElement *> MElementOctree::findAll(double x, double y, double z,
-                                                int dim, bool strict,
-                                                double tol) const
+std::vector<MElement *> MElementBoxTree::findAll(double x, double y, double z,
+                                                 int dim, bool strict,
+                                                 double tol) const
 {
   double P[3] = {x, y, z};
   std::vector<MElement *> e;
@@ -273,13 +271,13 @@ std::vector<MElement *> MElementOctree::findAll(double x, double y, double z,
   return e;
 }
 
-MElement *MElementOctree::findClosest(double x, double y, double z, int dim,
-                                      double distance) const
+MElement *MElementBoxTree::findClosest(double x, double y, double z, int dim,
+                                       double distance) const
 {
   if(dim < 0 || dim > 3 || distance < 0.) return nullptr;
   double P[3] = {x, y, z};
   std::vector<void *> v;
-  Octree_SearchAllNear(P, _octree[dim], 0., distance, &v);
+  BoxTree_SearchAllNear(P, _boxTree[dim], 0., distance, &v);
   MElement *best = nullptr;
   double bestOff = distance;
   for(auto it = v.begin(); it != v.end(); ++it) {
@@ -293,8 +291,8 @@ MElement *MElementOctree::findClosest(double x, double y, double z, int dim,
   return best;
 }
 
-MElement *MElementOctree::find(double x, double y, double z, int dim,
-                               bool strict, double tol) const
+MElement *MElementBoxTree::find(double x, double y, double z, int dim,
+                                bool strict, double tol) const
 {
   double P[3] = {x, y, z};
   thread_local std::vector<MElement *> e; // (reused: no allocation per call)

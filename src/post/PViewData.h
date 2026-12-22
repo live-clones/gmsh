@@ -20,7 +20,7 @@ class GModel;
 class GEntity;
 class MElement;
 class nameData;
-class OctreePost;
+class BoxTreePost;
 template <class scalar> class fullMatrix;
 
 typedef std::map<int, std::vector<fullMatrix<double> *> > interpolationMatrices;
@@ -41,14 +41,14 @@ private:
   // the number of its first step in the files that number the steps, for
   // data holding the steps of another view from that one on
   int _firstStep;
-  // octree for rapid search, and kdtree for the nearest node, built on first
-  // use and again when the data has changed (see getStamp()): _getOctree()
-  OctreePost *_octree;
+  // box tree for rapid search, and kdtree for the nearest node, built on first
+  // use and again when the data has changed (see getStamp()): _getBoxTree()
+  BoxTreePost *_boxTree;
   SPoint3Cloud _pc;
   SPoint3CloudAdaptor<SPoint3Cloud> _pc2kdtree;
   SPoint3KDTree *_kdtree;
-  int _octreeStamp, _kdtreeStamp;
-  OctreePost *_getOctree();
+  int _boxTreeStamp, _kdtreeStamp;
+  BoxTreePost *_getBoxTree();
 
 protected:
   // adaptive visualization data

@@ -6,7 +6,7 @@
 #include "GmshConfig.h"
 #include "Probe.h"
 #include "Context.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 
 #if defined(HAVE_OPENGL)
 #include "drawContext.h"
@@ -97,7 +97,7 @@ PView *GMSH_ProbePlugin::execute(PView *v)
   int numSteps = data1->getNumTimeSteps();
   double *val = new double[9 * numSteps];
 
-  OctreePost o(v1);
+  BoxTreePost o(v1);
 
   if(o.searchScalar(x, y, z, val)) {
     std::vector<double> *l = data2->incrementList(1, TYPE_PNT);

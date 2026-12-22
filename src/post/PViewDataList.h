@@ -91,7 +91,7 @@ private:
     return l;
   }
   // made by an adaptive view (see adaptiveData): its elements are the refined
-  // ones, searched as they are (see OctreePost)
+  // ones, searched as they are (see BoxTreePost)
   bool _isAdapted;
   // set while smooth() finalizes the view, as finalize() smooths it when
   // PostProcessing.Smoothing is set

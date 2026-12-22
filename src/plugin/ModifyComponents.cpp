@@ -7,7 +7,7 @@
 #include <algorithm>
 #include "GmshConfig.h"
 #include "ModifyComponents.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "mathEvaluator.h"
 
 GMSH_ModifyComponentsPlugin::GMSH_ModifyComponentsPlugin()
@@ -123,12 +123,12 @@ PView *GMSH_ModifyComponentsPlugin::execute(PView *view)
 
   std::vector<double> values(numVariables), res(9);
 
-  OctreePost *octree = nullptr;
+  BoxTreePost *boxTree = nullptr;
   if(forceInterpolation ||
      (data1->getNumEntities() != data2->getNumEntities()) ||
      (data1->getNumElements() != data2->getNumElements())) {
     Msg::Info("Other view based on different grid: interpolating...");
-    octree = new OctreePost(v2);
+    boxTree = new BoxTreePost(v2);
   }
 
   bool failed = false;
@@ -146,7 +146,7 @@ PView *GMSH_ModifyComponentsPlugin::execute(PView *view)
       for(int comp = 0; comp < numComp; comp++)
         data1->getValue(step, ent, ele, nod, comp, v[comp]);
       std::vector<double> w(9, 0.);
-      if(octree) {
+      if(boxTree) {
         // with ForceInterpolation, search in the element of the node first
         int qn = forceInterpolation ? data1->getNumNodes(step, ent, ele) : 0;
         std::vector<double> xe(qn), ye(qn), ze(qn);
@@ -154,12 +154,12 @@ PView *GMSH_ModifyComponentsPlugin::execute(PView *view)
           data1->getNode(step, ent, ele, i, xe[i], ye[i], ze[i]);
         double *px = qn ? &xe[0] : nullptr, *py = qn ? &ye[0] : nullptr,
                *pz = qn ? &ze[0] : nullptr;
-        if(!octree->searchScalar(x, y, z, &w[0], step2, nullptr, qn, px, py,
-                                 pz))
-          if(!octree->searchVector(x, y, z, &w[0], step2, nullptr, qn, px, py,
-                                   pz))
-            octree->searchTensor(x, y, z, &w[0], step2, nullptr, qn, px, py,
-                                 pz);
+        if(!boxTree->searchScalar(x, y, z, &w[0], step2, nullptr, qn, px, py,
+                                  pz))
+          if(!boxTree->searchVector(x, y, z, &w[0], step2, nullptr, qn, px, py,
+                                    pz))
+            boxTree->searchTensor(x, y, z, &w[0], step2, nullptr, qn, px, py,
+                                  pz);
       }
       else if(data2->hasTimeStep(step2) &&
               !data2->skipElement(step2, ent, ele)) {
@@ -184,7 +184,7 @@ PView *GMSH_ModifyComponentsPlugin::execute(PView *view)
     });
   }
 
-  if(octree) delete octree;
+  if(boxTree) delete boxTree;
 
   data1->finalize();
   v1->setChanged(true);

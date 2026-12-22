@@ -15,7 +15,7 @@
 #include "OS.h"
 #include "Field.h"
 #include "MElement.h"
-#include "MElementOctree.h"
+#include "MElementBoxTree.h"
 #include "MLine.h"
 #include "MTriangle.h"
 #include "MQuadrangle.h"
@@ -71,7 +71,7 @@ backgroundMesh *backgroundMesh::current()
   return _current[t];
 }
 
-backgroundMesh::backgroundMesh(GFace *_gf, bool cfd) : _octree(nullptr)
+backgroundMesh::backgroundMesh(GFace *_gf, bool cfd) : _boxTree(nullptr)
 {
   if(cfd) {
     Msg::Debug("Building cross field using closest distance");
@@ -116,7 +116,7 @@ backgroundMesh::backgroundMesh(GFace *_gf, bool cfd) : _octree(nullptr)
   _uvSearch.build();
 
   // build a search structure
-  _octree = new MElementOctree(_triangles);
+  _boxTree = new MElementBoxTree(_triangles);
 
   // compute the mesh sizes at nodes
   if(CTX::instance()->mesh.lcFromPoints) { propagate1dMesh(_gf); }
@@ -140,7 +140,7 @@ backgroundMesh::~backgroundMesh()
 {
   for(std::size_t i = 0; i < _vertices.size(); i++) delete _vertices[i];
   for(std::size_t i = 0; i < _triangles.size(); i++) delete _triangles[i];
-  if(_octree) delete _octree;
+  if(_boxTree) delete _boxTree;
 }
 
 static void propagateValuesOnFace(GFace *_gf,
@@ -349,8 +349,8 @@ double backgroundMesh::getSmoothness(MElement *e)
 
 double backgroundMesh::getSmoothness(double u, double v, double w)
 {
-  if(!_octree) return 0.;
-  MElement *e = _octree->find(u, v, w, 2, true);
+  if(!_boxTree) return 0.;
+  MElement *e = _boxTree->find(u, v, w, 2, true);
   if(!e) return -1.0;
   MVertex *v0 = e->getVertex(0);
   MVertex *v1 = e->getVertex(1);
@@ -515,19 +515,19 @@ void backgroundMesh::updateSizes(GFace *_gf)
 
 bool backgroundMesh::inDomain(double u, double v, double w) const
 {
-  if(!_octree) return false;
-  return _octree->find(u, v, w, 2, true) != nullptr;
+  if(!_boxTree) return false;
+  return _boxTree->find(u, v, w, 2, true) != nullptr;
 }
 
 double backgroundMesh::operator()(double u, double v, double w) const
 {
-  if(!_octree) {
-    Msg::Error("No octree in background mesh");
+  if(!_boxTree) {
+    Msg::Error("No box tree in background mesh");
     return 0.;
   }
   double uv[3] = {u, v, w};
   double uv2[3];
-  MElement *e = _octree->find(u, v, w, 2, true);
+  MElement *e = _boxTree->find(u, v, w, 2, true);
   if(!e) {
     std::size_t index[2];
     double dist[2];
@@ -538,9 +538,9 @@ double backgroundMesh::operator()(double u, double v, double w) const
     signedDistancePointLine(_uvSearch.point(index[0]),
                             _uvSearch.point(index[1]), SPoint3(u, v, 0.), d,
                             pnew);
-    e = _octree->find(pnew.x(), pnew.y(), 0.0, 2, true);
+    e = _boxTree->find(pnew.x(), pnew.y(), 0.0, 2, true);
     if(!e) {
-      Msg::Error("BGM octree: cannot find UVW=%g %g %g", u, v, w);
+      Msg::Error("BGM box tree: cannot find UVW=%g %g %g", u, v, w);
       return -1000.0;
     }
   }
@@ -556,7 +556,7 @@ double backgroundMesh::getAngle(double u, double v, double w) const
 {
   // use closest point for computing cross field angles: this allows NOT to
   // generate a spurious mesh and solve a PDE
-  if(!_octree) {
+  if(!_boxTree) {
     double angle = 0.;
     std::size_t index[NB_NEIGHBORS];
     double dist[NB_NEIGHBORS];
@@ -575,7 +575,7 @@ double backgroundMesh::getAngle(double u, double v, double w) const
 
   double uv[3] = {u, v, w};
   double uv2[3];
-  MElement *e = _octree->find(u, v, w, 2, true);
+  MElement *e = _boxTree->find(u, v, w, 2, true);
   if(!e) {
     std::size_t index[2];
     double dist[2];
@@ -586,9 +586,9 @@ double backgroundMesh::getAngle(double u, double v, double w) const
     signedDistancePointLine(_uvSearch.point(index[0]),
                             _uvSearch.point(index[1]), SPoint3(u, v, 0.), d,
                             pnew);
-    e = _octree->find(pnew.x(), pnew.y(), 0., 2, true);
+    e = _boxTree->find(pnew.x(), pnew.y(), 0., 2, true);
     if(!e) {
-      Msg::Error("BGM octree angle: cannot find UVW=%g %g %g", u, v, w);
+      Msg::Error("BGM box tree angle: cannot find UVW=%g %g %g", u, v, w);
       return -1000.0;
     }
   }
@@ -658,11 +658,11 @@ void backgroundMesh::print(const std::string &filename, GFace *gf,
 MElement *backgroundMesh::getMeshElementByCoord(double u, double v, double w,
                                                 bool strict)
 {
-  if(!_octree) {
-    Msg::Debug("Rebuilding BackgroundMesh element octree");
-    _octree = new MElementOctree(_triangles);
+  if(!_boxTree) {
+    Msg::Debug("Rebuilding BackgroundMesh element box tree");
+    _boxTree = new MElementBoxTree(_triangles);
   }
-  return _octree->find(u, v, w, 2, strict);
+  return _boxTree->find(u, v, w, 2, strict);
 }
 
 std::vector<std::unique_ptr<GlobalBackgroundMesh> > global_bmeshes;

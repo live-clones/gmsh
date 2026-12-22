@@ -5,7 +5,7 @@
 
 #include <algorithm>
 #include <cstdint>
-#include "Octree.h"
+#include "BoxTree.h"
 #include "Context.h"
 #include "GmshMessage.h"
 
@@ -38,7 +38,7 @@ namespace {
   // index first.
   struct Node {
     Box box;
-    double maxSize; // largest element size below, for Octree_SearchAllNear
+    double maxSize; // largest element size below, for BoxTree_SearchAllNear
     uint32_t first, count;
   };
 
@@ -53,7 +53,7 @@ namespace {
 
 } // namespace
 
-class Octree {
+class BoxTree {
 public:
   void (*bbFunction)(void *, double *, double *);
   // elements, their boxes and their insertion index, in leaf order once the
@@ -72,7 +72,7 @@ public:
 // Build a node over the items [first, first + count), which are sorted along a
 // Z-order curve: its halves are two runs of the curve, which are compact. Its
 // box is made afterwards, from the leaves up. Returns its index.
-uint32_t Octree::buildNode(uint32_t first, uint32_t count)
+uint32_t BoxTree::buildNode(uint32_t first, uint32_t count)
 {
   uint32_t idx = nodes.size();
   nodes.push_back(Node());
@@ -101,7 +101,7 @@ static uint64_t spreadBits(uint64_t x)
   return x;
 }
 
-void Octree::build()
+void BoxTree::build()
 {
   built = true;
   nodes.clear();
@@ -132,8 +132,8 @@ void Octree::build()
       bmin[k] = std::min(bmin[k], boxes[i].min[k]);
       bmax[k] = std::max(bmax[k], boxes[i].max[k]);
     }
-  double extent = std::max(std::max(bmax[0] - bmin[0], bmax[1] - bmin[1]),
-                           bmax[2] - bmin[2]);
+  double extent =
+    std::max(std::max(bmax[0] - bmin[0], bmax[1] - bmin[1]), bmax[2] - bmin[2]);
   double scale = (extent > 0.) ? (double)((1 << 21) - 1) / extent : 0.;
   std::vector<Item> items(num), tmp(num);
 #pragma omp parallel for num_threads(nthreads)
@@ -201,8 +201,8 @@ void Octree::build()
 
 // Append the elements whose box, enlarged by d times the element size plus a,
 // contains p, in insertion order.
-void Octree::searchAll(const double *p, double d, double a,
-                       std::vector<void *> *out) const
+void BoxTree::searchAll(const double *p, double d, double a,
+                        std::vector<void *> *out) const
 {
   if(nodes.empty()) return;
   thread_local std::vector<uint32_t> found; // (reused: no allocation per call)
@@ -229,16 +229,16 @@ void Octree::searchAll(const double *p, double d, double a,
   for(auto i : found) out->push_back(elements[i]);
 }
 
-Octree *Octree_Create(void (*BB)(void *, double *, double *))
+BoxTree *BoxTree_Create(void (*BB)(void *, double *, double *))
 {
-  Octree *o = new Octree;
+  BoxTree *o = new BoxTree;
   o->bbFunction = BB;
   return o;
 }
 
-void Octree_Delete(Octree *o) { delete o; }
+void BoxTree_Delete(BoxTree *o) { delete o; }
 
-void Octree_Insert(void *element, Octree *o)
+void BoxTree_Insert(void *element, BoxTree *o)
 {
   if(!o) return;
   // (its box is computed with the others by the build)
@@ -247,15 +247,15 @@ void Octree_Insert(void *element, Octree *o)
   o->built = false;
 }
 
-void Octree_Arrange(Octree *o)
+void BoxTree_Arrange(BoxTree *o)
 {
   if(o && !o->built) o->build();
 }
 
-void Octree_SearchAllNear(double *p, Octree *o, double relTol, double d,
-                          std::vector<void *> *out)
+void BoxTree_SearchAllNear(double *p, BoxTree *o, double relTol, double d,
+                           std::vector<void *> *out)
 {
   if(!o) return;
-  Octree_Arrange(o);
+  BoxTree_Arrange(o);
   o->searchAll(p, relTol, d, out);
 }

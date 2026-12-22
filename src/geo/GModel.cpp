@@ -27,7 +27,7 @@
 #include "MTrihedron.h"
 #include "MPolygon.h"
 #include "MPolyhedron.h"
-#include "MElementOctree.h"
+#include "MElementBoxTree.h"
 #include "discreteRegion.h"
 #include "discreteFace.h"
 #include "discreteEdge.h"
@@ -77,12 +77,11 @@ std::vector<GModel *> GModel::list;
 int GModel::_current = -1;
 
 GModel::GModel(const std::string &name)
-  : _name(name), _visible(1), _elementOctree(nullptr), _geo_internals(nullptr),
+  : _name(name), _visible(1), _elementBoxTree(nullptr), _geo_internals(nullptr),
     _occ_internals(nullptr), _acis_internals(nullptr),
     _parasolid_internals(nullptr), _discreteCAD_internals(nullptr),
-    _fields(nullptr),
-    _currentMeshEntity(nullptr), _numPartitions(0), normals(nullptr),
-    lcCallback(nullptr), metricCallback(nullptr)
+    _fields(nullptr), _currentMeshEntity(nullptr), _numPartitions(0),
+    normals(nullptr), lcCallback(nullptr), metricCallback(nullptr)
 {
   static std::atomic<std::size_t> numModels(0);
   _serial = ++numModels;
@@ -259,9 +258,9 @@ void GModel::destroyMeshCaches(bool keepVertexCaches)
     _elementMapCache.clear();
     _elementIndexCache.clear();
     std::map<int, int>().swap(_elementIndexCache);
-    if(_elementOctree) {
-      delete _elementOctree;
-      _elementOctree = nullptr;
+    if(_elementBoxTree) {
+      delete _elementBoxTree;
+      _elementBoxTree = nullptr;
     }
   }
 }
@@ -1672,15 +1671,15 @@ int GModel::adaptMesh(std::vector<int> technique,
             meshGFaceBamg(*fit);
             laplaceSmoothing(*fit, CTX::instance()->mesh.nbSmoothing);
           }
-          if(_elementOctree) delete _elementOctree;
-          _elementOctree = nullptr;
+          if(_elementBoxTree) delete _elementBoxTree;
+          _elementBoxTree = nullptr;
         }
       }
       else if(getDim() == 3) {
         for(auto rit = firstRegion(); rit != lastRegion(); ++rit) {
           refineMeshMMG(*rit);
-          if(_elementOctree) delete _elementOctree;
-          _elementOctree = nullptr;
+          if(_elementBoxTree) delete _elementBoxTree;
+          _elementBoxTree = nullptr;
         }
       }
 
@@ -2467,23 +2466,23 @@ std::size_t GModel::getNumMeshElements(unsigned c[6])
   return 0;
 }
 
-MElementOctree *GModel::_getElementOctree()
+MElementBoxTree *GModel::_getElementBoxTree()
 {
-  if(!_elementOctree) {
+  if(!_elementBoxTree) {
 #pragma omp barrier
 #pragma omp single
     {
-      Msg::Debug("Rebuilding mesh element octree");
-      _elementOctree = new MElementOctree(this);
+      Msg::Debug("Rebuilding mesh element box tree");
+      _elementBoxTree = new MElementBoxTree(this);
     }
   }
-  return _elementOctree;
+  return _elementBoxTree;
 }
 
 MElement *GModel::getMeshElementByCoord(SPoint3 &p, SPoint3 &param, int dim,
                                         bool strict)
 {
-  MElement *e = _getElementOctree()->find(p.x(), p.y(), p.z(), dim, strict);
+  MElement *e = _getElementBoxTree()->find(p.x(), p.y(), p.z(), dim, strict);
   if(e) {
     double xyz[3] = {p.x(), p.y(), p.z()}, uvw[3];
     e->xyz2uvw(xyz, uvw);
@@ -2498,14 +2497,12 @@ MElement *GModel::getMeshElementByCoord(SPoint3 &p, SPoint3 &param, int dim,
 MElement *GModel::getMeshElementClosestTo(const SPoint3 &p, int dim,
                                           double distance)
 {
-  return _getElementOctree()->findClosest(p.x(), p.y(), p.z(), dim, distance);
+  return _getElementBoxTree()->findClosest(p.x(), p.y(), p.z(), dim, distance);
 }
 
 std::vector<MElement *> GModel::getMeshElementsByCoord(SPoint3 &p, int dim,
                                                        bool strict)
-{
-  return _getElementOctree()->findAll(p.x(), p.y(), p.z(), dim, strict);
-}
+{ return _getElementBoxTree()->findAll(p.x(), p.y(), p.z(), dim, strict); }
 
 void GModel::rebuildMeshVertexCache(bool onlyIfNecessary)
 {

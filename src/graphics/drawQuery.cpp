@@ -22,8 +22,8 @@
 // A query says what the model holds at one point: the entity, the mesh
 // element and node there, and the value of every view that covers it. The
 // point comes from a pick (the depth the picking pass read back), the element
-// and the node from the octree of the mesh, and the values from the octrees
-// of the views. The first query of a large view builds its octree, which is
+// and the node from the box tree of the mesh, and the values from the box trees
+// of the views. The first query of a large view builds its box tree, which is
 // why this is done on a click rather than while the mouse moves.
 //
 // What it found is said in a line for each thing ("Element: ...", "Node:

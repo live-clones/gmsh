@@ -14,7 +14,7 @@
 #include "Geo.h"
 #include "Context.h"
 #include "GmshDefines.h"
-#include "MElementOctree.h"
+#include "MElementBoxTree.h"
 #include "GModelParametrize.h"
 #include "intersectCurveSurface.h"
 
@@ -809,8 +809,7 @@ void discreteFace::_createGeometryFromSTL(bool planar)
       (new std::pair<MTriangle *, MTriangle *>(&_param.t3d[j], &_param.t2d[j]));
     _param.rtree3d.Insert(MIN, MAX, _param.rtree3dData.back());
   }
-  _param.oct = new MElementOctree(temp);
-
+  _param.oct = new MElementBoxTree(temp);
 }
 
 void discreteFace::mesh(bool verbose)

@@ -15,7 +15,7 @@
 // scripting language (.geo files), or through the C++, C, Python, Julia, Fortran
 // and JavaScript application programming interface (API).
 //
-// This file redefines the Gmsh C++ API in terms of the C API (v5.0.0).
+// This file redefines the Gmsh C++ API in terms of the C API (v5.0.1).
 //
 // This is provided as a convenience for users of the binary Gmsh SDK whose C++
 // compiler ABI is not compatible with the ABI of the C++ compiler used to create
@@ -1909,8 +1909,8 @@ namespace gmsh { // Top-level functions
       // gmsh::model::mesh::getElementByCoordinates
       //
       // Search the mesh for an element located at coordinates (`x', `y', `z').
-      // This function performs a search in a spatial octree. If an element is
-      // found, return its tag, type and node tags, as well as the local
+      // This function searches a tree of the bounding boxes of the elements. If an
+      // element is found, return its tag, type and node tags, as well as the local
       // coordinates (`u', `v', `w') within the reference element corresponding to
       // search location. If `dim' is >= 0, only search for elements of the given
       // dimension. If `strict' is not set, use a tolerance to find elements near
@@ -1937,9 +1937,9 @@ namespace gmsh { // Top-level functions
       // gmsh::model::mesh::getElementsByCoordinates
       //
       // Search the mesh for element(s) located at coordinates (`x', `y', `z').
-      // This function performs a search in a spatial octree. Return the tags of
-      // all found elements in `elementTags'. Additional information about the
-      // elements can be accessed through `getElement' and
+      // This function searches a tree of the bounding boxes of the elements.
+      // Return the tags of all found elements in `elementTags'. Additional
+      // information about the elements can be accessed through `getElement' and
       // `getLocalCoordinatesInElement'. If `dim' is >= 0, only search for elements
       // of the given dimension. If `strict' is not set, use a tolerance to find
       // elements near the search location.

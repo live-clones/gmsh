@@ -3,8 +3,8 @@
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 
-#ifndef OCTREE_H
-#define OCTREE_H
+#ifndef BOXTREE_H
+#define BOXTREE_H
 
 #include <vector>
 
@@ -14,21 +14,21 @@
 // thread-safe). Elements are opaque pointers: the caller tests the ones it
 // gets back. Queries do not modify the tree and can run concurrently once it
 // is built.
-class Octree;
+class BoxTree;
 
-Octree *Octree_Create(void (*BB)(void *, double *, double *));
+BoxTree *BoxTree_Create(void (*BB)(void *, double *, double *));
 
-void Octree_Delete(Octree *);
+void BoxTree_Delete(BoxTree *);
 
-// Add an element; the tree is built by Octree_Arrange, once all the elements
+// Add an element; the tree is built by BoxTree_Arrange, once all the elements
 // have been inserted.
-void Octree_Insert(void *, Octree *);
-void Octree_Arrange(Octree *);
+void BoxTree_Insert(void *, BoxTree *);
+void BoxTree_Arrange(BoxTree *);
 
 // Append all the elements whose bounding box, enlarged on each side by
 // relTol times its largest extent plus the distance d, contains the point, in
 // insertion order.
-void Octree_SearchAllNear(double *, Octree *, double relTol, double d,
-                          std::vector<void *> *);
+void BoxTree_SearchAllNear(double *, BoxTree *, double relTol, double d,
+                           std::vector<void *> *);
 
 #endif

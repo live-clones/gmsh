@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Times the search of the mesh elements containing a point (MElementOctree,
+# Times the search of the mesh elements containing a point (MElementBoxTree,
 # through gmsh.model.mesh.getElementByCoordinates) and of the probes of views
-# (OctreePost), on straight-sided, curved and hexahedral meshes:
+# (BoxTreePost), on straight-sided, curved and hexahedral meshes:
 #
-#   python3 octree.py [--api dir] [--size small|large] [--dump file] [cases...]
-#   python3 octree.py --compare file1 file2
+#   python3 boxtree.py [--api dir] [--size small|large] [--dump file] [cases...]
+#   python3 boxtree.py --compare file1 file2
 #
-# For each case: the time to build the octree (with the first query), and the
+# For each case: the time to build the box tree (with the first query), and the
 # time per query for points inside the mesh, points just outside (strict, and
 # lenient, i.e. retrying with larger tolerances), and all the elements
 # containing a point. --dump writes the elements found, so that two builds can

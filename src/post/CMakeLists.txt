@@ -12,7 +12,7 @@ set(SRC
         PViewDataGModelIO_CGNS.cpp
     PViewOptions.cpp
   adaptiveData.cpp shapeFunctions.cpp
-  OctreePost.cpp
+  BoxTreePost.cpp
   ColorTable.cpp
 )
 

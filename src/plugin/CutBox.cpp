@@ -6,7 +6,7 @@
 #include <array>
 #include <functional>
 #include "GmshConfig.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "CutBox.h"
 #include "Context.h"
 #include "glyphList.h"
@@ -358,7 +358,7 @@ PView *GMSH_CutBoxPlugin::GenerateView(PView *v1, int connect, int boundary)
   PView *v2 = new PView();
   PViewDataList *data2 = getDataList(v2);
 
-  OctreePost o(v1);
+  BoxTreePost o(v1);
 
   int nbs = data1->getNumScalars();
   int nbv = data1->getNumVectors();

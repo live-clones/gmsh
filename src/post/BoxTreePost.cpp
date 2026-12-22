@@ -5,8 +5,8 @@
 
 #include <algorithm>
 #include <set>
-#include "Octree.h"
-#include "OctreePost.h"
+#include "BoxTree.h"
+#include "BoxTreePost.h"
 #include "PView.h"
 #include "PViewData.h"
 #include "PViewDataList.h"
@@ -88,22 +88,22 @@ static const int searchOrder[8] = {4, 5, 6, 7, 2, 3, 1, 0};
 static int componentIndex(int numComp)
 { return (numComp == 1) ? 0 : (numComp == 3) ? 1 : 2; }
 
-OctreePost::~OctreePost()
+BoxTreePost::~BoxTreePost()
 {
   for(int c = 0; c < 3; c++)
-    for(int k = 0; k < 8; k++) Octree_Delete(_trees[c][k]);
+    for(int k = 0; k < 8; k++) BoxTree_Delete(_trees[c][k]);
 }
 
-OctreePost::OctreePost(PView *v)
+BoxTreePost::BoxTreePost(PView *v)
 {
   // (the adaptive data if available, refined as a whole)
   v->adaptWhole();
   _create(v->getData(true));
 }
 
-OctreePost::OctreePost(PViewData *data) { _create(data); }
+BoxTreePost::BoxTreePost(PViewData *data) { _create(data); }
 
-void OctreePost::_create(PViewData *data)
+void BoxTreePost::_create(PViewData *data)
 {
   for(int c = 0; c < 3; c++) {
     _topDim[c] = -1;
@@ -113,7 +113,8 @@ void OctreePost::_create(PViewData *data)
 
   _theViewDataGModel = dynamic_cast<PViewDataGModel *>(data);
 
-  if(_theViewDataGModel) return; // the octree is already available in the model
+  // (the box tree is already available in the model)
+  if(_theViewDataGModel) return;
 
   _theViewDataList = dynamic_cast<PViewDataList *>(data);
 
@@ -121,7 +122,7 @@ void OctreePost::_create(PViewData *data)
     PViewDataList *l = _theViewDataList;
 
     if(l->haveInterpolationMatrices() && !l->isAdapted()) {
-      Msg::Error("Cannot create octree for non-adapted high-order list-based "
+      Msg::Error("Cannot create box tree for non-adapted high-order list-based "
                  "view: you need");
       Msg::Error("to select 'Adapt visualization grid' first");
       return;
@@ -132,16 +133,16 @@ void OctreePost::_create(PViewData *data)
     l->getListPointers(N, V);
     for(int k = 0; k < 8; k++) {
       for(int c = 0; c < 3; c++) {
-        Octree *o = Octree_Create(listElement[k].bb);
+        BoxTree *o = BoxTree_Create(listElement[k].bb);
         // an element: its coordinates, then its values at each step (lists
         // may have more steps than the view)
         std::vector<double> &list = *V[3 * k + c];
         int num = N[3 * k + c];
         std::size_t size = num ? list.size() / num : 1;
         for(std::size_t i = 0; i < list.size(); i += size)
-          Octree_Insert(&list[i], o);
+          BoxTree_Insert(&list[i], o);
         if(list.size()) _topDim[c] = std::max(_topDim[c], listElement[k].dim);
-        Octree_Arrange(o);
+        BoxTree_Arrange(o);
         _trees[c][k] = o;
       }
     }
@@ -151,11 +152,12 @@ void OctreePost::_create(PViewData *data)
 // The element of a list-based view holding the point: the first inserted among
 // those that hold it, or among those the one with the nodes given in qx/y/z
 // (the same geometrical element) if there is one.
-static void *getElement(double P[3], Octree *octree, int (*in)(void *, double *),
-                        int nbNod, int qn, double *qx, double *qy, double *qz)
+static void *getElement(double P[3], BoxTree *boxTree,
+                        int (*in)(void *, double *), int nbNod, int qn,
+                        double *qx, double *qy, double *qz)
 {
   std::vector<void *> v;
-  Octree_SearchAllNear(P, octree, 0., 0., &v);
+  BoxTree_SearchAllNear(P, boxTree, 0., 0., &v);
   bool same = (qn && qx && qy && qz && nbNod == qn);
   void *first = nullptr;
   double eps = CTX::instance()->geom.tolerance;
@@ -201,9 +203,9 @@ static MElement *getElement(double P[3], GModel *m, int qn, double *qx,
   return m->getMeshElementByCoord(pt, uvw, dim);
 }
 
-bool OctreePost::_getValue(void *in, int dim, int nbNod, int nbComp,
-                           double P[3], int step, double *values,
-                           double *elementSize, bool grad)
+bool BoxTreePost::_getValue(void *in, int dim, int nbNod, int nbComp,
+                            double P[3], int step, double *values,
+                            double *elementSize, bool grad)
 {
   if(!in) return false;
 
@@ -247,8 +249,8 @@ bool OctreePost::_getValue(void *in, int dim, int nbNod, int nbComp,
   return true;
 }
 
-bool OctreePost::_getValue(void *in, int nbComp, double P[3], int timestep,
-                           double *values, double *elementSize, bool grad)
+bool BoxTreePost::_getValue(void *in, int nbComp, double P[3], int timestep,
+                            double *values, double *elementSize, bool grad)
 {
   if(!in) return false;
 
@@ -300,7 +302,7 @@ bool OctreePost::_getValue(void *in, int nbComp, double P[3], int timestep,
   return true;
 }
 
-void OctreePost::prepareThreads()
+void BoxTreePost::prepareThreads()
 {
   if(!_theViewDataGModel) return;
   std::set<GModel *> models;
@@ -322,10 +324,10 @@ void OctreePost::prepareThreads()
   }
 }
 
-bool OctreePost::_search(int numComp, double x, double y, double z,
-                         double *values, int step, double *size, int qn,
-                         double *qx, double *qy, double *qz, bool grad, int dim,
-                         Cache *cache)
+bool BoxTreePost::_search(int numComp, double x, double y, double z,
+                          double *values, int step, double *size, int qn,
+                          double *qx, double *qy, double *qz, bool grad,
+                          int dim, Cache *cache)
 {
   double P[3] = {x, y, z};
   int mult = grad ? 3 : 1;
@@ -356,8 +358,8 @@ bool OctreePost::_search(int numComp, double x, double y, double z,
     for(int k : searchOrder) {
       int n = listElement[k].numNodes, d = listElement[k].dim;
       if(dim >= 0 && dim != d) continue;
-      void *e = getElement(P, _trees[c][k], listElement[k].in, n, qn, qx, qy,
-                           qz);
+      void *e =
+        getElement(P, _trees[c][k], listElement[k].in, n, qn, qx, qy, qz);
       if(_getValue(e, d, n, numComp, P, step, values, size, grad)) {
         if(cache) {
           cache->element = (d == _topDim[c]) ? e : nullptr;
@@ -407,24 +409,24 @@ bool OctreePost::_search(int numComp, double x, double y, double z,
   return false;
 }
 
-bool OctreePost::searchScalar(double x, double y, double z, double *values,
-                              int step, double *size, int qn, double *qx,
-                              double *qy, double *qz, bool grad, int dim)
+bool BoxTreePost::searchScalar(double x, double y, double z, double *values,
+                               int step, double *size, int qn, double *qx,
+                               double *qy, double *qz, bool grad, int dim)
 { return _search(1, x, y, z, values, step, size, qn, qx, qy, qz, grad, dim); }
 
-bool OctreePost::searchVector(double x, double y, double z, double *values,
-                              int step, double *size, int qn, double *qx,
-                              double *qy, double *qz, bool grad, int dim)
+bool BoxTreePost::searchVector(double x, double y, double z, double *values,
+                               int step, double *size, int qn, double *qx,
+                               double *qy, double *qz, bool grad, int dim)
 { return _search(3, x, y, z, values, step, size, qn, qx, qy, qz, grad, dim); }
 
-bool OctreePost::searchVector(double x, double y, double z, double *values,
-                              int step, Cache &cache)
+bool BoxTreePost::searchVector(double x, double y, double z, double *values,
+                               int step, Cache &cache)
 {
   return _search(3, x, y, z, values, step, nullptr, 0, nullptr, nullptr,
                  nullptr, false, -1, &cache);
 }
 
-bool OctreePost::searchTensor(double x, double y, double z, double *values,
-                              int step, double *size, int qn, double *qx,
-                              double *qy, double *qz, bool grad, int dim)
+bool BoxTreePost::searchTensor(double x, double y, double z, double *values,
+                               int step, double *size, int qn, double *qx,
+                               double *qy, double *qz, bool grad, int dim)
 { return _search(9, x, y, z, values, step, size, qn, qx, qy, qz, grad, dim); }

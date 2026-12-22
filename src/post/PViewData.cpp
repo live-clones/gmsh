@@ -7,7 +7,7 @@
 #include "adaptiveData.h"
 #include "Numeric.h"
 #include "GmshMessage.h"
-#include "OctreePost.h"
+#include "BoxTreePost.h"
 #include "fullMatrix.h"
 #include "ElementType.h"
 #include "MElement.h"
@@ -15,8 +15,8 @@
 std::map<std::string, interpolationMatrices> PViewData::_interpolationSchemes;
 
 PViewData::PViewData()
-  : _dirty(true), _fileIndex(0), _firstStep(0), _octree(nullptr),
-    _pc2kdtree(_pc), _kdtree(nullptr), _octreeStamp(-1), _kdtreeStamp(-1),
+  : _dirty(true), _fileIndex(0), _firstStep(0), _boxTree(nullptr),
+    _pc2kdtree(_pc), _kdtree(nullptr), _boxTreeStamp(-1), _kdtreeStamp(-1),
     _adaptive(nullptr)
 {
 }
@@ -26,7 +26,7 @@ PViewData::~PViewData()
   if(_adaptive) delete _adaptive;
   for(auto it = _interpolation.begin(); it != _interpolation.end(); it++)
     for(std::size_t i = 0; i < it->second.size(); i++) delete it->second[i];
-  if(_octree) delete _octree;
+  if(_boxTree) delete _boxTree;
   if(_kdtree) delete _kdtree;
 }
 
@@ -321,26 +321,26 @@ double PViewData::findClosestNode(double &xn, double &yn, double &zn, int step)
   return -1.;
 }
 
-OctreePost *PViewData::_getOctree()
+BoxTreePost *PViewData::_getBoxTree()
 {
-  if(!_octree || _octreeStamp != _stamp) {
-#pragma omp critical(PViewDataOctree)
-    if(!_octree || _octreeStamp != _stamp) {
-      Msg::Debug("Rebuilding octree for view data '%s'", _name.c_str());
-      delete _octree;
-      _octree = new OctreePost(this);
-      _octreeStamp = _stamp;
+  if(!_boxTree || _boxTreeStamp != _stamp) {
+#pragma omp critical(PViewDataBoxTree)
+    if(!_boxTree || _boxTreeStamp != _stamp) {
+      Msg::Debug("Rebuilding box tree for view data '%s'", _name.c_str());
+      delete _boxTree;
+      _boxTree = new BoxTreePost(this);
+      _boxTreeStamp = _stamp;
     }
   }
-  return _octree;
+  return _boxTree;
 }
 
 bool PViewData::searchScalar(double x, double y, double z, double *values,
                              int step, double *size, int qn, double *qx,
                              double *qy, double *qz, bool grad, int dim)
 {
-  return _getOctree()->searchScalar(x, y, z, values, step, size, qn, qx, qy, qz,
-                                    grad, dim);
+  return _getBoxTree()->searchScalar(x, y, z, values, step, size, qn, qx, qy,
+                                     qz, grad, dim);
 }
 
 bool PViewData::searchScalarClosest(double x, double y, double z,
@@ -371,8 +371,8 @@ bool PViewData::searchVector(double x, double y, double z, double *values,
                              int step, double *size, int qn, double *qx,
                              double *qy, double *qz, bool grad, int dim)
 {
-  return _getOctree()->searchVector(x, y, z, values, step, size, qn, qx, qy, qz,
-                                    grad, dim);
+  return _getBoxTree()->searchVector(x, y, z, values, step, size, qn, qx, qy,
+                                     qz, grad, dim);
 }
 
 bool PViewData::searchVectorClosest(double x, double y, double z,
@@ -403,8 +403,8 @@ bool PViewData::searchTensor(double x, double y, double z, double *values,
                              int step, double *size, int qn, double *qx,
                              double *qy, double *qz, bool grad, int dim)
 {
-  return _getOctree()->searchTensor(x, y, z, values, step, size, qn, qx, qy, qz,
-                                    grad, dim);
+  return _getBoxTree()->searchTensor(x, y, z, values, step, size, qn, qx, qy,
+                                     qz, grad, dim);
 }
 
 bool PViewData::searchTensorClosest(double x, double y, double z,
