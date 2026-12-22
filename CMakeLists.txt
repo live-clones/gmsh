@@ -2042,6 +2042,10 @@ if(HAVE_MATGMSH AND (TARGET shared OR TARGET lib))
         endif()
         add_test(NAME mat_native_shell_exports COMMAND ${PYTHON_EXECUTABLE} -B
           ${CMAKE_CURRENT_SOURCE_DIR}/benchmarks/MAT/test_shell_exports.py $<TARGET_FILE:gmshMat>)
+        # gmshMat alone: the forms of its flags, the sizes of its input
+        add_test(NAME mat_native_gmshmat_options COMMAND ${PYTHON_EXECUTABLE} -B
+          ${CMAKE_CURRENT_SOURCE_DIR}/contrib/MatGmsh/tests/test_gmshmat_options.py
+          $<TARGET_FILE:gmshMat>)
         add_test(NAME mat_native_short_gussets COMMAND ${PYTHON_EXECUTABLE} -B
           ${CMAKE_CURRENT_SOURCE_DIR}/contrib/MatGmsh/tests/test_short_gussets.py $<TARGET_FILE:gmshMat>)
       endif()
