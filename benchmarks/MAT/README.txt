@@ -72,7 +72,10 @@ graded "perfect" or "good" by at least one of the two chains of this tree:
                --mesh-midsurface 0 --flatten-cusps
        The benchmark flattens the cusps, which gmshMat and the Midsurfacer
        window have always done since 22 December 2026 (--flatten-cusps is
-       no longer an option).
+       no longer an option). The same run today (run_corpus.py):
+         gmshMat <case>.stp --thickness T --mesh-midsurface auto --checkpoints
+       (the automatic size is asked for, 0 is no size; extended_all.msh is
+       written with --checkpoints).
        T the largest thickness of the part. The MAT of contrib/MatGmsh,
        filtered (its wings removed whole, no collapse by thickness), then
        every branch extended to the skin and the extensions cut together
@@ -83,7 +86,8 @@ graded "perfect" or "good" by at least one of the two chains of this tree:
 
   fusion, the chain of 25 November 2026, 59 perfect and 12 good:
     1. gmshMat <case>.stp --thickness t --stage filtered --collapse-threshold 0.21
-       --no-wing-branches
+       --no-wing-branches --checkpoints
+       (filtered.msh is written with --checkpoints since 22 December 2026)
     2. fuse.py filtered.msh <case>_mid_ext.brep t fusion.msh --gentle --part <case>.stp
     3. projected_quality.measure(case, run, 4000, "surface", True) on fusion.msh
     The chain reuses the walls computed in October.
