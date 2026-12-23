@@ -183,8 +183,10 @@ Omit it to inspect the intermediate geometry or replay from source.msh.
 
 The native runner also records construction (mat, paired_profile or
 wall_section or wall_section_offset), the final link certificate, unused nodes, ligament repair
-counts and volume balance if available. A shell with disconnected links
-fails the run with stage=topology before MSH or DAT publication, even for
+counts and volume balance if available. A shell with errors (disconnected
+links, duplicate faces, a folded quadrangle left...) is written, MSH and DAT,
+and gmshMat ends on code 7: the run is classified stage=topology (an error of
+the links) or stage=mesh, with the issue errors, and is not scored, even for
 the legacy geometry evaluator. Older reports without a link certificate
 remain readable. Check both file formats and the step in wall thickness with
 

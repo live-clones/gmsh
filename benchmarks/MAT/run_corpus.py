@@ -197,16 +197,19 @@ def native_case(case, source, work, output, stage, build, threads, environment, 
             if key in model:
                 result[key] = model[key]
         if "links" in model:
-            # Only the final shell certificate gates export. Keep the full
-            # chains and node coordinates in midsurface_mesh.json.
+            # The certificate of the final shell (a shell with errors is
+            # written with them). Keep the full chains and node coordinates
+            # in midsurface_mesh.json.
             links = model["links"] if isinstance(model["links"], dict) else {}
             result["links"] = {k: links[k] for k in ("ok", "split_links", "faces", "invalid_faces",
                                                       "degenerate_faces", "duplicate_faces")
                                if k in links}
         if code:
-            # gmshMat also sets meshed=false when a complete shell is
-            # rejected before writing either MSH or PERMAS.
-            if result["meshed"] is True:
+            # meshed: the shell was written. A shell with errors is written,
+            # then gmshMat ends on code 7 (the stage of the mesh): classified
+            # as a shell that was not, topology or mesh, with the issue
+            # errors (see final_issues); another code once meshed, export.
+            if result["meshed"] is True and code != 7:
                 result["stage"] = "export"
             elif (result["surfaces_without_triangles"] == 0 and link_issues(result)
                   and result.get("links", {}).get("faces") != 0):
@@ -250,6 +253,9 @@ def final_issues(result, require_perfect=False):
             issues.append("unused_nodes")
     if stage != "topology" and result.get("meshed") is not True:
         issues.append("meshed")
+    # (a shell written with errors: gmshMat code 7, meshed)
+    if stage in ("mesh", "topology") and result.get("meshed") is True:
+        issues.append("errors")
     issues += link_issues(result)
     issues += [key for key in ("surfaces_without_triangles", "volumes") if result.get(key) != 0]
     # A blocked export has no thickness file or final geometry to score.
