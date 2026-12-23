@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Check gmshMat shell publication on hat_holes in fresh temporary directories.
 
-The construction from the MAT pinches the shell at a node: an error of the
-mesh, said, the shell written with it (midsurface_mesh.msh and .dat) and the
-run ended on its mesh (code 7). The construction from the CAD walls gives a
-shell without an error (code 0).
+The construction from the MAT pinches the shell at a node, which the last
+resort of the mesh separates (a copy of the node at its place for each fan of
+elements after the first): a shell without an error, written (code 0), the
+repair said by a warning and listed under "repairs" in midsurface_mesh.json.
+The construction from the CAD walls gives a shell without an error and
+without a repair (code 0).
 
 Run with the path to gmshMat. The direct CLI and file checks use the Python
 standard library. --check-final also runs the corpus evaluator, which requires
@@ -161,39 +163,40 @@ def exercise(binary, root, mat_only):
                "--output", folder]
     if mat_only:
         command += ["--construction", "mat"]
-    # (7: the mesh of the mid-surface with errors, written with them, see gmshMat --help)
-    log = execute(command, root, 7 if mat_only else 0)
+    log = execute(command, root)
     report = json.loads((folder / "midsurface_mesh.json").read_text())
     links = report["links"]
     check(report["surfaces_without_triangles"] == 0 and links["faces"] > 0,
           "Meshing failed before the shell topology could be tested")
+    check(report["errors"] == {} and not [l for l in log.splitlines() if l.startswith("Error")],
+          "A shell without an error said an error")
     if mat_only:
-        check(report["construction"] == "mat" and report["meshed"] is True and links["ok"] is False
-              and report["status"] == "mesh", "The pinched MAT shell should be meshed with an error")
+        check(report["construction"] == "mat" and report["meshed"] is True and links["ok"] is True
+              and report["status"] == "done", "Expected a certified shell from the MAT")
         run = json.loads((folder / "run.json").read_text())
-        check(run["status"] == "mesh" and run["code"] == 7 and run["construction_asked"] == "mat",
-              "run.json does not say that the mesh has errors")
-        check(links["split_links"] == len(links["split_nodes"]) > 0, "Missing disconnected link diagnostics")
-        errors = report["errors"]
-        check(errors.get("disconnected_links", {}).get("nodes") == [n["tag"] for n in links["split_nodes"]],
-              "The pinched nodes are not listed among the errors of the mesh")
-        said = [l for l in log.splitlines() if l.startswith("Error   : Mesh of the mid-surface: ")]
-        check(len(said) == len(errors) + 1 and said[-1].startswith(
-                  "Error   : Mesh of the mid-surface: %d error" % len(errors)),
-              f"Not one error line per error of the mesh, then their number: {said}")
-        for suffix in ("msh", "dat"):
-            check((folder / f"midsurface_mesh.{suffix}").is_file(),
-                  f"The MAT shell with errors was not written as {suffix}")
-        check(not list(folder.glob("*refused*")), "The shell was also written under its old name (*refused*)")
+        check(run["status"] == "done" and run["code"] == 0 and run["construction_asked"] == "mat",
+              "run.json does not say that the MAT shell was made")
+        check(links["split_links"] == 0 and not links["split_nodes"], "A pinched node in the MAT shell")
+        repairs = report.get("repairs", {})
+        separated = repairs.get("nodes", [])
+        check(repairs.get("separated_nodes", 0) == len(separated) > 0 and
+              all(entry["copies"] for entry in separated), "The pinched node of the MAT shell was not separated")
+        said = [l for l in log.splitlines() if l.startswith("Warning : Mid-surface model: last resort: ")]
+        check(said, "The last resort was not said")
         nodes, faces = read_msh(folder / "midsurface_mesh.msh")
         coords, elements = read_dat(folder / "midsurface_mesh.dat")
         check(faces and faces == elements and nodes.keys() == coords.keys() and
               len(faces) == report["triangles"] + report["quadrangles"],
-              "MSH and DAT of the shell with errors disagree")
+              "MSH and DAT of the MAT shell disagree")
+        for entry in separated:
+            for copy in entry["copies"]:
+                check(nodes[copy] == nodes[entry["node"]] and coords[copy] == coords[entry["node"]],
+                      f"Copy {copy} of the separated node {entry['node']} is not at its place")
     else:
         check(report["construction"] in ("paired_profile", "wall_section") and report["meshed"] is True
               and links["ok"] is True and report["dat_without_thickness"] == 0,
               "Expected a certified shell reconstructed from the CAD walls")
+        check("repairs" not in report, "A last resort on the shell from the CAD walls")
         check_exports(folder, report)
 
 
