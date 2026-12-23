@@ -71,7 +71,7 @@
     <li>2018: C++, C, Python and Julia API (Gmsh 4)</li>
     <li>2019: Multi-threaded 3D meshing (HXT), STL remeshing</li>
     <li>2021–2023: GmshFEM and GmshDDM, quasi-structured quads, Fortran API</li>
-    <li>2026: Parallel Delaunay mesher by default, shader-based graphics, Gmsh in the browser (Gmsh 5)</li>
+    <li>2026: Parallel Delaunay (pdel3d), shader graphics, Gmsh in the browser (Gmsh 5)</li>
   </ul>
   </div>
 </section>
@@ -132,7 +132,7 @@
       <ul>
         <li>Through the GUI</li>
         <li>Through the dedicated <code>.geo</code> scripting language</li>
-        <li>Through the C++, C, Python, Julia and Fortran API</li>
+        <li>Through the C++, C, Python, Julia, Fortran and JavaScript API</li>
       </ul></li>
     <li>Main characteristics
       <ul>
@@ -382,8 +382,8 @@
     <li>A view stores both display <em>options</em> and <em>data</em> (unless the view is an
       <em>alias</em> of another view)</li>
     <li>View data can contain several <em>steps</em> (e.g. to store time series) and can be either linked
-      to one or more models (<em>mesh-based</em> data, as stored in <code>.msh</code> or <code>.med</code>
-      files) or independent from any model (<em>list-based</em> data, as stored in parsed
+      to one or more models (<em>mesh-based</em> data, as stored in <code>.msh</code>, <code>.med</code>,
+      <code>.cgns</code> or <code>.vtu</code> files) or independent from any model (<em>list-based</em> data, as stored in parsed
       <code>.pos</code> files)</li>
     <li>Data is interpolated through arbitrary polynomial interpolation schemes; automatic mesh refinement
       is used for adaptive visualization of high-order views</li>
@@ -429,7 +429,7 @@
   <p>To achieve these goals the Gmsh API</p>
   <ul>
     <li>is purely functional</li>
-    <li>only uses basic types from the target language (C++, C, Python, Julia and Fortran)</li>
+    <li>only uses basic types from the target language (C++, C, Python, Julia, Fortran and JavaScript)</li>
     <li>is automatically generated from a master API description file</li>
     <li>is documented</li>
   </ul>
