@@ -184,7 +184,7 @@ def exercise(binary, root, mat_only):
         for suffix in ("msh", "dat"):
             check((folder / f"midsurface_mesh.{suffix}").is_file(),
                   f"The MAT shell with errors was not written as {suffix}")
-        check(not list(folder.glob("*refused*")), "A file of a refused shell was written")
+        check(not list(folder.glob("*refused*")), "The shell was also written under its old name (*refused*)")
         nodes, faces = read_msh(folder / "midsurface_mesh.msh")
         coords, elements = read_dat(folder / "midsurface_mesh.dat")
         check(faces and faces == elements and nodes.keys() == coords.keys() and
