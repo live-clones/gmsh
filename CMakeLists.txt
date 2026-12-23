@@ -2004,6 +2004,11 @@ if(HAVE_MATGMSH AND (TARGET shared OR TARGET lib))
       add_executable(MatCoRefineTest contrib/MatGmsh/tests/MatCoRefineTest.cpp)
       target_link_libraries(MatCoRefineTest lib ${LINK_LIBRARIES})
       add_test(NAME mat_native_open_corefinement COMMAND MatCoRefineTest)
+      # The session of Gmsh after an error in the model of the mid-surface:
+      # a callback of the messages and the list of the models, internal.
+      add_executable(MatModelSessionTest contrib/MatGmsh/tests/MatModelSessionTest.cpp)
+      target_link_libraries(MatModelSessionTest lib ${LINK_LIBRARIES})
+      add_test(NAME mat_native_model_session COMMAND MatModelSessionTest)
     endif()
     set(MATGMSH_CORE contrib/MatGmsh/core)
     add_executable(MatCircumcenterTest ${MATGMSH_CORE}/tests/circumcenter.cpp
