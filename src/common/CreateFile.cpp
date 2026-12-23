@@ -886,7 +886,7 @@ void CreateOutputFile(const std::string &fileName, int format,
 
 #if defined(HAVE_MATGMSH)
   case FORMAT_PERMAS:
-    matgmsh_native::writePermasFile(GModel::current(), name);
+    matgmsh::writePermasFile(GModel::current(), name);
     break;
 #endif
 

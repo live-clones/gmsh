@@ -24,15 +24,15 @@
 #include <FL/Fl_Value_Input.H>
 
 class GModel;
-namespace matgmsh_native {
+namespace matgmsh {
 struct RunOption;
 struct RunOptions;
 }
 
 // The mid-surface of a thin-walled solid, one stage of the pipeline of
 // contrib/MatGmsh at a time, with the options of gmshMat and of
-// Plugin(MatGmsh) (see matgmsh_native::RunOptions: the same names, defaults
-// and validation; the stages are those of matgmsh_native::runChain):
+// Plugin(MatGmsh) (see matgmsh::RunOptions: the same names, defaults
+// and validation; the stages are those of matgmsh::runChain):
 //
 //   1. skin        the surface mesh the medial axis is computed from
 //   2. medial axis the raw MAT, with its certificate
@@ -47,7 +47,7 @@ struct RunOptions;
 // Each stage has its parameters, a button that runs it, a line that says what
 // it gave and a view of its result. A button also runs the earlier stages
 // that are missing or out of date; the raw MAT is kept (see
-// matgmsh_native::Session), so that the filter and the extension run again
+// matgmsh::Session), so that the filter and the extension run again
 // without a new tetrahedrization.
 class midsurfacerWindow {
 public:
@@ -82,7 +82,7 @@ public:
   // that touch its free boundary and are seen under less than the angle
   Fl_Check_Button *branches, *angles, *repairSkin, *protectWalls, *localTrim;
   // what makes the mid-surface: the MAT, the CAD, or the CAD then the MAT
-  // (see matgmsh_native::Construction)
+  // (see matgmsh::Construction)
   Fl_Choice *construction;
   // the junction lines of the raw MAT as curves of the mid-surface model
   Fl_Check_Button *rawLines;
@@ -106,13 +106,13 @@ public:
   Fl_Box *status[NumStages];
   Fl_Check_Button *visible[NumStages];
   // the field of each option of the table that the window offers (see
-  // matgmsh_native::runOptions), its default value given by the table
-  std::vector<std::pair<const matgmsh_native::RunOption *, Fl_Widget *> > fields;
+  // matgmsh::runOptions), its default value given by the table
+  std::vector<std::pair<const matgmsh::RunOption *, Fl_Widget *> > fields;
   // the options of the fields, over the defaults of the table (see
-  // matgmsh_native::runOptionsOfNumbers), for the stages up to the one
-  // given, and validated for them (see matgmsh_native::validRunOptions; not
+  // matgmsh::runOptionsOfNumbers), for the stages up to the one
+  // given, and validated for them (see matgmsh::validRunOptions; not
   // for a negative stage), false with what is wrong
-  bool options(matgmsh_native::RunOptions &o, std::string &error, int stage) const;
+  bool options(matgmsh::RunOptions &o, std::string &error, int stage) const;
 
   midsurfacerWindow(int deltaFontSize = 0);
   ~midsurfacerWindow();

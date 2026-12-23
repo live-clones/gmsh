@@ -36,7 +36,7 @@
 #include "fileDialogs.h"
 #include "mechanics/MatMechanics.h"
 
-namespace mech = matgmsh_native::mechanics;
+namespace mech = matgmsh::mechanics;
 
 namespace {
 // These callbacks deliberately leave selection and visualization options out

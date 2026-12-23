@@ -448,8 +448,8 @@ int MergeFile(const std::string &fileName, bool errorIfMissing,
   }
   else if(ext == ".dat" || ext == ".DAT") {
 #if defined(HAVE_MATGMSH)
-    if(matgmsh_native::isPermasFile(fileName))
-      status = matgmsh_native::readPermasFile(GModel::current(), fileName);
+    if(matgmsh::isPermasFile(fileName))
+      status = matgmsh::readPermasFile(GModel::current(), fileName);
     else
 #endif
     if(!strncmp(header, "BEGIN ACTRAN", 12))

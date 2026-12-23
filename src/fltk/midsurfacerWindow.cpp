@@ -241,7 +241,7 @@ PView *nodeView(const std::vector<double> &xyz, const std::vector<std::size_t> &
 }
 
 // a view of a mesh, with one value per triangle
-PView *meshView(const matgmsh_native::Mesh &mesh, const std::string &name,
+PView *meshView(const matgmsh::Mesh &mesh, const std::string &name,
                 const std::function<double(std::size_t)> &value,
                 const std::function<bool(std::size_t)> &shown = nullptr)
 {
@@ -272,8 +272,8 @@ PView *meshView(const matgmsh_native::Mesh &mesh, const std::string &name,
 // drawing as many numbers again: at the resolution of the skin (a tenth of
 // the thickness) the raw MAT of a large part, 61 million triangles, took some
 // 10 GB in one view; on that grid it looks the same.
-const matgmsh_native::Mesh &displayed(const matgmsh_native::Mesh &mesh, double cell,
-                                      matgmsh_native::Mesh &coarse,
+const matgmsh::Mesh &displayed(const matgmsh::Mesh &mesh, double cell,
+                                      matgmsh::Mesh &coarse,
                                       const std::function<bool(std::size_t)> &shown = nullptr)
 {
   const std::size_t nt = mesh.triangles.size() / 3, nodes = mesh.xyz.size() / 3;
@@ -287,7 +287,7 @@ const matgmsh_native::Mesh &displayed(const matgmsh_native::Mesh &mesh, double c
     cell = 0.; // (the triangles shown, as they are)
   }
   std::vector<int> index(nodes, -1); // the node of the coarse mesh of each node
-  coarse = matgmsh_native::Mesh{};
+  coarse = matgmsh::Mesh{};
   if(cell > 0.) {
     std::vector<std::pair<std::array<std::int64_t, 3>, int> > cells(nodes);
     for(std::size_t n = 0; n < nodes; ++n) {
@@ -338,7 +338,7 @@ void display_cb(Fl_Widget *w, void *data)
 } // namespace
 
 struct midsurfacerWindow::State {
-  matgmsh_native::Session session;
+  matgmsh::Session session;
   // what the stages kept were computed with: the model and its stamps, the
   // thickness and the parameters of the filter
   GModel *model = nullptr;
@@ -354,16 +354,16 @@ struct midsurfacerWindow::State {
   std::set<std::string> said;
   // the MAT shown in the list (the filtered one, or the extended one), its
   // branches as listed and the one selected
-  matgmsh_native::Mesh work;
+  matgmsh::Mesh work;
   bool hasWork = false, extended = false;
-  matgmsh_native::RunOptions extensionOptions;
-  std::vector<matgmsh_native::BranchPlane> planes;
+  matgmsh::RunOptions extensionOptions;
+  std::vector<matgmsh::BranchPlane> planes;
   int selected = -1;
   // the filtered MAT as the extension prepared it (see prepareMidSurface):
   // the local thickness is read on it
-  matgmsh_native::Mesh prepared;
+  matgmsh::Mesh prepared;
   // the mid-surface in a discrete model of its own, and its mesh
-  matgmsh_native::MidSurfaceModel mid;
+  matgmsh::MidSurfaceModel mid;
   std::size_t midSerial = 0;
   GModel *midModel() const
   {
@@ -445,11 +445,11 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // the field of an option of the table without a widget of its own: a box,
   // a choice or a number, its label given here, its help that of the table
   auto field = [&](const char *name, const char *label) {
-    const matgmsh_native::RunOption *o = matgmsh_native::findRunOption(name);
+    const matgmsh::RunOption *o = matgmsh::findRunOption(name);
     Fl_Widget *w = nullptr;
-    if(o->kind == matgmsh_native::RunOption::Flag)
+    if(o->kind == matgmsh::RunOption::Flag)
       w = new Fl_Check_Button(x, y, full, BH, label);
-    else if(o->kind == matgmsh_native::RunOption::Choice) {
+    else if(o->kind == matgmsh::RunOption::Choice) {
       Fl_Choice *c = new Fl_Choice(x, y, full - BB, BH, label);
       for(const std::string &value : o->choices) c->add(value.c_str());
       c->align(FL_ALIGN_RIGHT);
@@ -470,7 +470,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   };
   // the widget of an option of the table
   auto known = [&](const char *name, Fl_Widget *w) {
-    fields.emplace_back(matgmsh_native::findRunOption(name), w);
+    fields.emplace_back(matgmsh::findRunOption(name), w);
   };
   // what the stage gave, and the button that runs it
   auto action = [&](int stage, const char *label, const char *tip) {
@@ -564,7 +564,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
 
   title("4. Extension");
   {
-    // (in the order of matgmsh_native::Construction)
+    // (in the order of matgmsh::Construction)
     static Fl_Menu_Item kinds[] = {{"The MAT (the CAD not read)", 0, nullptr, nullptr},
                                    {"The CAD (its walls, or a failure)", 0, nullptr, nullptr},
                                    {"The CAD, else the MAT", 0, nullptr, nullptr},
@@ -809,13 +809,13 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // every field at the default of the table, and every option of the table
   // offered by the window has its field
   {
-    const matgmsh_native::RunOptions defaults;
+    const matgmsh::RunOptions defaults;
     for(auto &f : fields)
-      setFieldValue(f.second, matgmsh_native::runOptionNumber(defaults, *f.first));
-    for(const matgmsh_native::RunOption &o : matgmsh_native::runOptions()) {
-      if(!(o.frontEnds & matgmsh_native::RunWindow)) continue;
+      setFieldValue(f.second, matgmsh::runOptionNumber(defaults, *f.first));
+    for(const matgmsh::RunOption &o : matgmsh::runOptions()) {
+      if(!(o.frontEnds & matgmsh::RunWindow)) continue;
       if(std::none_of(fields.begin(), fields.end(),
-                      [&](const std::pair<const matgmsh_native::RunOption *, Fl_Widget *> &f) {
+                      [&](const std::pair<const matgmsh::RunOption *, Fl_Widget *> &f) {
                         return f.first == &o;
                       }))
         Msg::Error("Midsurfacer: no field for the option %s", o.name.c_str());
@@ -831,23 +831,23 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   FL_NORMAL_SIZE += deltaFontSize;
 }
 
-bool midsurfacerWindow::options(matgmsh_native::RunOptions &o, std::string &error,
+bool midsurfacerWindow::options(matgmsh::RunOptions &o, std::string &error,
                                 int stage) const
 {
   // (a field the window greys out, as the box of the wings does the one of
   // the wall patches, gives the default of the table)
-  const matgmsh_native::RunOptions defaults;
+  const matgmsh::RunOptions defaults;
   std::map<std::string, double> numbers;
   for(const auto &f : fields)
     numbers[f.first->camel] = f.second->active() ? fieldValue(f.second) :
-                                                  matgmsh_native::runOptionNumber(defaults, *f.first);
+                                                  matgmsh::runOptionNumber(defaults, *f.first);
   o = defaults;
-  if(!matgmsh_native::runOptionsOfNumbers(numbers, {}, o, error)) return false;
+  if(!matgmsh::runOptionsOfNumbers(numbers, {}, o, error)) return false;
   if(stage < 0) return true;
-  o.stage = stage >= Mesh ? matgmsh_native::LastStage::Mesh :
-            stage == Extension ? matgmsh_native::LastStage::Extended :
-                                 matgmsh_native::LastStage::Filtered;
-  return matgmsh_native::validRunOptions(o, error);
+  o.stage = stage >= Mesh ? matgmsh::LastStage::Mesh :
+            stage == Extension ? matgmsh::LastStage::Extended :
+                                 matgmsh::LastStage::Filtered;
+  return matgmsh::validRunOptions(o, error);
 }
 
 midsurfacerWindow::~midsurfacerWindow()
@@ -925,14 +925,14 @@ void midsurfacerWindow::_forget(int fromStage)
 // the view of a stage, colored by sheet
 void midsurfacerWindow::_view(int stage)
 {
-  const matgmsh_native::Result &r = _state->session.result();
-  const matgmsh_native::Mesh &mesh = stage == Raw ? r.raw :
+  const matgmsh::Result &r = _state->session.result();
+  const matgmsh::Mesh &mesh = stage == Raw ? r.raw :
                                      stage == Filter ? r.filtered :
                                                        _state->work;
   if(mesh.triangles.empty()) return;
   if(PView *old = _state->view(stage)) delete old;
-  matgmsh_native::Mesh coarse;
-  const matgmsh_native::Mesh &shown = displayed(mesh, .25 * thickness->value(), coarse);
+  matgmsh::Mesh coarse;
+  const matgmsh::Mesh &shown = displayed(mesh, .25 * thickness->value(), coarse);
   PView *view =
     meshView(shown, std::string("MAT ") + stageName[stage], [&](std::size_t t) {
       return t < shown.branch.size() ? (double)shown.branch[t] : 0.;
@@ -956,18 +956,18 @@ void midsurfacerWindow::_listBranches(bool reset)
     }
     visible[Extension]->value(0);
     visible[Extension]->deactivate();
-    s.work = matgmsh_native::Mesh{};
-    s.prepared = matgmsh_native::Mesh{};
+    s.work = matgmsh::Mesh{};
+    s.prepared = matgmsh::Mesh{};
     s.hasWork = s.extended = false;
     s.selected = -1;
     s.planes.clear();
   }
   browser->clear();
   if(!s.hasWork) return;
-  s.planes = matgmsh_native::branchPlanes(s.work);
+  s.planes = matgmsh::branchPlanes(s.work);
   const double flat = .1 * thickness->value();
   int line = 0, chosen = 0;
-  for(const matgmsh_native::BranchPlane &p : s.planes) {
+  for(const matgmsh::BranchPlane &p : s.planes) {
     line++;
     browser->add(text("%d\t%.6g\t%s (%.2g)", p.branch, p.area,
                       p.deviation <= flat ? "flat" : "curved", p.deviation)
@@ -993,11 +993,11 @@ void midsurfacerWindow::selectBranch()
     drawContext::global()->draw();
     return;
   }
-  const matgmsh_native::BranchPlane &p = s.planes[line - 1];
+  const matgmsh::BranchPlane &p = s.planes[line - 1];
   s.selected = p.branch;
   const bool flat = p.deviation <= .1 * thickness->value();
-  matgmsh_native::Mesh coarse;
-  const matgmsh_native::Mesh &shown =
+  matgmsh::Mesh coarse;
+  const matgmsh::Mesh &shown =
     displayed(s.work, .25 * thickness->value(), coarse,
               [&](std::size_t t) { return t < s.work.branch.size() && s.work.branch[t] == p.branch; });
   PView *view = meshView(shown, "MAT branch", [](std::size_t) { return 1.; });
@@ -1030,7 +1030,7 @@ bool midsurfacerWindow::_extend(bool force)
 {
   if(!run(Extension)) return false;
   State &s = *_state;
-  matgmsh_native::RunOptions o;
+  matgmsh::RunOptions o;
   std::string error;
   if(!options(o, error, Extension)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
@@ -1085,7 +1085,7 @@ bool midsurfacerWindow::_extend(bool force)
 // branches, one cut, the pieces that each one keeps
 bool midsurfacerWindow::_extendAll(std::string &what)
 {
-  using namespace matgmsh_native;
+  using namespace matgmsh;
   State &s = *_state;
   const Result &r = s.session.result();
   RunOptions o;
@@ -1095,7 +1095,7 @@ bool midsurfacerWindow::_extendAll(std::string &what)
     return false;
   }
   const MidSurfaceOptions &recipe = o.recipe;
-  matgmsh_native::Mesh prepared = r.filtered;
+  matgmsh::Mesh prepared = r.filtered;
   const PreparedMat how = prepareMidSurface(prepared, recipe);
   GlobalExtension g;
   std::string fallback;
@@ -1142,15 +1142,15 @@ bool midsurfacerWindow::_extendAll(std::string &what)
   // the views of what happened: the surfaces before the cut, the pieces after
   const struct {
     int slot;
-    const matgmsh_native::Mesh *mesh;
+    const matgmsh::Mesh *mesh;
     const char *name;
   } views[] = {{Surfaces, &g.surfaces, "MAT surfaces before the cut"},
                {Pieces, &g.pieces, "MAT pieces after the cut"}};
   for(const auto &v : views) {
     if(PView *old = s.view(v.slot)) delete old;
     if(v.mesh->triangles.empty()) continue;
-    matgmsh_native::Mesh coarse;
-    const matgmsh_native::Mesh &shown = displayed(*v.mesh, recipe.gridSize(), coarse);
+    matgmsh::Mesh coarse;
+    const matgmsh::Mesh &shown = displayed(*v.mesh, recipe.gridSize(), coarse);
     PView *view = meshView(shown, v.name, [&](std::size_t i) {
       return i < shown.branch.size() ? (double)shown.branch[i] : 0.;
     });
@@ -1191,7 +1191,7 @@ void midsurfacerWindow::update()
 
 void midsurfacerWindow::showAngles()
 {
-  const matgmsh_native::Result &r = _state->session.result();
+  const matgmsh::Result &r = _state->session.result();
   if(!angles->value()) {
     if(PView *v = _state->view(Angles))
       opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, 0);
@@ -1210,8 +1210,8 @@ void midsurfacerWindow::showAngles()
   }
   bool created = false;
   if(!_state->view(Angles)) {
-    matgmsh_native::Mesh coarse;
-    const matgmsh_native::Mesh &mesh = displayed(r.raw, .25 * thickness->value(), coarse);
+    matgmsh::Mesh coarse;
+    const matgmsh::Mesh &mesh = displayed(r.raw, .25 * thickness->value(), coarse);
     PViewDataList *data = new PViewDataList();
     for(std::size_t t = 0; t < mesh.triangles.size() / 3; t++) {
       std::vector<double> *values = data->incrementList(1, TYPE_TRI);
@@ -1319,7 +1319,7 @@ void midsurfacerWindow::_dropMid()
     if(clean) s.stamps.record();
     FlGui::instance()->rebuildTree();
   }
-  s.mid = matgmsh_native::MidSurfaceModel{};
+  s.mid = matgmsh::MidSurfaceModel{};
   s.midSerial = 0;
   visible[Skin]->label("Skin");
   byThickness->activate();
@@ -1389,7 +1389,7 @@ void midsurfacerWindow::_thicknessView()
     });
   }
   else {
-    const std::vector<double> t = matgmsh_native::localThickness(s.work, s.prepared);
+    const std::vector<double> t = matgmsh::localThickness(s.work, s.prepared);
     std::vector<std::size_t> triangles(s.work.triangles.begin(), s.work.triangles.end());
     view = nodeView(s.work.xyz, triangles, t, "MAT local thickness");
   }
@@ -1399,11 +1399,11 @@ void midsurfacerWindow::_thicknessView()
 
 // meshes the skin again, at the size asked for (the model is locked by the
 // caller): the faces between the volumes of an assembly left out first (see
-// matgmsh_native::prepareSkin)
+// matgmsh::prepareSkin)
 bool midsurfacerWindow::_skin()
 {
   GModel *model = GModel::current();
-  matgmsh_native::RunOptions o;
+  matgmsh::RunOptions o;
   std::string error, said;
   if(!options(o, error, Skin)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
@@ -1416,7 +1416,7 @@ bool midsurfacerWindow::_skin()
   FlGui::check();
   bool ok = false;
   try {
-    ok = matgmsh_native::prepareSkin(model, o, true, said, error);
+    ok = matgmsh::prepareSkin(model, o, true, said, error);
   }
   catch(const std::exception &e) {
     error = e.what();
@@ -1451,7 +1451,7 @@ bool midsurfacerWindow::_skin()
 
 bool midsurfacerWindow::run(int target)
 {
-  using namespace matgmsh_native;
+  using namespace matgmsh;
   modelLock lock(modelLock::ifFree);
   if(!lock) return false;
   State &s = *_state;
@@ -1697,12 +1697,12 @@ void midsurfacerWindow::save(const std::string &name)
   }
   if(file.empty()) return;
   if(file.size() < 4 || file.compare(file.size() - 4, 4, ".msh")) file += ".msh";
-  matgmsh_native::ClassifiedEdges c;
+  matgmsh::ClassifiedEdges c;
   std::string error;
   const std::vector<double> thickness =
-    matgmsh_native::localThickness(s.work, s.extended ? s.prepared : s.session.result().filtered);
+    matgmsh::localThickness(s.work, s.extended ? s.prepared : s.session.result().filtered);
   // (an ASCII file, as it has always been)
-  if(!matgmsh_native::writeClassifiedMesh(s.work, s.session.result().skin, file, c, error,
+  if(!matgmsh::writeClassifiedMesh(s.work, s.session.result().skin, file, c, error,
                                           &thickness, "MAT local thickness", nullptr, false)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
     return;
@@ -1718,7 +1718,7 @@ void midsurfacerWindow::save(const std::string &name)
 
 void midsurfacerWindow::meshMidSurface()
 {
-  using namespace matgmsh_native;
+  using namespace matgmsh;
   State &s = *_state;
   // the earlier stages first: the filter if it is missing or out of date,
   // then the extension if it is not made
@@ -1797,7 +1797,7 @@ void midsurfacerWindow::meshMidSurface()
 
 void midsurfacerWindow::meshOpenMidSurface()
 {
-  using namespace matgmsh_native;
+  using namespace matgmsh;
   modelLock lock(modelLock::ifFree);
   if(!lock) return;
   State &s = *_state;
