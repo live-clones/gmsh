@@ -27,6 +27,7 @@ class GModel;
 namespace matgmsh {
 struct RunOption;
 struct RunOptions;
+struct ShellRefusal;
 }
 
 // The mid-surface of a thin-walled solid, one stage of the pipeline of
@@ -54,8 +55,9 @@ public:
   enum { Skin, Raw, Filter, Extension, Mesh, NumStages };
   // more views: the raw MAT colored by the angle of its branches, the branch
   // selected, of the extension the surfaces that extend the branches before
-  // they are cut and their pieces after, and the local thickness of the MAT
-  // on the extended MAT and on the mesh of the mid-surface
+  // they are cut and their pieces after, the local thickness of the MAT on
+  // the extended MAT and on the mesh of the mid-surface, and of a refused
+  // mesh what is in cause
   enum {
     Angles = NumStages,
     Selected,
@@ -63,6 +65,7 @@ public:
     Pieces,
     Thickness,
     MeshThickness,
+    MeshRefusal,
     NumViews
   };
   Fl_Window *win;
@@ -137,7 +140,8 @@ public:
   // file given or in one asked for
   void save(const std::string &name = "");
   // puts the extended MAT (extended first if it is not) in a discrete model
-  // of its own, made current, and meshes it
+  // of its own, made current, and meshes it; a refused mesh is kept and shown
+  // (see matgmsh::refusedShellDisplay), neither exported to PERMAS nor solved
   void meshMidSurface();
   // Mesh an existing triangulated mid-surface without extracting a MAT.
   void meshOpenMidSurface();
@@ -159,6 +163,8 @@ private:
   // the skin and the mesh of the mid-surface shown as their boxes say
   void _showModels();
   void _showMesh(const std::string &details);
+  // the mesh refused, shown with what is in cause (see meshMidSurface)
+  void _showRefused(const matgmsh::ShellRefusal &refusal, const std::string &error);
   // the view of the local thickness on the extended MAT
   void _thicknessView();
 };

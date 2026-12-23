@@ -363,9 +363,11 @@ struct midsurfacerWindow::State {
   // the filtered MAT as the extension prepared it (see prepareMidSurface):
   // the local thickness is read on it
   matgmsh::Mesh prepared;
-  // the mid-surface in a discrete model of its own, and its mesh
+  // the mid-surface in a discrete model of its own, and its mesh; of a mesh
+  // refused, why it is neither exported nor solved (empty otherwise)
   matgmsh::MidSurfaceModel mid;
   std::size_t midSerial = 0;
+  std::string refused;
   GModel *midModel() const
   {
     return inList(mid.model) && mid.model->getSerial() == midSerial ? mid.model : nullptr;
@@ -723,7 +725,11 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
          "surface per branch (and per piece of it), its curves its boundaries and "
          "its junctions, no threshold of angle; and mesh it with the Frontal-Delaunay "
          "algorithm on the triangulation (Mesh.Algorithm 12) and the size map "
-         "of Gmsh. The menus of Gmsh then act on it (mesh it again, save it)");
+         "of Gmsh. The menus of Gmsh then act on it (mesh it again, save it). "
+         "A mesh refused for the shell (a folded quadrangle that no diagonal "
+         "splits, a node whose link is not connected...) is kept, as \"MAT "
+         "mid-surface (refused)\", with a view of the elements in cause: it is "
+         "neither exported to PERMAS nor solved");
   push[Mesh]->callback(mesh_cb);
   meshOpen = new Fl_Button(x, y, full, BH, "Mesh open mid-surface");
   meshOpen->tooltip(
@@ -1290,8 +1296,11 @@ void midsurfacerWindow::_showModels()
   if(source) source->setVisibility(skin || !mesh);
   opt_mesh_surface_edges(0, GMSH_SET | GMSH_GUI, skin || mesh);
   if(!skin && !mesh) opt_mesh_surface_faces(0, GMSH_SET | GMSH_GUI, 0);
+  // (on a refused mesh, what is in cause instead of the thickness)
+  PView *refusal = s.view(MeshRefusal);
   if(PView *v = s.view(MeshThickness))
-    opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, mesh && byThickness->value());
+    opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, mesh && byThickness->value() && !refusal);
+  if(refusal) opt_view_visible(refusal->getIndex(), GMSH_SET | GMSH_GUI, mesh);
   GModel *current = mesh ? mid : source;
   if(current && current != GModel::current()) {
     GModel::setCurrent(current);
@@ -1302,9 +1311,12 @@ void midsurfacerWindow::_showModels()
 void midsurfacerWindow::_dropMid()
 {
   State &s = *_state;
-  if(PView *v = s.view(MeshThickness)) delete v;
-  s.tag[MeshThickness] = -1;
-  s.data[MeshThickness] = nullptr;
+  for(int view : {MeshThickness, MeshRefusal}) {
+    if(PView *v = s.view(view)) delete v;
+    s.tag[view] = -1;
+    s.data[view] = nullptr;
+  }
+  s.refused.clear();
   if(GModel *mid = s.midModel()) {
 #if defined(HAVE_PLATE_SOLVER)
     FlGui::instance()->plateSolver->forgetModel(mid);
@@ -1342,6 +1354,12 @@ void midsurfacerWindow::_dropMid()
 bool midsurfacerWindow::computeModes()
 {
   GModel *mid = _state->midModel();
+  if(mid && !_state->refused.empty()) {
+    modeStatus->copy_label(_state->refused.c_str());
+    modeStatus->copy_tooltip(_state->refused.c_str());
+    modeStatus->labelcolor(FL_RED);
+    return false;
+  }
   if(modelBusy() || !mid || !mid->getNumMeshElements(2)) return false;
   _showOnly(Mesh);
   auto solver = FlGui::instance()->plateSolver;
@@ -1759,10 +1777,15 @@ void midsurfacerWindow::meshMidSurface()
   FlGui::check();
   std::vector<std::size_t> elements;
   std::vector<double> values;
-  const bool meshed = meshStage(s.mid, s.prepared, o, s.source(), elements, values, error);
+  ShellRefusal refusal;
+  const bool meshed = meshStage(s.mid, s.prepared, o, s.source(), elements, values, error, &refusal);
   if(!FlGui::available()) return;
-  if(!meshed) {
-    // A hidden GModel can still be selected and exported from the File menu.
+  // A refused mesh is kept, under a name that says it (see _showRefused), so
+  // that the File menu does not export it for a good one. Without a refusal
+  // to show, the model goes: hidden, it could still be selected and exported
+  // from the File menu.
+  const bool keep = !meshed && refusedShellDisplay(refusal, error, s.midModel()).keep;
+  if(!meshed && !keep) {
     _dropMid();
     s.stamps.record();
     _say(Mesh, "Meshing failed: " + error, error);
@@ -1782,6 +1805,10 @@ void midsurfacerWindow::meshMidSurface()
     view->getOptions()->visible = 0;
     s.tag[MeshThickness] = view->getTag();
     s.data[MeshThickness] = view->getData();
+  }
+  if(!meshed) {
+    _showRefused(refusal, error);
+    return;
   }
   const MidSurfaceModel &m = s.mid;
   std::string more =
@@ -1885,6 +1912,32 @@ void midsurfacerWindow::meshOpenMidSurface()
                  "unchanged. Use File > Save As to save the current mesh.",
                  triangles, meshed, s.mid.surfaces,
                  s.mid.buildSeconds + s.mid.meshSeconds));
+}
+
+void midsurfacerWindow::_showRefused(const matgmsh::ShellRefusal &refusal, const std::string &error)
+{
+  State &s = *_state;
+  matgmsh::RefusedShellDisplay d = matgmsh::refusedShellDisplay(refusal, error, s.midModel());
+  GModel *mid = s.midModel();
+  if(!mid) return;
+  mid->setName(d.modelName);
+  if(!d.marks.empty()) {
+    PView *view = new PView(d.viewName, "ElementData", mid, d.marks, 0., 1);
+    s.tag[MeshRefusal] = view->getTag();
+    s.data[MeshRefusal] = view->getData();
+  }
+  s.refused = d.refusedAction;
+  s.stamps.record();
+  _say(Mesh, d.status, d.status + "\n" + d.detail);
+  if(s.mid.triangles) opt_mesh_triangles(0, GMSH_SET | GMSH_GUI, 1);
+  if(s.mid.quadrangles) opt_mesh_quadrangles(0, GMSH_SET | GMSH_GUI, 1);
+  visible[Mesh]->activate();
+  // (no modes: see computeModes)
+  FlGui::instance()->updateViews(true);
+  _showOnly(Mesh);
+  FlGui::instance()->rebuildTree();
+  drawContext::global()->draw();
+  Msg::Error("Midsurfacer: %s", error.c_str());
 }
 
 void midsurfacerWindow::_showMesh(const std::string &details)
