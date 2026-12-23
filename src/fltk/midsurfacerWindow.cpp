@@ -355,6 +355,7 @@ struct midsurfacerWindow::State {
   // the MAT shown in the list (the filtered one, or the extended one), its
   // branches as listed and the one selected
   matgmsh::Mesh work;
+  matgmsh::MidSurfaceData workData; // (what it carries besides its mesh)
   bool hasWork = false, extended = false;
   matgmsh::RunOptions extensionOptions;
   std::vector<matgmsh::BranchPlane> planes;
@@ -957,6 +958,7 @@ void midsurfacerWindow::_listBranches(bool reset)
     visible[Extension]->value(0);
     visible[Extension]->deactivate();
     s.work = matgmsh::Mesh{};
+    s.workData = matgmsh::MidSurfaceData{};
     s.prepared = matgmsh::Mesh{};
     s.hasWork = s.extended = false;
     s.selected = -1;
@@ -1158,6 +1160,7 @@ bool midsurfacerWindow::_extendAll(std::string &what)
     s.data[v.slot] = view->getData();
   }
   s.work = std::move(g.result);
+  s.workData = std::move(g.data);
   s.prepared = std::move(prepared);
   s.extended = true;
   return true;
@@ -1382,14 +1385,14 @@ void midsurfacerWindow::_thicknessView()
   s.data[Thickness] = nullptr;
   if(!s.extended || s.work.triangles.empty()) return;
   PView *view = nullptr;
-  if(!s.work.wallThickness.empty()) {
+  if(!s.workData.wallThickness.empty()) {
     // At a step there is no single nodal thickness at the interface.
     view = meshView(s.work, "MAT local thickness", [&](std::size_t i) {
-      return s.work.wallThickness.at(s.work.branch[i]);
+      return s.workData.wallThickness.at(s.work.branch[i]);
     });
   }
   else {
-    const std::vector<double> t = matgmsh::localThickness(s.work, s.prepared);
+    const std::vector<double> t = matgmsh::localThickness(s.work, s.workData, s.prepared);
     std::vector<std::size_t> triangles(s.work.triangles.begin(), s.work.triangles.end());
     view = nodeView(s.work.xyz, triangles, t, "MAT local thickness");
   }
@@ -1646,6 +1649,7 @@ bool midsurfacerWindow::run(int target)
     _view(Filter);
     warn();
     s.work = r.filtered;
+    s.workData = r.filteredData;
     s.hasWork = true;
     _listBranches(false);
     done(Filter);
@@ -1674,6 +1678,7 @@ void midsurfacerWindow::_restoreFilter()
   _listBranches(true);
   State &s = *_state;
   s.work = s.session.result().filtered;
+  s.workData = s.session.result().filteredData;
   s.hasWork = true;
   _listBranches(false);
   _showOnly(Filter);
@@ -1700,10 +1705,12 @@ void midsurfacerWindow::save(const std::string &name)
   matgmsh::ClassifiedEdges c;
   std::string error;
   const std::vector<double> thickness =
-    matgmsh::localThickness(s.work, s.extended ? s.prepared : s.session.result().filtered);
+    matgmsh::localThickness(s.work, s.workData,
+                            s.extended ? s.prepared : s.session.result().filtered);
   // (an ASCII file, as it has always been)
   if(!matgmsh::writeClassifiedMesh(s.work, s.session.result().skin, file, c, error,
-                                          &thickness, "MAT local thickness", nullptr, false)) {
+                                          &thickness, "MAT local thickness", nullptr, false,
+                                          &s.workData.wallThickness)) {
     Msg::Error("Midsurfacer: %s", error.c_str());
     return;
   }
@@ -1738,7 +1745,7 @@ void midsurfacerWindow::meshMidSurface()
   status[Mesh]->copy_label("Building the discrete model...");
   win->redraw();
   FlGui::check();
-  const bool built = buildMidSurfaceModel(s.work, recipe, s.mid, error);
+  const bool built = buildMidSurfaceModel(s.work, s.workData, recipe, s.mid, error);
   if(inList(s.mid.model)) s.midSerial = s.mid.model->getSerial();
   if(!built) {
     Msg::Error("Midsurfacer: %s", error.c_str());
