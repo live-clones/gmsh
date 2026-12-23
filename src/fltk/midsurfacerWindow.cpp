@@ -1297,7 +1297,7 @@ void midsurfacerWindow::_showModels()
   opt_mesh_surface_edges(0, GMSH_SET | GMSH_GUI, skin || mesh);
   if(!skin && !mesh) opt_mesh_surface_faces(0, GMSH_SET | GMSH_GUI, 0);
   // (on a mesh with errors, what is in cause instead of the thickness)
-  PView *errors = s.view(MeshRefusal);
+  PView *errors = s.view(MeshErrors);
   if(PView *v = s.view(MeshThickness))
     opt_view_visible(v->getIndex(), GMSH_SET | GMSH_GUI, mesh && byThickness->value() && !errors);
   if(errors) opt_view_visible(errors->getIndex(), GMSH_SET | GMSH_GUI, mesh);
@@ -1311,7 +1311,7 @@ void midsurfacerWindow::_showModels()
 void midsurfacerWindow::_dropMid()
 {
   State &s = *_state;
-  for(int view : {MeshThickness, MeshRefusal}) {
+  for(int view : {MeshThickness, MeshErrors}) {
     if(PView *v = s.view(view)) delete v;
     s.tag[view] = -1;
     s.data[view] = nullptr;
@@ -1771,8 +1771,8 @@ void midsurfacerWindow::meshMidSurface()
   FlGui::check();
   std::vector<std::size_t> elements;
   std::vector<double> values;
-  ShellRefusal refusal;
-  const bool meshed = meshStage(s.mid, s.prepared, o, s.source(), elements, values, error, &refusal);
+  ShellErrors found;
+  const bool meshed = meshStage(s.mid, s.prepared, o, s.source(), elements, values, error, &found);
   if(!FlGui::available()) return;
   // (a mesh with errors is the mesh: only a mesh that failed goes)
   if(!meshed) {
@@ -1800,11 +1800,11 @@ void midsurfacerWindow::meshMidSurface()
   // A mesh with errors, each said (see meshStage): their number before the
   // count of its elements, one line each in the detail, the marks of what is
   // in cause in a view shown with it instead of the thickness.
-  s.errors = shellErrorsDisplay(refusal);
+  s.errors = shellErrorsDisplay(found);
   if(!s.errors.marks.empty()) {
     PView *view = new PView(s.errors.viewName, "ElementData", s.mid.model, s.errors.marks, 0., 1);
-    s.tag[MeshRefusal] = view->getTag();
-    s.data[MeshRefusal] = view->getData();
+    s.tag[MeshErrors] = view->getTag();
+    s.data[MeshErrors] = view->getData();
   }
   const MidSurfaceModel &m = s.mid;
   std::string more =

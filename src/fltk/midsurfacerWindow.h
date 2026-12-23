@@ -64,7 +64,7 @@ public:
     Pieces,
     Thickness,
     MeshThickness,
-    MeshRefusal,
+    MeshErrors,
     NumViews
   };
   Fl_Window *win;

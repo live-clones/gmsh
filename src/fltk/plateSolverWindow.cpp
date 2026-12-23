@@ -35,7 +35,7 @@
 #include "PViewOptions.h"
 #include "fileDialogs.h"
 #include "mechanics/MatMechanics.h"
-#include "mesh/MatShellRefusal.h"
+#include "mesh/MatShellErrors.h"
 
 namespace mech = matgmsh::mechanics;
 
