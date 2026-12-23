@@ -150,7 +150,7 @@ The native chain asks for the checkpoints (--checkpoints: extended_all.msh is
 scored) and the automatic size of the mesh (--mesh-midsurface auto). The
 planes are kept within their walls (the owned extension, no longer an option
 since 22 December 2026). Use --midsurface-quads for a quad-dominant mesh.
-Use --strict-refinement to reject an automatic refinement that improves
+Use --strict-refinement not to take an automatic refinement that improves
 chord error at the expense of another mesh requirement or a row around
 a hole. The original size can still fail a requirement. Compare both runs
 and their exported meshes as described in COMPARE.md.

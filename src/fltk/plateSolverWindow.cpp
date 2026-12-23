@@ -35,6 +35,7 @@
 #include "PViewOptions.h"
 #include "fileDialogs.h"
 #include "mechanics/MatMechanics.h"
+#include "mesh/MatShellRefusal.h"
 
 namespace mech = matgmsh::mechanics;
 
@@ -396,6 +397,8 @@ bool plateSolverWindow::computeModes()
   std::string error;
   bool ok = false;
   try {
+    // (a mid-surface mesh with errors is solved with them: said again)
+    matgmsh::sayShellErrors(GModel::current(), "Plate/Shell solver");
     ok = mech::solveModes(GModel::current(), settings, _state->materials, 10, result, error);
   }
   catch(const std::exception &e) { error = e.what(); }
@@ -790,7 +793,10 @@ bool plateSolverWindow::compute()
   bool ok = false;
   const auto settings = options(*this);
   const auto database = _state->materials;
-  try { ok = mech::solve(GModel::current(), settings, database, result, error); }
+  try {
+    matgmsh::sayShellErrors(GModel::current(), "Plate/Shell solver");
+    ok = mech::solve(GModel::current(), settings, database, result, error);
+  }
   catch(const std::exception &e) { error = e.what(); }
   catch(const std::string &e) { error = e; }
   catch(...) { error = "Unexpected solver error; see the message console."; }

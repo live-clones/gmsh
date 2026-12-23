@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Check gmshMat shell publication on hat_holes in fresh temporary directories.
 
+The construction from the MAT pinches the shell at a node: an error of the
+mesh, said, the shell written with it (midsurface_mesh.msh and .dat) and the
+run ended on its mesh (code 7). The construction from the CAD walls gives a
+shell without an error (code 0).
+
 Run with the path to gmshMat. The direct CLI and file checks use the Python
 standard library. --check-final also runs the corpus evaluator, which requires
 NumPy, a C++17 compiler and the shared Gmsh library beside gmshMat.
@@ -32,6 +37,7 @@ def execute(command, cwd, expected=0):
                          stderr=subprocess.STDOUT, text=True, errors="replace")
     check(run.returncode == expected,
           f"{command} returned {run.returncode}, expected {expected}\n{run.stdout[-3000:]}")
+    return run.stdout
 
 
 def add_face(faces, record, size):
@@ -155,22 +161,35 @@ def exercise(binary, root, mat_only):
                "--output", folder]
     if mat_only:
         command += ["--construction", "mat"]
-    # (7: the mesh of the mid-surface refused, see gmshMat --help)
-    execute(command, root, 7 if mat_only else 0)
+    # (7: the mesh of the mid-surface with errors, written with them, see gmshMat --help)
+    log = execute(command, root, 7 if mat_only else 0)
     report = json.loads((folder / "midsurface_mesh.json").read_text())
     links = report["links"]
     check(report["surfaces_without_triangles"] == 0 and links["faces"] > 0,
           "Meshing failed before the shell topology could be tested")
     if mat_only:
-        check(report["construction"] == "mat" and report["meshed"] is False and links["ok"] is False
-              and report["status"] == "mesh", "The pinched MAT shell should be rejected")
+        check(report["construction"] == "mat" and report["meshed"] is True and links["ok"] is False
+              and report["status"] == "mesh", "The pinched MAT shell should be meshed with an error")
         run = json.loads((folder / "run.json").read_text())
         check(run["status"] == "mesh" and run["code"] == 7 and run["construction_asked"] == "mat",
-              "run.json does not say that the mesh was refused")
+              "run.json does not say that the mesh has errors")
         check(links["split_links"] == len(links["split_nodes"]) > 0, "Missing disconnected link diagnostics")
+        errors = report["errors"]
+        check(errors.get("disconnected_links", {}).get("nodes") == [n["tag"] for n in links["split_nodes"]],
+              "The pinched nodes are not listed among the errors of the mesh")
+        said = [l for l in log.splitlines() if l.startswith("Error   : Mesh of the mid-surface: ")]
+        check(len(said) == len(errors) + 1 and said[-1].startswith(
+                  "Error   : Mesh of the mid-surface: %d error" % len(errors)),
+              f"Not one error line per error of the mesh, then their number: {said}")
         for suffix in ("msh", "dat"):
-            check(not (folder / f"midsurface_mesh.{suffix}").exists(),
-                  f"Rejected MAT shell was published as {suffix}")
+            check((folder / f"midsurface_mesh.{suffix}").is_file(),
+                  f"The MAT shell with errors was not written as {suffix}")
+        check(not list(folder.glob("*refused*")), "A file of a refused shell was written")
+        nodes, faces = read_msh(folder / "midsurface_mesh.msh")
+        coords, elements = read_dat(folder / "midsurface_mesh.dat")
+        check(faces and faces == elements and nodes.keys() == coords.keys() and
+              len(faces) == report["triangles"] + report["quadrangles"],
+              "MSH and DAT of the shell with errors disagree")
     else:
         check(report["construction"] in ("paired_profile", "wall_section") and report["meshed"] is True
               and links["ok"] is True and report["dat_without_thickness"] == 0,

@@ -285,7 +285,7 @@ def main():
     parser.add_argument("--no-mesh", action="store_true", help="native chain: do not mesh the mid-surface")
     parser.add_argument("--midsurface-quads", action="store_true", help="native: request a quad-dominant mesh")
     parser.add_argument("--strict-refinement", action="store_true",
-                        help="native: reject automatic refinement that worsens other mesh requirements")
+                        help="native: do not take an automatic refinement that worsens other mesh requirements")
     parser.add_argument("--check-final", action="store_true",
                         help="require a certified MAT, complete shell export and at least good on the final mesh")
     parser.add_argument("--require-perfect", action="store_true",
