@@ -1099,7 +1099,7 @@ bool midsurfacerWindow::_extendAll(std::string &what)
   const PreparedMat how = prepareMidSurface(prepared, recipe);
   GlobalExtension g;
   std::string fallback;
-  if(!extendStage(prepared, r.skin, o, s.source(), how, g, fallback, error)) {
+  if(!extendStage(prepared, r, o, s.source(), how, g, fallback, error)) {
     what = error;
     return false;
   }
