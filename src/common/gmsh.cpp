@@ -8799,12 +8799,17 @@ GMSH_API void gmsh::view::probe(
                                  qx, qy, qz, gradient, dim)) {
       numVal = numSteps * mult * 1;
     }
-    else if(data->searchVectorClosest(x, y, z, distance, &val[0], step, nullptr,
-                                      qn, qx, qy, qz, gradient, dim)) {
+    // (a search that fails changes the distance)
+    else if(((distance = distanceMax),
+             data->searchVectorClosest(x, y, z, distance, &val[0], step,
+                                       nullptr, qn, qx, qy, qz, gradient,
+                                       dim))) {
       numVal = numSteps * mult * 3;
     }
-    else if(data->searchTensorClosest(x, y, z, distance, &val[0], step, nullptr,
-                                      qn, qx, qy, qz, gradient, dim)) {
+    else if(((distance = distanceMax),
+             data->searchTensorClosest(x, y, z, distance, &val[0], step,
+                                       nullptr, qn, qx, qy, qz, gradient,
+                                       dim))) {
       numVal = numSteps * mult * 9;
     }
     break;

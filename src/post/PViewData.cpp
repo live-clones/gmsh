@@ -361,9 +361,7 @@ bool PViewData::searchScalarClosest(double x, double y, double z,
       ret = searchScalar(xn, yn, zn, values, step, size, qn, qx, qy, qz, grad,
                          dim);
   }
-  else {
-    distance = -1.;
-  }
+  if(!ret) distance = -1.;
   return ret;
 }
 
@@ -393,9 +391,7 @@ bool PViewData::searchVectorClosest(double x, double y, double z,
       ret = searchVector(xn, yn, zn, values, step, size, qn, qx, qy, qz, grad,
                          dim);
   }
-  else {
-    distance = -1.;
-  }
+  if(!ret) distance = -1.;
   return ret;
 }
 
@@ -425,8 +421,6 @@ bool PViewData::searchTensorClosest(double x, double y, double z,
       ret = searchTensor(xn, yn, zn, values, step, size, qn, qx, qy, qz, grad,
                          dim);
   }
-  else {
-    distance = -1.;
-  }
+  if(!ret) distance = -1.;
   return ret;
 }
