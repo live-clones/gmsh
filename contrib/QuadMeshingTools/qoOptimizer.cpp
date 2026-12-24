@@ -10,10 +10,13 @@
 //    so is a row of quads along the boundary of the face where a node of it has
 //    too few cells.
 //  - A candidate, like a nodal move (tangent-plane Winslow projected on the CAD),
-//    is applied only if the energy decreases and all its cells are valid, so the
-//    process terminates. The energy is the shape of the cells (all the corners
-//    of a quad count, as in a Winslow energy) plus a valence term after Kinney
-//    (CleanUp, 1997): a node should have angle/90 quads around it.
+//    is applied only if the energy decreases and all its cells are valid. The
+//    energy is the shape of the cells (all the corners of a quad count, as in a
+//    Winslow energy) plus a valence term after Kinney (CleanUp, 1997): a node
+//    should have angle/90 quads around it. It is measured in each cavity, against
+//    the mean normal of its boundary: two cavities that overlap can undo each
+//    other, and a cavity found again in a state it was rewritten from kCycle
+//    times in a round is left as it is (see state()).
 //  - A work queue schedules cavities around what changed.
 //  - Warping is not in the energy: an invalid or too warped quad is finally split
 //    in two triangles along the diagonal closest to the CAD.
@@ -64,6 +67,7 @@ namespace QuadOpt {
     constexpr std::size_t kMaxCandidates = 4000;
     constexpr double kPatchSizeSlack = 0.25; // a patch keeps its cell count
     constexpr double kGrowth = 1.5; // see shortEnough()
+    constexpr int kCycle = 8; // rewrites of a cavity from one state in a round
 
     // A piece of a candidate: valid, and a quad neither nearly flat nor warped
     // beyond the limits (otherwise a merge would recreate what the final split
@@ -183,6 +187,10 @@ namespace QuadOpt {
       std::deque<int> _cellQueue, _vertexQueue;
       std::vector<char> _cellQueued, _vertexQueued;
       std::unordered_set<std::uint64_t> _tried; // cavities seen, see fingerprint()
+      // the states of the cavities rewritten in this round, how many times
+      // (see state())
+      std::unordered_map<std::uint64_t, int> _rewritten;
+      std::size_t _vertices0 = 0; // those made after are known by their position
       bool _final = false; // terminal phase: quads may be split
       std::size_t _patches = 0, _patchTries = 0;
       std::size_t _rewrites = 0, _splits = 0, _moves = 0, _cells0 = 0, _tri0 = 0;
@@ -221,6 +229,7 @@ namespace QuadOpt {
 
       // -- patches (qoPatch.h) ---------------------------------------------
       std::uint64_t fingerprint(const Cavity &cavity) const;
+      std::uint64_t state(const Cavity &cavity) const;
       bool tryPatch(const Patch &patch);
       std::size_t patchPass();
       bool retriangulateBare();
@@ -791,6 +800,7 @@ namespace QuadOpt {
           ranked.push_back({e, int(k)});
       }
       std::sort(ranked.begin(), ranked.end());
+      std::uint64_t now = 0; // the state of the cavity, see state()
       for(std::size_t r = 0; r < ranked.size() && r < 4; ++r) {
         const Candidate &candidate = candidates[ranked[r].second];
         SVector3 points[kMaxInterior];
@@ -798,8 +808,17 @@ namespace QuadOpt {
         double uv[kMaxInterior][2] = {};
         if(candidate.interior && !placeInterior(cavity, candidate, points, uv))
           continue;
+        // a cavity found again in a state it was rewritten from kCycle times
+        // in this round is in a cycle that _tried does not see (see state()):
+        // it is left as it is
+        if(!now) {
+          now = state(cavity);
+          const auto seen = _rewritten.find(now);
+          if(seen != _rewritten.end() && seen->second >= kCycle) return false;
+        }
         if(commit(cavity, candidate, points, uv)) {
           ++_rewrites;
+          ++_rewritten[now];
           return true;
         }
       }
@@ -967,11 +986,13 @@ namespace QuadOpt {
     {
       for(int round = 0; round < maximum; ++round) {
         std::size_t changed = 0;
+        _rewritten.clear();
         for(; !_cellQueue.empty(); _cellQueue.pop_front()) {
           const int c = _cellQueue.front();
           _cellQueued[c] = 0;
           // the energy of a cavity is local: its decrease does not bound the
-          // number of rewrites, a budget does
+          // number of rewrites; the cycles are cut (see state()), a budget
+          // bounds the rest
           if(_he.cells[c].alive && _attempts++ < _attemptBudget && attempt(c))
             ++changed;
         }
@@ -1002,6 +1023,7 @@ namespace QuadOpt {
         _typical = kGrowth * lengths[lengths.size() / 2];
       }
       _attemptBudget = 200 * _cells0 + 10000;
+      _vertices0 = _v.size();
       if(!_options.quadsOnly) retriangulateBare();
       smoothAll();
       pushAllCells();
@@ -1060,6 +1082,70 @@ namespace QuadOpt {
                     bits(cavity.theta[k])),
                 cavity.triangle[k]);
       return h;
+    }
+
+    // The state of a cavity for its rewrites (see tryCavity): what fingerprint()
+    // reads, but whatever the vertex its loop starts at, with the angle around
+    // each vertex of the loop summed in increasing order of its corners, and
+    // with the vertices made by the optimizer known by their position only.
+    // The energy of a cavity is measured against the mean normal of its loop:
+    // two cavities that overlap can each find a cell of the other one invalid,
+    // or worse than the cells that replace it, and rewrite each other again and
+    // again, back to the same cells at the same places. Their loops then start
+    // at another vertex from one time to the next, the angles around their
+    // vertices are summed in another order of the cells (a last bit apart), a
+    // vertex made again has another index: fingerprint() sees a new cavity
+    // every time, and _tried lets the cycle run up to the budget. (The face 1
+    // of a part, 8 510 cells, its vertices moved by 1 % of the edges: 492 983
+    // rewrites, 490 000 of them in one round of the terminal phase; 489 975
+    // from a state already rewritten in the same round, one state 104 997
+    // times. In the faces that converge, a cavity is rewritten from the same
+    // state at most 3 times in a round.)
+    std::uint64_t FaceOptimizer::state(const Cavity &cavity) const
+    {
+      auto bits = [](double x) {
+        std::uint64_t b;
+        std::memcpy(&b, &x, sizeof b);
+        return b;
+      };
+      auto vertex = [&](int w) {
+        const SVector3 &p = _v[w].p;
+        const std::uint64_t h =
+          std::size_t(w) < _vertices0 ? mix(1, std::uint64_t(w)) : 2;
+        return mix(mix(mix(h, bits(p.x())), bits(p.y())), bits(p.z()));
+      };
+      // (sums: whatever the order of the cells and of the loop)
+      std::uint64_t sum = 0;
+      for(int id : cavity.cells) {
+        const Cell &c = _he.cells[id];
+        std::uint64_t v[4];
+        int first = 0;
+        for(int i = 0; i < c.n; ++i) {
+          v[i] = vertex(c.v[i]);
+          if(v[i] < v[first]) first = i;
+        }
+        std::uint64_t h = std::uint64_t(c.n);
+        for(int i = 0; i < c.n; ++i) h = mix(h, v[(first + i) % c.n]);
+        sum += h;
+      }
+      std::vector<double> angles;
+      for(int k = 0; k < cavity.size(); ++k) {
+        const int w = cavity.loop[k];
+        // the angle around it summed in increasing order of its corners
+        angles.clear();
+        for(int id : _he.star[w]) {
+          const Cell &c = _he.cells[id];
+          const Corners p = pointsOf(c);
+          for(int i = 0; i < c.n; ++i)
+            if(c.v[i] == w) angles.push_back(cornerAngle(p.data(), c.n, i));
+        }
+        std::sort(angles.begin(), angles.end());
+        double theta = 0.;
+        for(double a : angles) theta += a;
+        sum += mix(mix(mix(mix(3, vertex(w)), _he.star[w].size()), bits(theta)),
+                   std::uint64_t(cavity.triangle[k]));
+      }
+      return mix(sum, cavity.cells.size()) | 1;
     }
 
     // Re-mesh a patch with its pattern: new points from the transfinite guess
