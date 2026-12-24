@@ -3010,7 +3010,11 @@ static bool makeSphere(TopoDS_Solid &result, double xc, double yc, double zc,
     return false;
   }
   if(angle3 <= 0 || angle3 > 2 * M_PI) {
-    Msg::Error("Cannot build sphere with angle <= 0 or angle > 2*Pi");
+    Msg::Error("Cannot build sphere with angle3 <= 0 or angle3 > 2*Pi");
+    return false;
+  }
+  if(angle1 < -M_PI / 2 || angle2 > M_PI / 2) {
+    Msg::Error("Cannot build sphere with angle1 < -Pi/2 or angle2 > Pi/2");
     return false;
   }
   if(angle1 >= angle2) {
