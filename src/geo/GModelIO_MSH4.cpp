@@ -1991,6 +1991,10 @@ static bool readMSH4OverlapBoundaries(GModel *const model, FILE *fp,
       }
       GEntity *entity = model->getEntityByTag(dimOfEntity, tag);
       if(!entity) {
+        // files of some partitions written with Mesh.PartitionSplitLocalBrep
+        // by Gmsh 5.0.0 list entities that they do not contain, without
+        // boundaries
+        if(!numBoundaryEntities) continue;
         Msg::Error("Could not find %dD entity %d in overlap boundary",
                    dimOfEntity, tag);
         return false;
@@ -2141,6 +2145,7 @@ static bool readMSH4OverlapInterfaceBoundaries(GModel *const model, FILE *fp,
       }
       GEntity *entity = model->getEntityByTag(dimOfEntity, tag);
       if(!entity) {
+        if(!numBoundaryEntities) continue; // (as for the overlap boundaries)
         Msg::Error("Could not find %dD entity %d in overlap interface "
                    "boundary",
                    dimOfEntity, tag);
@@ -4749,16 +4754,17 @@ static const auto &getInterfaceOverlapFromMgr(const OverlapManager &mgr)
   }
 }
 
-// Write one "entity -> overlap boundaries" map: per entity a header
-// (dim, tag, numBoundaries) followed by (boundaryTag, creatorTag) pairs.
-// The creator is only recorded for dim-1 entities (boundaries grouped by an
-// existing dim-1 entity); for dim-D parents (plain inner boundaries) the
-// creator field is written as 0 and ignored on read.
+// The entries to write of one "entity -> overlap boundaries" map, sorted: all
+// of them in the file of the whole mesh; in the file of some partitions, the
+// boundaries of these partitions, without the entities that have none (with
+// Mesh.PartitionSplitLocalBrep the file does not contain all of them, and
+// could not be read back)
 template <int dim, class Map>
-static void writeMSH4EntityOverlapPairs(FILE *fp, bool binary,
-                                        const OverlapManager &mgr,
-                                        const std::vector<int> &partitionsToSave,
-                                        const Map &set)
+static std::vector<
+  std::pair<typename Map::key_type,
+            std::vector<typename EntityTraits<dim>::BoundaryEntity *>>>
+getMSH4EntityOverlapPairs(const std::vector<int> &partitionsToSave,
+                          const Map &set)
 {
   // Use deterministic ordering
   std::vector<typename Map::key_type> keys;
@@ -4768,6 +4774,10 @@ static void writeMSH4EntityOverlapPairs(FILE *fp, bool binary,
     return a->dim() != b->dim() ? a->dim() < b->dim() : a->tag() < b->tag();
   });
 
+  std::vector<
+    std::pair<typename Map::key_type,
+              std::vector<typename EntityTraits<dim>::BoundaryEntity *>>>
+    pairs;
   for(const auto &entity : keys) {
     const auto &boundaries = set.at(entity);
     std::vector<typename EntityTraits<dim>::BoundaryEntity *> boundariesToSave;
@@ -4781,6 +4791,23 @@ static void writeMSH4EntityOverlapPairs(FILE *fp, bool binary,
         boundariesToSave.push_back(boundary);
       }
     }
+    if(partitionsToSave.empty() || !boundariesToSave.empty())
+      pairs.push_back({entity, boundariesToSave});
+  }
+  return pairs;
+}
+
+// Write the entries of one "entity -> overlap boundaries" map: per entity a
+// header (dim, tag, numBoundaries) followed by (boundaryTag, creatorTag)
+// pairs. The creator is only recorded for dim-1 entities (boundaries grouped
+// by an existing dim-1 entity); for dim-D parents (plain inner boundaries) the
+// creator field is written as 0 and ignored on read.
+template <int dim, class Pairs>
+static void writeMSH4EntityOverlapPairs(FILE *fp, bool binary,
+                                        const OverlapManager &mgr,
+                                        const Pairs &pairs)
+{
+  for(const auto &[entity, boundariesToSave] : pairs) {
     std::size_t numBoundaries = boundariesToSave.size();
     int thisDim = entity->dim();
     int tag = entity->tag();
@@ -4831,8 +4858,10 @@ static void writeMSH4OverlapBoundaries(GModel *const model, FILE *fp,
     fprintf(fp, "%zu\n", numManagers);
 
   for(const auto &mgr : managers) {
-    const auto &overlapBoundaries = getInnerOverlapFromMgr<dim>(mgr);
-    const auto &outerOverlapBoundaries = getOuterOverlapFromMgr<dim>(mgr);
+    const auto overlapBoundaries = getMSH4EntityOverlapPairs<dim>(
+      partitionsToSave, getInnerOverlapFromMgr<dim>(mgr));
+    const auto outerOverlapBoundaries = getMSH4EntityOverlapPairs<dim>(
+      partitionsToSave, getOuterOverlapFromMgr<dim>(mgr));
 
     int mgrTag = mgr.tag();
     size_t numEntities =
@@ -4845,10 +4874,8 @@ static void writeMSH4OverlapBoundaries(GModel *const model, FILE *fp,
       fprintf(fp, "%d %zu\n", mgrTag, numEntities);
     }
 
-    writeMSH4EntityOverlapPairs<dim>(fp, binary, mgr, partitionsToSave,
-                                     overlapBoundaries);
-    writeMSH4EntityOverlapPairs<dim>(fp, binary, mgr, partitionsToSave,
-                                     outerOverlapBoundaries);
+    writeMSH4EntityOverlapPairs<dim>(fp, binary, mgr, overlapBoundaries);
+    writeMSH4EntityOverlapPairs<dim>(fp, binary, mgr, outerOverlapBoundaries);
   }
 
   if(binary) fprintf(fp, "\n");
@@ -4877,7 +4904,8 @@ writeMSH4OverlapInterfaceBoundaries(GModel *const model, FILE *fp,
     fprintf(fp, "%zu\n", numManagers);
 
   for(const auto &mgr : managers) {
-    const auto &interfaceBoundaries = getInterfaceOverlapFromMgr<dim>(mgr);
+    const auto interfaceBoundaries = getMSH4EntityOverlapPairs<dim>(
+      partitionsToSave, getInterfaceOverlapFromMgr<dim>(mgr));
 
     int mgrTag = mgr.tag();
     size_t numEntities = interfaceBoundaries.size();
@@ -4889,8 +4917,7 @@ writeMSH4OverlapInterfaceBoundaries(GModel *const model, FILE *fp,
       fprintf(fp, "%d %zu\n", mgrTag, numEntities);
     }
 
-    writeMSH4EntityOverlapPairs<dim>(fp, binary, mgr, partitionsToSave,
-                                     interfaceBoundaries);
+    writeMSH4EntityOverlapPairs<dim>(fp, binary, mgr, interfaceBoundaries);
   }
 
   if(binary) fprintf(fp, "\n");
