@@ -737,7 +737,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.PartitionCreateGhostCells
-Create ghost cells, i.e. find for each partition the elements of the other partitions, of all dimensions, that share a node with its elements@*
+Create ghost cells, i.e. find for each partition the elements of the other partitions, of all dimensions, that share a node with its elements (or with the elements of its overlap, if overlaps are created)@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

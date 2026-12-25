@@ -1641,9 +1641,10 @@ GMSH_API void gmshModelMeshGetElementFaceNodesByType(const int elementType,
 
 /* Get the tags `elementTags' of the ghost elements of the partition
  * `partition', i.e. of the elements of other partitions that share a node
- * with its elements (see the `Mesh.PartitionCreateGhostCells' option), and
- * the partitions `partitions' they belong to (0 for an element of an entity
- * shared by several partitions). */
+ * with its elements or with the elements of its overlap (see the
+ * `Mesh.PartitionCreateGhostCells' option), and the partitions `partitions'
+ * they belong to (0 for an element of an entity shared by several
+ * partitions). */
 GMSH_API void gmshModelMeshGetGhostElements(const int partition,
                                             size_t ** elementTags, size_t * elementTags_n,
                                             int ** partitions, size_t * partitions_n,

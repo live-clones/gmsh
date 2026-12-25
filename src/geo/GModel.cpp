@@ -2924,6 +2924,7 @@ static void _buildOverlapsForDim(const int layers, GModel *const m,
   for(int i = 1; i < layers; ++i) extendOverlapCollection<dim>(m, ovlps);
   buildOverlapEntities<dim>(m, mgr, ovlps);
   overlapBuildBoundaries<dim>(m, mgr, ovlps);
+  addGhostCellsOfOverlaps(m, mgr);
 }
 
 int GModel::createOverlaps(int layers, bool createBoundaries)

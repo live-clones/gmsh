@@ -2397,7 +2397,7 @@ Get the nodes on the faces with @code{faceType} primary nodes (3 for triangular 
 @end table
 
 @item gmsh/model/mesh/getGhostElements
-Get the tags @code{elementTags} of the ghost elements of the partition @code{partition}, i.e. of the elements of other partitions that share a node with its elements (see the @code{Mesh.PartitionCreateGhostCells} option), and the partitions @code{partitions} they belong to (0 for an element of an entity shared by several partitions).
+Get the tags @code{elementTags} of the ghost elements of the partition @code{partition}, i.e. of the elements of other partitions that share a node with its elements or with the elements of its overlap (see the @code{Mesh.PartitionCreateGhostCells} option), and the partitions @code{partitions} they belong to (0 for an element of an entity shared by several partitions).
 
 @table @asis
 @item Input:

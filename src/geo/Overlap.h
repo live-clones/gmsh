@@ -77,4 +77,13 @@ findNonOwnedVerticesToSave(GModel *const model,
                            const std::vector<int> &partitions,
                            const CoveredElementsMap<dim> &coveredEntities);
 
+// The ghost cells of the overlaps of a manager: if ghost cells are created
+// (Mesh.PartitionCreateGhostCells), the elements of the other partitions, of
+// all dimensions, that share a node with an element of the overlap of a
+// partition also become ghost cells of this partition. The ghost
+// cells of a partition are then those of the partition and its overlap, i.e.
+// all the elements that touch its overlapping subdomain. The elements of the
+// boundaries of the overlaps are never ghost cells.
+void addGhostCellsOfOverlaps(GModel *const model, const OverlapManager &mgr);
+
 #endif

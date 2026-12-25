@@ -1741,7 +1741,8 @@ StringXNumber MeshOptions_Number[] = {
     "Create physical groups for partitions, based on existing physical groups" },
   { F|O, "PartitionCreateGhostCells" , opt_mesh_partition_create_ghost_cells , 0 ,
     "Create ghost cells, i.e. find for each partition the elements of the "
-    "other partitions, of all dimensions, that share a node with its elements" },
+    "other partitions, of all dimensions, that share a node with its elements "
+    "(or with the elements of its overlap, if overlaps are created)" },
   { F|O, "PartitionSplitMeshFiles" , opt_mesh_partition_split_mesh_files , 0 ,
     "Write one file for each mesh partition" },
   { F|O, "PartitionSplitLocalBrep" , opt_mesh_partition_split_local_brep , 0. ,

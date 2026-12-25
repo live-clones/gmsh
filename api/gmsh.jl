@@ -4234,10 +4234,10 @@ const get_element_face_nodes_by_type = getElementFaceNodesByType
     gmsh.model.mesh.getGhostElements(partition)
 
 Get the tags `elementTags` of the ghost elements of the partition `partition`,
-i.e. of the elements of other partitions that share a node with its elements
-(see the `Mesh.PartitionCreateGhostCells` option), and the partitions
-`partitions` they belong to (0 for an element of an entity shared by several
-partitions).
+i.e. of the elements of other partitions that share a node with its elements or
+with the elements of its overlap (see the `Mesh.PartitionCreateGhostCells`
+option), and the partitions `partitions` they belong to (0 for an element of an
+entity shared by several partitions).
 
 Return `elementTags`, `partitions`.
 

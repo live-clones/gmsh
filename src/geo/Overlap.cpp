@@ -16,6 +16,7 @@
 #include "MQuadrangle.h"
 #include "MFace.h"
 #include "GModel.h"
+#include "Context.h"
 
 #include <OS.h> // Timing
 
@@ -799,3 +800,80 @@ template EntityToVerticesMap
 findNonOwnedVerticesToSave<3>(GModel *const model,
                               const std::vector<int> &partitions,
                               const CoveredElementsMap<3> &coveredEntities);
+
+void addGhostCellsOfOverlaps(GModel *const model, const OverlapManager &mgr)
+{
+  if(!CTX::instance()->mesh.partitionCreateGhostCells) return;
+  std::multimap<std::size_t, short> &ghostCells = model->getGhostCells();
+
+  // the partitions whose overlap has each node
+  std::unordered_map<std::size_t, std::vector<int>> overlapsOfNode;
+  std::vector<std::pair<GEntity *, int>> overlaps;
+  for(overlapFace *of : std::get<0>(mgr.getAllOverlaps()))
+    overlaps.push_back({of, of->owningPartition()});
+  for(overlapRegion *og : std::get<1>(mgr.getAllOverlaps()))
+    overlaps.push_back({og, og->owningPartition()});
+  for(const std::pair<GEntity *, int> &overlap : overlaps) {
+    const int partition = overlap.second;
+    for(std::size_t i = 0; i < overlap.first->getNumMeshElements(); i++) {
+      MElement *e = overlap.first->getMeshElement(i);
+      for(std::size_t j = 0; j < e->getNumVertices(); j++) {
+        std::vector<int> &p = overlapsOfNode[e->getVertex(j)->getNum()];
+        if(std::find(p.begin(), p.end(), partition) == p.end())
+          p.push_back(partition);
+      }
+    }
+  }
+
+  // the boundaries of the overlaps (of all the managers), whose elements were
+  // created with them
+  std::unordered_set<GEntity *> boundaries;
+  for(const OverlapManager &m : model->getOverlapManagers()) {
+    for(const auto &b : m.getOverlapInnerBoundaries2D())
+      boundaries.insert(b.second.begin(), b.second.end());
+    for(const auto &b : m.getOverlapInnerBoundaries3D())
+      boundaries.insert(b.second.begin(), b.second.end());
+    for(const auto &b : m.getOverlapOfBoundaries2D())
+      boundaries.insert(b.second.begin(), b.second.end());
+    for(const auto &b : m.getOverlapOfBoundaries3D())
+      boundaries.insert(b.second.begin(), b.second.end());
+    for(const auto &b : m.getInnerBoundariesOnInterface2D())
+      boundaries.insert(b.second.begin(), b.second.end());
+    for(const auto &b : m.getInnerBoundariesOnInterface3D())
+      boundaries.insert(b.second.begin(), b.second.end());
+  }
+
+  // the elements of the other partitions that have one of these nodes
+  std::vector<GEntity *> entities;
+  model->getEntities(entities);
+  std::size_t numGhosts = 0;
+  std::vector<int> ghosts;
+  for(GEntity *ge : entities) {
+    if(boundaries.count(ge)) continue;
+    const std::vector<int> own = getEntityPartition(ge, false);
+    if(own.empty()) continue;
+    for(std::size_t i = 0; i < ge->getNumMeshElements(); i++) {
+      MElement *e = ge->getMeshElement(i);
+      ghosts.clear();
+      for(std::size_t j = 0; j < e->getNumVertices(); j++) {
+        auto it = overlapsOfNode.find(e->getVertex(j)->getNum());
+        if(it == overlapsOfNode.end()) continue;
+        for(int p : it->second)
+          if(std::find(own.begin(), own.end(), p) == own.end() &&
+             std::find(ghosts.begin(), ghosts.end(), p) == ghosts.end())
+            ghosts.push_back(p);
+      }
+      for(int p : ghosts) {
+        // (not twice, for those that share a node with the partition itself)
+        bool found = false;
+        auto range = ghostCells.equal_range(e->getNum());
+        for(auto it = range.first; it != range.second; ++it)
+          if(it->second == p) found = true;
+        if(found) continue;
+        model->addGhostCells(e, p);
+        numGhosts++;
+      }
+    }
+  }
+  Msg::Info("%zu ghost cells around the overlaps", numGhosts);
+}
