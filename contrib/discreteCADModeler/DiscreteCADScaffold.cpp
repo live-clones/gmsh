@@ -1845,7 +1845,7 @@ bool Scaffold::removeBoundaryScaffold()
   for(std::size_t i = 0; i < _bv.size(); i++) id[_bv[i]] = (int)i;
   // (more times along the edges of F of more than two triangles on them)
   std::size_t expected = _segments.size() + _seamSegments, found = 0,
-              astray = 0;
+              astray = 0, offCurves = 0;
   std::set<std::pair<int, int> > seen;
   for(std::size_t t = 0; t < _t.size(); t++) {
     if(!_t[t].alive) continue;
@@ -1869,21 +1869,37 @@ bool Scaffold::removeBoundaryScaffold()
       }
       if(!a.mv || !b.mv ||
          !segments.count(std::minmax(id[a.mv], id[b.mv]))) {
-        Msg::Error("Surface %d: boundary of its triangulation not that of its "
-                   "curves",
-                   _gf->tag());
+        // an edge of the boundary of M on no curve (a node of the scaffold
+        // left on it, where F folds over itself next to its boundary): a
+        // defect of the mesh there, said; its nodes kept in the mesh, as
+        // those keepBoundaryScaffold keeps, rather than the whole surface
+        // left without a mesh
         for(const Node *n : {&a, &b})
-          Msg::Debug("  edge node (%g %g %g): scaffold %d, mesh node %lu (on "
+          Msg::Debug("Surface %d: edge of the boundary of its mesh on no "
+                     "curve, node (%g %g %g): scaffold %d, mesh node %lu (on "
                      "%d)",
-                     n->x[0], n->x[1], n->x[2], (int)n->scaffold,
+                     _gf->tag(), n->x[0], n->x[1], n->x[2], (int)n->scaffold,
                      n->mv ? n->mv->getNum() : 0,
                      n->mv ? n->mv->onWhat()->tag() : 0);
-        return false;
+        for(int j : {_t[t].v[k], _t[t].v[(k + 1) % 3]})
+          if(_v[j].scaffold) {
+            _v[j].scaffold = false;
+            _keptOnBoundary++;
+          }
+        offCurves++;
+        astray++;
+        continue;
       }
       found++;
     }
   }
+  if(offCurves)
+    Msg::Error("Surface %d: %lu edges of the boundary of its mesh on no curve "
+               "(its triangulation folded over itself next to its boundary), "
+               "kept: its mesh has a defect there",
+               _gf->tag(), offCurves);
   if(found != expected && !_keptOnBoundary && !_pockets && !_zipped &&
+     !offCurves &&
      !(_pinched && found > expected && seen.size() == segments.size())) {
     Msg::Error("Surface %d: %lu segments of its curves (seams and embedded "
                "twice), %lu on the boundary of its triangulation",
