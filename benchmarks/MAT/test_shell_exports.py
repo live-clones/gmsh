@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Check gmshMat shell publication on hat_holes in fresh temporary directories.
 
-The construction from the MAT pinches the shell at a node, which the last
-resort of the mesh separates (a copy of the node at its place for each fan of
-elements after the first): a shell without an error, written (code 0), the
-repair said by a warning and listed under "repairs" in midsurface_mesh.json.
-The construction from the CAD walls gives a shell without an error and
-without a repair (code 0).
+The construction from the MAT and the construction from the CAD walls give
+a shell without an error and without a repair (code 0): the contraction of
+the short edges of the triangulation of the model pinches no sheet at a node
+(model/MatModelRepair.cpp), and no last resort of the mesh acts.
 
 Run with the path to gmshMat. The direct CLI and file checks use the Python
 standard library. --check-final also runs the corpus evaluator, which requires
@@ -177,21 +175,14 @@ def exercise(binary, root, mat_only):
         check(run["status"] == "done" and run["code"] == 0 and run["construction_asked"] == "mat",
               "run.json does not say that the MAT shell was made")
         check(links["split_links"] == 0 and not links["split_nodes"], "A pinched node in the MAT shell")
-        repairs = report.get("repairs", {})
-        separated = repairs.get("nodes", [])
-        check(repairs.get("separated_nodes", 0) == len(separated) > 0 and
-              all(entry["copies"] for entry in separated), "The pinched node of the MAT shell was not separated")
+        check("repairs" not in report, "A last resort on the shell from the MAT")
         said = [l for l in log.splitlines() if l.startswith("Warning : Mid-surface model: last resort: ")]
-        check(said, "The last resort was not said")
+        check(not said, "A last resort said on the shell from the MAT")
         nodes, faces = read_msh(folder / "midsurface_mesh.msh")
         coords, elements = read_dat(folder / "midsurface_mesh.dat")
         check(faces and faces == elements and nodes.keys() == coords.keys() and
               len(faces) == report["triangles"] + report["quadrangles"],
               "MSH and DAT of the MAT shell disagree")
-        for entry in separated:
-            for copy in entry["copies"]:
-                check(nodes[copy] == nodes[entry["node"]] and coords[copy] == coords[entry["node"]],
-                      f"Copy {copy} of the separated node {entry['node']} is not at its place")
     else:
         check(report["construction"] in ("paired_profile", "wall_section") and report["meshed"] is True
               and links["ok"] is True and report["dat_without_thickness"] == 0,
