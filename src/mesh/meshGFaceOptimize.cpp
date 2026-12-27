@@ -1394,13 +1394,28 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
       }
     }
     else {
-      int ncount = gf->triangles.size();
-      if(ncount % 2 != 0) {
-        Msg::Warning("Cannot apply Blossom: odd number of triangles (%d) in "
-                     "surface %d",
-                     ncount, gf->tag());
+      // An odd number of triangles has no perfect matching: one triangle is
+      // left out of it, the one whose absence lets the others be matched
+      // best. A node is added to the graph, joined to every triangle on the
+      // boundary of the surface at the same cost; it is matched with one of
+      // them. (The triangles of a surface and the edges of its boundary are
+      // both even or both odd in number: an odd number of triangles has
+      // triangles on the boundary.)
+      const int ntriangles = gf->triangles.size();
+      std::vector<int> aside;
+      if(ntriangles % 2 != 0) {
+        std::vector<char> onBoundary(ntriangles, 0);
+        for(auto it = adj.begin(); it != adj.end(); ++it)
+          if(!it->second.second) onBoundary[t2n[it->second.first]] = 1;
+        for(int t = 0; t < ntriangles; ++t)
+          if(onBoundary[t]) aside.push_back(t);
+        if(aside.empty())
+          for(int t = 0; t < ntriangles; ++t) aside.push_back(t);
+        Msg::Debug("Blossom: odd number of triangles (%d) in surface %d, one "
+                   "of %d left out of the matching",
+                   ntriangles, gf->tag(), (int)aside.size());
       }
-      else {
+      {
         // the edges closing the graph along the boundary, at each of its
         // nodes between its two triangles along the boundary; none at a node
         // with one of them only (one free edge counted there: an edge of the
@@ -1414,7 +1429,8 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
             if(itv->second.second)
               closures.push_back(std::make_pair(t2n[itv->second.first],
                                                 t2n[itv->second.second]));
-        int ecount = pairs.size() + closures.size();
+        const int ncount = ntriangles + (aside.empty() ? 0 : 1);
+        int ecount = pairs.size() + closures.size() + aside.size();
         Msg::Debug("Blossom: %d internal %d closed", (int)pairs.size(),
                    (int)closures.size());
         Msg::Debug("Perfect Match Starts %d edges %d nodes", ecount, ncount);
@@ -1433,6 +1449,11 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
           elist[2 * CC + 1] = closures[i].second;
           elen[CC++] = 100000;
         }
+        for(int t : aside) {
+          elist[2 * CC] = t;
+          elist[2 * CC + 1] = ntriangles;
+          elen[CC++] = 100000;
+        }
         std::vector<MElement *> n2t(gf->triangles.begin(), gf->triangles.end());
 
         std::vector<std::array<int, 3>> matched;
@@ -1445,6 +1466,8 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
         }
         else {
           for(const auto &m : matched) {
+            // (the triangle left out stays a triangle)
+            if(m[0] >= ntriangles || m[1] >= ntriangles) continue;
             // FIXME: the edges closing the periodic graph (length 100000)
             // match two triangles that stay triangles
             if(m[2] != 100000) addMatchedPair(n2t[m[0]], n2t[m[1]]);
