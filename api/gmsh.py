@@ -11159,8 +11159,9 @@ class model:
             surfaces up to the precision of the coordinates of their nodes (for a part
             whose faces meet tangentially), the rest parametrized as they are, cut open
             into a disk along seams (curves on both sides of which is the same surface)
-            if they are not one. Return the volumes and the surfaces bounding no volume
-            in `outDimTags'.
+            if they are not one (not parametrized if `Mesh.Algorithm' is Grazer, see
+            `classify'). Return the volumes and the surfaces bounding no volume in
+            `outDimTags'.
 
             Return `outDimTags'.
 
@@ -11260,9 +11261,11 @@ class model:
             surface its embedded curves, but for the chains shorter than
             `Geometry.DiscreteCreaseLength'), split where they turn by more than
             `curveAngle', and the volumes they bound, each face parametrized as it is
-            (cut open into a disk along seams if it is not one). These classified
-            surfaces are to be recognized with `recognize'. Return the volumes and the
-            surfaces bounding no volume in `outDimTags'.
+            (cut open into a disk along seams if it is not one). If `Mesh.Algorithm' is
+            Grazer, which meshes the triangulations of the faces, they are not
+            parametrized: they have no seams, and those without boundary are split in
+            two. These classified surfaces are to be recognized with `recognize'.
+            Return the volumes and the surfaces bounding no volume in `outDimTags'.
 
             Return `outDimTags'.
 

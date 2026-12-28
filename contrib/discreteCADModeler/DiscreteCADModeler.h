@@ -68,9 +68,9 @@ public:
     bool raw = false;
     bool classified = false;
     // its geometry is its triangulation, without parameters (see
-    // addTriangulation): synchronize gives it to the model as it is, to be
-    // meshed by the Frontal-Delaunay algorithm on the triangulation
-    // (Mesh.Algorithm 12)
+    // addTriangulation; made so if Mesh.Algorithm is Grazer): synchronize
+    // gives it to the model as it is, to be meshed by the Frontal-Delaunay
+    // algorithm on the triangulation (Mesh.Algorithm 12)
     bool unparametrized = false;
     double angle = 0., curveAngle = 0.;
   };
@@ -461,8 +461,8 @@ public:
   // faces, split where the normals turn by more than angle (each raw surface
   // a piece, see _patches), their curves (split where they turn by more than
   // curveAngle) and the volumes they bound, the faces parametrized as they
-  // are (classified surfaces, see recognize). The volumes and the surfaces
-  // bounding none in outDimTags
+  // are, or not parametrized if Mesh.Algorithm is Grazer (classified surfaces,
+  // see recognize). The volumes and the surfaces bounding none in outDimTags
   bool classify(const std::vector<int> &surfaceTags, double angle,
                 double curveAngle,
                 std::vector<std::pair<int, int> > &outDimTags);

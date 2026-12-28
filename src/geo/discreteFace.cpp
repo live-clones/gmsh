@@ -817,8 +817,16 @@ void discreteFace::mesh(bool verbose)
   // without parametrization, only the Frontal-Delaunay algorithm on the
   // triangulation (Mesh.Algorithm 12) meshes it, on its triangulation
   if(_param.empty() &&
-     (getMeshingAlgo() != ALGO_2D_GRAZER || stl_triangles.empty()))
+     (getMeshingAlgo() != ALGO_2D_GRAZER || stl_triangles.empty())) {
+    // (a triangulation classified to be meshed by it, see
+    // DiscreteCAD_Internals::Surface::unparametrized)
+    if(!stl_triangles.empty() && !stl_from_mesh)
+      Msg::Error("Surface %d has no parametrization, only Grazer meshes it: "
+                 "to use another algorithm, set Mesh.Algorithm before "
+                 "ClassifySurfaces",
+                 tag());
     return;
+  }
   GFace::mesh(verbose);
 }
 
