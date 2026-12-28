@@ -1401,10 +1401,22 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
                      ncount, gf->tag());
       }
       else {
-        int ecount = cubicGraph ? (pairs.size() + makeGraphPeriodic.size()) :
-                                  pairs.size();
+        // the edges closing the graph along the boundary, at each of its
+        // nodes between its two triangles along the boundary; none at a node
+        // with one of them only (one free edge counted there: an edge of the
+        // boundary on an embedded curve, a surface folded onto itself), which
+        // would join a triangle to the triangle 0 (the number of none), or the
+        // triangle 0 to itself: Blossom does not end on such a loop
+        std::vector<std::pair<int, int> > closures;
+        if(cubicGraph)
+          for(auto itv = makeGraphPeriodic.begin();
+              itv != makeGraphPeriodic.end(); ++itv)
+            if(itv->second.second)
+              closures.push_back(std::make_pair(t2n[itv->second.first],
+                                                t2n[itv->second.second]));
+        int ecount = pairs.size() + closures.size();
         Msg::Debug("Blossom: %d internal %d closed", (int)pairs.size(),
-                   (int)makeGraphPeriodic.size());
+                   (int)closures.size());
         Msg::Debug("Perfect Match Starts %d edges %d nodes", ecount, ncount);
         // do not use new[] here, blossom will free it with free() and not
         // with delete
@@ -1415,14 +1427,11 @@ static void _recombineIntoQuads(GFace *gf, bool blossom, bool cubicGraph = true)
           elist[2 * i + 1] = t2n[pairs[i].t2];
           elen[i] = cost[i];
         }
-        if(cubicGraph) {
-          auto itv = makeGraphPeriodic.begin();
-          std::size_t CC = pairs.size();
-          for(; itv != makeGraphPeriodic.end(); ++itv) {
-            elist[2 * CC] = t2n[itv->second.first];
-            elist[2 * CC + 1] = t2n[itv->second.second];
-            elen[CC++] = 100000;
-          }
+        std::size_t CC = pairs.size();
+        for(std::size_t i = 0; i < closures.size(); ++i) {
+          elist[2 * CC] = closures[i].first;
+          elist[2 * CC + 1] = closures[i].second;
+          elen[CC++] = 100000;
         }
         std::vector<MElement *> n2t(gf->triangles.begin(), gf->triangles.end());
 
