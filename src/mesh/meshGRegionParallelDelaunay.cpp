@@ -3261,6 +3261,7 @@ namespace pdel3d {
     }
     for(int c = 0; c < nt; c++) chunkRoots[c + 1] += chunkRoots[c];
     std::uint32_t colorOut = 0;
+    std::vector<std::uint8_t> outside(chunkRoots[nt] + 1, 0);
 #pragma omp parallel num_threads(nt)
     {
 #pragma omp for schedule(static)
@@ -3280,7 +3281,11 @@ namespace pdel3d {
         }
         const tIdx root = findRoot((tIdx)t);
         if(root != (tIdx)t) m.color[t] = m.color[root];
-        if(m.isGhost((tIdx)t)) colorOut = std::max(colorOut, m.color[root]);
+        if(m.isGhost((tIdx)t)) {
+          colorOut = std::max(colorOut, m.color[root]);
+#pragma omp atomic write
+          outside[m.color[root]] = 1;
+        }
       }
     }
     const std::uint32_t numComponents = (std::uint32_t)chunkRoots[nt];
@@ -3294,6 +3299,13 @@ namespace pdel3d {
       return c;
     };
     bool merged = false;
+    // the outside is in several components when the hull is (volumes that do
+    // not touch, after the global boundary recovery)
+    for(std::uint32_t c = 1; c <= numComponents; c++) {
+      if(!outside[c] || c == colorOut) continue;
+      root[c] = colorOut;
+      merged = true;
+    }
     for(std::size_t i = 0; i < tri2tet.size(); i++) {
       const tRef r = tri2tet[i];
       if(r == NO_ADJ || !embedded.count(triColor[i])) continue;
