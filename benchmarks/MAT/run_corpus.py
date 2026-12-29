@@ -16,8 +16,11 @@ Two chains, chosen with --chain:
        filtered MAT of the solid (the filter of 25 November)
     2. fuse.py --gentle --part                 fusion with the face-pairing walls
     3. Score the fusion.
-    fuse.py and hybrid.py are taken from the directory given with --facepair
-    (tools/facepair of the MatGmsh repository).
+    fuse.py and hybrid.py are taken from the directory given with --facepair.
+    They are not distributed: they are in tools/facepair of the repository
+    the evaluator was copied from on 25 November 2026 (contrib/MatGmsh/tools/
+    README.txt), not in the repository of the module. Without them the
+    fusion chain cannot run; the native chain, the default, needs neither.
 
 Each case of corpus.json whose verdict recorded for the chain is good or
 perfect is run by default. Use --all for the full manifest or repeat --case.
@@ -323,7 +326,8 @@ def main():
                              "keeping the final shell, scores, reports and logs")
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--facepair", type=Path,
-                        help="fusion: directory of fuse.py and hybrid.py (tools/facepair of the MatGmsh repository)")
+                        help="fusion: directory of fuse.py and hybrid.py (not distributed: tools/facepair of the "
+                             "repository of 25 November 2026)")
     args = parser.parse_args()
     if args.require_perfect:
         args.check_final = True
@@ -339,7 +343,9 @@ def main():
         parser.error("--compact requires the native chain with meshing enabled")
     if args.chain == "fusion" and not (args.facepair and all((args.facepair / name).is_file()
                                                              for name in ("fuse.py", "hybrid.py"))):
-        parser.error("--chain fusion requires --facepair, a directory holding fuse.py and hybrid.py")
+        parser.error("--chain fusion requires --facepair, a directory holding fuse.py and hybrid.py: they are "
+                     "not distributed (tools/facepair of the repository of 25 November 2026, see "
+                     "contrib/MatGmsh/tools/README.txt); the native chain, the default, needs neither")
     root = args.root.resolve()
     build = (args.build or root / "build").resolve()
     output = args.output.resolve()
