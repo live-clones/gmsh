@@ -376,6 +376,8 @@ private:
   bool nearestOnF(const P3 &x, double reach, Location &at, P3 &p);
   void smooth(int passes);
   void untangle();
+  void leftOut(const std::vector<long> &id, std::vector<char> &out,
+               long &copies, long &pillows, long &onCopies) const;
   void transfer();
 };
 
@@ -2759,6 +2761,99 @@ void Scaffold::untangle()
              _gf->tag(), flipped, moved, left);
 }
 
+// The triangles of M that transfer leaves out of the mesh of the surface, the
+// nodes of M one by their id (the copies of a node of the 1D mesh one): the
+// triangles on the same three mesh nodes (two nodes of M can be the same mesh
+// node, along a seam), all of them if none of their edges has exactly one
+// other triangle (a pillow on the surface, each edge with the two triangles
+// of the surface besides), or else all but the one turning as its neighbors;
+// then the triangles on two copies of one mesh node (their neighbors are then
+// joined, see removeBoundaryScaffold). The numbers of the copies left out, of
+// the triangles of the pillows and of the triangles on two copies.
+void Scaffold::leftOut(const std::vector<long> &id, std::vector<char> &twice,
+                       long &copies, long &pillows, long &onCopies) const
+{
+  typedef std::array<long, 3> N3;
+  std::vector<N3> tv(_t.size());
+  for(std::size_t t = 0; t < _t.size(); t++)
+    if(_t[t].alive)
+      for(int k = 0; k < 3; k++) tv[t][k] = id[_t[t].v[k]];
+  twice.assign(_t.size(), 0);
+  copies = pillows = onCopies = 0;
+  std::vector<std::pair<N3, int> > keys;
+  for(std::size_t t = 0; t < _t.size(); t++) {
+    if(!_t[t].alive) continue;
+    N3 k = tv[t];
+    std::sort(k.begin(), k.end());
+    keys.push_back({k, (int)t});
+  }
+  std::sort(keys.begin(), keys.end());
+  std::vector<std::vector<int> > groups;
+  for(std::size_t i = 0, j; i < keys.size(); i = j) {
+    for(j = i + 1; j < keys.size() && keys[j].first == keys[i].first; j++) {}
+    if(j - i < 2) continue;
+    groups.push_back({});
+    for(std::size_t l = i; l < j; l++) groups.back().push_back(keys[l].second);
+  }
+  if(!groups.empty()) {
+    // (the directed edges of the mesh)
+    std::map<std::pair<long, long>, int> way;
+    for(std::size_t t = 0; t < _t.size(); t++)
+      if(_t[t].alive)
+        for(int k = 0; k < 3; k++) way[{tv[t][k], tv[t][(k + 1) % 3]}]++;
+    auto count = [&](long a, long b) {
+      auto it = way.find({a, b});
+      return it == way.end() ? 0 : it->second;
+    };
+    for(const std::vector<int> &g : groups) {
+      // (the triangles of the group on each directed edge)
+      auto inGroup = [&](long a, long b) {
+        int n = 0;
+        for(int t : g)
+          for(int k = 0; k < 3; k++)
+            n += tv[t][k] == a && tv[t][(k + 1) % 3] == b;
+        return n;
+      };
+      const N3 &v = tv[g[0]];
+      bool pillow = true;
+      for(int k = 0; k < 3; k++) {
+        const long a = v[k], b = v[(k + 1) % 3];
+        const int others =
+          count(a, b) + count(b, a) - inGroup(a, b) - inGroup(b, a);
+        if(others == 1) pillow = false;
+      }
+      if(pillow) {
+        for(int t : g) twice[t] = 1;
+        pillows += (long)g.size();
+        continue;
+      }
+      int keep = -1, best = -1000;
+      for(int t : g) {
+        int agree = 0; // the triangles outside the group the other way
+        for(int k = 0; k < 3; k++) {
+          const long a = tv[t][k], b = tv[t][(k + 1) % 3];
+          agree += count(b, a) - inGroup(b, a) - count(a, b) + inGroup(a, b);
+        }
+        if(agree > best) {
+          best = agree;
+          keep = t;
+        }
+      }
+      for(int t : g)
+        if(t != keep) twice[t] = 1;
+      copies += (long)g.size() - 1;
+    }
+  }
+  for(std::size_t t = 0; t < _t.size(); t++) {
+    if(!_t[t].alive || twice[t]) continue;
+    const N3 &v = tv[t];
+    if(v[0] == v[1] || v[1] == v[2] || v[2] == v[0]) {
+      twice[t] = 1;
+      onCopies++;
+    }
+  }
+}
+
 void Scaffold::transfer()
 {
   long scaffold = 0;
@@ -2785,100 +2880,23 @@ void Scaffold::transfer()
     Msg::Warning("Surface %d: %ld nodes removed from its mesh still in some "
                  "of its triangles, kept",
                  _gf->tag(), removed);
-  // the triangles on the same three mesh nodes (two nodes of M can be the
-  // same mesh node, along a seam): if none of their edges has exactly one
-  // other triangle (a pillow on the surface, each edge with the two triangles
-  // of the surface besides), none of them is kept, or else the one turning
-  // as its neighbors
-  typedef std::array<std::size_t, 3> N3;
-  std::vector<N3> tv(_t.size());
-  for(std::size_t t = 0; t < _t.size(); t++)
-    if(_t[t].alive)
-      for(int k = 0; k < 3; k++) tv[t][k] = _v[_t[t].v[k]].mv->getNum();
-  std::vector<char> twice(_t.size(), 0);
-  {
-    std::vector<std::pair<N3, int> > keys;
-    for(std::size_t t = 0; t < _t.size(); t++) {
-      if(!_t[t].alive) continue;
-      N3 k = tv[t];
-      std::sort(k.begin(), k.end());
-      keys.push_back({k, (int)t});
-    }
-    std::sort(keys.begin(), keys.end());
-    std::vector<std::vector<int> > groups;
-    for(std::size_t i = 0, j; i < keys.size(); i = j) {
-      for(j = i + 1; j < keys.size() && keys[j].first == keys[i].first; j++) {}
-      if(j - i < 2) continue;
-      groups.push_back({});
-      for(std::size_t l = i; l < j; l++) groups.back().push_back(keys[l].second);
-    }
-    if(!groups.empty()) {
-      // (the directed edges of the mesh)
-      std::map<std::pair<std::size_t, std::size_t>, int> way;
-      for(std::size_t t = 0; t < _t.size(); t++)
-        if(_t[t].alive)
-          for(int k = 0; k < 3; k++) way[{tv[t][k], tv[t][(k + 1) % 3]}]++;
-      auto count = [&](std::size_t a, std::size_t b) {
-        auto it = way.find({a, b});
-        return it == way.end() ? 0 : it->second;
-      };
-      long pillows = 0, copies = 0;
-      for(const std::vector<int> &g : groups) {
-        // (the triangles of the group on each directed edge)
-        auto inGroup = [&](std::size_t a, std::size_t b) {
-          int n = 0;
-          for(int t : g)
-            for(int k = 0; k < 3; k++)
-              n += tv[t][k] == a && tv[t][(k + 1) % 3] == b;
-          return n;
-        };
-        const N3 &v = tv[g[0]];
-        bool pillow = true;
-        for(int k = 0; k < 3; k++) {
-          const std::size_t a = v[k], b = v[(k + 1) % 3];
-          const int others = count(a, b) + count(b, a) - inGroup(a, b) -
-                             inGroup(b, a);
-          if(others == 1) pillow = false;
-        }
-        if(pillow) {
-          for(int t : g) twice[t] = 1;
-          pillows += (long)g.size();
-          continue;
-        }
-        int keep = -1, best = -1000;
-        for(int t : g) {
-          int agree = 0; // the triangles outside the group the other way
-          for(int k = 0; k < 3; k++) {
-            const std::size_t a = tv[t][k], b = tv[t][(k + 1) % 3];
-            agree += count(b, a) - inGroup(b, a) - count(a, b) + inGroup(a, b);
-          }
-          if(agree > best) {
-            best = agree;
-            keep = t;
-          }
-        }
-        for(int t : g)
-          if(t != keep) twice[t] = 1;
-        copies += (long)g.size() - 1;
-      }
-      Msg::Warning("Surface %d: %ld triangles of its mesh left out, on the "
-                   "same nodes as others (%ld of them pillows on the surface)",
-                   _gf->tag(), copies + pillows, pillows);
-    }
-  }
-  // (a triangle on two copies of one mesh node, along a seam, is left out:
-  // its neighbors are then joined, see removeBoundaryScaffold)
-  long onCopies = 0;
+  // the triangles left out, on the same three mesh nodes as others or on two
+  // copies of one mesh node (see leftOut)
+  std::vector<long> id(_v.size(), -1);
+  for(std::size_t i = 0; i < _v.size(); i++)
+    if(_v[i].mv) id[i] = (long)_v[i].mv->getNum();
+  std::vector<char> twice;
+  long copies, pillows, onCopies;
+  leftOut(id, twice, copies, pillows, onCopies);
+  if(copies + pillows)
+    Msg::Warning("Surface %d: %ld triangles of its mesh left out, on the "
+                 "same nodes as others (%ld of them pillows on the surface)",
+                 _gf->tag(), copies + pillows, pillows);
   for(std::size_t i = 0; i < _t.size(); i++) {
     const Tri &t = _t[i];
     if(!t.alive || twice[i]) continue;
-    MVertex *a = _v[t.v[0]].mv, *b = _v[t.v[1]].mv, *c = _v[t.v[2]].mv;
-    if(a == b || b == c || c == a) {
-      twice[i] = 1;
-      onCopies++;
-      continue;
-    }
-    _gf->triangles.push_back(new MTriangle(a, b, c));
+    _gf->triangles.push_back(
+      new MTriangle(_v[t.v[0]].mv, _v[t.v[1]].mv, _v[t.v[2]].mv));
   }
   if(onCopies)
     Msg::Warning("Surface %d: %ld triangles of its mesh left out, on two "
