@@ -20,7 +20,7 @@
 #include "scriptStringInterface.h"
 
 #if defined(HAVE_MATGMSH)
-#include "MatPermas.h"
+#include "MatGmsh.h"
 #endif
 
 #if defined(HAVE_POST)

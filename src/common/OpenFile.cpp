@@ -58,7 +58,7 @@
 #endif
 
 #if defined(HAVE_MATGMSH)
-#include "MatPermas.h"
+#include "MatGmsh.h"
 #endif
 
 #define SQU(a) ((a) * (a))
