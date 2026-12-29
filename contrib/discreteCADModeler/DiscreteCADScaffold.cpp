@@ -66,9 +66,11 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <map>
 #include <queue>
 #include <string>
+#include <tuple>
 #include <set>
 #include <unordered_map>
 #include <unordered_set>
@@ -77,6 +79,7 @@
 #include "GmshMessage.h"
 #include "GFace.h"
 #include "GEdge.h"
+#include "GModel.h"
 #include "discreteEdge.h"
 #include "MLine.h"
 #include "MQuadrangle.h"
@@ -374,10 +377,24 @@ private:
   bool insertPoint(const P3 &p, const Location &at, int t, int layer);
   void front();
   bool nearestOnF(const P3 &x, double reach, Location &at, P3 &p);
+  bool midwayOnF(int a, int b, double reach, Location &at, P3 &p);
   void smooth(int passes);
   void untangle();
+  // (what replaceTris changes, to put it back: the sizes of M before, its
+  // free triangles, and the first content of the triangles and of the
+  // incidences of the nodes it touches)
+  struct Undo {
+    std::size_t nt, nv;
+    std::vector<int> freeT;
+    std::map<int, Tri> tris;
+    std::map<int, int> inc;
+  };
+  void replaceTris(const std::vector<int> &old, const std::vector<T3> &fresh,
+                   std::vector<int> &made, Undo *undo = nullptr);
+  void putBack(const Undo &undo);
   void leftOut(const std::vector<long> &id, std::vector<char> &out,
                long &copies, long &pillows, long &onCopies) const;
+  long fanFreeEnds();
   void transfer();
 };
 
@@ -2550,6 +2567,56 @@ bool Scaffold::nearestOnF(const P3 &x, double reach, Location &at, P3 &p)
   return true;
 }
 
+// a point of F halfway between the nodes a and b of M along F: the center of
+// the triangle of F halfway along the shortest path (from center to center,
+// within reach) from the triangle of a to the one of b (where F folds back on
+// itself, the middle of ab in space can be on the other side of the fold)
+bool Scaffold::midwayOnF(int a, int b, double reach, Location &at, P3 &p)
+{
+  const int fa = _v[a].at.f, fb = _v[b].at.f;
+  if(fa < 0 || fb < 0 || fa == fb) return false;
+  auto center = [&](int t) {
+    return scale(add(add(_x[_ft[t][0]], _x[_ft[t][1]]), _x[_ft[t][2]]),
+                 1. / 3.);
+  };
+  std::map<int, double> dist;
+  std::map<int, int> from;
+  typedef std::pair<double, int> Entry;
+  std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry> > todo;
+  dist[fa] = norm(sub(center(fa), _v[a].x));
+  todo.push({dist[fa], fa});
+  while(!todo.empty()) {
+    const Entry e = todo.top();
+    todo.pop();
+    if(e.first > dist[e.second]) continue;
+    if(e.second == fb) break;
+    if(e.first > reach) return false;
+    const P3 c = center(e.second);
+    for(int k = 0; k < 3; k++) {
+      const int n = _fnb[e.second][k];
+      if(n < 0) continue;
+      const double d = e.first + norm(sub(center(n), c));
+      auto it = dist.find(n);
+      if(it != dist.end() && it->second <= d) continue;
+      dist[n] = d;
+      from[n] = e.second;
+      todo.push({d, n});
+    }
+  }
+  if(!dist.count(fb)) return false;
+  const double half = 0.5 * (dist[fb] + norm(sub(center(fb), _v[b].x)));
+  int t = fb, best = fb;
+  while(true) {
+    if(std::abs(dist[t] - half) < std::abs(dist[best] - half)) best = t;
+    if(t == fa) break;
+    t = from[t];
+  }
+  at.f = best;
+  at.l[0] = at.l[1] = at.l[2] = 1. / 3.;
+  p = center(best);
+  return true;
+}
+
 // the quality of a triangle, 4 sqrt(3) area / sum of the squared lengths
 static double gamma3(const P3 &a, const P3 &b, const P3 &c)
 {
@@ -2761,6 +2828,70 @@ void Scaffold::untangle()
              _gf->tag(), flipped, moved, left);
 }
 
+// the triangles old (a disk) replaced by the triangles fresh on the same
+// boundary, the neighbors found again across their edges (made: the new
+// triangles; undo: what is changed, to put it back)
+void Scaffold::replaceTris(const std::vector<int> &old,
+                           const std::vector<T3> &fresh, std::vector<int> &made,
+                           Undo *undo)
+{
+  auto keep = [&](int t) {
+    if(undo && t < (int)undo->nt) undo->tris.insert({t, _t[t]});
+  };
+  std::map<std::pair<int, int>, int> outside; // across the boundary of the disk
+  for(int t : old)
+    for(int k = 0; k < 3; k++) {
+      const int n = _t[t].nb[k];
+      if(n >= 0 && std::find(old.begin(), old.end(), n) == old.end()) {
+        outside[{_t[t].v[k], _t[t].v[(k + 1) % 3]}] = n;
+        keep(n);
+      }
+    }
+  for(int t : old) {
+    keep(t);
+    killTri(t);
+  }
+  made.clear();
+  for(const T3 &v : fresh) {
+    if(undo) {
+      if(!_freeT.empty()) keep(_freeT.back());
+      for(int i : v)
+        if(i < (int)undo->nv) undo->inc.insert({i, _v[i].inc});
+    }
+    made.push_back(newTri(v));
+  }
+  std::map<std::pair<int, int>, int> inside;
+  for(int t : made)
+    for(int k = 0; k < 3; k++) inside[{_t[t].v[k], _t[t].v[(k + 1) % 3]}] = t;
+  for(int t : made)
+    for(int k = 0; k < 3; k++) {
+      const int a = _t[t].v[k], b = _t[t].v[(k + 1) % 3];
+      auto in = inside.find({b, a});
+      if(in != inside.end()) {
+        _t[t].nb[k] = in->second;
+        continue;
+      }
+      auto out = outside.find({a, b});
+      if(out == outside.end()) continue; // (the boundary of M)
+      const int o = out->second;
+      _t[t].nb[k] = o;
+      for(int j = 0; j < 3; j++)
+        if(_t[o].v[j] == b && _t[o].v[(j + 1) % 3] == a) _t[o].nb[j] = t;
+    }
+  for(int t : made) setRadius(t);
+}
+
+void Scaffold::putBack(const Undo &undo)
+{
+  for(const auto &t : undo.tris) _t[t.first] = t.second;
+  _t.resize(undo.nt);
+  _mark.resize(undo.nt);
+  _tested.resize(undo.nt);
+  _freeT = undo.freeT;
+  for(const auto &i : undo.inc) _v[i.first].inc = i.second;
+  _v.resize(undo.nv);
+}
+
 // The triangles of M that transfer leaves out of the mesh of the surface, the
 // nodes of M one by their id (the copies of a node of the 1D mesh one): the
 // triangles on the same three mesh nodes (two nodes of M can be the same mesh
@@ -2852,6 +2983,363 @@ void Scaffold::leftOut(const std::vector<long> &id, std::vector<char> &twice,
       onCopies++;
     }
   }
+}
+
+// The free ends of the seams and of the curves embedded in the surface (a node
+// of the boundary of M between two copies of one node of the 1D mesh, where
+// the cut of F ends) can be left with too few triangles where F folds back on
+// itself, at the tip of a pocket or of a needle of F: two on the same three
+// mesh nodes once the copies are one, or one on the two copies. When transfer
+// would leave a node of the 1D mesh, the end or one of its link, in no
+// triangle, and no other surface has that node (one on a curve or a point
+// another surface bounds or contains is in the triangles of that one: a curve
+// in two surfaces that touch, the end then left out of this one, and said), the
+// fan of the end is made one of at least three triangles (four for quadrangles)
+// around distinct mesh nodes, step by step: an edge of its link flipped (the
+// node across added to the link), a spoke to a mesh node twice in the link
+// flipped (the node taken out of it), or an edge of the link split, at its
+// middle along F or at the point of F nearest to its middle. Each step makes
+// the fan less wrong, or as wrong with fewer of its triangles flat or folded
+// (against the normals of F at their nodes), and makes no more triangles flat
+// or folded than it replaces; a fan right already, only better without making
+// any. The end is left as it was unless its fan is right in the end and none of
+// the triangles made is flat or folded. The number of ends given a fan.
+long Scaffold::fanFreeEnds()
+{
+  if(_seams.empty()) return 0;
+  // the mesh node of a node of M (the copies of a node of the 1D mesh are one)
+  auto key = [&](int i) -> long {
+    return _v[i].mv ? -1 - (long)_v[i].mv->getNum() : (long)i;
+  };
+  const long newNode = std::numeric_limits<long>::max(); // (of a split)
+  // what is wrong with a fan, from the mesh nodes of its link (the first and
+  // the last are one): the triangles missing below least, the mesh nodes in
+  // the link more than once, the triangles on two copies of one; a fan wrong
+  // with three is made one of four for quadrangles (three triangles,
+  // recombined, can be two elements on the same nodes again)
+  const long least = _quad ? 4 : 3;
+  auto wrongBelow = [](const std::vector<long> &k, long least) {
+    const long n = (long)k.size() - 1;
+    long w = n < least ? least - n : 0;
+    std::vector<long> nodes(k.begin() + 1, k.end());
+    std::sort(nodes.begin(), nodes.end());
+    w += (long)nodes.size() -
+         (long)(std::unique(nodes.begin(), nodes.end()) - nodes.begin());
+    for(long j = 0; j < n; j++) w += k[j] == k[j + 1];
+    return w;
+  };
+  auto wrong = [&](const std::vector<long> &k) { return wrongBelow(k, least); };
+  // (neither flat nor folded, as transfer counts them)
+  auto goodAt = [](const P3 &a, const P3 &b, const P3 &c, const P3 &m) {
+    const P3 n = cross(sub(b, a), sub(c, a));
+    const double l2 = std::max(dot(sub(b, a), sub(b, a)),
+                               std::max(dot(sub(c, b), sub(c, b)),
+                                        dot(sub(a, c), sub(a, c))));
+    return norm(n) > 1e-12 * l2 && dot(n, m) > 0.;
+  };
+  auto good = [&](const T3 &v) {
+    const Node &a = _v[v[0]], &b = _v[v[1]], &c = _v[v[2]];
+    return goodAt(a.x, b.x, c.x, add(add(a.n, b.n), c.n));
+  };
+  auto agree = [&](const T3 &v) {
+    const Node &a = _v[v[0]], &b = _v[v[1]], &c = _v[v[2]];
+    return ::agreement(a.x, b.x, c.x, add(add(a.n, b.n), c.n));
+  };
+  // the node of the triangle o across the edge (a, b)
+  auto across = [&](int o, int a, int b) {
+    for(int j = 0; j < 3; j++)
+      if(_t[o].v[j] == b && _t[o].v[(j + 1) % 3] == a)
+        return _t[o].v[(j + 2) % 3];
+    return -1;
+  };
+  struct Move {
+    long w;
+    long bad; // the triangles of the fan flat or folded
+    int kind; // 0: a flip, 1: a split
+    const char *what;
+    int made; // the triangles made flat or folded
+    int worse; // the triangles flat or folded, made less replaced
+    double worst; // the least agreement of the new triangles
+    std::vector<int> old;
+    std::vector<T3> fresh; // (-1 for the node of a split)
+    P3 x;
+    Location at;
+  };
+  std::vector<int> q, out, tris, made;
+  bool boundary;
+  long fanned = 0, left = 0, shared = 0;
+  // the mesh nodes in a triangle transfer keeps (found again once an end is
+  // given a fan: an end left as it was leaves M as it was)
+  std::vector<long> id;
+  std::vector<char> gone;
+  std::unordered_set<long> kept;
+  bool found = false;
+  // the curves and the points the other surfaces bound or contain (found at
+  // the first end)
+  std::unordered_set<const GEntity *> elsewhere;
+  bool known = false;
+  const std::size_t n0 = _v.size();
+  for(std::size_t si = 0; si < n0; si++) {
+    const int s = (int)si;
+    if(!_v[s].alive || !_v[s].mv || !_v[s].boundary) continue;
+    if(!star(s, q, out, tris, boundary) || !boundary || q.size() < 2 ||
+       q.front() == q.back() || !_v[q.front()].mv ||
+       _v[q.front()].mv != _v[q.back()].mv)
+      continue;
+    auto keys = [&]() {
+      std::vector<long> k;
+      for(int i : q) k.push_back(key(i));
+      return k;
+    };
+    if(!wrongBelow(keys(), 3)) continue;
+    // (only where transfer would leave the end, or a node of the 1D mesh in its
+    // link, in no triangle, and no other surface has it)
+    if(!found) {
+      id.resize(_v.size());
+      for(std::size_t i = 0; i < _v.size(); i++) id[i] = key((int)i);
+      long copies, pillows, onCopies;
+      leftOut(id, gone, copies, pillows, onCopies);
+      kept.clear();
+      for(std::size_t t = 0; t < _t.size(); t++)
+        if(_t[t].alive && !gone[t])
+          for(int k = 0; k < 3; k++) kept.insert(id[_t[t].v[k]]);
+      found = true;
+    }
+    if(!known && _gf->model()) {
+      for(auto f = _gf->model()->firstFace(); f != _gf->model()->lastFace();
+          ++f) {
+        if(*f == _gf) continue;
+        std::vector<GEdge *> edges = (*f)->edges();
+        edges.insert(edges.end(), (*f)->embeddedEdges().begin(),
+                     (*f)->embeddedEdges().end());
+        for(GEdge *e : edges) {
+          elsewhere.insert(e);
+          if(e->getBeginVertex()) elsewhere.insert(e->getBeginVertex());
+          if(e->getEndVertex()) elsewhere.insert(e->getEndVertex());
+        }
+        for(GVertex *v : (*f)->embeddedVertices()) elsewhere.insert(v);
+      }
+      known = true;
+    }
+    // (a node of the 1D mesh only: a node of M in no triangle is dropped with
+    // the other nodes the mesh of the surface does not use)
+    bool missing = false, lost = false;
+    for(std::size_t j = 0; j <= q.size(); j++) {
+      const int i = j < q.size() ? q[j] : s;
+      if(!_v[i].mv || kept.count(key(i))) continue;
+      missing = true;
+      lost = lost || !elsewhere.count(_v[i].mv->onWhat());
+    }
+    if(!lost) {
+      // (the curve is not in the mesh of this surface there, only in that of
+      // the others)
+      shared += missing;
+      continue;
+    }
+    long w = wrong(keys());
+    auto badFan = [&]() {
+      long b = 0;
+      for(int t : tris) b += !good(_t[t].v);
+      return b;
+    };
+    long bad = badFan();
+    const bool debug = Msg::GetVerbosity() > 98;
+    auto link = [&]() {
+      std::string l;
+      for(int i : q)
+        l += " " + std::to_string(i) + (_v[i].mv ? "b" : "") +
+             (_v[i].scaffold ? "s" : "") + ":" + std::to_string(key(i));
+      return l;
+    };
+    if(debug)
+      Msg::Debug("Surface %d: free end %d (%g, %g, %g), %lu triangles, wrong "
+                 "%ld, %ld flat or folded, link%s",
+                 _gf->tag(), s, _v[s].x[0], _v[s].x[1], _v[s].x[2],
+                 tris.size(), w, bad, link().c_str());
+    Undo undo;
+    undo.nt = _t.size();
+    undo.nv = _v.size();
+    undo.freeT = _freeT;
+    std::set<int> all; // the triangles made
+    for(int step = 0; step < 16 && (w || bad); step++) {
+      const std::vector<long> k = keys();
+      const std::size_t n = tris.size();
+      std::vector<Move> moves;
+      auto inLink = [&](long x) {
+        return x == key(s) || std::find(k.begin(), k.end(), x) != k.end();
+      };
+      for(std::size_t i = 0; i < n; i++) {
+        const int o = out[i], a = q[i], b = q[i + 1];
+        if(o < 0 || segmentEdge(a, b)) continue;
+        const int d = across(o, a, b);
+        if(d < 0 || d == s) continue;
+        // the edge of the link flipped
+        if(!inLink(key(d)) && !edgeTaken(s, d)) {
+          Move m;
+          std::vector<long> l(k.begin(), k.begin() + i + 1);
+          l.push_back(key(d));
+          l.insert(l.end(), k.begin() + i + 1, k.end());
+          m.w = wrong(l);
+          m.kind = 0;
+          m.what = "flip of an edge of the link";
+          m.old = {tris[i], o};
+          m.fresh = {{s, a, d}, {s, d, b}};
+          m.worst = std::min(agree(m.fresh[0]), agree(m.fresh[1]));
+          m.bad = bad - !good(_t[tris[i]].v) + !good(m.fresh[0]) +
+                  !good(m.fresh[1]);
+          m.made = !good(m.fresh[0]) + !good(m.fresh[1]);
+          m.worse = m.made - !good(_t[tris[i]].v) - !good(_t[o].v);
+          moves.push_back(m);
+        }
+        // or split, at its middle along F or at the point of F nearest to
+        // its middle
+        for(int at = 0; at < 2 && key(a) != key(b); at++) {
+          Move m;
+          m.at = _v[a].at;
+          if(at == 0) {
+            const double reach = 4. * (norm(sub(_v[a].x, _v[s].x)) +
+                                       norm(sub(_v[b].x, _v[s].x)));
+            if(!midwayOnF(a, b, reach, m.at, m.x)) continue;
+          }
+          else {
+            const P3 mid = scale(add(_v[a].x, _v[b].x), 0.5);
+            if(!nearestOnF(mid, norm(sub(_v[b].x, _v[a].x)), m.at, m.x))
+              continue;
+            if(!moves.empty() && moves.back().kind == 1 &&
+               moves.back().old[0] == tris[i] &&
+               norm(sub(moves.back().x, m.x)) == 0.)
+              continue;
+          }
+          std::vector<long> l(k.begin(), k.begin() + i + 1);
+          l.push_back(newNode);
+          l.insert(l.end(), k.begin() + i + 1, k.end());
+          m.w = wrong(l);
+          m.kind = 1;
+          m.what = "split of an edge of the link";
+          m.old = {tris[i], o};
+          m.fresh = {{s, a, -1}, {a, d, -1}, {d, b, -1}, {b, s, -1}};
+          const P3 nm = normalAt(m.at);
+          m.worst = 1.;
+          m.made = 0;
+          m.bad = bad - !good(_t[tris[i]].v);
+          for(const T3 &v : m.fresh) {
+            const Node &u = _v[v[0]], &z = _v[v[1]];
+            const P3 sum = add(add(u.n, z.n), nm);
+            const bool g = goodAt(u.x, z.x, m.x, sum);
+            m.worst = std::min(m.worst, ::agreement(u.x, z.x, m.x, sum));
+            m.made += !g;
+            if(v[0] == s || v[1] == s) m.bad += !g;
+          }
+          m.worse = m.made - !good(_t[tris[i]].v) - !good(_t[o].v);
+          moves.push_back(m);
+        }
+      }
+      // the spokes to a mesh node twice in the link flipped
+      for(std::size_t j = 1; j < n; j++) {
+        const int c = q[j - 1], m0 = q[j], e = q[j + 1];
+        if(std::count(k.begin() + 1, k.end(), k[j]) < 2) continue;
+        if(segmentEdge(s, m0) || c == e || key(c) == key(e) ||
+           key(m0) == key(c) || key(m0) == key(e) || edgeTaken(c, e))
+          continue;
+        Move m;
+        std::vector<long> l(k);
+        l.erase(l.begin() + j);
+        m.w = wrong(l);
+        m.kind = 0;
+        m.what = "flip of a spoke";
+        m.old = {tris[j - 1], tris[j]};
+        m.fresh = {{s, c, e}, {c, m0, e}};
+        m.worst = std::min(agree(m.fresh[0]), agree(m.fresh[1]));
+        m.bad = bad - !good(_t[tris[j - 1]].v) - !good(_t[tris[j]].v) +
+                !good(m.fresh[0]);
+        m.made = !good(m.fresh[0]) + !good(m.fresh[1]);
+        m.worse = m.made - !good(_t[tris[j - 1]].v) - !good(_t[tris[j]].v);
+        moves.push_back(m);
+      }
+      // (a step makes the fan less wrong, or as wrong with fewer triangles
+      // flat or folded, and no more triangles flat or folded; first the
+      // fewest made flat or folded, the most of those replaced, the least
+      // wrong fan, the fewest of its triangles flat or folded, the flips,
+      // the best agreement)
+      int best = -1;
+      auto rank = [](const Move &m) {
+        return std::make_tuple(m.made, m.worse, m.w, m.bad, m.kind, -m.worst);
+      };
+      for(std::size_t i = 0; i < moves.size(); i++) {
+        const Move &m = moves[i];
+        if(m.worse > 0 || m.w > w || (m.w == w && m.bad >= bad)) continue;
+        // (a fan right already is only made better, by no triangle made flat
+        // or folded)
+        if(!w && m.made) continue;
+        if(best < 0 || rank(m) < rank(moves[best])) best = (int)i;
+      }
+      if(debug)
+        for(const Move &m : moves)
+          Msg::Debug("Surface %d: free end %d, step %d: %s, wrong %ld, "
+                     "%ld of the fan flat or folded, worst agreement %g, %d "
+                     "more flat or folded%s",
+                     _gf->tag(), s, step, m.what, m.w, m.bad, m.worst, m.worse,
+                     best >= 0 && &m == &moves[best] ? " (chosen)" : "");
+      if(best < 0) break;
+      Move &m = moves[best];
+      if(m.kind == 1) {
+        Node nd;
+        nd.x = m.x;
+        nd.at = m.at;
+        nd.n = normalAt(m.at);
+        nd.s1 = 0.;
+        for(int j = 0; j < 3; j++) nd.s1 += m.at.l[j] * _s1[_ft[m.at.f][j]];
+        nd.sB = backgroundSize(m.x, uvAt(m.at));
+        nd.scaffold = false;
+        nd.layer = std::max(_v[m.fresh[0][1]].layer, _v[m.fresh[2][1]].layer) + 1;
+        const int N = (int)_v.size();
+        _v.push_back(nd);
+        for(T3 &v : m.fresh)
+          for(int &x : v)
+            if(x < 0) x = N;
+      }
+      replaceTris(m.old, m.fresh, made, &undo);
+      all.insert(made.begin(), made.end());
+      if(!star(s, q, out, tris, boundary) || !boundary) break;
+      w = wrong(keys());
+      bad = badFan();
+    }
+    bool ok = !w;
+    for(int t : all)
+      if(ok && _t[t].alive && !good(_t[t].v)) {
+        ok = false;
+        if(debug)
+          Msg::Debug("Surface %d: free end %d, triangle %d %d %d made flat "
+                     "or folded, agreement %g",
+                     _gf->tag(), s, _t[t].v[0], _t[t].v[1], _t[t].v[2],
+                     agree(_t[t].v));
+      }
+    if(debug)
+      Msg::Debug("Surface %d: free end %d %s, wrong %ld, %ld flat or folded, "
+                 "link%s",
+                 _gf->tag(), s, ok ? "fanned" : "left as it was", w, bad,
+                 link().c_str());
+    if(ok) {
+      fanned++;
+      found = false;
+      continue;
+    }
+    putBack(undo);
+    left++;
+  }
+  if(fanned)
+    Msg::Info("Surface %d: %ld free ends of its curves given a fan of their "
+              "own",
+              _gf->tag(), fanned);
+  if(left)
+    Msg::Warning("Surface %d: %ld free ends of its curves could not be "
+                 "given a fan of their own",
+                 _gf->tag(), left);
+  if(shared)
+    Msg::Info("Surface %d: %ld free ends of its curves left out of its mesh, "
+              "in the mesh of another surface",
+              _gf->tag(), shared);
+  return fanned;
 }
 
 void Scaffold::transfer()
@@ -3036,6 +3524,7 @@ bool Scaffold::mesh()
   }
   if(!_quad) smooth(CTX::instance()->mesh.nbSmoothing);
   untangle();
+  fanFreeEnds();
   if(debug) dump("M_final");
   transfer();
 
