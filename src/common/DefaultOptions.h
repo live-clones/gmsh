@@ -1744,9 +1744,10 @@ StringXNumber MeshOptions_Number[] = {
 #if defined(HAVE_MATGMSH)
   { F|O, "PermasThicknessStep" , opt_mesh_permas_thickness_step , 0.1 ,
     "Thickness step of the PERMAS export (.dat): the thickness of an element "
-    "(the mean of the first view of node or element data on the model, its "
-    "first one whose name holds \"thickness\") is rounded up to a multiple "
-    "of the step, which names its element set" },
+    "(given by the first view of node or element data on the model whose name "
+    "holds \"thickness\", or else by the first one; of node data, the least "
+    "at its corners) is rounded to the nearest multiple of the step, which "
+    "names the element set of the elements without a named physical group" },
 #endif
   { F|O|D, "Points" , opt_mesh_nodes , 0. ,
     "[Deprecated]" },
