@@ -1748,6 +1748,11 @@ StringXNumber MeshOptions_Number[] = {
     "holds \"thickness\", or else by the first one; of node data, the least "
     "at its corners) is rounded to the nearest multiple of the step, which "
     "names the element set of the elements without a named physical group" },
+  { F|O, "PermasGroupSets" , opt_mesh_permas_group_sets , 1 ,
+    "Element sets of the PERMAS export (.dat): 1: the elements of a surface "
+    "with a named physical group in a set of that name, with the thickness "
+    "most common among them; 0: every element in the set \"thick_<t>\" of its "
+    "thickness (see Mesh.PermasThicknessStep)" },
 #endif
   { F|O|D, "Points" , opt_mesh_nodes , 0. ,
     "[Deprecated]" },

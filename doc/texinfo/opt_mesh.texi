@@ -756,6 +756,16 @@ When reading partitioned meshes in MSH2 format, create new partition entities@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
+@item Mesh.PermasThicknessStep
+Thickness step of the PERMAS export (.dat): the thickness of an element (given by the first view of node or element data on the model whose name holds "thickness", or else by the first one; of node data, the least at its corners) is rounded to the nearest multiple of the step, which names the element set of the elements without a named physical group@*
+Default value: @code{0.1}@*
+Saved in: @code{General.OptionsFileName}
+
+@item Mesh.PermasGroupSets
+Element sets of the PERMAS export (.dat): 1: the elements of a surface with a named physical group in a set of that name, with the thickness most common among them; 0: every element in the set "thick_<t>" of its thickness (see Mesh.PermasThicknessStep)@*
+Default value: @code{1}@*
+Saved in: @code{General.OptionsFileName}
+
 @item Mesh.PreserveNumberingMsh2
 Preserve node and element numbering in MSH2 format (will break meshes with multiple physical groups for a single elementary entity)@*
 Default value: @code{0}@*
