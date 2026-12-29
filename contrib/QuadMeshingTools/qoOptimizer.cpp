@@ -1270,6 +1270,19 @@ namespace QuadOpt {
       if(cells.empty() || cells.size() > 80 || !_he.loop(cells, loop) ||
          loop.size() < 4 || loop.size() > 80)
         return false;
+      // Only the loop is triangulated: a vertex inside it (the free end of a
+      // curve embedded in the face) would be in no cell, and an edge of an
+      // embedded curve inside would disappear.
+      for(int id : cells) {
+        const Cell &c = _he.cells[id];
+        for(int i = 0; i < c.n; ++i) {
+          if(std::find(loop.begin(), loop.end(), c.v[i]) == loop.end())
+            return false;
+          if(_protected.count(edgeKey(c.v[i], _he.next(c, i))) &&
+             _he.across(id, i) >= 0)
+            return false;
+        }
+      }
       const int m = int(loop.size());
       auto normal = [&](int i) { return normalOf(loop[i], SVector3(0., 0., 1.)); };
       const double inf = std::numeric_limits<double>::infinity();
