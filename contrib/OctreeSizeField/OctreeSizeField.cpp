@@ -331,7 +331,7 @@ static HXTStatus Gmsh2HxtLocal(std::vector<GFace *> &faces, HXTMesh *m,
 
 // Builds, face by face, the v2c mapping from the *local* per-face vertex
 // index (as used by Gmsh2HxtLocal) to a running global index that matches
-// the order in which faces are visited by GModel::firstFace()..lastFace().
+// the order of the given faces.
 // Used to relate a per-face curvature computation back into the global
 // nodalCurvature array indexed like the global HXTMesh built by Gmsh2Hxt.
 static HXTStatus Gmsh2HxtGlobal(std::vector<GFace *> &faces, HXTMesh *m,
@@ -787,8 +787,15 @@ HXTStatus OctreeSizeField::updateHXT()
     return HXT_STATUS_OK;
   }
 
+  // the surfaces of the volumes, then those of no volume: all of them are
+  // meshed with the field
   std::vector<GFace *> faces;
   HXT_CHECK(getAllFacesOfAllRegions(regions, nullptr, faces));
+  {
+    std::set<GFace *> in(faces.begin(), faces.end());
+    for(auto it = gm->firstFace(); it != gm->lastFace(); ++it)
+      if(!in.count(*it)) faces.push_back(*it);
+  }
 
   if(getenv("GMSH_DEBUG_BGMESH")) {
     std::size_t total = 0;
@@ -834,15 +841,15 @@ HXTStatus OctreeSizeField::updateHXT()
   HXT_CHECK(Gmsh2HxtGlobal(faces, nullptr, v2c2, c2v2));
 
   size_t nVertices = 0;
-  int counter = 0;
-  for(auto it = gm->firstFace(); it != gm->lastFace(); ++it) {
-    HXTMesh *meshFace = faceMeshes[counter++];
+  // (in the order of faces, that of faceMeshes and of c2v2)
+  for(std::size_t j = 0; j < faces.size(); j++) {
+    HXTMesh *meshFace = faceMeshes[j];
     if(meshFace == nullptr) {
       Msg::Error("meshFace == NULL");
       continue;
     }
 
-    GFace *gf = *it;
+    GFace *gf = faces[j];
     if(gf->triangles.empty()) continue;
 
     std::vector<SPoint3> nodes(meshFace->vertices.num);
