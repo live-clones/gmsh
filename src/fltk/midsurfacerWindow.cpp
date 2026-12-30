@@ -380,6 +380,10 @@ struct midsurfacerWindow::State {
   matgmsh::MidSurfaceModel mid;
   std::size_t midSerial = 0;
   matgmsh::ShellErrorsDisplay errors;
+  // the box of the automatic size of the mesh of the mid-surface: ticked,
+  // the automatic size, the size field greyed out; not ticked (by default),
+  // the size of the field
+  Fl_Check_Button *automaticSize = nullptr;
   GModel *midModel() const
   {
     return inList(mid.model) && mid.model->getSerial() == midSerial ? mid.model : nullptr;
@@ -415,7 +419,7 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   // TW already includes the scrollbar: keep the whole window within the
   // default dock width, otherwise the dock hides its contents as too wide.
   int width = TW - bar;
-  // (8 rows: the options of the table without a widget of their own)
+  // (7 rows: the options of the table without a widget of their own)
   int height = 2 * WB + 42 * BH + 6 * section;
 #if defined(HAVE_PLATE_SOLVER)
   height += section + 3 * BH + WB;
@@ -652,13 +656,26 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   y += BH;
 
   title("5. Mesh of the mid-surface with Grazer (12)");
-  surfaceSize = input("Mesh size (-1: automatic)", 0., -1., 1.e22, .01,
+  surfaceSize = input("Mesh size", 0., 0., 1.e22, .01,
                       "Target size for Grazer on the triangulated mid-surface "
-                      "(--mesh-midsurface of gmshMat), needed to mesh it: a "
-                      "positive size, or -1 for the automatic size, the "
-                      "thickness refined up to three times for the chord "
-                      "error and the narrow ligaments on solid parts. An open "
+                      "(--mesh-midsurface of gmshMat), needed to mesh it "
+                      "unless the box Automatic size below is ticked. An open "
                       "support without a thickness needs a positive size.");
+  Fl_Check_Button *automaticSize = new Fl_Check_Button(x, y, full, BH, "Automatic size");
+  _state->automaticSize = automaticSize;
+  automaticSize->value(0);
+  automaticSize->tooltip(
+    "The automatic size of gmshMat (--mesh-midsurface auto) on solid parts: "
+    "half the thickness, in one mesh; its chord deviation is said, with a "
+    "warning beyond 0.08 wall thicknesses on more than 1% of the area. "
+    "Ticked, the mesh size above is greyed out and not used. Not ticked by "
+    "default: the mesh size above is the size of the mesh");
+  automaticSize->callback([](Fl_Widget *w, void *data) {
+    auto size = static_cast<Fl_Value_Input *>(data);
+    if(static_cast<Fl_Check_Button *>(w)->value()) size->deactivate();
+    else size->activate();
+  }, surfaceSize);
+  y += BH;
   rawLines = new Fl_Check_Button(x, y, full, BH, "Keep the junction lines of the raw MAT");
   rawLines->tooltip(
     "Curves of the model, besides its boundaries and its junctions: the "
@@ -730,7 +747,6 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
     "Checking the intersections can take several minutes on large meshes.");
   y += BH;
   field("simplify-model", "Coarser model, edges under (fraction of the thickness)");
-  field("strict-refinement", "Strict automatic refinement");
   action(Mesh, "Mesh",
          "Put the extended MAT (Extend first if it is not) in "
          "a discrete model of its own, \"MAT mid-surface\", made current: one "
@@ -854,12 +870,15 @@ bool midsurfacerWindow::options(matgmsh::RunOptions &o, std::string &error,
                                 int stage) const
 {
   // (a field the window greys out, as the box of the wings does the one of
-  // the wall patches, gives the default of the table)
+  // the wall patches, gives the default of the table; the size greyed out by
+  // the box of the automatic size, -1: the automatic size)
   const matgmsh::RunOptions defaults;
   std::map<std::string, double> numbers;
   for(const auto &f : fields)
     numbers[f.first->camel] = f.second->active() ? fieldValue(f.second) :
                                                   matgmsh::runOptionNumber(defaults, *f.first);
+  if(_state->automaticSize->value())
+    numbers[matgmsh::findRunOption("mesh-midsurface")->camel] = -1.;
   o = defaults;
   if(!matgmsh::runOptionsOfNumbers(numbers, {}, o, error)) return false;
   if(stage < 0) return true;
@@ -1858,7 +1877,8 @@ void midsurfacerWindow::meshOpenMidSurface()
   if(!(recipe.meshSize > 0.)) recipe.meshSize = recipe.thickness;
   if(!(recipe.meshSize > 0.) || !std::isfinite(recipe.meshSize)) {
     _say(Mesh, "Enter a positive mesh size",
-         "Set Mesh size in step 5. An open mid-surface needs no thickness.");
+         "Set Mesh size in step 5, the box Automatic size not ticked. An open "
+         "mid-surface needs no thickness.");
     surfaceSize->take_focus();
     return;
   }
