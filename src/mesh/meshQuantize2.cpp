@@ -7,6 +7,7 @@
 #include <vector>
 #include <cstdint>
 #include <algorithm>
+#include <functional>
 #include <limits>
 #include <numeric>
 #include <unordered_map>
@@ -14,6 +15,8 @@
 #include "GModel.h"
 #include "GEdge.h"
 #include "GFace.h"
+#include "ExtrudeParams.h"
+#include "meshQuantize2.h"
 
 using namespace std;
 
@@ -250,9 +253,64 @@ Solution compute_weighted_even_faces(const vector<int>& N,
     return {n, true, flips, bestCost};
 }
 
+// The cycles of the graph made by the curves of a surface (its boundary, seams
+// and embedded curves), from a spanning tree: any closed path along the curves
+// is a combination of them
+static vector<vector<GEdge *>> cyclesOfCurves(GFace *gf)
+{
+  vector<GEdge *> curves;
+  vector<GEdge *> all = gf->edges(), embedded = gf->getEmbeddedEdges();
+  all.insert(all.end(), embedded.begin(), embedded.end());
+  for(GEdge *ge : all)
+    if(!ge->isMeshDegenerated() &&
+       find(curves.begin(), curves.end(), ge) == curves.end())
+      curves.push_back(ge);
+
+  // the path of each vertex to the root of its tree
+  unordered_map<GVertex *, vector<GEdge *>> path;
+  vector<bool> used(curves.size(), false);
+  bool added = true;
+  while(added) {
+    added = false;
+    for(size_t i = 0; i < curves.size(); i++) {
+      GVertex *v0 = curves[i]->getBeginVertex(), *v1 = curves[i]->getEndVertex();
+      if(used[i] || !v0 || !v1 || v0 == v1) continue;
+      bool in0 = path.count(v0), in1 = path.count(v1);
+      if(in0 == in1) continue;
+      vector<GEdge *> p = path[in0 ? v0 : v1];
+      p.push_back(curves[i]);
+      path[in0 ? v1 : v0] = p;
+      used[i] = added = true;
+    }
+    // a new tree
+    for(size_t i = 0; i < curves.size() && !added; i++) {
+      GVertex *v0 = curves[i]->getBeginVertex(), *v1 = curves[i]->getEndVertex();
+      if(used[i] || !v0 || !v1 || v0 == v1 || path.count(v0)) continue;
+      path[v0] = {};
+      added = true;
+    }
+  }
+
+  vector<vector<GEdge *>> cycles;
+  for(size_t i = 0; i < curves.size(); i++) {
+    if(used[i]) continue;
+    vector<GEdge *> c(1, curves[i]);
+    GVertex *v0 = curves[i]->getBeginVertex(), *v1 = curves[i]->getEndVertex();
+    if(v0 && v1 && v0 != v1) {
+      // (what the two paths share is counted twice, i.e. not at all)
+      c.insert(c.end(), path[v0].begin(), path[v0].end());
+      c.insert(c.end(), path[v1].begin(), path[v1].end());
+    }
+    cycles.push_back(c);
+  }
+  return cycles;
+}
+
 // fills `faces` (faces -> curve indices [0..m-1]) and `N` (number of 1D
 // elements per curve)
-void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<int> &N) {
+void quantizeCurvesForEvenSurfaceSubdivision(vector<int> &curveTags,
+                                             vector<int> &N, bool cycles)
+{
   // --- 1. list all the surfaces (dim=2) and all the curves (dim=1)
   vector<vector<int>> faces;
   GModel *m = GModel::current();
@@ -286,6 +344,39 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
     masterIdx[i] = (it != tag2idx.end()) ? it->second : (int)i;
   }
 
+  auto extrusion = [](const ExtrudeParams *ep) {
+    return (ep && ep->mesh.ExtrudeMesh) ? ep : nullptr;
+  };
+  // the unknowns whose sum is the number of elements of a curve: the ones of
+  // its sources if it is a copy of curves of an extrusion, otherwise its own
+  std::function<void(int, vector<int> &)> addUnknowns = [&](int i,
+                                                            vector<int> &f) {
+    i = masterIdx[i];
+    GEdge *ge = m->getEdgeByTag(curveTags[i]);
+    const ExtrudeParams *ep = extrusion(ge->meshAttributes.extrude);
+    if(!ep || ep->geo.Mode != COPIED_ENTITY) {
+      f.push_back(i);
+      return;
+    }
+    vector<int> sources = ep->geo.chain;
+    if(sources.empty()) sources.push_back(ep->geo.Source);
+    for(int s : sources) {
+      auto it = tag2idx.find(std::abs(s));
+      if(it != tag2idx.end() && it->second != i) addUnknowns(it->second, f);
+    }
+  };
+  // an unknown present twice (a curve and its periodic copy) does not change
+  // the parity: drop the pair
+  auto addEquation = [&](vector<int> &f) {
+    std::sort(f.begin(), f.end());
+    vector<int> odd;
+    for (size_t i = 0; i < f.size(); ++i) {
+      if (i + 1 < f.size() && f[i] == f[i + 1]) i++;
+      else odd.push_back(f[i]);
+    }
+    faces.push_back(odd);
+  };
+
   // --- 3. faces: for each surface, get its boundary curves (dim=1)
   faces.clear();
   faces.reserve(surfaces.size());
@@ -293,6 +384,17 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
     // the transfinite surfaces are structured: their curves need no even total
     GFace *gf = m->getFaceByTag(s.second);
     if(gf && gf->meshAttributes.method == MESH_TRANSFINITE) continue;
+    if(cycles) {
+      // (the extruded surfaces are structured or copies as well)
+      if(!gf || !gf->recombined() || extrusion(gf->meshAttributes.extrude))
+        continue;
+      for(auto &c : cyclesOfCurves(gf)) {
+        vector<int> f;
+        for(GEdge *ge : c) addUnknowns(tag2idx[ge->tag()], f);
+        addEquation(f);
+      }
+      continue;
+    }
     vector<pair<int,int>> boundary;
     // combined=true (no duplicates), oriented=true, recursive=false
     m->getBoundaryTags({s}, boundary, true, true, false);
@@ -303,19 +405,9 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
       //      printf("%d ",b.second);
       if(b.first != 1) continue; // only the 1D entities are kept
       auto it = tag2idx.find(std::abs(b.second));
-      if (it != tag2idx.end()) f.push_back(masterIdx[it->second]);
+      if (it != tag2idx.end()) addUnknowns(it->second, f);
     }
-    // an unknown present twice in a face (a curve and its periodic copy) does
-    // not change its parity: drop the pair
-    std::sort(f.begin(), f.end());
-    vector<int> odd;
-    for (size_t i = 0; i < f.size(); ++i) {
-      if (i + 1 < f.size() && f[i] == f[i + 1]) i++;
-      else odd.push_back(f[i]);
-    }
-    f.swap(odd);
-    //    printf("\n");
-    faces.push_back(std::move(f));
+    addEquation(f);
   }
 
   // --- 4. N_i = number of 1D mesh elements on curve i
@@ -339,11 +431,15 @@ void quantizeCurvesForEvenSurfaceSubdivision ( vector<int> &curveTags, vector<in
   //  }
 
   // the transfinite curves keep their number of elements (as in
-  // makeCurveMeshesEven), and so do their periodic masters
+  // makeCurveMeshesEven), and so do their periodic masters; those extruded
+  // from a point have the layers of the extrusion
   vector<int> fixed(curveTags.size(), 0);
   for (size_t i = 0; i < curveTags.size(); ++i) {
     GEdge *ge = m->getEdgeByTag(curveTags[i]);
-    if(ge && ge->meshAttributes.method == MESH_TRANSFINITE)
+    if(!ge) continue;
+    const ExtrudeParams *ep = extrusion(ge->meshAttributes.extrude);
+    if(ge->meshAttributes.method == MESH_TRANSFINITE ||
+       (ep && ep->geo.Mode != COPIED_ENTITY))
       fixed[masterIdx[i]] = 1;
   }
 

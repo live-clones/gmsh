@@ -32,6 +32,7 @@
 #include "meshGFaceDelaunay.h"
 #include "meshGFaceBamg.h"
 #include "meshGFaceOptimize.h"
+#include "meshGFaceBipartiteLabelling.h"
 #include "meshGFaceQuadHalf.h"
 #include "meshGFaceCopy.h"
 #include "meshGFaceDirections.h"
@@ -48,7 +49,6 @@
 #include "Context.h"
 #include "boundaryLayersData.h"
 #include "filterElements.h"
-#include "meshGFaceBipartiteLabelling.h"
 #include "meshTriangulation.h"
 #include "meshDuplicateVertices.h"
 #include "meshGFaceParamBoundary.h"
@@ -761,7 +761,6 @@ static bool packQuadsAreFinished(GFace *gf)
 {
 #if defined(HAVE_QUADMESHINGTOOLS)
   return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS && gf->recombined() &&
-         CTX::instance()->mesh.algoRecombine <= 3 &&
          (CTX::instance()->mesh.packOptimize ||
           CTX::instance()->mesh.packPatterns) &&
          !CTX::instance()->mesh.hexDominant() && !gf->getColumns()->size();
@@ -803,20 +802,15 @@ static void recombineSurfaceMesh(GFace *gf)
   if(gf->recombined() &&
      (CTX::instance()->mesh.algoRecombine <= 1 ||
       CTX::instance()->mesh.algoRecombine == 4)) {
-    if(CTX::instance()->mesh.algoRecombine == 4) {
-      meshGFaceQuadrangulateBipartiteLabelling(gf->tag());
-    }
-    else {
-      bool blossom = (CTX::instance()->mesh.algoRecombine == 1);
-      int topo = CTX::instance()->mesh.recombineOptimizeTopology;
-      int repos = CTX::instance()->mesh.recombineNodeRepositioning;
-      double minqual = CTX::instance()->mesh.recombineMinimumQuality;
-      // the quad optimizer gets all the quads, and a chance to repair the
-      // bad ones: the quality threshold is applied after it (finishPackQuads)
-      if(CTX::instance()->mesh.packOptimize && packQuadsAreFinished(gf))
-        minqual = 0.;
-      recombineIntoQuads(gf, blossom, topo, repos, minqual);
-    }
+    bool blossom = (CTX::instance()->mesh.algoRecombine == 1);
+    int topo = CTX::instance()->mesh.recombineOptimizeTopology;
+    int repos = CTX::instance()->mesh.recombineNodeRepositioning;
+    double minqual = CTX::instance()->mesh.recombineMinimumQuality;
+    // the quad optimizer gets all the quads, and a chance to repair the
+    // bad ones: the quality threshold is applied after it (finishPackQuads)
+    if(CTX::instance()->mesh.packOptimize && packQuadsAreFinished(gf))
+      minqual = 0.;
+    recombineIntoQuads(gf, blossom, topo, repos, minqual);
   }
 }
 
@@ -2903,13 +2897,22 @@ void meshGFace::operator()(GFace *gf, bool print)
              gf->geomType(), gf->triangles.size(), gf->mesh_vertices.size());
 
   std::size_t numSplit = 0;
-  if(halfmesh.active()) {
-    // quadrangles only: recombined and optimized at twice the size on the
-    // half mesh, subdivided, optimized again
-    halfmesh.recombine();
-    finishPackQuads(gf);
-    halfmesh.subdivide();
-    finishPackQuads(gf, true);
+  const bool bipartite =
+    gf->recombined() && CTX::instance()->mesh.algoRecombine == 4;
+  if(halfmesh.active() || bipartite) {
+    if(bipartite) {
+      finishPackQuads(gf, true);
+      // (the optimizer can remove what this added in the recombination)
+      surroundFlatBoundaryQuadrangles(gf);
+    }
+    else {
+      // quadrangles only: recombined and optimized at twice the size on the
+      // half mesh, subdivided, optimized again
+      halfmesh.recombine();
+      finishPackQuads(gf);
+      halfmesh.subdivide();
+      finishPackQuads(gf, true);
+    }
     // the quadrangles still invalid, e.g. on a strip narrower than the sag of
     // its elements, are split into triangles
     const std::size_t nq = gf->quadrangles.size();

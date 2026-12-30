@@ -857,7 +857,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.RecombinationAlgorithm
-Mesh recombination algorithm (0: Simple "simple", 1: Blossom "blossom", 2: Simple Full-Quad "simple-full-quad", 3: Blossom Full-Quad "blossom-full-quad", 4: Christos's bipartite labelling "bipartite")@*
+Mesh recombination algorithm (0: Simple "simple", 1: Blossom "blossom", 2: Simple Full-Quad "simple-full-quad", 3: Blossom Full-Quad "blossom-full-quad", 4: Bipartite labelling "bipartite")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

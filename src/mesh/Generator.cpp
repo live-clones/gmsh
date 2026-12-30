@@ -46,7 +46,6 @@
 #include "Options.h"
 #include "Generator.h"
 #include "meshGFaceGuidingField.h"
-#include "meshGFaceBipartiteLabelling.h"
 #include "sizeField.h"
 #include "meshCombine3D.h"
 #include "meshQuantize2.h"
@@ -781,9 +780,9 @@ static void MatchPeriodicNodes(GModel *m)
   }
 }
 
-// Is the surface recombined into quadrangles only (Mesh.RecombinationAlgorithm
-// 2 or 3)? It is then meshed on one node out of two of its curves, recombined
-// and subdivided (quadMeshRemoveHalfOfOneDMesh).
+// Is the surface recombined into quadrangles only with
+// Mesh.RecombinationAlgorithm 2 or 3? It is then meshed on one node out of two
+// of its curves, recombined and subdivided (quadMeshRemoveHalfOfOneDMesh).
 static bool fullQuadRecombination(GFace *gf)
 {
   return gf->recombined() &&
@@ -1401,17 +1400,12 @@ void RecombineMesh(GModel *m)
 
   for(auto it = m->firstFace(); it != m->lastFace(); ++it) {
     GFace *gf = *it;
-    if(CTX::instance()->mesh.algoRecombine == 4) {
-      meshGFaceQuadrangulateBipartiteLabelling(gf->tag());
-    }
-    else {
-      bool blossom = (CTX::instance()->mesh.algoRecombine == 1 ||
-                      CTX::instance()->mesh.algoRecombine == 3);
-      int topo = CTX::instance()->mesh.recombineOptimizeTopology;
-      int repos = CTX::instance()->mesh.recombineNodeRepositioning;
-      double minqual = CTX::instance()->mesh.recombineMinimumQuality;
-      recombineIntoQuads(gf, blossom, topo, repos, minqual);
-    }
+    bool blossom = (CTX::instance()->mesh.algoRecombine == 1 ||
+                    CTX::instance()->mesh.algoRecombine == 3);
+    int topo = CTX::instance()->mesh.recombineOptimizeTopology;
+    int repos = CTX::instance()->mesh.recombineNodeRepositioning;
+    double minqual = CTX::instance()->mesh.recombineMinimumQuality;
+    recombineIntoQuads(gf, blossom, topo, repos, minqual);
   }
 
   // elements were deleted or replaced
@@ -1804,22 +1798,23 @@ static bool makeCurveMeshesEven(GModel *m)
   return any;
 }
 
+// Mesh the curves again where needed for the parity of their numbers of
+// elements; true if any was
 static bool quantize1DIfNeeded(GModel *m)
 {
   if(CTX::instance()->mesh.algoRecombine == 2 ||
-     CTX::instance()->mesh.algoRecombine == 3) {
-    makeCurveMeshesEven(m);
-    return true;
-  }
+     CTX::instance()->mesh.algoRecombine == 3)
+    return makeCurveMeshesEven(m);
 
-  if(CTX::instance()->mesh.recombineAll == 1) {
+  bool any = false;
+  const bool bipartite = (CTX::instance()->mesh.algoRecombine == 4);
+  if(CTX::instance()->mesh.recombineAll == 1 || bipartite) {
     std::vector<int> C;
     std::vector<int> N;
-    quantizeCurvesForEvenSurfaceSubdivision(C, N);
+    quantizeCurvesForEvenSurfaceSubdivision(C, N, bipartite);
 
     // the masters, then their periodic copies (and the copies of copies),
     // then the extruded curves (the copies of their sources)
-    bool any = false;
     for(int pass = 0; pass < 10; pass++) {
       bool changed = false;
       for(std::size_t i = 0; i < C.size(); i++) {
@@ -1851,7 +1846,7 @@ static bool quantize1DIfNeeded(GModel *m)
     //      printf("--> count %d\n",count);
     //    }
   }
-  return true;
+  return any;
 }
 
 // With PACK, the boundary loops of discrete surfaces must stay polygons: a
@@ -2022,10 +2017,9 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
     // (the curves may have been meshed before the recombination into
     // quadrangles only was asked for; the surfaces, which are all meshed
     // again, must not keep the nodes of the curves that change)
-    if((CTX::instance()->mesh.algoRecombine == 2 ||
-        CTX::instance()->mesh.algoRecombine == 3) &&
+    if(CTX::instance()->mesh.algoRecombine >= 2 &&
        !CTX::instance()->mesh.meshOnlyEmpty &&
-       !CTX::instance()->mesh.meshOnlyVisible && makeCurveMeshesEven(m))
+       !CTX::instance()->mesh.meshOnlyVisible && quantize1DIfNeeded(m))
       std::for_each(m->firstFace(), m->lastFace(), deMeshGFace());
     Mesh2D(m);
     if(generateMeshDepth == 1)

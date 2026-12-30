@@ -2914,7 +2914,7 @@ std::map<std::string, std::vector<OptionChoice> > OptionChoices = {
    {{0, "Simple", "simple"}, {1, "Blossom", "blossom"},
     {2, "Simple Full-Quad", "simple-full-quad"},
     {3, "Blossom Full-Quad", "blossom-full-quad"},
-    {4, "Christos's bipartite labelling", "bipartite"}}},
+    {4, "Bipartite labelling", "bipartite"}}},
   {"Mesh.RecombineAll",
    {{0, "None", "none"}, {1, "All", "all"},
     {2, "Sources of extruded volumes", "extrusion-sources"}}},

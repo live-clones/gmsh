@@ -851,16 +851,17 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
 
   // an odd number of points (an even number of segments) on the curves of
   // the surfaces to recombine, with two different rules: with RecombineAll
-  // only for the full-quad algorithms 2 and 4 (with increaseN), for the
-  // surfaces asked to be recombined with any algorithm (Blossom included).
+  // only for the full-quad algorithm 2 (with increaseN), for the
+  // surfaces asked to be recombined with any other algorithm than 4 (whose
+  // curves are changed afterwards, see quantize1DIfNeeded in Generator.cpp).
   // The two cannot be merged without changing meshes: the first rule for
   // Recombine Surface breaks recombined extrusions and Blossom on some models,
   // the second for RecombineAll can leave Blossom more triangles
   int algo = CTX::instance()->mesh.algoRecombine;
-  bool fullQuad = (algo == 2 || algo == 4);
+  bool fullQuad = (algo == 2);
   if((ge->meshAttributes.method != MESH_TRANSFINITE ||
       CTX::instance()->mesh.flexibleTransfinite) &&
-     algo != 0) {
+     algo != 0 && algo != 4) {
     if(CTX::instance()->mesh.recombineAll == 1) {
       if(fullQuad) {
         if(N % 2 == 0) N++;

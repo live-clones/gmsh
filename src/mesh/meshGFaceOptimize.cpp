@@ -13,6 +13,7 @@
 #include <stack>
 #include "GmshConfig.h"
 #include "meshGFaceOptimize.h"
+#include "meshGFaceBipartiteLabelling.h"
 #include "meshGFaceDelaunay.h"
 #include "qualityMeasures.h"
 #include "GFace.h"
@@ -1612,7 +1613,11 @@ void recombineIntoQuads(GFace *gf, bool blossom, int topologicalOptiPasses,
 
   if(debug) gf->model()->writeMSH("recombine_0before.msh");
 
-  _recombineIntoQuads(gf, blossom, true);
+  const bool bipartite = (CTX::instance()->mesh.algoRecombine == 4);
+  if(bipartite)
+    recombineWithBipartiteLabelling(gf);
+  else
+    _recombineIntoQuads(gf, blossom, true);
 
   if(debug) gf->model()->writeMSH("recombine_1raw.msh");
 
@@ -1647,6 +1652,13 @@ void recombineIntoQuads(GFace *gf, bool blossom, int topologicalOptiPasses,
     }
   }
 
+  if(bipartite) {
+    // (after the topological optimization, which can remove what it adds)
+    surroundFlatBoundaryQuadrangles(gf);
+    if(haveParam && nodeRepositioning)
+      RelocateVertices(gf, CTX::instance()->mesh.nbSmoothing);
+  }
+
   // re-split bad quads into triangles
   if(minqual > 0) quadsToTriangles(gf, minqual);
 
@@ -1659,7 +1671,8 @@ void recombineIntoQuads(GFace *gf, bool blossom, int topologicalOptiPasses,
 
   char name[256];
   sprintf(name, "%s recombination completed (Wall %gs, CPU %gs)",
-          blossom ? "Blossom" : "Simple", w2 - w1, t2 - t1);
+          bipartite ? "Bipartite" : (blossom ? "Blossom" : "Simple"), w2 - w1,
+          t2 - t1);
   printStats(gf, name);
   if(debug) gf->model()->writeMSH("recombine_5final.msh");
 }
