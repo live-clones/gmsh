@@ -665,11 +665,12 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   _state->automaticSize = automaticSize;
   automaticSize->value(0);
   automaticSize->tooltip(
-    "The automatic size of gmshMat (--mesh-midsurface auto) on solid parts: "
-    "half the thickness, in one mesh; its chord deviation is said, with a "
-    "warning beyond 0.08 wall thicknesses on more than 1% of the area. "
-    "Ticked, the mesh size above is greyed out and not used. Not ticked by "
-    "default: the mesh size above is the size of the mesh");
+    "The automatic size of gmshMat (--mesh-midsurface auto): half the "
+    "thickness, in one mesh; on a solid part its chord deviation is said, "
+    "with a warning beyond 0.08 wall thicknesses on more than 1% of the "
+    "area; Mesh open mid-surface needs the thickness. Ticked, the mesh size "
+    "above is greyed out and not used. Not ticked by default: the mesh size "
+    "above is the size of the mesh");
   automaticSize->callback([](Fl_Widget *w, void *data) {
     auto size = static_cast<Fl_Value_Input *>(data);
     if(static_cast<Fl_Check_Button *>(w)->value()) size->deactivate();
@@ -1874,11 +1875,22 @@ void midsurfacerWindow::meshOpenMidSurface()
   MidSurfaceOptions recipe = o.recipe;
   recipe.reconstructWalls = false;
   recipe.simplifyModel = 0.;
-  if(!(recipe.meshSize > 0.)) recipe.meshSize = recipe.thickness;
+  // The box Automatic size: half the thickness, as for a solid; otherwise
+  // the size of the field, never one chosen in silence.
+  if(s.automaticSize->value()) {
+    if(!(recipe.thickness > 0.) || !std::isfinite(recipe.thickness)) {
+      _say(Mesh, "Enter a thickness",
+           "The automatic size is half the thickness: set Thickness at the "
+           "top, or untick the box Automatic size and set Mesh size in step 5.");
+      thickness->take_focus();
+      return;
+    }
+    recipe.meshSize = recipe.meshMaxSize();
+  }
   if(!(recipe.meshSize > 0.) || !std::isfinite(recipe.meshSize)) {
     _say(Mesh, "Enter a positive mesh size",
-         "Set Mesh size in step 5, the box Automatic size not ticked. An open "
-         "mid-surface needs no thickness.");
+         "Set Mesh size in step 5, or tick the box Automatic size with a "
+         "thickness. An open mid-surface needs no thickness otherwise.");
     surfaceSize->take_focus();
     return;
   }
