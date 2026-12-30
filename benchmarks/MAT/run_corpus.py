@@ -186,7 +186,7 @@ def fusion_case(case, source, work, output, stage, build, threads, environment, 
 
 
 def native_case(case, source, work, output, stage, build, threads, environment, mesh,
-                evaluator="legacy", midsurface_quads=False, strict_refinement=False):
+                evaluator="legacy", midsurface_quads=False):
     name, chain = case["name"], case["native"]
     result = dict(name=name, expected=chain["verdict"], verdict="failed", stage="mat")
     started = time.monotonic()
@@ -194,8 +194,6 @@ def native_case(case, source, work, output, stage, build, threads, environment, 
                "--threads", str(threads)]
     if midsurface_quads:
         command.append("--midsurface-quads")
-    if strict_refinement:
-        command.append("--strict-refinement")
     command += ["--mesh-midsurface", "auto"] if mesh else ["--stage", "extended"]
     # (the extended MAT is scored from its file, a checkpoint)
     command += ["--checkpoints", "--output", str(work / "mat")]
@@ -314,8 +312,6 @@ def main():
                         help="triangle distances (default), or the frozen evaluator of corpus.json")
     parser.add_argument("--no-mesh", action="store_true", help="native chain: do not mesh the mid-surface")
     parser.add_argument("--midsurface-quads", action="store_true", help="native: request a quad-dominant mesh")
-    parser.add_argument("--strict-refinement", action="store_true",
-                        help="native: do not take an automatic refinement that worsens other mesh requirements")
     parser.add_argument("--check-final", action="store_true",
                         help="require a certified MAT, complete shell export and at least good on the final mesh")
     parser.add_argument("--require-perfect", action="store_true",
@@ -337,8 +333,6 @@ def main():
         parser.error("--midsurface-quads requires --chain native")
     if args.no_mesh and args.midsurface_quads:
         parser.error("--midsurface-quads requires meshing")
-    if args.strict_refinement and (args.chain != "native" or args.no_mesh):
-        parser.error("--strict-refinement requires --chain native with meshing enabled")
     if args.compact and (args.no_mesh or args.chain != "native"):
         parser.error("--compact requires the native chain with meshing enabled")
     if args.chain == "fusion" and not (args.facepair and all((args.facepair / name).is_file()
@@ -395,8 +389,7 @@ def main():
         try:
             if args.chain == "native":
                 result = native_case(case, source, work, output, output / "stage", build, args.threads, environment,
-                                     not args.no_mesh, args.evaluator, args.midsurface_quads,
-                                     args.strict_refinement)
+                                     not args.no_mesh, args.evaluator, args.midsurface_quads)
             else:
                 result = fusion_case(case, source, work, output, output / "stage", build, args.threads, environment,
                                      args.evaluator)
@@ -425,7 +418,6 @@ def main():
                 scores += " failed            -" if final else " -                 -"
         print(f"{result['name']:32} {result['expected']:9} {obtained:9} {scores} {result['seconds']:8.1f}", flush=True)
     summary = dict(chain=args.chain, evaluator=args.evaluator, threads=args.threads, no_mesh=args.no_mesh,
-                   strict_refinement=args.strict_refinement,
                    midsurface_quads=args.midsurface_quads, check_final=args.check_final,
                    require_perfect=args.require_perfect, compact=args.compact, results=results)
     (output / "results.json").write_text(json.dumps(summary, indent=1) + "\n")

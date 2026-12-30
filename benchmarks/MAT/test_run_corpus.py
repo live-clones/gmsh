@@ -80,18 +80,6 @@ class CorpusTest(unittest.TestCase):
         self.summary = json.loads((out / "results.json").read_text())
         return self.summary["results"]
 
-    def test_strict_refinement(self):
-        self.replay()
-        self.assertNotIn("--strict-refinement", self.mat_command)
-        for flags in [(), ("--midsurface-quads",)]:
-            self.replay(*flags, "--strict-refinement")
-            self.assertTrue(self.summary["strict_refinement"])
-            self.assertEqual(self.mat_command.count("--strict-refinement"), 1)
-        for flags in [("--no-mesh",), ("--chain", "fusion")]:
-            with self.assertRaises(SystemExit) as exc:
-                self.replay(*flags, "--strict-refinement")
-            self.assertEqual(exc.exception.code, 2)
-
     def test_selection(self):
         self.assertEqual([r["name"] for r in self.replay()], ["plate"])
         self.assertEqual([r["name"] for r in self.replay("--all")], ["plate", "rib", "panel"])
