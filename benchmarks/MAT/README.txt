@@ -127,8 +127,10 @@ measure the full corpus use --all --corpus <directory> with all 220 inputs
 including the 68 under "not_included". The runner lists missing cases before
 starting. Fusion also requires the wall files and the two thickness settings
 in the manifest, supplied here only for the 71 recorded successes, and
---facepair, the directory of fuse.py and hybrid.py (tools/facepair of the
-MatGmsh repository).
+--facepair, the directory of fuse.py and hybrid.py. They are not
+distributed: they are in tools/facepair of the repository the evaluator was
+copied from on 25 November 2026 (contrib/MatGmsh/tools/README.txt), not in
+the repository of the module; without them the fusion chain cannot run.
 
 The default evaluator (triangles-v1) measures point-to-triangle distances in
 both directions. It meshes the reference at one sixth of its smallest local

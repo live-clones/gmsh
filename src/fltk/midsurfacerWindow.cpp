@@ -41,8 +41,20 @@
 #include "PView.h"
 #include "PViewDataList.h"
 #include "PViewOptions.h"
-#include "MatPipeline.h"
-#include "MatRun.h"
+// (the window is a front end of the module: it calls its stages one at a
+// time, through its internal headers)
+#include "core/MatCollapse.h"
+#include "core/MatShellTopology.h"
+#include "pipeline/MatTypes.h"
+#include "pipeline/MatSession.h"
+#include "io/MatMesh.h"
+#include "extension/MatExtension.h"
+#include "model/MatModel.h"
+#include "mesh/MatSpecification.h"
+#include "mesh/MatThickness.h"
+#include "mesh/MatMeshDriver.h"
+#include "midsurface/MatMidSurface.h"
+#include "app/MatRun.h"
 #include "fileDialogs.h"
 
 namespace {

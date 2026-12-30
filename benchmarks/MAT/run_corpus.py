@@ -16,15 +16,21 @@ Two chains, chosen with --chain:
        filtered MAT of the solid (the filter of 25 November)
     2. fuse.py --gentle --part                 fusion with the face-pairing walls
     3. Score the fusion.
-    fuse.py and hybrid.py are taken from the directory given with --facepair
-    (tools/facepair of the MatGmsh repository).
+    fuse.py and hybrid.py are taken from the directory given with --facepair.
+    They are not distributed: they are in tools/facepair of the repository
+    the evaluator was copied from on 25 November 2026 (contrib/MatGmsh/tools/
+    README.txt), not in the repository of the module. Without them the
+    fusion chain cannot run; the native chain, the default, needs neither.
 
 Each case of corpus.json whose verdict recorded for the chain is good or
 perfect is run by default. Use --all for the full manifest or repeat --case.
 With --require-perfect the default selection includes every distributed
 case. The surface and the exported shell must both be perfect.
 A failed case or a drop below good on a previously good or perfect case
-returns a nonzero exit code. Recorded verdicts used the legacy evaluator.
+returns 1. A case the evaluator could not score (it did not run to its end:
+NumPy or the C++ compiler missing, a crash; evaluation_error in results.json
+gives the end of its log) is no verdict: the run returns 2, incomplete.
+Recorded verdicts used the legacy evaluator.
 When gmshMat reports shell links, a failed certificate or disconnected
 vertex link also fails the run, independently of the geometry score.
 
@@ -101,6 +107,15 @@ def run(command, log, environment):
         return subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, env=environment).returncode
 
 
+def log_tail(log, lines=5):
+    """The last lines of a log, in one line (what a failed program said)."""
+    try:
+        text = log.read_text(errors="replace").strip().splitlines()
+    except OSError:
+        return "no log"
+    return " | ".join(line.strip() for line in text[-lines:]) or "no output"
+
+
 def evaluate(name, source, surface, output, stage, work, environment, result,
              evaluator="legacy", final_mesh=None):
     """Keep the original evaluator for callers that do not select one."""
@@ -123,6 +138,9 @@ def evaluate(name, source, surface, output, stage, work, environment, result,
     else:
         raise ValueError(f"Unknown evaluator: {evaluator}")
     if run(command, work / "evaluation.log", environment):
+        # The evaluator did not run to its end (NumPy or the C++ compiler
+        # missing, a crash): no score, not a verdict on the case.
+        result["evaluation_error"] = log_tail(work / "evaluation.log")
         return result
     quality = json.loads(path.read_text())
     if evaluator == "triangles":
@@ -243,6 +261,10 @@ def link_issues(result):
 def final_issues(result, require_perfect=False):
     """Missing evidence also fails a strict check. Keep geometry and export checks separate."""
     stage = result.get("stage")
+    # (the runner or the evaluator failed: the case has no score, and the
+    # issues of a score would say what was not measured)
+    if stage == "run":
+        return ["run"]
     issues = [] if result.get("certified") is True else ["certified"]
     if require_perfect:
         if result.get("verdict") != "perfect":
@@ -265,6 +287,8 @@ def final_issues(result, require_perfect=False):
         issues.append("dat_without_thickness")
     if stage == "export":
         return issues + ["export"]
+    if stage == "evaluation":
+        return issues + ["evaluation"]
     mesh = result.get("final_mesh", {})
     if mesh.get("verdict") == "failed":
         return issues + ["final_mesh.error"]
@@ -302,7 +326,8 @@ def main():
                              "keeping the final shell, scores, reports and logs")
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--facepair", type=Path,
-                        help="fusion: directory of fuse.py and hybrid.py (tools/facepair of the MatGmsh repository)")
+                        help="fusion: directory of fuse.py and hybrid.py (not distributed: tools/facepair of the "
+                             "repository of 25 November 2026)")
     args = parser.parse_args()
     if args.require_perfect:
         args.check_final = True
@@ -318,7 +343,9 @@ def main():
         parser.error("--compact requires the native chain with meshing enabled")
     if args.chain == "fusion" and not (args.facepair and all((args.facepair / name).is_file()
                                                              for name in ("fuse.py", "hybrid.py"))):
-        parser.error("--chain fusion requires --facepair, a directory holding fuse.py and hybrid.py")
+        parser.error("--chain fusion requires --facepair, a directory holding fuse.py and hybrid.py: they are "
+                     "not distributed (tools/facepair of the repository of 25 November 2026, see "
+                     "contrib/MatGmsh/tools/README.txt); the native chain, the default, needs neither")
     root = args.root.resolve()
     build = (args.build or root / "build").resolve()
     output = args.output.resolve()
@@ -428,6 +455,14 @@ def main():
         print("Final shell topology failed: " + ", ".join(bad_links))
     if below:
         print("Failed or below good: " + ", ".join(below))
+    # (the evaluator or the runner failed: these cases have no score, and the
+    # run says nothing of them)
+    unscored = [r for r in results if r["stage"] in ("evaluation", "run")]
+    for r in unscored:
+        print("Not scored, the %s failed: %s: %s" % ("evaluator" if r["stage"] == "evaluation" else "runner",
+                                                    r["name"], r.get("evaluation_error") or r.get("error", "")))
+    if unscored:
+        return 2
     if args.check_final:
         failed = [r["name"] for r in results if r["final_issues"]]
         if failed:

@@ -2139,6 +2139,10 @@ endif()
 install(TARGETS gmsh
   RUNTIME DESTINATION ${GMSH_BIN}
   OPTIONAL)
+if(HAVE_MATGMSH AND COMMAND matgmsh_install)
+  # gmshMat, gmshMatPlate and the public header of MatGmsh
+  matgmsh_install(${GMSH_BIN} ${GMSH_INC})
+endif()
 if(ENABLE_BUILD_LIB)
   install(TARGETS lib EXPORT gmshTargets ARCHIVE DESTINATION
         ${GMSH_LIB} OPTIONAL)

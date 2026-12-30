@@ -93,7 +93,7 @@
 #endif
 
 #if defined(HAVE_MATGMSH) && defined(HAVE_DISCRETECAD)
-#include "MatGmshPlugin.h"
+#include "MatGmsh.h"
 #endif
 
 // HAVE_PLUGIN_LOADING is only defined when compiling the shared library with
@@ -348,7 +348,7 @@ void PluginManager::registerDefaultPlugins()
     add(new GMSH_WindingNumberPlugin());
 #endif
 #if defined(HAVE_MATGMSH) && defined(HAVE_DISCRETECAD)
-    add(new GMSH_MatGmshPlugin());
+    add(matgmsh::newPlugin());
 #endif
   }
 

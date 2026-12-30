@@ -4528,6 +4528,12 @@ double opt_mesh_permas_thickness_step(OPT_ARGS_NUM)
   return CTX::instance()->mesh.permasThicknessStep;
 }
 
+double opt_mesh_permas_group_sets(OPT_ARGS_NUM)
+{
+  if(action & GMSH_SET) CTX::instance()->mesh.permasGroupSets = (int)val;
+  return CTX::instance()->mesh.permasGroupSets;
+}
+
 double opt_mesh_lc_factor(OPT_ARGS_NUM)
 {
   if(action & GMSH_SET) {

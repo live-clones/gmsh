@@ -100,10 +100,16 @@ class CorpusTest(unittest.TestCase):
             self.replay("--all")
 
     def test_continues_after_evaluation_failure(self):
+        # (an evaluator that did not run scores nothing: the run is
+        # incomplete, not a case below its verdict)
         self.fail = "rib"
-        rows = self.replay("--all", status=1)
+        rows = self.replay("--all", status=2)
         self.assertEqual([r["verdict"] for r in rows], ["perfect", "failed", "review"])
         self.assertEqual(rows[1]["stage"], "evaluation")
+        self.assertIn("evaluation_error", rows[1])
+        rows = self.replay("--all", "--midsurface-quads", "--check-final", status=2)
+        self.assertEqual(rows[1]["final_issues"], ["evaluation"])
+        self.assertNotIn("degenerate_triangles", rows[1]["final_issues"])
 
     def test_primary_regression(self):
         self.plate = "good"
@@ -154,7 +160,7 @@ class CorpusTest(unittest.TestCase):
 
     def test_compact(self):
         self.fail = "rib"
-        self.replay("--compact", "--case", "plate", "--case", "rib", status=1)
+        self.replay("--compact", "--case", "plate", "--case", "rib", status=2)
         cases, = self.root.glob("*/run/cases")
         self.assertTrue((cases / "plate/mat/midsurface_mesh.msh").is_file())
         self.assertTrue((cases / "plate/quality.json").is_file())
