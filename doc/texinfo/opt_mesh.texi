@@ -2,12 +2,12 @@
 
 @ftable @code
 @item Mesh.Algorithm
-2D mesh algorithm (1: MeshAdapt "meshadapt", 2: Automatic "auto", 3: Initial Mesh Only "initial2d", 5: Delaunay "del2d", 6: Frontal-Delaunay "front2d", 7: BAMG "bamg", 8: Frontal-Delaunay for Quads "delquad", 9: Packing of parallelograms "pack", 12: Grazer (discrete surfaces, experimental) "grazer")@*
+2D mesh algorithm (1: MeshAdapt "meshadapt", 2: Automatic "auto", 3: Initial mesh only "initial2d", 5: Delaunay "del2d", 6: Frontal-Delaunay "front2d", 7: BAMG "bamg", 8: Frontal-Delaunay for quads "delquad", 9: Packing of parallelograms "pack", 12: Grazer (discrete surfaces, experimental) "grazer")@*
 Default value: @code{6}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.Algorithm3D
-3D mesh algorithm (1: Delaunay "del3d", 3: Initial Mesh Only "initial3d", 4: Frontal "front3d", 7: MMG3D (experimental) "mmg3d", 9: R-tree "rtree3d", 10: HXT "hxt", 11: Parallel Delaunay "pdel3d")@*
+3D mesh algorithm (1: Delaunay "del3d", 3: Initial mesh only "initial3d", 4: Frontal "front3d", 7: MMG3D (experimental) "mmg3d", 9: R-tree "rtree3d", 10: HXT "hxt", 11: Parallel Delaunay "pdel3d")@*
 Default value: @code{11}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -857,7 +857,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.RecombinationAlgorithm
-Mesh recombination algorithm (0: Simple "simple", 1: Blossom "blossom", 2: Simple Full-Quad "simple-full-quad", 3: Blossom Full-Quad "blossom-full-quad", 4: Bipartite labelling "bipartite")@*
+Mesh recombination algorithm (0: Simple "simple", 1: Blossom "blossom", 2: Simple full-quad "simple-full-quad", 3: Blossom full-quad "blossom-full-quad", 4: Bipartite labelling "bipartite")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -1032,7 +1032,7 @@ Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.SubdivisionAlgorithm
-Mesh subdivision algorithm (0: None "none", 1: All Quads "quads", 2: All Hexas "hexas", 3: Barycentric "barycentric")@*
+Mesh subdivision algorithm (0: None "none", 1: All quads "quads", 2: All hexas "hexas", 3: Barycentric "barycentric")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

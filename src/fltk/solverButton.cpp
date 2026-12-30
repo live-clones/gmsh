@@ -109,7 +109,7 @@ solverButton::solverButton(int x, int y, int w, int h, int num, Fl_Color col)
   _popup->type(Fl_Menu_Button::POPUP123);
   _popup->add("Rename...", 0, (Fl_Callback *)solver_rename_cb,
               (void *)(intptr_t)num, 0);
-  _popup->add("Change Executable Location...", 0,
+  _popup->add("Change executable location...", 0,
               (Fl_Callback *)solver_change_exe_cb, (void *)(intptr_t)num,
               FL_MENU_DIVIDER);
   _popup->add("Remove", 0, (Fl_Callback *)solver_remove_cb,

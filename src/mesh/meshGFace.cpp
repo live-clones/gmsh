@@ -2811,11 +2811,11 @@ void meshGFace::operator()(GFace *gf, bool print)
   case ALGO_2D_AUTO:
     algo = (gf->geomType() == GEntity::Plane) ? "Delaunay" : "MeshAdapt";
     break;
-  case ALGO_2D_INITIAL_ONLY: algo = "Initial Mesh Only"; break;
+  case ALGO_2D_INITIAL_ONLY: algo = "Initial mesh only"; break;
   case ALGO_2D_DELAUNAY: algo = "Delaunay"; break;
   case ALGO_2D_FRONTAL: algo = "Frontal-Delaunay"; break;
   case ALGO_2D_BAMG: algo = "Bamg"; break;
-  case ALGO_2D_FRONTAL_QUAD: algo = "Frontal-Delaunay for Quads"; break;
+  case ALGO_2D_FRONTAL_QUAD: algo = "Frontal-Delaunay for quads"; break;
   case ALGO_2D_PACK_PRLGRMS: algo = "Packing of Parallelograms"; break;
   case ALGO_2D_PACK_PRLGRMS_CSTR:
     algo = "Packing of Parallelograms Constrained";

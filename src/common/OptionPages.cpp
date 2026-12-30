@@ -141,7 +141,7 @@ static optionPage generalPage()
         {number("General.CameraEyeSeparationRatio",
                 "Eye separation ratio (%)")},
         {number("General.CameraFocalLengthRatio", "Focal length ratio (%)")},
-        {number("General.CameraAperture", "Camera Aperture (degrees)")},
+        {number("General.CameraAperture", "Camera aperture (degrees)")},
         {},
         {check("General.Gamepad", "Enable gamepad (experimental)")},
         {custom("Configure gamepad")}})}};
@@ -214,7 +214,7 @@ static optionPage meshPage()
         {number("Mesh.Smoothing", "Smoothing steps")},
         {number("Mesh.MeshSizeFactor", "Element size factor", 1, EntryFloat)},
         {number("Mesh.MeshSizeMin", ""),
-         number("Mesh.MeshSizeMax", "Min/Max element size")},
+         number("Mesh.MeshSizeMax", "Min/max element size")},
         {number("Mesh.ElementOrder", "Element order"),
          check("Mesh.SecondOrderIncomplete", "Incomplete elements", 1,
                EntryColumn2)}}),

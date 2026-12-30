@@ -451,11 +451,11 @@ void fileExport()
     {"Mesh - RADIOSS BLOCK\t*_0000.rad", FORMAT_RAD},
     {"Mesh - CELUM\t*.celum", FORMAT_CELUM},
 #if defined(HAVE_LIBCGNS)
-    {"Mesh - CGNS (Experimental)\t*.cgns", FORMAT_CGNS},
+    {"Mesh - CGNS\t*.cgns", FORMAT_CGNS},
 #endif
     {"Mesh - Diffpack 3D\t*.diff", FORMAT_DIFF},
     {"Mesh - I-deas Universal\t*.unv", FORMAT_UNV},
-    {"Mesh - Iridum\t*.ir3", FORMAT_IR3},
+    {"Mesh - Iridium\t*.ir3", FORMAT_IR3},
 #if defined(HAVE_MED)
     {"Mesh - MED\t*.med", FORMAT_MED},
 #endif
@@ -471,7 +471,7 @@ void fileExport()
     {"Mesh - VTK\t*.vtk", FORMAT_VTK},
     {"Mesh - VTK XML Unstructured Grid\t*.vtu", FORMAT_VTU},
 #if defined(HAVE_MATGMSH)
-    {"Mesh - PERMAS with thickness groups\t*.dat", FORMAT_PERMAS},
+    {"Mesh - PERMAS With Thickness Groups\t*.dat", FORMAT_PERMAS},
 #endif
     {"Mesh - Tochnog\t*.dat", FORMAT_TOCHNOG},
     {"Mesh - PLY Surface\t*.ply", FORMAT_PLY},

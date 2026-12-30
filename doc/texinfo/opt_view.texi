@@ -447,7 +447,7 @@ Default value: @code{-1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.ForceNumComponents
-Force the number of components to display, mapped by View.ComponentMapN (0: Original Field "original", 1: Force Scalar "scalar", 3: Force Vector "vector", 9: Force Tensor "tensor")@*
+Force the number of components to display, mapped by View.ComponentMapN (0: Original field "original", 1: Force scalar "scalar", 3: Force vector "vector", 9: Force tensor "tensor")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 
@@ -697,7 +697,7 @@ Default value: @code{0.001}@*
 Saved in: @code{General.OptionsFileName}
 
 @item View.TensorType
-Tensor display type (1: Von-Mises "von-mises", 2: Maximum eigenvalue "max-eigenvalue", 3: Minimum eigenvalue "min-eigenvalue", 4: Eigenvectors "eigenvectors", 5: Ellipse "ellipse", 6: Ellipsoid "ellipsoid", 7: Frame (box) "frame-box", 8: Frame (vectors) "frame-vectors")@*
+Tensor display type (1: Von Mises "von-mises", 2: Maximum eigenvalue "max-eigenvalue", 3: Minimum eigenvalue "min-eigenvalue", 4: Eigenvectors "eigenvectors", 5: Ellipse "ellipse", 6: Ellipsoid "ellipsoid", 7: Frame (box) "frame-box", 8: Frame (vectors) "frame-vectors")@*
 Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 

@@ -543,7 +543,7 @@ for plane surfaces and ``MeshAdapt'' for all other surfaces.
 
 The 2D algorithm is selected with the @code{Mesh.Algorithm} option (1:
 ``MeshAdapt'', 2: ``Automatic'', 5: ``Delaunay'', 6:
-``Frontal-Delaunay'', 7: ``BAMG'', 8: ``Frontal-Delaunay for Quads'';
+``Frontal-Delaunay'', 7: ``BAMG'', 8: ``Frontal-Delaunay for quads'';
 @pxref{Mesh options}), or with @code{-algo meshadapt}, @code{auto},
 @code{del2d}, @code{front2d}, @code{bamg} or @code{delquad} on the
 command line (@pxref{Gmsh command-line interface}).
@@ -821,7 +821,7 @@ using the Gmsh API (@pxref{Namespace gmsh/view}).
 Once loaded into Gmsh, scalar fields can be displayed as iso-curves,
 iso-surfaces or color maps, whereas vector fields can be represented
 either by three-dimensional arrows or by displacement maps. Tensor
-fields can be displayed as Von-Mises effective stresses, min/max
+fields can be displayed as von Mises effective stresses, min/max
 eigenvalues, eigenvectors, ellipses or ellipsoids. (To display other
 combinations of components, you can use the
 @code{View.ForceNumComponents} option -- see @ref{Post-processing
@@ -1934,7 +1934,7 @@ also save the current options in an arbitrary file by choosing the `Gmsh
 options' format in `File->Export'. For more information about available
 options (and how to reset them to their default values), see @ref{Gmsh
 options}. A full list of options with their current values is also
-available using the `Help->Current Options' menu.
+available using the `Help->Current Options and Workspace' menu.
 
 The visibility and the colors of the entities, which mesh files do not
 store, are not options: they can be saved in the `Gmsh visibility'
@@ -7436,7 +7436,7 @@ system and the full geometry.
 
 Verify that the surfaces in your model do not self-intersect or
 partially overlap. If they don't, try the other 3D algorithms
-(`Tool->Options->Mesh->General->3D algorithm') or try to adapt the mesh
+(`Tools->Options->Mesh->General->3D algorithm') or try to adapt the mesh
 element sizes in your input file so that the surface mesh better matches
 the geometrical details of the model.
 
@@ -7674,7 +7674,7 @@ always listen for your program on the given socket (or on the
 @enumerate
 @item How do I compute a section of a plot?
 
-Use `Tools->Plugins->Cut Plane'.
+Use `Tools->Plugins->CutPlane'.
 
 @item Can I save an isosurface to a file?
 
@@ -7798,7 +7798,7 @@ the CutSphere or CutPlane plugins.
 @item I am loading a valid 3D scalar view but Gmsh does not display anything!
 
 If your dataset is constant per element make sure you don't use the
-`Iso-values' interval type in `Tools->Options->View->Range'.
+`Iso-values' interval type in `Tools->Options->View->General'.
 @end enumerate
 
 

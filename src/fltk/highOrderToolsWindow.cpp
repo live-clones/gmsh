@@ -230,7 +230,7 @@ highOrderToolsWindow::highOrderToolsWindow(int deltaFontSize)
 
   win = new paletteWindow(width, height,
                           CTX::instance()->nonModalWindows ? true : false,
-                          "High-order tools",
+                          "High-Order Tools",
                           CTX::instance()->hotOffset);
   win->box(GMSH_WINDOW_BOX);
 
@@ -310,9 +310,9 @@ highOrderToolsWindow::highOrderToolsWindow(int deltaFontSize)
   y += BH;
   static Fl_Menu_Item menu_method[] = {
     {"Optimization", 0, nullptr, nullptr},
-    {"Elastic Analogy", 0, nullptr, nullptr},
-    {"Fast Curving", 0, nullptr, nullptr},
-    {"Boundary Layer Curving (experimental)", 0, nullptr, nullptr},
+    {"Elastic analogy", 0, nullptr, nullptr},
+    {"Fast curving", 0, nullptr, nullptr},
+    {"Boundary layer curving (experimental)", 0, nullptr, nullptr},
     {nullptr}};
   choice[2] = new Fl_Choice(x, y, IW, BH, "Algorithm");
   choice[2]->align(FL_ALIGN_RIGHT);
@@ -463,7 +463,7 @@ highOrderToolsWindow::highOrderToolsWindow(int deltaFontSize)
   int height = 24 * BH;
   win = new paletteWindow(width, height,
                           CTX::instance()->nonModalWindows ? true : false,
-                          "High-order tools",
+                          "High-Order Tools",
                           CTX::instance()->hotOffset);
   win->box(GMSH_WINDOW_BOX);
 

@@ -1294,7 +1294,7 @@ optionWindow::optionWindow(int deltaFontSize) : gmpdoption(nullptr)
     colors("General", GeneralOptions_Color, color_cb);
   b.custom["Configure gamepad"] = [this](int x, int y, int width) {
     general.gamepadconfig =
-      new Fl_Button(x, y, width - 4 * WB, BH, "Configure Gamepad");
+      new Fl_Button(x, y, width - 4 * WB, BH, "Configure gamepad");
     general.gamepadconfig->callback(general_gmpdcf_cb);
     return 1;
   };

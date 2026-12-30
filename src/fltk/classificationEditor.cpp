@@ -422,7 +422,7 @@ classificationEditor::classificationEditor(int deltaFontSize)
 
   win = new paletteWindow(
     width, height, CTX::instance()->nonModalWindows ? true : false,
-    "Reclassify surfaces", CTX::instance()->reclassifyOffset);
+    "Reclassify Surfaces", CTX::instance()->reclassifyOffset);
   win->box(GMSH_WINDOW_BOX);
 
   int x = WB, y = WB;

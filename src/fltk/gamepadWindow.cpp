@@ -100,7 +100,7 @@ gamepadWindow::gamepadWindow() : win(nullptr)
 
   Fl_Box *btt1 = new Fl_Box(FL_NO_BOX, L, L + 3.7 * BH, IW, BH, "Preferences:");
   btt1->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);
-  Fl_Box *btt2 = new Fl_Box(FL_NO_BOX, L, L + 4.7 * BH, IW, BH, "Action Axes:");
+  Fl_Box *btt2 = new Fl_Box(FL_NO_BOX, L, L + 4.7 * BH, IW, BH, "Action axes:");
   btt2->align(FL_ALIGN_INSIDE | FL_ALIGN_LEFT);
   Fl_Box *btt3 = new Fl_Box(FL_NO_BOX, L + width / 2 + BH / 2, L + 4.7 * BH, IW,
                             BH, "Action buttons:");

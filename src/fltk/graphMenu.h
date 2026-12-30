@@ -21,8 +21,8 @@ inline int graphMenuIndex(int axis) { return 1 + (axis / 4) * 6 + axis % 4; }
 inline void addGraphMenu(Fl_Menu_Button *menu, Fl_Callback *cb,
                          Fl_Callback *resetCb, void *data)
 {
-  const char *graphs[9] = {"Top Left",     "Top Right", "Bottom Left",
-                           "Bottom Right", "Top",       "Bottom",
+  const char *graphs[9] = {"Top left",     "Top right", "Bottom left",
+                           "Bottom right", "Top",       "Bottom",
                            "Left",         "Right",     "Full"};
   const char *axes[4] = {"X ", "Y ", "X ' ", "Y ' "};
   for(const char *g : graphs)

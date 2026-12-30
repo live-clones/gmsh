@@ -825,10 +825,10 @@ meshContextWindow::meshContextWindow(int deltaFontSize)
     // 2: Transfinite surface
     {
       group[2] = new Fl_Group(WB, WB + BH, width - 2 * WB, height - 2 * WB - BH,
-                              "Transfinite Surface");
+                              "Transfinite surface");
 
       choice[1] = new Fl_Choice(2 * WB, 2 * WB + 1 * BH, IW, BH,
-                                "Transfinite Arrangement");
+                                "Transfinite arrangement");
       choice[1]->align(FL_ALIGN_RIGHT);
 
       group[2]->end();

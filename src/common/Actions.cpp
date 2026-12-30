@@ -999,7 +999,7 @@ static actionItem menuBar()
       guiAction("Current Options and Workspace", "help_options",
                 "Show current options and workspace window")
         .key('h', ModCommand | ModShift),
-      guiAction("Restore all Options to Default Settings",
+      guiAction("Restore All Options to Default Settings",
                 "options_restore_defaults"),
     }),
     group({guiAction("About Gmsh", "help_about")}),
