@@ -610,7 +610,10 @@ static void filterPoints(GEdge *ge, int nMinimumPoints)
   if((ge->meshAttributes.method != MESH_TRANSFINITE ||
       CTX::instance()->mesh.flexibleTransfinite) &&
      CTX::instance()->mesh.algoRecombine != 0) {
+    // (as when choosing the number of points)
     if(CTX::instance()->mesh.recombineAll) { forceOdd = true; }
+    for(GFace *gf : ge->faces())
+      if(gf->meshAttributes.recombine) forceOdd = true;
   }
 
   if(!ge->getBeginVertex() || !ge->getEndVertex()) return;
