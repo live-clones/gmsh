@@ -27,6 +27,7 @@
 #include "DiscreteCADWinding.h"
 #include "GmshMessage.h"
 #include "Context.h"
+#include "GmshDefines.h"
 #include "GModel.h"
 #include "GModelIO_GEO.h"
 #include "GModelIO_OCC.h"
@@ -1638,6 +1639,7 @@ void DiscreteCAD_Internals::_addBooleanTopology(
     Surface &to = _surfaces[surfaceOf[i]];
     to.analytic = from.analytic;
     to.classified = from.classified;
+    to.unparametrized = from.unparametrized;
     to.angle = from.angle;
     to.curveAngle = from.curveAngle;
   }
@@ -3870,6 +3872,13 @@ void DiscreteCAD_Internals::_patches(
       barrier.insert(e.first);
 }
 
+// the surfaces are parametrized unless Grazer meshes them (Mesh.Algorithm),
+// on their triangulations: a seam would be a curve that its mesh follows
+static bool parametrizeSurfaces()
+{
+  return CTX::instance()->mesh.algo2d != ALGO_2D_GRAZER;
+}
+
 bool DiscreteCAD_Internals::_build(
   std::vector<std::array<int, 3> > &tri, std::vector<int> &label,
   const std::set<std::pair<int, int> > &barrier, double angle,
@@ -4083,7 +4092,7 @@ bool DiscreteCAD_Internals::_build(
     std::map<int, std::vector<std::size_t> > trianglesOf;
     for(std::size_t i = 0; i < nt; i++)
       if(!hasUV[i]) trianglesOf[label[i]].push_back(i);
-    int failed = 0;
+    int failed = 0, cut = 0;
     for(auto &tl : trianglesOf) {
       if(charts) {
         const int l = labelOf[tl.second[0]];
@@ -4101,6 +4110,9 @@ bool DiscreteCAD_Internals::_build(
       for(std::size_t i : tl.second) lt.push_back(tri[i]);
       std::vector<int> nodeOfCopy;
       const std::vector<std::array<int, 3> > copies = cutOpen(lt, nodeOfCopy);
+      if(std::set<int>(nodeOfCopy.begin(), nodeOfCopy.end()).size() <
+         nodeOfCopy.size())
+        cut++;
       std::vector<MVertex *> vertexOf(nodeOfCopy.size());
       for(std::size_t c = 0; c < nodeOfCopy.size(); c++) {
         const std::array<double, 3> &x = _nodes[nodeOfCopy[c]];
@@ -4132,6 +4144,70 @@ bool DiscreteCAD_Internals::_build(
     if(failed)
       Msg::Warning("Discrete CAD triangulation: %d surface%s not parametrized",
                    failed, failed == 1 ? "" : "s");
+    if(cut)
+      Msg::Info("Discrete CAD triangulation: %d surface%s cut open along seams "
+                "to be parametrized (none if Mesh.Algorithm is already Grazer, "
+                "which needs no parametrization)",
+                cut, cut == 1 ? "" : "s");
+  }
+
+  // (without parameters, so without seams, the surfaces closed on themselves
+  // split in two along the boundary of half of their area, grown across their
+  // edges from one of their triangles: Grazer starts from the boundaries of
+  // the surfaces. A surface is bounded where it has an odd number of triangles
+  // on an edge, one side of it ending there, not where it goes on with its two
+  // sides, touching other surfaces or itself)
+  if(!parametrize) {
+    std::map<int, std::vector<std::size_t> > trianglesOf;
+    int next = 0;
+    for(std::size_t i = 0; i < nt; i++) {
+      if(!hasUV[i]) trianglesOf[label[i]].push_back(i);
+      next = std::max(next, label[i] + 1);
+    }
+    std::set<int> bounded;
+    for(auto &e : edgeTriangles) {
+      if(e.second.size() == 2 && label[e.second[0]] == label[e.second[1]])
+        continue;
+      std::map<int, int> on;
+      for(std::size_t i : e.second) on[label[i]]++;
+      for(auto &l : on)
+        if(l.second % 2) bounded.insert(l.first);
+    }
+    auto area = [&](std::size_t i) {
+      const std::array<double, 3> &a = _nodes[tri[i][0]],
+                                  &b = _nodes[tri[i][1]],
+                                  &c = _nodes[tri[i][2]];
+      const double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const double v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      const double n[3] = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2],
+                           u[0] * v[1] - u[1] * v[0]};
+      return 0.5 * std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    };
+    int split = 0;
+    for(auto &tl : trianglesOf) {
+      if(bounded.count(tl.first) || tl.second.size() < 2) continue;
+      double total = 0., grown = 0.;
+      for(std::size_t i : tl.second) total += area(i);
+      std::vector<std::size_t> queue(1, tl.second[0]);
+      std::set<std::size_t> half(queue.begin(), queue.end());
+      for(std::size_t q = 0; q < queue.size() && grown < 0.5 * total; q++) {
+        const std::size_t i = queue[q];
+        grown += area(i);
+        label[i] = next;
+        for(int k = 0; k < 3; k++)
+          for(std::size_t j :
+              edgeTriangles[std::minmax(tri[i][k], tri[i][(k + 1) % 3])])
+            if(label[j] == tl.first && half.insert(j).second)
+              queue.push_back(j);
+      }
+      next++;
+      split++;
+    }
+    if(split)
+      Msg::Info("Discrete CAD triangulation: %d surface%s closed on %s split "
+                "in two",
+                split, split == 1 ? "" : "s",
+                split == 1 ? "itself" : "themselves");
   }
 
   // the surfaces, curves and vertices, and the volumes
@@ -4384,7 +4460,8 @@ bool DiscreteCAD_Internals::addTriangulation(
   _patches(tri, piece, angle, label, barrier,
            (features || cut) ? &sharp : nullptr);
   return _build(tri, label, barrier, angle, curveAngle, tolerance, parametrize,
-                outDimTags, nullptr, nullptr, parametrize,
+                outDimTags, nullptr, nullptr,
+                parametrize && parametrizeSurfaces(),
                 endNodes.empty() ? nullptr : &endNodes);
 }
 
@@ -5200,7 +5277,8 @@ bool DiscreteCAD_Internals::classify(
   for(int s : raw) _surfaces.erase(s);
   std::set<std::pair<int, int> > barrier;
   _patches(tri, piece, angle, label, barrier);
-  if(!_build(tri, label, barrier, angle, curveAngle, 0., false, outDimTags))
+  if(!_build(tri, label, barrier, angle, curveAngle, 0., false, outDimTags,
+             nullptr, nullptr, parametrizeSurfaces()))
     return false;
   report.text = _built;
   std::vector<int> volumeNodes, freeNodes;
@@ -5381,7 +5459,7 @@ bool DiscreteCAD_Internals::recognize(
   for(auto &s : _surfaces) before.insert(s.first);
   for(auto &v : _volumes) beforeVolumes.insert(v.first);
   if(!_build(tri, label, barrier, angle, curveAngle, tolerance, true,
-             outDimTags, &report.fit, &charts))
+             outDimTags, &report.fit, &charts, parametrizeSurfaces()))
     return false;
   const std::string proposed = fitTolerance(report.fit);
 
