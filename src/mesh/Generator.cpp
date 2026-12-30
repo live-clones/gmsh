@@ -786,7 +786,7 @@ static void MatchPeriodicNodes(GModel *m)
 // and subdivided (quadMeshRemoveHalfOfOneDMesh).
 static bool fullQuadRecombination(GFace *gf)
 {
-  return (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
+  return gf->recombined() &&
          (CTX::instance()->mesh.algoRecombine == 2 ||
           CTX::instance()->mesh.algoRecombine == 3) &&
          gf->meshAttributes.method == MESH_UNSTRUCTURED &&
@@ -1812,7 +1812,7 @@ static bool quantize1DIfNeeded(GModel *m)
     return true;
   }
 
-  if(CTX::instance()->mesh.recombineAll) {
+  if(CTX::instance()->mesh.recombineAll == 1) {
     std::vector<int> C;
     std::vector<int> N;
     quantizeCurvesForEvenSurfaceSubdivision(C, N);

@@ -5408,6 +5408,9 @@ double opt_mesh_recombine_all(OPT_ARGS_NUM)
        (int)val != CTX::instance()->mesh.recombineAll)
       Msg::SetOnelabChanged(2);
     CTX::instance()->mesh.recombineAll = (int)val;
+    if(CTX::instance()->mesh.recombineAll < 0 ||
+       CTX::instance()->mesh.recombineAll > 2)
+      CTX::instance()->mesh.recombineAll = 1;
   }
   return CTX::instance()->mesh.recombineAll;
 }

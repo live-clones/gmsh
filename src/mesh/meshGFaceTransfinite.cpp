@@ -798,7 +798,7 @@ int MeshTransfiniteSurface(GFace *gf)
         MVertex *v2 = tab[i + 1][j];
         MVertex *v3 = tab[i + 1][j + 1];
         MVertex *v4 = tab[i][j + 1];
-        if(CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine)
+        if(gf->recombined())
           _addQuadrangle(gf, v1, v2, v3, v4);
         else if(gf->meshAttributes.transfiniteArrangement == 1 ||
                 (gf->meshAttributes.transfiniteArrangement == 2 &&
@@ -829,7 +829,7 @@ int MeshTransfiniteSurface(GFace *gf)
           MVertex *v2 = tab[i + 1][j];
           MVertex *v3 = tab[i + 1][j + 1];
           MVertex *v4 = tab[i][j + 1];
-          if(CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine)
+          if(gf->recombined())
             _addQuadrangle(gf, v1, v2, v3, v4);
           else if(gf->meshAttributes.transfiniteArrangement == 1 ||
                   (gf->meshAttributes.transfiniteArrangement == 2 &&
@@ -859,8 +859,7 @@ int MeshTransfiniteSurface(GFace *gf)
           MVertex *v4 = tab[i][j + 1];
           MVertex *v5;
 
-          if(CTX::instance()->mesh.recombineAll ||
-             gf->meshAttributes.recombine) {
+          if(gf->recombined()) {
             switch(gf->meshAttributes.transfiniteArrangement) {
             case 1: // Right (right side tria)
 

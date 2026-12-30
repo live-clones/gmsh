@@ -38,6 +38,8 @@ struct contextMeshOptions {
   int lcExtendFromBoundary, checkSurfaceNormalValidity;
   int nbSmoothing, algo2d, algo3d, algoSubdivide, algoSwitchOnFailure;
   int mmg3dCombineDomains;
+  // recombineAll: 1 for all the surfaces, 2 for the sources of the extruded
+  // volumes only (see GFace::recombined())
   int algoRecombine, recombineAll, recombineOptimizeTopology;
   int repairSelfIntersecting1dMesh;
   int packSizemapMethod;

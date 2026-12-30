@@ -172,7 +172,7 @@ public:
     // a periodic copy has the mesh of its master
     GFace *gf = dynamic_cast<GFace *>(_gf->getMeshMaster());
     if(!gf) gf = _gf;
-    return CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine;
+    return gf->recombined();
   }
   // returns the number or points in the transfinite mesh in both
   // parameter directions

@@ -209,7 +209,7 @@ static optionPage meshPage()
        {{choice("Mesh.Algorithm", "2D algorithm")},
         {choice("Mesh.Algorithm3D", "3D algorithm")},
         {choice("Mesh.RecombinationAlgorithm", "2D recombination algorithm")},
-        {check("Mesh.RecombineAll", "Recombine all triangular meshes")},
+        {choice("Mesh.RecombineAll", "Surfaces to recombine")},
         {choice("Mesh.SubdivisionAlgorithm", "Subdivision algorithm")},
         {number("Mesh.Smoothing", "Smoothing steps")},
         {number("Mesh.MeshSizeFactor", "Element size factor", 1, EntryFloat)},

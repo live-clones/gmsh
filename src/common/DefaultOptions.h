@@ -1844,7 +1844,10 @@ StringXNumber MeshOptions_Number[] = {
 #endif
     "Mesh recombination algorithm" },
   { F|O, "RecombineAll" , opt_mesh_recombine_all , 0 ,
-    "Apply recombination algorithm to all surfaces, ignoring per-surface spec" },
+    "Surfaces to which the recombination algorithm is applied, in addition to "
+    "those selected individually: with 2, only the sources of the volumes "
+    "meshed by extrusion with recombined layers, so that the other volumes are "
+    "bounded by triangles as much as possible" },
   { F|O, "RecombineOptimizeTopology" , opt_mesh_recombine_optimize_topology , 5 ,
     "Number of topological optimization passes (removal of diamonds, ...) of "
     "recombined surface meshes" },
@@ -2912,6 +2915,9 @@ std::map<std::string, std::vector<OptionChoice> > OptionChoices = {
     {2, "Simple Full-Quad", "simple-full-quad"},
     {3, "Blossom Full-Quad", "blossom-full-quad"},
     {4, "Christos's bipartite labelling", "bipartite"}}},
+  {"Mesh.RecombineAll",
+   {{0, "None", "none"}, {1, "All", "all"},
+    {2, "Sources of extruded volumes", "extrusion-sources"}}},
   {"Mesh.SaveElementTagType",
    {{1, "Elementary entity", "elementary"}, {2, "Physical entity", "physical"},
     {3, "Partition", "partition"}}},

@@ -862,7 +862,7 @@ Default value: @code{1}@*
 Saved in: @code{General.OptionsFileName}
 
 @item Mesh.RecombineAll
-Apply recombination algorithm to all surfaces, ignoring per-surface spec@*
+Surfaces to which the recombination algorithm is applied, in addition to those selected individually: with 2, only the sources of the volumes meshed by extrusion with recombined layers, so that the other volumes are bounded by triangles as much as possible (0: None "none", 1: All "all", 2: Sources of extruded volumes "extrusion-sources")@*
 Default value: @code{0}@*
 Saved in: @code{General.OptionsFileName}
 

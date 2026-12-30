@@ -611,9 +611,9 @@ static void filterPoints(GEdge *ge, int nMinimumPoints)
       CTX::instance()->mesh.flexibleTransfinite) &&
      CTX::instance()->mesh.algoRecombine != 0) {
     // (as when choosing the number of points)
-    if(CTX::instance()->mesh.recombineAll) { forceOdd = true; }
+    if(CTX::instance()->mesh.recombineAll == 1) { forceOdd = true; }
     for(GFace *gf : ge->faces())
-      if(gf->meshAttributes.recombine) forceOdd = true;
+      if(gf->recombined()) forceOdd = true;
   }
 
   if(!ge->getBeginVertex() || !ge->getEndVertex()) return;
@@ -861,7 +861,7 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
   if((ge->meshAttributes.method != MESH_TRANSFINITE ||
       CTX::instance()->mesh.flexibleTransfinite) &&
      algo != 0) {
-    if(CTX::instance()->mesh.recombineAll) {
+    if(CTX::instance()->mesh.recombineAll == 1) {
       if(fullQuad) {
         if(N % 2 == 0) N++;
         N = increaseN(N);
@@ -869,7 +869,7 @@ int meshGEdgeProcessing(GEdge *ge, const double t_begin, double t_end, int &N,
     }
     else {
       for(GFace *gf : ge->faces()) {
-        if(gf->meshAttributes.recombine) {
+        if(gf->recombined()) {
           if(fullQuad) N = increaseN(N);
           if(N % 2 == 0) N++;
           break;

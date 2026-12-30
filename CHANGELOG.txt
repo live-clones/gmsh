@@ -1,5 +1,6 @@
 (Work-in-progress): ghost cells of partitions now include those of their
-overlap; bug fixes.
+overlap; new Mesh.RecombineAll = 2 to recombine only the sources of extruded
+volumes; bug fixes.
 
 5.0.0 (December 18, 2026): new parallel 3D Delaunay mesher (pdel3d), used by
 default, and faster meshing throughout (reproducible multi-threaded 1D and 2D,

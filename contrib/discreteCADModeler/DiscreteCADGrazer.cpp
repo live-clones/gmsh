@@ -3222,7 +3222,7 @@ bool Grazer::mesh()
                  _removed, _flips, _failed);
   };
   _extend1d = Extend1dMeshIn2dSurfaces(_gf);
-  _quad = CTX::instance()->mesh.recombineAll || _gf->meshAttributes.recombine;
+  _quad = _gf->recombined();
   _limit = _quad ? std::sqrt(2.) * 0.99 : LIMIT_;
   if(!buildBackground() || !collectBoundary() || !cutSeams()) return false;
   if(_quad) buildCrossField();

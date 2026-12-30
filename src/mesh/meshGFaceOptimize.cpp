@@ -1748,7 +1748,7 @@ void quadsToTriangles(GFace *gf, double minqual)
 
 void splitElementsInBoundaryLayerIfNeeded(GFace *gf)
 {
-  if(!CTX::instance()->mesh.recombineAll && !gf->meshAttributes.recombine) {
+  if(!gf->recombined()) {
     int numSplit = 0;
     int numNoSplit = 0;
     FieldManager *fields = gf->model()->getFields();

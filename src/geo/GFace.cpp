@@ -28,7 +28,6 @@
 #include "meshGFace.h"
 #include "meshGFaceOptimize.h"
 #include "BackgroundMeshTools.h"
-#include "meshGFaceBipartiteLabelling.h"
 #include "Field.h"
 #endif
 
@@ -540,6 +539,20 @@ std::string GFace::getAdditionalInfoString(bool multline)
   if(str.size() && (str[str.size() - 1] == '\n' || str[str.size() - 1] == ' '))
     str.resize(str.size() - 1);
   return str;
+}
+
+bool GFace::recombined() const
+{
+  if(CTX::instance()->mesh.recombineAll == 1 || meshAttributes.recombine)
+    return true;
+  if(CTX::instance()->mesh.recombineAll != 2) return false;
+  for(GRegion *gr : regions()) {
+    const ExtrudeParams *ep = gr->meshAttributes.extrude;
+    if(ep && ep->mesh.ExtrudeMesh && ep->mesh.Recombine &&
+       ep->geo.Mode == EXTRUDED_ENTITY && std::abs(ep->geo.Source) == tag())
+      return true;
+  }
+  return false;
 }
 
 void GFace::writeGEO(FILE *fp)

@@ -4122,7 +4122,9 @@ being the same. The @var{layers} option is defined as above;
 without @code{Layers}, the number of elements is given by the element
 size along the sweep if @code{MeshSize} is specified, and follows the
 mesh sizes along the sweep otherwise. Volumes that are not sweeps are left to the 3D mesh
-algorithm. The command applies to the model as it is when it is read;
+algorithm. With @code{Recombine} and @code{Mesh.RecombineAll = 2}, only the
+sources are meshed with quadrangles: the swept volumes are meshed with
+hexahedra, the others with tetrahedra. The command applies to the model as it is when it is read;
 it returns the volumes meshed by extrusion. See also
 @code{gmsh/model/mesh/setExtrudedAutomatic} in the API, and the
 @code{-autoextrude} command-line switch.

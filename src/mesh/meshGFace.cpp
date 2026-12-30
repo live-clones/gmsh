@@ -760,8 +760,7 @@ static bool repairDuplicateTriangles(GFace *gf)
 static bool packQuadsAreFinished(GFace *gf)
 {
 #if defined(HAVE_QUADMESHINGTOOLS)
-  return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS &&
-         (CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
+  return gf->getMeshingAlgo() == ALGO_2D_PACK_PRLGRMS && gf->recombined() &&
          CTX::instance()->mesh.algoRecombine <= 3 &&
          (CTX::instance()->mesh.packOptimize ||
           CTX::instance()->mesh.packPatterns) &&
@@ -801,7 +800,7 @@ static void finishPackQuads(GFace *gf, bool quadsOnly = false)
 // quadMeshRemoveHalfOfOneDMesh).
 static void recombineSurfaceMesh(GFace *gf)
 {
-  if((CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine) &&
+  if(gf->recombined() &&
      (CTX::instance()->mesh.algoRecombine <= 1 ||
       CTX::instance()->mesh.algoRecombine == 4)) {
     if(CTX::instance()->mesh.algoRecombine == 4) {
@@ -920,8 +919,7 @@ runDelaunayAlgorithm(GFace *gf, bool infty, bool seedBamgWithBowyerWatson,
     meshGFaceBamg(gf);
   }
 
-  if(!infty ||
-     !(CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine))
+  if(!infty || !gf->recombined())
     laplaceSmoothing(gf, CTX::instance()->mesh.nbSmoothing, infty);
 }
 
@@ -2870,7 +2868,7 @@ void meshGFace::operator()(GFace *gf, bool print)
     else {
       gf->meshStatistics.status = GFace::DONE;
       recombineSurfaceMesh(gf);
-      if(CTX::instance()->mesh.recombineAll || gf->meshAttributes.recombine)
+      if(gf->recombined())
         smoothGrazerQuads(gf, std::max(5, CTX::instance()->mesh.nbSmoothing));
       finishSurfaceMesh(gf);
     }

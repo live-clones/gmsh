@@ -196,8 +196,7 @@ quadMeshRemoveHalfOfOneDMesh::quadMeshRemoveHalfOfOneDMesh(GFace *gf,
   : _gf(gf), _plain(false)
 {
   // only do it if a full recombination has to (and can) be done
-  if(!CTX::instance()->mesh.recombineAll && !gf->meshAttributes.recombine)
-    return;
+  if(!gf->recombined()) return;
   if(CTX::instance()->mesh.algoRecombine < 2 ||
      CTX::instance()->mesh.algoRecombine == 4)
     return;

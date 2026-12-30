@@ -335,6 +335,10 @@ public:
   // new interface for meshing
   virtual void mesh(bool verbose);
 
+  // whether the mesh of the surface is to be recombined: all the surfaces are,
+  // or this one, or the sources of the extruded volumes are and it is one
+  bool recombined() const;
+
   struct {
     // do we recombine the triangles of the mesh?
     int recombine;
