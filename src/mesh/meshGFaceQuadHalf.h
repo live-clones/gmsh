@@ -36,6 +36,7 @@ private:
   // surfaces of the curves): put back when the curves are restored
   std::vector<std::pair<MVertex *, SPoint3>> _positions;
   MVertex *_newVertex(double x, double y, double z, const SPoint2 &uv);
+  void _updateCurves();
   void _subdivide();
   void _restore();
 

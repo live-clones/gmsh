@@ -92,7 +92,7 @@ namespace {
 } // namespace
 
 // the node in the middle of the line (v1, v2) of curve ge
-static MEdgeVertex *midNode(GEdge *ge, MVertex *v1, MVertex *v2)
+MEdgeVertex *midNode(GEdge *ge, MVertex *v1, MVertex *v2)
 {
   GVertex *g1 = ge->getBeginVertex();
   GVertex *g2 = ge->getEndVertex();

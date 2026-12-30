@@ -15,6 +15,7 @@
 class GEdge;
 class GFace;
 class MVertex;
+class MEdgeVertex;
 
 // Create the mesh of the face (r: the curve meshes may be subdivided when
 // their recovery fails, if Mesh.RepairSelfIntersecting1DMesh allows it too)
@@ -43,6 +44,9 @@ class orientMeshGFace {
 public:
   void operator()(GFace *);
 };
+
+// creates the node in the middle of the line (v1, v2) of curve ge
+MEdgeVertex *midNode(GEdge *ge, MVertex *v1, MVertex *v2);
 
 void findTransfiniteCorners(GFace *gf, std::vector<MVertex *> &corners);
 int MeshTransfiniteSurface(GFace *gf);

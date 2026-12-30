@@ -12,6 +12,7 @@
 #include "MTriangle.h"
 #include "MQuadrangle.h"
 #include "Context.h"
+#include "meshGFace.h"
 #include "meshGFaceQuadHalf.h"
 #include "meshGFaceOptimize.h"
 
@@ -30,6 +31,35 @@ MVertex *quadMeshRemoveHalfOfOneDMesh::_newVertex(double x, double y, double z,
       return new MFaceVertex(gp.x(), gp.y(), gp.z(), _gf, gp.u(), gp.v());
   }
   return new MFaceVertex(x, y, z, _gf, uv.x(), uv.y());
+}
+
+// The mesher splits the lines of the curves whose edges it cannot recover: on
+// these curves the original 1D mesh is replaced by the split half mesh, with a
+// node in the middle of each line
+void quadMeshRemoveHalfOfOneDMesh::_updateCurves()
+{
+  for(auto &b : _backup) {
+    GEdge *ge = b.first;
+    bool split = false;
+    for(MLine *l : ge->lines) {
+      MEdge e = l->getEdge(0);
+      if(_middle.count(e)) continue;
+      _middle[e] = midNode(ge, l->getVertex(0), l->getVertex(1));
+      split = true;
+    }
+    if(!split) continue;
+    for(MLine *l : b.second) delete l;
+    b.second.clear();
+    std::vector<MVertex *> &nodes = _backupv[ge];
+    nodes.clear();
+    for(MLine *l : ge->lines) {
+      MVertex *v = _middle[l->getEdge(0)];
+      if(!nodes.empty()) nodes.push_back(l->getVertex(0));
+      nodes.push_back(v);
+      b.second.push_back(new MLine(l->getVertex(0), v));
+      b.second.push_back(new MLine(v, l->getVertex(1)));
+    }
+  }
 }
 
 void quadMeshRemoveHalfOfOneDMesh::_subdivide()
@@ -263,6 +293,7 @@ void quadMeshRemoveHalfOfOneDMesh::subdivide()
   bool blossom = (CTX::instance()->mesh.algoRecombine == 3);
   int topo = CTX::instance()->mesh.recombineOptimizeTopology;
   int repos = CTX::instance()->mesh.recombineNodeRepositioning;
+  _updateCurves();
   _subdivide();
   _restore();
   _backup.clear();
