@@ -666,9 +666,9 @@ midsurfacerWindow::midsurfacerWindow(int deltaFontSize) : _state(new State)
   automaticSize->value(0);
   automaticSize->tooltip(
     "The automatic size of gmshMat (--mesh-midsurface auto): half the "
-    "thickness, in one mesh; on a solid part its chord deviation is said, "
-    "with a warning beyond 0.08 wall thicknesses on more than 1% of the "
-    "area; Mesh open mid-surface needs the thickness. Ticked, the mesh size "
+    "thickness, in one mesh; on a solid part its chord deviation is said "
+    "(a smaller size follows the surfaces more closely); Mesh open "
+    "mid-surface needs the thickness. Ticked, the mesh size "
     "above is greyed out and not used. Not ticked by default: the mesh size "
     "above is the size of the mesh");
   automaticSize->callback([](Fl_Widget *w, void *data) {
