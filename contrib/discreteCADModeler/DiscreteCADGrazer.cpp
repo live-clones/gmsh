@@ -2341,6 +2341,19 @@ bool Grazer::insertPoint(const P3 &p, const Location &at, int t, int layer)
        cavity.size() != shell.size() + 2 * inner.size() - 2)
       return reject();
   }
+  // its boundary, all its edges seen from p, must turn only once around it for
+  // the fan from p to be one-to-one in the chart (the turns are the edges
+  // going up across the u axis on the right of p: signs only, exact)
+  why = "boundary turning more than once";
+  {
+    auto above = [&](int v) {
+      const P2 q = uv(v);
+      return q[1] > 0. || (q[1] == 0. && q[0] > 0.);
+    };
+    int turns = 0;
+    for(const Shell &e : shell) turns += !above(e.a) && above(e.b);
+    if(turns != 1) return reject();
+  }
   why = "mesh node inside";
   for(int v : inner)
     if(!_v[v].pasture) return reject();
