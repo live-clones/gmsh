@@ -3806,7 +3806,7 @@ GMSH_API void gmsh::model::mesh::getBasisFunctions(
     //  0.5          HcurlLegendre0
     //  1            HcurlLegendre1 (= HcurlLegendre0 + HcurlLegendre1:1)
     //  1.5          HcurlLegendreNoGrad2 + HcurlLegendreGrad1 (= HcurlLegendre1
-    //               + HcurlLegendreNoGrad2:2): Nedelec of the first kind
+    //               + HcurlLegendreNoGrad2:2): Nédélec of the first kind
     //  2            HcurlLegendre2 (= HcurlLegendreNoGrad2 + HcurlLegendreGrad2)
     //  p + 0.5      HcurlLegendreNoGrad<p+1> + HcurlLegendreGrad<p>
     //  p + 1        HcurlLegendre<p+1>

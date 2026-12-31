@@ -111,8 +111,8 @@ MFace::MFace(const std::vector<MVertex *> &v)
 
 void MFace::getOrientationFlagForFace(std::vector<int> &faceOrientationFlag)
 {
-  // Reference : "Higher-Order Finite Element Methods"; Pavel Solin, Karel
-  // Segeth, Ivo Dolezel, Chapman and Hall/CRC (2003)
+  // Reference : "Higher-Order Finite Element Methods"; Pavel Šolín, Karel
+  // Segeth, Ivo Doležel, Chapman and Hall/CRC (2003)
   if(getNumVertices() == 3) { // triangular face
     if(getSortedVertex(0)->getNum() == getVertex(0)->getNum()) {
       faceOrientationFlag[0] = 0;

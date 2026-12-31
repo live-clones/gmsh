@@ -204,7 +204,7 @@ static void Subdivide(GRegion *gr, bool splitIntoHexas,
       // Use a template that maximizes the quality, which is a modification of
       // Algorithm RedRefinement3D in: Bey, Jürgen. "Simplicial grid refinement:
       // on Freudenthal's algorithm and the optimal number of congruence
-      // classes." Numerische Mathematik 85.1 (2000): 1-29. Contributed by Jose
+      // classes." Numerische Mathematik 85.1 (2000): 1-29. Contributed by José
       // Paulo Moitinho de Almeida, April 2019.
       if(t->getNumVertices() == 10) {
         tetrahedra2.push_back(new MTetrahedron(

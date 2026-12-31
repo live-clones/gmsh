@@ -23,7 +23,7 @@ static bool getMeshVertices(int num, int *indices, std::vector<MVertex *> &vec,
 
 int GModel::readGEOM(const std::string &name)
 {
-  // this is a format (from geomview?) that Bruno Levy's Graphite code
+  // this is a format (from geomview?) that Bruno Lévy's Graphite code
   // can write
   FILE *fp = Fopen(name.c_str(), "r");
   if(!fp) {

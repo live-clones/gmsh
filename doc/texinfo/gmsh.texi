@@ -22,10 +22,11 @@
 @c %**starts of header
 @setfilename gmsh.info
 @include version.texi
-@set COPYRIGHT @copyright{} 1997-2026 Christophe Geuzaine, Jean-Fran@,{c}ois Remacle
+@set COPYRIGHT @copyright{} 1997-2026 Christophe Geuzaine, Jean-François Remacle
 @set SYN a synchronization of the CAD model with the internal Gmsh model.
 @set SYNC This operation triggers @value{SYN}
 @set SYNCS These operations all trigger @value{SYN}
+@documentencoding UTF-8
 @settitle Gmsh @value{GMSH-VERSION}
 @footnotestyle separate
 @setchapternewpage odd
@@ -78,7 +79,7 @@ Copyright @value{COPYRIGHT}
 @subtitle @today{}
 
 @author Christophe Geuzaine
-@author Jean-Fran@,{c}ois Remacle
+@author Jean-François Remacle
 
 @page
 @vskip 0pt plus 1filll
@@ -107,7 +108,7 @@ all copies.
 @node Top, Obtaining Gmsh, (dir), (dir)
 @top Gmsh @value{GMSH-VERSION}
 
-Christophe Geuzaine and Jean-Fran@,{c}ois Remacle
+Christophe Geuzaine and Jean-François Remacle
 
 Gmsh is an automatic 3D finite element mesh generator with built-in pre-
 and post-processing facilities. This is the @cite{Gmsh Reference Manual}
@@ -562,12 +563,12 @@ tetrahedral mesh generator}, ACM Transactions on Mathematical Software
 Delaunay algorithm described above is applied to insert points in the
 volume to respect the mesh size constraints.
 @item
-The ``Frontal'' algorithm uses J. Schoeberl's Netgen algorithm
-@footnote{J. Schoeberl, @emph{Netgen, an advancing front 2d/3d-mesh
+The ``Frontal'' algorithm uses J. Schöberl's Netgen algorithm
+@footnote{J. Schöberl, @emph{Netgen, an advancing front 2d/3d-mesh
 generator based on abstract rules}, Comput. Visual. Sci., 1, pp. 41--52,
 1997.}.
 @item
-The ``HXT'' algorithm@footnote{C. Marot, J. Pellerin and J.‐F. Remacle,
+The ``HXT'' algorithm@footnote{C. Marot, J. Pellerin and J.-F. Remacle,
 @emph{One machine, one minute, three billion tetrahedra}, International
 Journal for Numerical Methods in Engineering 117.9, pp 967-990, 2019.}
 is a parallel reimplementation of the Delaunay algorithm: the
@@ -3279,7 +3280,7 @@ points of the segment.
 @c TODO: multi-lines not officially supported
 
 @item Bezier ( @var{expression} ) = @{ @var{expression-list} @};
-Create a Bezier curve. The @var{expression-list} contains the
+Create a Bézier curve. The @var{expression-list} contains the
 tags of the control points.
 
 @item BSpline ( @var{expression} ) = @{ @var{expression-list} @};
@@ -3407,8 +3408,8 @@ or 4 BSpline curves can be provided. @code{BSpline Surface} is only
 available with the OpenCASCADE kernel.
 
 @item Bezier Surface ( @var{expression} ) = @{ @var{expression-list} @};
-Create a Bezier surface filling. Only a single curve loop made of 2, 3
-or 4 Bezier curves can be provided. @code{Bezier Surface} is only
+Create a Bézier surface filling. Only a single curve loop made of 2, 3
+or 4 Bézier curves can be provided. @code{Bezier Surface} is only
 available with the OpenCASCADE kernel.
 
 @item Disk ( @var{expression} ) = @{ @var{expression-list} @};

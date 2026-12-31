@@ -265,7 +265,7 @@ void bezierBasis::_constructPyr()
   _dimSimplex = 0;
 
   // Note that the sampling points for the Jacobian determinant of pyramids are
-  // for z in [0, a] with a < 1. The third coordinate of Bezier points should
+  // for z in [0, a] with a < 1. The third coordinate of Bézier points should
   // also be in [0, a]. The same for subpoints.
   fullMatrix<double> samplingPntsBezDom;
   gmshGenerateOrderedPoints(_funcSpaceData, samplingPntsBezDom, true);
@@ -288,7 +288,7 @@ const bezierBasisRaiser *bezierBasis::getRaiser() const
 
 void bezierBasisRaiser::_fillRaiserData()
 {
-  // Let f and g be two function whose Bezier coefficients f_i, g_i are
+  // Let f and g be two function whose Bézier coefficients f_i, g_i are
   // given and let F = f*g. The Bézier coefficients of Fcan be computed as
   // F_i = sum_(j,k) a_jk f_j * g_k
   // This function compute the coefficients a_jk (and similarly for 3 functions)
@@ -431,7 +431,7 @@ void bezierBasisRaiser::_fillRaiserData()
 
 void bezierBasisRaiser::_fillRaiserDataPyr()
 {
-  // Let f and g be two function whose Bezier coefficients f_i, g_i are
+  // Let f and g be two function whose Bézier coefficients f_i, g_i are
   // given and let F = f*g. The Bézier coefficients of Fcan be computed as
   // F_i = sum_(j,k) a_jk f_j * g_k
   // This function compute the coefficients a_jk (and similarly for 3 functions)
@@ -618,7 +618,7 @@ bezierCoeff::bezierCoeff(const FuncSpaceData fsData,
 {
   bool abort = false;
   if(fsData.getSerendipity()) {
-    // Bezier interpolation cannot expand an incomplete function space
+    // Bézier interpolation cannot expand an incomplete function space
     Msg::Error("Call of Bezier expansion for Serendipity space.");
     abort = true;
   }
@@ -658,7 +658,7 @@ bezierCoeff::bezierCoeff(const FuncSpaceData fsData,
 {
   bool abort = false;
   if(fsData.getSerendipity()) {
-    // Bezier interpolation cannot expand an incomplete function space
+    // Bézier interpolation cannot expand an incomplete function space
     Msg::Error("Call of Bezier expansion for Serendipity space.");
     abort = true;
   }

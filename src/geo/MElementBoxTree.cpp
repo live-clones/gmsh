@@ -17,10 +17,10 @@
 #include "BasisFactory.h"
 #include "SBoundingBox3d.h"
 
-// The Bezier control points of a curved element, which bound it, as a linear
+// The Bézier control points of a curved element, which bound it, as a linear
 // combination of its nodes: the same for all the elements of a type, so
 // computed once per type rather than by evaluating each element at the
-// sampling points of its Bezier basis and converting them (MElement::
+// sampling points of its Bézier basis and converting them (MElement::
 // getBezierVerticesCoord), which took 11 us per element, i.e. most of the 28 s
 // the box tree of 2.5 million second-order tetrahedra took to build. Kept per
 // thread, as box trees can be built concurrently.
@@ -43,7 +43,7 @@ static const fullMatrix<double> *lagrangeToBezier(MElement *e)
     e->getShapeFunctions(p[0], p[1], p[2], f);
     for(int j = 0; j < n; j++) sf(i, j) = f[j];
   }
-  // the conversion to Bezier coefficients is linear, column by column
+  // the conversion to Bézier coefficients is linear, column by column
   bezierCoeff b(e->getFuncSpaceData(e->getPolynomialOrder(), false), sf);
   fullMatrix<double> &m = cache[type];
   m.resize(b.getNumCoeff(), b.getNumColumns());

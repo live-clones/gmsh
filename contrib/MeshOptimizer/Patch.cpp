@@ -460,7 +460,7 @@ void Patch::scaledJacAndGradients(int iEl, std::vector<double> &sJ,
   jacBasis->getSignedJacAndGradients(nodesXYZ, _jacNormEl[iEl], JDJ);
   if(_dim == 3) JDJ.scale(_invStraightJac[iEl]);
 
-  // Transform Jacobian and gradients from Lagrangian to Bezier basis
+  // Transform Jacobian and gradients from Lagrangian to Bézier basis
   bezierCoeff BDB(jacBasis->getFuncSpaceData(), JDJ);
 
   // Scaled jacobian
@@ -839,7 +839,7 @@ void Patch::idealJacAndGradients(int iEl, std::vector<double> &iJ,
   jacBasis->getSignedIdealJacAndGradients(nodesXYZ, _IJacNormEl[iEl], JDJ);
   if(_dim == 3) JDJ.scale(_invIJac[iEl]);
 
-  // Transform Jacobian and gradients from Lagrangian to Bezier basis
+  // Transform Jacobian and gradients from Lagrangian to Bézier basis
   bezierCoeff BDB(jacBasis->getFuncSpaceData(), JDJ);
 
   // Scaled jacobian

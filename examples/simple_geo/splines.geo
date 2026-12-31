@@ -49,14 +49,14 @@ Plane Surface(s+1) = s;
 
 xx += 1;
 
-// Bezier
+// Bézier
 p = newp;
 Point(p) = {xx,  0,  0, 0.3*lc} ;
 Point(p+1) = {xx+.5, 0,  0, lc} ;
 Point(p+2) = {xx+.5, 1, 0, 0.1*lc} ;
 Point(p+3) = {xx, 1, 0, lc} ;
 l = newreg;
-Bezier(l) = {p+3,p+2,p+1,p}; // Bezier curves are broken
+Bezier(l) = {p+3,p+2,p+1,p}; // Bézier curves are broken
 Line(l+1) = {p,p+3};
 s = newreg;
 Curve Loop(s) = {-l,-(l+1)};

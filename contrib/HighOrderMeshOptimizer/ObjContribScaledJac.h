@@ -86,7 +86,7 @@ bool ObjContribScaledJac<FuncType>::addContrib(double &Obj,
                             _mesh->nPCEl(iEl)); // Gradients of scaled Jacobians
     _mesh->scaledJacAndGradients(iEl, sJ, gSJ);
     for(int l = 0; l < _mesh->nBezEl(iEl);
-        l++) { // Add contribution for each Bezier coeff.
+        l++) { // Add contribution for each Bézier coeff.
       Obj += _weight * FuncType::compute(sJ[l]);
       const double dfact = _weight * FuncType::computeDiff(sJ[l]);
       for(int iPC = 0; iPC < _mesh->nPCEl(iEl); iPC++)
@@ -110,7 +110,7 @@ template <class FuncType> void ObjContribScaledJac<FuncType>::updateMinMax()
     std::vector<double> dumGSJ(
       _mesh->nBezEl(iEl) * _mesh->nPCEl(iEl)); // Gradients of scaled Jacobians
     _mesh->scaledJacAndGradients(iEl, sJ, dumGSJ);
-    for(int l = 0; l < _mesh->nBezEl(iEl); l++) { // Check each Bezier coeff.
+    for(int l = 0; l < _mesh->nBezEl(iEl); l++) { // Check each Bézier coeff.
       _min = std::min(_min, sJ[l]);
       _max = std::max(_max, sJ[l]);
     }

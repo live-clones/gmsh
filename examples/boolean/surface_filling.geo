@@ -20,7 +20,7 @@ Surface(1) = {1};
 // BSpline filling
 BSpline Surface(2) = {1};
 
-// Bezier filling - can be used if all bounding curves are Bezier curves
+// Bézier filling - can be used if all bounding curves are Bézier curves
 // Bezier Surface(3) = {1};
 
 Point(7) = {-0.7, 0.1, -0.2, 1.0};

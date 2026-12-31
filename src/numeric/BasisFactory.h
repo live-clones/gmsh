@@ -28,7 +28,7 @@ public:
   static const nodalBasis *getNodalBasis(int tag);
 
   // Warning: bases returned by BasisFactory::getJacobianBasis(int tag) are the
-  // only safe bases for using Bezier on the jacobian determinant!
+  // only safe bases for using Bézier on the jacobian determinant!
   static const JacobianBasis *getJacobianBasis(int tag, FuncSpaceData);
   static const JacobianBasis *getJacobianBasis(int tag, int order);
   static const JacobianBasis *getJacobianBasis(int tag);

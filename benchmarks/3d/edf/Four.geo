@@ -8,23 +8,23 @@
 // DESCRIPTION DU FOUR
 // -------------------
 
-// Dimensions du Four (hauteur, Longueur, largeur en mètre)
+// Dimensions du Four (hauteur, Longueur, largeur en mÃ¨tre)
 
 HauteurFour = 1.4 ; LongueurFour = 14.;  LargeurFour = 8.8 ;
 ProfondeurMarche = 1. ; LongueurMarche = 2. ;
 
-// Paramètres maillage
+// ParamÃ¨tres maillage
 
 Include "Param_test.geo";
 
-// Densité de maillage (taille des mailles autour d'un point géomètrique)
+// DensitÃ© de maillage (taille des mailles autour d'un point gÃ©omÃ¨trique)
 
 lfour =  LongueurFour/NbElLongF ;
 
 
-// Description géomètrique du four
+// Description gÃ©omÃ¨trique du four
 
-// Création des points
+// CrÃ©ation des points
 
 pf1 = newp; Point(pf1) = { LongueurFour,                LargeurFour/2., -ProfondeurMarche, lfour};
 pf2 = newp; Point(pf2) = { LongueurFour-LongueurMarche, LargeurFour/2., -ProfondeurMarche, lfour};
@@ -41,30 +41,30 @@ pf10 = newp; Point(pf10) = {           0., LargeurFour/2., HauteurFour, lfour};
 pf11 = newp; Point(pf11) = {           0.,-LargeurFour/2., HauteurFour, lfour};
 pf12 = newp; Point(pf12) = { LongueurFour,-LargeurFour/2., HauteurFour, lfour};
 
-// Construction des arêtes du four
+// Construction des arÃªtes du four
 
-// Arêtes horizontales du fond de la marche
+// ArÃªtes horizontales du fond de la marche
 
 lf1 = newreg; Line(lf1) = {pf1,pf2};
 lf2 = newreg; Line(lf2) = {pf2,pf6};
 lf3 = newreg; Line(lf3) = {pf6,pf5};
 lf4 = newreg; Line(lf4) = {pf5,pf1};
 
-// Arêtes horizontales du fond du four (partie supérieure)
+// ArÃªtes horizontales du fond du four (partie supÃ©rieure)
 
 lf5 = newreg; Line(lf5) = {pf3,pf4};
 lf6 = newreg; Line(lf6) = {pf4,pf8};
 lf7 = newreg; Line(lf7) = {pf8,pf7};
 lf8 = newreg; Line(lf8) = {pf7,pf3};
 
-// Arêtes horizontales dessus du four
+// ArÃªtes horizontales dessus du four
 
 lf9  = newreg; Line(lf9)  = {pf9 ,pf10};
 lf10 = newreg; Line(lf10) = {pf10,pf11};
 lf11 = newreg; Line(lf11) = {pf11,pf12};
 lf12 = newreg; Line(lf12) = {pf12,pf9 };
 
-// Arêtes verticales du four
+// ArÃªtes verticales du four
 
 lf13 = newreg; Line(lf13)  = {pf1 ,pf9};
 lf14 = newreg; Line(lf14)  = {pf2 ,pf3};
@@ -73,11 +73,11 @@ lf16 = newreg; Line(lf16) = {pf8 ,pf11};
 lf17 = newreg; Line(lf17) = {pf6, pf7 };
 lf18 = newreg; Line(lf18) = {pf5, pf12};
 
-// Définition des contour(s) du dessus du four
+// DÃ©finition des contour(s) du dessus du four
 
 DessusFour[0] = newreg; Line Loop(DessusFour[0]) = {lf9,lf10,lf11,lf12};
 
-// Définitions des contours des bords du four
+// DÃ©finitions des contours des bords du four
 
 // Bord en y = LargeurFour/2.
 
@@ -95,13 +95,13 @@ BordFour[2] = newreg; Line Loop(BordFour[2]) = {lf7,-lf17,lf3,lf18,-lf11,-lf16};
 
 BordFour[3] = newreg; Line Loop(BordFour[3]) = {lf4, lf13,-lf12,-lf18};
 
-// Définitions des contour(s) du fond du Four
+// DÃ©finitions des contour(s) du fond du Four
 
 FondFour[0] = newreg;  Line Loop(FondFour[0]) = {lf1,lf2,lf3,lf4};
 FondFour[1] = newreg;  Line Loop(FondFour[1]) = {lf5,lf6,lf7,lf8};
 FondFour[2] = newreg;  Line Loop(FondFour[2]) = {-lf8,lf14,-lf2,-lf17};
 
-// Discrétisation des arêtes du four (Nb éléments / arête )
+// DiscrÃ©tisation des arÃªtes du four (Nb Ã©lÃ©ments / arÃªte )
 
 dLF = NbElLongF + 1;
 dlF = NbElLargF + 1;
@@ -118,7 +118,7 @@ Transfinite Line {lf13,lf18} = 2*dhF;
 
 Include "Electrode_8.geo" ;
 
-// 1ère barrière d'électrodes
+// 1Ã¨re barriÃ¨re d'Ã©lectrodes
 // --------------------------
 
 // Rayon et Hauteur Electrode
@@ -154,7 +154,7 @@ t = t+1;
 yc = -3.5 ; zc = 0 ;
 Call Electrode;
 
-// 2ème barrière d'électrodes
+// 2Ã¨me barriÃ¨re d'Ã©lectrodes
 // --------------------------
 
 xc = xc + 2.5 ;
@@ -183,7 +183,7 @@ yc = -3.5 ; zc = 0 ;
 
 Call Electrode;
 
-// 3ème barrière d'électrodes
+// 3Ã¨me barriÃ¨re d'Ã©lectrodes
 // --------------------------
 
 // ELECTRODE I
@@ -211,7 +211,7 @@ yc = -3.5 ; zc = 0 ;
 
 Call Electrode;
 
-// 4ème barrière d'électrodes
+// 4Ã¨me barriÃ¨re d'Ã©lectrodes
 // --------------------------
 
 xc = xc + 2.5 ;
@@ -240,7 +240,7 @@ yc = -3.5 ; zc = 0 ;
 
 Call Electrode;
 
-// 5ième barrière d'électrodes
+// 5iÃ¨me barriÃ¨re d'Ã©lectrodes
 // ---------------------------
 
 xc = xc + 2.25 ;

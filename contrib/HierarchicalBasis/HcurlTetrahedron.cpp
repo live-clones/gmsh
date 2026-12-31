@@ -5,7 +5,7 @@
 //
 // Contributed by Ismail Badia (2019) and Nawfel BENATIA (2025).
 
-// References: Solin, P., Segeth, K., & Dolezel, I. (2003). Higher-Order Finite
+// References: Šolín, P., Segeth, K., & Doležel, I. (2003). Higher-Order Finite
 // Element Methods. Chapman and Hall/CRC. https://doi.org/10.1201/9780203488041
 // Zaglmayr, S. (2006). High Order Finite Element Methods for Electromagnetic
 // Field Computation. PhD thesis, Johannes Kepler University Linz.
@@ -41,7 +41,7 @@ static void coordinates(const Dual *x, Dual *L)
 // Whitney function of (L0, L1), j + k = l - 1, then (j v_j grad(u_i) - i u_i
 // grad(v_j)) w_k, then (k w_k grad(v_j) - j v_j grad(w_k)) u_i, i + j + k = l
 // + 1, i >= 2, j, k >= 1, by increasing i, then j. Like the face functions,
-// they belong to the Nedelec space of the first kind of order l.
+// they belong to the Nédélec space of the first kind of order l.
 static int rotationalBubbles(const Dual *L, int l, DualVector *f)
 {
   const Dual &a = L[0], &b = L[1], &c = L[2], &d = L[3];

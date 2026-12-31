@@ -2494,7 +2494,7 @@ void Triangles::Insert()
    quadtree->Add(*v0);
    quadtree->Add(*v1);
 
-  // on ajoute les sommets un Ò un
+  // on ajoute les sommets un Ã  un
   Int4 NbSwap=0;
 
   time1=CPUtime();
@@ -2673,7 +2673,7 @@ void Triangles::FindSubDomain(int OutSide=0)
 		Triangle * tc =  HeapTriangle[i]; // triangle courant
 		if( ! tc->Locked(na)) // arete non frontiere
 		{
-		    Triangle * ta = tc->TriangleAdj(na) ; // næ triangle adjacent
+		    Triangle * ta = tc->TriangleAdj(na) ; // nÂ° triangle adjacent
 		    if (ta->link == 0 ) // non deja chainer => on enpile
 		    {
 			i++;

@@ -5,7 +5,7 @@ Mesh.Algorithm = 8; // test frontal algorithm
 mm = 1.e-3;
 deg = Pi/180.;
 
-// Charakteristische Länge
+// Charakteristische LÃ¤nge
 lc = 2*mm;			// allgemein
 lc_delta = lc/5;		// Luftspalt
 
@@ -17,11 +17,11 @@ lc_delta = lc/5;		// Luftspalt
 da = 250.*mm;			// Aussendurchmesser
 di = 126.*mm;			// Bohrungsdurchmesser
 n = 10;				// Anzahl der Nuten
-hNut = 65.*mm;			// Nuthöhe
+hNut = 65.*mm;			// NuthÃ¶he
 bNut_u = 6.*mm;			// Nutbreite unten
 bNut_o = 10.*mm;		// Nutbreite oben
-bNutoeffnung = 2.*mm;		// Breite der Nutöffnung
-hNutoeffnung = 4.*mm;		// Höhe der Nutöffnung
+bNutoeffnung = 2.*mm;		// Breite der NutÃ¶ffnung
+hNutoeffnung = 4.*mm;		// HÃ¶he der NutÃ¶ffnung
 hPolfuss = 5.*mm;		//
 
 // Luftspalt

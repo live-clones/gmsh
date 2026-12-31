@@ -21,7 +21,7 @@ gmsh.model.occ.addSurfaceFilling(1, 1)
 # BSpline filling (try "Stretch" or "Curved")
 gmsh.model.occ.addBSplineFilling(1, 2, 'Curved')
 
-# Bezier filling - can be used if all bounding curves are Bezier curves
+# Bézier filling - can be used if all bounding curves are Bézier curves
 # gmsh.model.occ.addBezierFilling(1, 3)
 
 # Same as 1, but passing through points 7 and 8

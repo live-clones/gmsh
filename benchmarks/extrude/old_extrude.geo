@@ -1,4 +1,4 @@
-// Mudanca de algumas coordenadas 22/05/2001 - Liège.
+// Mudanca de algumas coordenadas 22/05/2001 - LiÃ¨ge.
 
 /* Desenho do servo motor em 3D  -   20/07/2000 */
 

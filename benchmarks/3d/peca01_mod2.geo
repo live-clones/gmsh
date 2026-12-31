@@ -1,10 +1,10 @@
 
 
-// peça 01 - manual do protec ( desenho de maquinas )
+// peÃ§a 01 - manual do protec ( desenho de maquinas )
 
 // extraido do exemplo contido na pagina 6-9
 View "comments" {
-     T2( 10, 15,0){"peça01 - created on Ter Ago 20 20:10:00 2004"};
+     T2( 10, 15,0){"peÃ§a01 - created on Ter Ago 20 20:10:00 2004"};
      T2(450,-10,0){"Copyright (C) sas"};
      T3(8.75,15,3,0){"R2"};
      T3(66.25,15,3,0){"R3"};
@@ -70,7 +70,7 @@ Line(9) = {6, 5};
 Line(10) = {5, 1};
 
 Translate{ 0.0, 30.0, 0.0} { Duplicata{ Line{1,2,3,4,5,6,7,8,9,10}; } } // face em y = 30
-// com essa operação geramos mais 10 linhas, portanto ...
+// com essa operaÃ§Ã£o geramos mais 10 linhas, portanto ...
 
 Circle(21) = {11,102,13};
 Circle(22) = {13,102,12};
@@ -104,7 +104,7 @@ Line(46) = {27, 1};
 Line(47) = {32, 6};
 Line(48) = {28, 2};
 
-Line(49) = {36,10}; // no centro da peça
+Line(49) = {36,10}; // no centro da peÃ§a
 Line(50) = {35, 9};
 
 Line(51) = {33, 7}; // proximo a r3
@@ -149,7 +149,7 @@ Line Loop(72) = {13,52,-3,-50}; // idem - proximo a r3
 Surface(73) = {69}; // conjunto surf. em r = 20
 Surface(74) = {70};
 
-// caso se deseje a composição {69,70} gera a
+// caso se deseje a composiÃ§Ã£o {69,70} gera a
 // superficie curva exterior para o raio = 20
 
 Surface(75) = {71}; // conjunto surf. em r = 15
@@ -171,7 +171,7 @@ Plane Surface(84) = {83}; // plano em (y = 30)
 
 // superficies planas - com furos
 // importante notar que nao ha a necessidade do vetor normal de
-// orientação dos loops de linhas estarem direcionados para a
+// orientaÃ§Ã£o dos loops de linhas estarem direcionados para a
 // superficie em questao - um exemplo deste fato e o easymesh
 // para malhas bidimensionais. Portanto
 
@@ -188,7 +188,7 @@ Plane Surface(90) = {89,67};
 Line Loop(91) = {14,54,-4,-52}; // superf em r3 (z=0)
 Plane Surface(92) = {91,68};
 
-// aqui houve uma tentativa de execução de malha, para o caso 2d houve
+// aqui houve uma tentativa de execuÃ§Ã£o de malha, para o caso 2d houve
 // uma falha ..., nao sei ao certo o que aconteceu,mas me parece que o
 // gmsh 1.54.1 nao segue executar malhas sobre superficies curvas ?!
 

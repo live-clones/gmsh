@@ -1652,7 +1652,7 @@ bool OCC_Internals::_addBSpline(int &tag, const std::vector<int> &pointTags,
       result = e.Edge();
     }
     else if(mode == 1) {
-      // Bezier curve
+      // Bézier curve
       Handle(Geom_BezierCurve) curve = new Geom_BezierCurve(ctrlPoints);
       BRepBuilderAPI_MakeEdge e(curve, start, end);
       if(!e.IsDone()) {

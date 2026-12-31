@@ -1,23 +1,23 @@
 // Gmsh project created on Tue Jul 10 15:01:07 2012
 // HVPS4.geo
 
-// z.B. Widerstand in Vergussbehälter
+// z.B. Widerstand in VergussbehÃ¤lter
 
 m1=1; // am Bauteil
-m2=1; // Rest Behälter
-m3=1; // in der Oberfläche
+m2=1; // Rest BehÃ¤lter
+m3=1; // in der OberflÃ¤che
 
-// Zylinderförmiges Bauteil auf HV-Potential
+// ZylinderfÃ¶rmiges Bauteil auf HV-Potential
 R1=3;
 L1=22;
 WidZ=10;
 
-// HV-Behälter mit geerdeten Wänden und offener Oberfläche
+// HV-BehÃ¤lter mit geerdeten WÃ¤nden und offener OberflÃ¤che
 BoxX=100;
 BoxY=85;
 BoxZ=32;
 
-// Oberflächenwiderstand
+// OberflÃ¤chenwiderstand
 SurfZ=1; // Dicke der Leitschicht
 
 Point(1) = {0, 0, 0, m1};

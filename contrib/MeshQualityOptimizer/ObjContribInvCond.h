@@ -86,7 +86,7 @@ bool ObjContribInvCondNum<FuncType>::addContrib(double &Obj,
       _mesh->nICNEl(iEl) * _mesh->nPCEl(iEl)); // Dummy gradients of metric min.
     _mesh->invCondNumAndGradients(iEl, invCond, gInvCond);
     for(int l = 0; l < _mesh->nICNEl(iEl);
-        l++) { // Add contribution for each Bezier coeff.
+        l++) { // Add contribution for each Bézier coeff.
       Obj += _weight * FuncType::compute(invCond[l]);
       const double dfact = _weight * FuncType::computeDiff(invCond[l]);
       for(int iPC = 0; iPC < _mesh->nPCEl(iEl); iPC++)
@@ -111,7 +111,7 @@ template <class FuncType> void ObjContribInvCondNum<FuncType>::updateMinMax()
       _mesh->nICNEl(iEl) * _mesh->nPCEl(iEl)); // Dummy gradients of metric min.
     _mesh->invCondNumAndGradients(iEl, invCond, dumGInvCond);
     for(int l = 0; l < _mesh->nICNEl(iEl);
-        l++) { // Add contribution for each Bezier coeff.
+        l++) { // Add contribution for each Bézier coeff.
       _min = std::min(_min, invCond[l]);
       _max = std::max(_max, invCond[l]);
     }

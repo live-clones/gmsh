@@ -141,7 +141,7 @@ private:
   std::vector<int> _nPCFV; // Number of parametric coordinates for a free vertex
   std::vector<std::vector<int> > _el2FV,
     _el2V; // Free vertices, vertices in element
-  std::vector<int> _nNodEl; // Number of Bezier poly. and nodes for an el.
+  std::vector<int> _nNodEl; // Number of Bézier poly. and nodes for an el.
   std::vector<std::vector<int> >
     _indPCEl; // Index of parametric coord. for an el.
   std::vector<VertexCoord *> _coordFV; // Parametrization for a free vertex
@@ -172,7 +172,7 @@ private:
 
   // High-order: scaled Jacobian and metric measures
   enum NormalScaling { NS_UNIT, NS_INVNORM, NS_SQRTNORM };
-  std::vector<int> _nBezEl; // Number of Bezier poly. for an el.
+  std::vector<int> _nBezEl; // Number of Bézier poly. for an el.
   std::vector<fullMatrix<double> >
     _jacNormEl; // Normals to 2D elements for Jacobian regularization and
                 // scaling

@@ -10,7 +10,7 @@
 // These colortable routines were inspired by those provided in Vis5d,
 // a program for visualizing five dimensional gridded data sets
 // Copyright (C) 1990 - 1995 Bill Hibbard, Brian Paul, Dave Santek,
-// and Andre Battaiola.
+// and André Battaiola.
 
 #include <string.h>
 #include <algorithm>

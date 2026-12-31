@@ -56,8 +56,8 @@ private:
 };
 
 class bezierBasisRaiser {
-  // Let f, g, h be three function whose Bezier coefficients are given.
-  // This class allows to compute the Bezier coefficients of f*g and f*g*h.
+  // Let f, g, h be three function whose Bézier coefficients are given.
+  // This class allows to compute the Bézier coefficients of f*g and f*g*h.
 private:
   class _data {
     friend class bezierBasisRaiser;

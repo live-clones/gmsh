@@ -4,7 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 //
 // Contributor(s):
-//   Jiri Szotkowski 
+//   Jiří Szotkowski 
 
 #include "DuplicateNodes.h"
 #include "GModel.h"

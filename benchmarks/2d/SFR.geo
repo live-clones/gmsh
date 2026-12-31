@@ -183,7 +183,7 @@ itype_PNL = 0;		// geometrie des P.N.L : 0 : hexagonale - 1 : Circulaire - 2 : O
 
 
 ///////////////////////////////
-// paramètres de discrétisation
+// paramÃ¨tres de discrÃ©tisation
 ///////////////////////////////
 
 nbpt_ssbcc = 5;		// nombre de couche entre la sortie coeur et le bcc
@@ -4735,7 +4735,7 @@ If (i_mesh!=2)
    nbbarre++;
 
   EndFor
-Printf(" %g barres créés " , nbbarre ) ;
+Printf(" %g barres crÃ©Ã©s " , nbbarre ) ;
 
 /////////////////////////////
 // Generation des assemblages
@@ -4760,7 +4760,7 @@ If (i_conf==1)
  EndFor
 
 
-Printf(" %g assemblages créés " , nbass ) ;
+Printf(" %g assemblages crÃ©Ã©s " , nbass ) ;
 
 EndIf
 
@@ -4793,7 +4793,7 @@ If (i_conf==1)
 
  EndFor
 
-Printf(" %g reflecteurs créés " , nbrefl ) ;
+Printf(" %g reflecteurs crÃ©Ã©s " , nbrefl ) ;
 
 EndIf
 
@@ -4817,7 +4817,7 @@ EndIf
 
  EndFor
 
-Printf(" %g P.N.L créés " , nbpnl ) ;
+Printf(" %g P.N.L crÃ©Ã©s " , nbpnl ) ;
 
 
 //////////////////////////////////////////
@@ -4872,7 +4872,7 @@ If(NbAss_3>0) Physical Surface("pnl") = { pnl[] } ; EndIf
 
 
 /////////////////////////////////
-// Génération du collecteur chaud
+// GÃ©nÃ©ration du collecteur chaud
 /////////////////////////////////
 
 

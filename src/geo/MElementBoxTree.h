@@ -12,7 +12,7 @@ class BoxTree;
 class GModel;
 class MElement;
 
-// The bounding box of a mesh element (the hull of its Bezier control points
+// The bounding box of a mesh element (the hull of its Bézier control points
 // when it is curved), 1% thicker.
 void MElementBB(void *a, double *min, double *max);
 

@@ -86,7 +86,7 @@ bool ObjContribMetricMin<FuncType>::addContrib(double &Obj,
       _mesh->nBezEl(iEl) * _mesh->nPCEl(iEl)); // Dummy gradients of metric min.
     _mesh->metricMinAndGradients(iEl, mM, gMM);
     for(int l = 0; l < _mesh->nBezEl(iEl);
-        l++) { // Add contribution for each Bezier coeff.
+        l++) { // Add contribution for each Bézier coeff.
       Obj += _weight * FuncType::compute(mM[l]);
       const double dfact = _weight * FuncType::computeDiff(mM[l]);
       for(int iPC = 0; iPC < _mesh->nPCEl(iEl); iPC++)
@@ -110,7 +110,7 @@ template <class FuncType> void ObjContribMetricMin<FuncType>::updateMinMax()
     std::vector<double> dumGMM(
       _mesh->nBezEl(iEl) * _mesh->nPCEl(iEl)); // Dummy gradients of metric min.
     _mesh->metricMinAndGradients(iEl, mM, dumGMM);
-    for(int l = 0; l < _mesh->nBezEl(iEl); l++) { // Check each Bezier coeff.
+    for(int l = 0; l < _mesh->nBezEl(iEl); l++) { // Check each Bézier coeff.
       _min = std::min(_min, mM[l]);
       _max = std::max(_max, mM[l]);
     }

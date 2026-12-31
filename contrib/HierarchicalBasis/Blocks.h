@@ -238,7 +238,7 @@ inline void hcurlEdgeInfo(int order, std::vector<FunctionInfo> &info)
 // + c), P being the scaled Legendre polynomials, homogeneous of degrees i and
 // j: for each l, v_l-1 times the Whitney function of (a, b), then j v_j
 // grad(u_i) - i u_i grad(v_j), i = 2, ..., l, j = l + 1 - i. Their curls are
-// linearly independent, and they belong to the Nedelec space of the first kind
+// linearly independent, and they belong to the Nédélec space of the first kind
 // of order l, so that leaving out the gradients of order l gives that space.
 // Return the number of functions.
 inline int hcurlTriangleRotational(const Dual &a, const Dual &b, const Dual &c,

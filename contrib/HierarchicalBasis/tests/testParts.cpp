@@ -19,7 +19,7 @@
 //   3D, the former are curls of HcurlLegendreNoGrad, of order p + 1 on
 //   tetrahedra, p on the other elements;
 // - on simplices, HcurlLegendreNoGrad<p> with HcurlLegendreGrad<p-1> span the
-//   Nedelec space of the first kind of order p, and HdivLegendreCurl<p> with
+//   Nédélec space of the first kind of order p, and HdivLegendreCurl<p> with
 //   HdivLegendreNoCurl<p+1> span the Raviart-Thomas space of order p.
 
 #include <cmath>
@@ -30,7 +30,7 @@ namespace bt {
 
   static const double tol = 1e-10;
 
-  // the vector polynomials spanning the Nedelec space of the first kind of
+  // the vector polynomials spanning the Nédélec space of the first kind of
   // order p (p >= 1), P_p-1^d + {x x q, q homogeneous of degree p - 1}, or the
   // Raviart-Thomas space of order p, P_p^d + {x q, q homogeneous of degree p},
   // at the points uvw, in dimension d = 2 or 3
@@ -246,7 +246,7 @@ namespace bt {
                     n, f, q, res);
             }
 
-            // the first kind Nedelec and the Raviart-Thomas spaces
+            // the first kind Nédélec and the Raviart-Thomas spaces
             if(!simplex || e.dim < 2) continue;
             Eigen::MatrixXd A;
             if(curl) {

@@ -6,7 +6,7 @@
 // This class was inspired by the colorbar widget provided in Vis5d, a
 // program for visualizing five dimensional gridded data sets
 // Copyright (C) 1990 - 1995 Bill Hibbard, Brian Paul, Dave Santek,
-// and Andre Battaiola.
+// and André Battaiola.
 
 #include <vector>
 #include <FL/fl_draw.H>

@@ -417,7 +417,7 @@ static actionItem geometryModule()
     shape("Point", "add_point"),
     operation("Line", "add_line"),
     operation("Spline", "add_spline"),
-    operation("Bezier", "add_bezier"),
+    operation("Bézier", "add_bezier"),
     operation("B-Spline", "add_bspline"),
     shape("Circle", "add_circle"),
     operation("Circle arc", "add_circle_arc"),

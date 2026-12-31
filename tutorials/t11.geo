@@ -49,7 +49,7 @@ Recombine Surface{100};
 // 2D meshing algorithm can be used, but two of them are designed for the
 // recombination. The "Frontal-Delaunay for quads" algorithm (`Mesh.Algorithm =
 // 8;') creates right triangles almost everywhere: J.-F. Remacle, F. Henrotte,
-// T. Carrier-Baudouin, E. Bechet, E. Marchandise, C. Geuzaine and T. Mouton. A
+// T. Carrier-Baudouin, E. Béchet, E. Marchandise, C. Geuzaine and T. Mouton. A
 // frontal Delaunay quad mesh generator using the L^inf norm. International
 // Journal for Numerical Methods in Engineering, 94, pp. 494-512, 2013.
 

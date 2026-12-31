@@ -1486,7 +1486,7 @@ namespace gmsh { // Top-level functions
       // of "H1Legendre(N+1)") and "HcurlLegendreNoGradN" (the other functions):
       // "HcurlLegendre0" gives the lowest order (Whitney) functions,
       // "HcurlLegendre1" the full first order functions, "HcurlLegendreNoGrad2"
-      // with "HcurlLegendreGrad1" the incomplete second order functions (Nedelec
+      // with "HcurlLegendreGrad1" the incomplete second order functions (Nédélec
       // of the first kind on simplices), and "HcurlLegendre2" the full second
       // order functions, i.e. orders 0.5, 1, 1.5 and 2 in GetDP, and so on;
       // "HdivLegendreN" and "DivHdivLegendreN", with N = 0, 1, ..., for N-th order
@@ -2495,9 +2495,9 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::geo::addBezier
       //
-      // Add a Bezier curve in the built-in CAD representation, with `pointTags'
+      // Add a Bézier curve in the built-in CAD representation, with `pointTags'
       // control points. If `tag' is positive, set the tag explicitly; otherwise a
-      // new tag is selected automatically.  Return the tag of the Bezier curve.
+      // new tag is selected automatically.  Return the tag of the Bézier curve.
       GMSH_API int addBezier(const std::vector<int> & pointTags,
                              const int tag = -1);
 
@@ -3085,9 +3085,9 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::occ::addBezier
       //
-      // Add a Bezier curve in the OpenCASCADE CAD representation, with `pointTags'
+      // Add a Bézier curve in the OpenCASCADE CAD representation, with `pointTags'
       // control points. If `tag' is positive, set the tag explicitly; otherwise a
-      // new tag is selected automatically. Return the tag of the Bezier curve.
+      // new tag is selected automatically. Return the tag of the Bézier curve.
       GMSH_API int addBezier(const std::vector<int> & pointTags,
                              const int tag = -1);
 
@@ -3211,8 +3211,8 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::occ::addBezierFilling
       //
-      // Add a Bezier surface in the OpenCASCADE CAD representation, filling the
-      // curve loop `wireTag'. The curve loop should be made of 2, 3 or 4 Bezier
+      // Add a Bézier surface in the OpenCASCADE CAD representation, filling the
+      // curve loop `wireTag'. The curve loop should be made of 2, 3 or 4 Bézier
       // curves. The optional `type' argument specifies the type of filling:
       // "Stretch" creates the flattest patch, "Curved" (the default) creates the
       // most rounded patch, and "Coons" creates a rounded patch with less depth
@@ -3250,15 +3250,15 @@ namespace gmsh { // Top-level functions
 
       // gmsh::model::occ::addBezierSurface
       //
-      // Add a Bezier surface in the OpenCASCADE CAD representation, with
+      // Add a Bézier surface in the OpenCASCADE CAD representation, with
       // `pointTags' control points given as a single vector [Pu1v1, ...
       // Pu`numPointsU'v1, Pu1v2, ...]. If `tag' is positive, set the tag
       // explicitly; otherwise a new tag is selected automatically. If `wireTags'
-      // is provided, trim the Bezier patch using the provided wires: the first
+      // is provided, trim the Bézier patch using the provided wires: the first
       // wire defines the external contour, the others define holes. If `wire3D' is
-      // set, consider wire curves as 3D curves and project them on the Bezier
+      // set, consider wire curves as 3D curves and project them on the Bézier
       // surface; otherwise consider the wire curves as defined in the parametric
-      // space of the surface. Return the tag of the Bezier surface.
+      // space of the surface. Return the tag of the Bézier surface.
       GMSH_API int addBezierSurface(const std::vector<int> & pointTags,
                                     const int numPointsU,
                                     const int tag = -1,

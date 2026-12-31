@@ -203,7 +203,7 @@ Circle(26) = {1403,1300,1402};
 Circle(27) = {1402,1300,1400};
 Circle(28) = {1400,1300,1401};
 
-// Punkt der unteren Späre ==============================
+// Punkt der unteren SpÃ¤re ==============================
 
 pUsPsi = Pi ;
 pUsPhi = 0 ;
@@ -214,7 +214,7 @@ z1=R*Cos(pUsPsi);
 
 Point(1500)  = {x1,y1,z1,size};
 
-// Stützpunkte Äquator ==============================
+// StÃ¼tzpunkte Ã„quator ==============================
 
 Sp1Psi = Pi/3;
 Sp1Phi = 0.0;

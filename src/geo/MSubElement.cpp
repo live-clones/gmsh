@@ -4,7 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 //
 // Contributor(s):
-//   Frederic Duboeuf
+//   Frédéric Duboeuf
 
 #include "MSubElement.h"
 #include "Numeric.h"

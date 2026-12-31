@@ -5,7 +5,7 @@
 //
 // Contributed by Ismail Badia (2019) and Nawfel BENATIA (2025).
 
-// References: Solin, P., Segeth, K., & Dolezel, I. (2003). Higher-Order Finite
+// References: Šolín, P., Segeth, K., & Doležel, I. (2003). Higher-Order Finite
 // Element Methods. Chapman and Hall/CRC. https://doi.org/10.1201/9780203488041
 // Zaglmayr, S. (2006). High Order Finite Element Methods for Electromagnetic
 // Field Computation. PhD thesis, Johannes Kepler University Linz.

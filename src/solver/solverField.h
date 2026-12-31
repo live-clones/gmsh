@@ -4,7 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 //
 // Contributor(s):
-//   Eric Bechet
+//   Eric Béchet
 //
 
 #ifndef SOLVERFIELD_H

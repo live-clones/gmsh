@@ -42,7 +42,7 @@ h4   =  100.;		// hauteur entree fluide echangeur
 
 
 ///////////////////////////////
-// paramètres de discrétisation
+// paramÃ¨tres de discrÃ©tisation
 ///////////////////////////////
 
 lcar  = 0.9*ep_ass;	// longeur caracteristique associee aux assemblages - reflecteurs - P.N.L.
@@ -324,7 +324,7 @@ For i In { -ind_max:ind_max }
  EndFor
 EndFor
 
-Printf(" %g assemblages créés " , nbass ) ;
+Printf(" %g assemblages crÃ©Ã©s " , nbass ) ;
 
 /////////////////////////////
 // Generation des reflecteurs
@@ -358,7 +358,7 @@ For i In { -ind_max:ind_max }
  EndFor
 EndFor
 
-Printf(" %g reflecteurs créés " , nbrefl ) ;
+Printf(" %g reflecteurs crÃ©Ã©s " , nbrefl ) ;
 
 EndIf
 
@@ -398,7 +398,7 @@ For i In { -ind_max:ind_max }
  EndFor
 EndFor
 
-Printf(" %g P.N.L créés " , nbpnl ) ;
+Printf(" %g P.N.L crÃ©Ã©s " , nbpnl ) ;
 
 EndIf
 
@@ -475,7 +475,7 @@ Physical Surface("inter_ass") = { inter_ass } ;
 
 
 /////////////////////////////////
-// Génération du collecteur chaud
+// GÃ©nÃ©ration du collecteur chaud
 /////////////////////////////////
 
 

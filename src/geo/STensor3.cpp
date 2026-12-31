@@ -130,7 +130,7 @@ SMetric3 intersection(const SMetric3 &m1, const SMetric3 &m2)
   double l1 = std::max(dot(v1, m1, v1), dot(v1, m2, v1));
   double l2 = std::max(dot(v2, m1, v2), dot(v2, m2, v2));
 
-  // Correction from the PhD thesis of Frederic Alauzet p.16
+  // Correction from the PhD thesis of Frédéric Alauzet p.16
   // If m2 = alpha*m1, then take the largest metric
   static const double eps = 1.e-2; // Tolerance to detect triple eigenvalue
                                    // (i.e. proportional metrics)

@@ -2,7 +2,7 @@
 # dxf2geo.pl         SOURCE    LC    01/11/09
 #
 # [][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][][]
-# CHAMPANEY Laurent  Universite de Versailles St Quentin le 24 / 10 / 01
+# CHAMPANEY Laurent  Universit√© de Versailles St Quentin le 24 / 10 / 01
 #
 # Transfert de geometrie DXF (AutoCAD) vers GEO (GMSH)
 #
@@ -124,7 +124,7 @@ close OUFIC;
 # ======================================================================
 print "\n";
 print "Conversion $dxf_file vers $sor_file effectuee\n";
-print "   (DensitÈ $densi1 - Espilon pour les jonctions : $epsi1)\n";
+print "   (Densit√© $densi1 - Espilon pour les jonctions : $epsi1)\n";
 print "\n";
 exit;
 #
@@ -780,7 +780,7 @@ sub sortie_usage {
         print "    - en utilisant un epsilon de 1E-4 pour les jonctions\n";
         print "    - en visualisant des infos (-v)\n";
         print "  \n";
-        print "  Elements gÈomÈtriques supportÈs dans le fichier DXF : \n";
+        print "  Elements g√©om√©triques support√©s dans le fichier DXF : \n";
         print "   - Lignes     : LINE \n";
         print "   - Polylignes : LWPOLYLIGNE \n";
         print "   - Arcs       : ARC \n";

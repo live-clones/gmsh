@@ -3,22 +3,22 @@
 ///////////////////
 
 
-//Précision maillage:
+//PrÃ©cision maillage:
 N = 0.1;
 
 
-//Paramètres éprouvette :
+//ParamÃ¨tres Ã©prouvette :
 
-//longueur éprouvette
+//longueur Ã©prouvette
 L = 58;
-//largeur éprouvette
+//largeur Ã©prouvette
 l = 9;
-//épaisseur éprouvette
+//Ã©paisseur Ã©prouvette
 e = 10;
-//Largeur de contact bloc/éprouvette
+//Largeur de contact bloc/Ã©prouvette
 Lc = 5;
 
-// Paramètres bloc froid :
+// ParamÃ¨tres bloc froid :
 
 //largeur du bloc
 Bf = 35;
@@ -28,25 +28,25 @@ Af = 27.8;
 C = 30;
 //largeur de la surface de contact
 D = 10;
-//diamètre sonde :
+//diamÃ¨tre sonde :
 ds = 3.3;
-//diamètre thermocouple
+//diamÃ¨tre thermocouple
 dt = 1.1;
 
-// Paramètres bloc chaud :
+// ParamÃ¨tres bloc chaud :
 
 Bc = 35;
 Ac = 25;
 
-//diamètre bobine chauffante
+//diamÃ¨tre bobine chauffante
 dbc = 10.2;
 
 
 ////////////////////////////////////
 
-// Définition de la géométrie :
+// DÃ©finition de la gÃ©omÃ©trie :
 
-//points définissant le bloc froid :
+//points dÃ©finissant le bloc froid :
 Point(1) = {0,0.0,0.0,20*N};
 Point(2) = {Bf,0.0,0.0,20*N};
 Point(3) = {0,(Af-1.5),0.0,20*N};
@@ -63,7 +63,7 @@ Point(53) = {(Bf/2)+(D/2),Af,-C,5*N};
 
 //centre sonde froide :
 Point(7) = {Bf/2,11.8,0,10*N};
-//points définissant cercle de la sonde :
+//points dÃ©finissant cercle de la sonde :
 Point(8) = {Bf/2+(ds/2),11.8,0,10*N};
 Point(9) = {Bf/2,11.8+(ds/2),0,10*N};
 Point(10) = {Bf/2-(ds/2),11.8,0,10*N};
@@ -79,7 +79,7 @@ Point(64) = {Bf/2,11.8-(ds/2),-C,10*N};
 Point(12) = {Bf/2,Af-2,-12,5*N};
 Physical Point(127) = {12};
 
-//points définissant l'éprouvette 
+//points dÃ©finissant l'Ã©prouvette 
 Point(6) = {(Bf/2)+(D/2),Af,(l-C)/2,3*N};
 Point(17) = {Bf/2+D/2-Lc,Af,(l-C)/2,3*N};
 Point(18) = {Bf/2+D/2-Lc,Af+e,(l-C)/2,10*N};
@@ -102,7 +102,7 @@ Point(82) = {(Bf/2)+(D/2)+5,Af+e,-(l+C)/2,10*N};
 Point(83) = {Bf/2+D/2-2*Lc+L-5,Af,-(l+C)/2,10*N};
 Point(84) = {Bf/2+D/2-2*Lc+L-5,Af+e,-(l+C)/2,10*N};
 
-//points définissant le bloc chaud :
+//points dÃ©finissant le bloc chaud :
 Point(22) = {(Bf-Bc)/2+L-2*Lc+D,Af-Ac,0,20*N};
 Point(23) = {(Bf-Bc)/2+L-2*Lc+D,Af-Ac+(Ac-1.5),0,20*N};
 Point(24) = {(Bf+Bc)/2+L-2*Lc+D,Af-Ac+(Ac-1.5),0,20*N};
@@ -119,7 +119,7 @@ Point(59) = {Bf/2+D/2-2*Lc+L,Af,-C,5*N};
 
 //centre de la bobine chauffante :
 Point(27) = {Bf/2+L-2*Lc+D,Af-Ac+9,0,10*N};
-//points définissant la bobine chauffante :
+//points dÃ©finissant la bobine chauffante :
 Point(28) = {Bf/2+L-2*Lc+D+dbc/2,Af-Ac+9,0,10*N};
 Point(29) = {Bf/2+L-2*Lc+D,Af-Ac+9+dbc/2,0,10*N};
 Point(30) = {Bf/2+L-2*Lc+D-dbc/2,Af-Ac+9,0,10*N};
@@ -133,7 +133,7 @@ Point(69) = {Bf/2+L-2*Lc+D,Af-Ac+9-dbc/2,-C,10*N};
 
 //centre de la sonde chaude :
 Point(32) = {(Bf-Bc)/2+L-2*Lc+D+8,Af-Ac+9,0,10*N};
-//points définissant le cercle de la sonde :
+//points dÃ©finissant le cercle de la sonde :
 Point(33) = {(Bf-Bc)/2+L-2*Lc+D+8+ds/2,Af-Ac+9,0,10*N};
 Point(34) = {(Bf-Bc)/2+L-2*Lc+D+8,Af-Ac+9+ds/2,0,10*N};
 Point(35) = {(Bf-Bc)/2+L-2*Lc+D+8-ds/2,Af-Ac+9,0,10*N};
@@ -149,7 +149,7 @@ Point(74) = {(Bf-Bc)/2+L-2*Lc+D+8,Af-Ac+9-ds/2,-C,10*N};
 Point(37) = {Bf/2+L-2*Lc+D,Af-2,-12,5*N};
 Physical Point(128) = {37};
 
-//définition des lignes :
+//dÃ©finition des lignes :
 Line(1) = {1,2};
 Line(2) = {2,4};
 Line(3) = {5,3};

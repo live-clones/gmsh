@@ -8,7 +8,7 @@ Line (3) = {1,3};
 
 Line Loop(10) = {1,-3,2};
 
-//Définition d'une fonction créatrice d'un cercle
+//DÃ©finition d'une fonction crÃ©atrice d'un cercle
 
 Function TubeHole
 

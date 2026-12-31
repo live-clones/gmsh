@@ -4,7 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 //
 // Contributor(s):
-//   Frederic Duboeuf
+//   Frédéric Duboeuf
 
 #ifndef MSUBELEMENT_H
 #define MSUBELEMENT_H

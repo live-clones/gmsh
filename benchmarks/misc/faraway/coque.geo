@@ -1,5 +1,5 @@
 Include "Poutre.geo" ;
-//la ligne suivante est à enlever si y'a le include
+//la ligne suivante est Ã  enlever si y'a le include
 //Point(0) = {0,0,0,lc} ;
 
 
@@ -121,37 +121,37 @@ Extrude {0,0,c} {Curve {1460}; Recombine;Layers{{4},{1}};}
 
 
 
-//Définition des Physical coque1
+//DÃ©finition des Physical coque1
 
-//définition du groupe pour tout le maillage coque (surface 2D)
+//dÃ©finition du groupe pour tout le maillage coque (surface 2D)
 Physical Surface (1900) = {1319,1323,1327,1331,1335,1339,1343,1347,1351,1355,1359,1363,1367,1371,1375,1379} ;
-//définition du groupe pour bord inférieur de la coque
+//dÃ©finition du groupe pour bord infÃ©rieur de la coque
 Physical Line (1901) = {1308:1315} ;
-//définition du groupe pour bord supérieur de la coque
+//dÃ©finition du groupe pour bord supÃ©rieur de la coque
 Physical Line( 1902) = {1364,1320,1368,1328,1372,1336,1376,1344} ;
-//définition surface1 de contact avec PE
+//dÃ©finition surface1 de contact avec PE
 Physical Surface (1903) = {1351} ;
-//définition surface2 de contact avec PE
+//dÃ©finition surface2 de contact avec PE
 Physical Surface (1904) = {1355} ;
-//définition surface3 de contact avec PE
+//dÃ©finition surface3 de contact avec PE
 Physical Surface (1905) = {1359} ;
-//définition surface4 de contact avec PE
+//dÃ©finition surface4 de contact avec PE
 Physical Surface (1906) = {1363} ;
 
 
-//Définition des Physical coque2
+//DÃ©finition des Physical coque2
 
-//définition du groupe pour tout le maillage coque (surface 2D)
+//dÃ©finition du groupe pour tout le maillage coque (surface 2D)
 Physical Surface (1907) = {1419,1423,1427,1431,1435,1439,1443,1447,1451,1455,1459,1463,1467,1471,1475,1479} ;
-//définition du groupe pour bord inférieur de la coque
+//dÃ©finition du groupe pour bord infÃ©rieur de la coque
 Physical Line (1908) = {1408:1415} ;
-//définition du groupe pour bord supérieur de la coque
+//dÃ©finition du groupe pour bord supÃ©rieur de la coque
 Physical Line( 1909) = {1464,1420,1468,1428,1472,1436,1476,1444} ;
-//définition surface1 de contact avec PE
+//dÃ©finition surface1 de contact avec PE
 Physical Surface (1910) = {1451} ;
-//définition surface2 de contact avec PE
+//dÃ©finition surface2 de contact avec PE
 Physical Surface (1911) = {1455} ;
-//définition surface3 de contact avec PE
+//dÃ©finition surface3 de contact avec PE
 Physical Surface (1912) = {1459} ;
-//définition surface4 de contact avec PE
+//dÃ©finition surface4 de contact avec PE
 Physical Surface (1913) = {1463} ;

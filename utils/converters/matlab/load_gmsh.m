@@ -1,7 +1,7 @@
 function mesh = load_gmsh(filename)
 % Reads a mesh in msh format, version 1 or 2
 
-% Copyright (C) 10/2007 R Lorphèvre (r.lorphevre@ulg.ac.be) 
+% Copyright (C) 10/2007 R LorphÃ¨vre (r.lorphevre@ulg.ac.be) 
 
 % Based on load_gmsh supplied with gmsh-2.0 and load_gmsh2 from JP
 % Moitinho de Almeida (moitinho@civil.ist.utl.pt)

@@ -1,4 +1,4 @@
-# contributed by Zoltan Csati
+# contributed by Zoltán Csáti
 
 import gmsh
 import sys

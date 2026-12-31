@@ -75,7 +75,7 @@ namespace {
   const std::map<std::string, std::string> geoCommands = {
     {"add_spline", "Spline"},
     {"add_bspline", "BSpline"},
-    {"add_bezier", "Bezier"},
+    {"add_bezier", "Bézier"},
     {"add_plane_surface", "Plane Surface"},
     {"add_surface_filling", "Surface"},
     {"boolean_intersection", "BooleanIntersection"},

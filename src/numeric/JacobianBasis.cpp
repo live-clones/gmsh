@@ -152,7 +152,7 @@ GradientBasis::GradientBasis(int elementTag, FuncSpaceData fsdata)
   // Those sampling points is determined by 'fsdata'.
   // The ordering of the sampling points is "ordered" (see pointsGenerator.cpp)
   // and is thus different from the Gmsh ordering convention. This order is
-  // useful for efficiently converting Lagrange to Bezier coefficients.
+  // useful for efficiently converting Lagrange to Bézier coefficients.
   fullMatrix<double> samplingPoints;
   gmshGenerateOrderedPoints(fsdata, samplingPoints);
   const int numSampPnts = samplingPoints.size1();

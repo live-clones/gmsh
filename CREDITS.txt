@@ -5,13 +5,13 @@
 
                                and
 
-                      Jean-Francois Remacle
+                      Jean-François Remacle
               <jean-francois.remacle at uclouvain.be>
 
 Code contributions to Gmsh have been provided by David Colignon (colormaps),
-Emilie Marchandise (old compound geometrical entities), Gaetan Bricteux (Gauss
-integration and levelsets), Jacques Lechelle (DIFFPACK export), Jonathan
-Lambrechts (mesh size fields, solver, Python wrappers), Jozef Vesely (old Tetgen
+Emilie Marchandise (old compound geometrical entities), Gaëtan Bricteux (Gauss
+integration and levelsets), Jacques Léchelle (DIFFPACK export), Jonathan
+Lambrechts (mesh size fields, solver, Python wrappers), Jozef Veselý (old Tetgen
 integration), Koen Hillewaert (high order elements, generalized periodic
 meshes), Laurent Stainier (eigenvalue solvers, tensor display and help with
 macOS port), Marc Ume (original list and tree code), Mark van Doesburg (old
@@ -19,33 +19,33 @@ OpenCASCADE face connection), Matt Gundry (Plot3d export), Matti Pellikka (cell
 complex and homology solver), Nicolas Tardieu (help with Netgen integration),
 Pascale Noyret (MED mesh IO), Pierre Badel (root finding and minimization), Ruth
 Sabariego (pyramids), Stephen Guzik (old CGNS IO, old partitioning code),
-Bastien Gorissen (parallel remote post-processing), Eric Bechet (solver), Gilles
-Marckmann (camera and stero mode, X3D export), Ashish Negi (Netgen CAD healing),
-Trevor Strickler (hybrid structured mesh coupling with pyramids), Amaury Johnen
-(Bezier code, high-order element validity), Benjamin Ruard (old Java wrappers),
-Maxime Graulich (iOS/Android port), Francois Henrotte (ONELAB metamodels),
-Sebastian Eiser (PGF export), Alexis Salzman (compressed IO), Hang Si (TetGen/BR
-boundary recovery code), Fernando Lorenzo (Tochnog export), Larry Price (Gambit
-export), Anthony Royer (new partitioning code, MSH4 IO), Darcy Beurle (code
-cleanup and performance improvements), Celestin Marot (HXT/tetMesh),
-Pierre-Alexandre Beaufort (HXT/reparam), Zhidong Han (LSDYNA export), Ismail
-Badia (hierarchical basis functions), Jeremy Theler (X3D export), Thomas
-Toulorge (high order mesh optimizer, new CGNS IO), Max Orok (binary PLY), Marek
-Wojciechowski (PyPi packaging), Maxence Reberol (automatic transfinite, quad
-meshing tools, Winslow untangler), Michael Ermakov (Gambit IO, Fortran API,
-TransfiniteTri, boundary layer fans), Alex Krasner (X3D export), Giannis
-Nikiteas (Fortran API, OBJ import/export), Paul Sharp (Radioss export), Marco
-Failla (2D fillet/offset and API additions), Julien Hess (multi-domain MMG3D),
-Arthur Bawin (automatic size field), Christos Georgiadis (quad meshing), Jeanne
-Pellerin (HXT/combine), Nicolas Marsic (ONELAB), Mahesh Madhav (bug fixes),
-Boris Martin (partition overlaps), Tim Gabriel (polytopes), Louis Denis
+Bastien Gorissen (parallel remote post-processing), Eric Béchet (solver), Gilles
+Marckmann (camera and stereo mode, X3D export), Ashish Negi (Netgen CAD
+healing), Trevor Strickler (hybrid structured mesh coupling with pyramids),
+Amaury Johnen (Bézier code, high-order element validity), Benjamin Ruard (old
+Java wrappers), Maxime Graulich (iOS/Android port), François Henrotte (ONELAB
+metamodels), Sebastian Eiser (PGF export), Alexis Salzman (compressed IO), Hang
+Si (TetGen/BR boundary recovery code), Fernando Lorenzo (Tochnog export), Larry
+Price (Gambit export), Anthony Royer (new partitioning code, MSH4 IO), Darcy
+Beurle (code cleanup and performance improvements), Célestin Marot
+(HXT/tetMesh), Pierre-Alexandre Beaufort (HXT/reparam), Zhidong Han (LSDYNA
+export), Ismail Badia (hierarchical basis functions), Jeremy Theler (X3D
+export), Thomas Toulorge (high order mesh optimizer, new CGNS IO), Max Orok
+(binary PLY), Marek Wojciechowski (PyPi packaging), Maxence Reberol (automatic
+transfinite, quad meshing tools, Winslow untangler), Michael Ermakov (Gambit IO,
+Fortran API, TransfiniteTri, boundary layer fans), Alex Krasner (X3D export),
+Giannis Nikiteas (Fortran API, OBJ import/export), Paul Sharp (Radioss export),
+Marco Failla (2D fillet/offset and API additions), Julien Hess (multi-domain
+MMG3D), Arthur Bawin (automatic size field), Christos Georgiadis (quad meshing),
+Jeanne Pellerin (HXT/combine), Nicolas Marsic (ONELAB), Mahesh Madhav (bug
+fixes), Boris Martin (partition overlaps), Tim Gabriel (polytopes), Louis Denis
 (periodic homology, boundary recovery fixes), Tristan Carrier Baudouin
 (hex-dominant meshing, frame fields), Gauthier Becker, Van Dung Nguyen and Boris
-Sedji (solver), Sebastien Blaise (mesh optimizer), Kilian Verhetsel
+Sedji (solver), Sébastien Blaise (mesh optimizer), Kilian Verhetsel
 (recombination of tetrahedra into hexahedra), Nawfel Benatia (hierarchical basis
-functions), Paul-Emile Bernard (background meshes), Bertrand Thierry (MATLAB
+functions), Paul-Émile Bernard (background meshes), Bertrand Thierry (MATLAB
 export, plugins), Axel Modave (plugins), Brian Helenbrook (uniform mesh
-refinement), Algiane Froehly (MMG3D), Frederic Duboeuf (sub-elements), Maxime
+refinement), Algiane Froehly (MMG3D), Frédéric Duboeuf (sub-elements), Maxime
 Melchior (VoroMetal plugin), Nicolas Kowalski (ThinLayer plugin, frame fields),
 Patrick Farrell (barycentric refinement), Simon Février (HXT optimization and
 refinement API, constrained triangulation and tetrahedralization). See comments
@@ -55,40 +55,39 @@ please send us an email!
 Thanks to the following folks who have contributed by providing fresh ideas on
 theoretical or programming topics, who have sent patches, requests for changes
 or improvements, or who gave us access to exotic machines for testing Gmsh: Juan
-Abanto, Olivier Adam, Guillaume Alleon, Laurent Champaney, Pascal Dupuis,
-Patrick Dular, Philippe Geuzaine, Johan Gyselinck, Francois Henrotte, Benoit
-Meys, Nicolas Moes, Osamu Nakamura, Chad Schmutzer, Jean-Luc Fl'ejou, Xavier
-Dardenne, Christophe Prud'homme, Sebastien Clerc, Jose Miguel Pasini, Philippe
+Abanto, Olivier Adam, Guillaume Alléon, Laurent Champaney, Pascal Dupuis,
+Patrick Dular, Philippe Geuzaine, Johan Gyselinck, François Henrotte, Benoît
+Meys, Nicolas Moës, Osamu Nakamura, Chad Schmutzer, Jean-Luc Fléjou, Xavier
+Dardenne, Christophe Prud'homme, Sébastien Clerc, José Miguel Pasini, Philippe
 Lussou, Jacques Kools, Bayram Yenikaya, Peter Hornby, Krishna Mohan Gundu,
 Christopher Stott, Timmy Schumacher, Carl Osterwisch, Bruno Frackowiak, Philip
 Kelleners, Romuald Conty, Renaud Sizaire, Michel Benhamou, Tom De Vuyst, Kris
 Van den Abeele, Simon Vun, Simon Corbin, Thomas De-Soza, Marcus Drosson, Antoine
-Dechaume, Jose Paulo Moitinho de Almeida, Thomas Pinchard, Corrado Chisari, Axel
-Hackbarth, Peter Wainwright, Jiri Hnidek, Thierry Thomas, Konstantinos Poulios,
-Laurent Van Miegroet, Shahrokh Ghavamian, Geordie McBain, Jose Paulo Moitinho de
-Almeida, Guillaume Demesy, Wendy Merks-Swolfs, Cosmin Stefan Deaconu, Nigel
-Nunn, Serban Georgescu, Julien Troufflard, Michele Mocciola, Matthijs Sypkens
-Smit, Sauli Ruuska, Romain Boman, Fredrik Ekre, Mark Burton, Max Orok, Paul
-Cristini, Isuru Fernando, Jose Paulo Moitinho de Almeida, Sophie Le Bras,
-Alberto Escrig, Samy Mukadi, Peter Johnston, Bruno de Sousa Alves, Stefan
-Bruens, Luca Verzeroli, Tristan Seidlhofer, Ding Jiaming, Joost Gevaert, Marcus
+Dechaume, José Paulo Moitinho de Almeida, Thomas Pinchard, Corrado Chisari, Axel
+Hackbarth, Peter Wainwright, Jiří Hnídek, Thierry Thomas, Konstantinos Poulios,
+Laurent Van Miegroet, Shahrokh Ghavamian, Geordie McBain, Guillaume Demésy,
+Wendy Merks-Swolfs, Cosmin Stefan Deaconu, Nigel Nunn, Serban Georgescu, Julien
+Troufflard, Michele Mocciola, Matthijs Sypkens Smit, Sauli Ruuska, Romain Boman,
+Fredrik Ekre, Mark Burton, Max Orok, Paul Cristini, Isuru Fernando, Sophie Le
+Bras, Alberto Escrig, Samy Mukadi, Peter Johnston, Bruno de Sousa Alves, Stefan
+Brüns, Luca Verzeroli, Tristan Seidlhofer, Ding Jiaming, Joost Gevaert, Marcus
 Calhoun-Lopez, Michel Zou, Sir Sunsheep, Mariano Forti, Walter Steffe, Nico
-Schloemer, Simon Tournier, Alexandru Dadalau, Thomas Ulrich, Matthias Diener,
+Schlömer, Simon Tournier, Alexandru Dadalau, Thomas Ulrich, Matthias Diener,
 Jamie Border, Kenneth Jansen, Steven Masfaraud, Sai Sumanth Moturu, Arie
-Westland, Andreas Farley, Zoltan Csati, Thierry Hocquellet, Christophe Bourcier,
+Westland, Andreas Farley, Zoltán Csáti, Thierry Hocquellet, Christophe Bourcier,
 Mattéo Couplet, Giuseppe Musacchio, Romin Tomasetti, Lin Qi Chen, Tim Furlan,
 Matthias Lang, Julien Chapelat, Thomas Pirottin, Kazuyoshi Furutaka, Mariusz
-Wozniak, Christophe Friebel, Thierry Thomas, Joonas Haapsaari, Jani V"alimaa,
-Erik Schnaubelt, Francis Franklin, Florian Blachère, Aleksandr Artemyev, Carlos
-Ballesteros, Theodore Chang, Tom Gillam, Francisco Orlandini, Jules Zaleski,
-Valentin Boettcher, Lukas Hoghoj, Leo Lahti, Alex Hill, Jiri Szotkowski, Antoine
-Quiriny, Bert-Uwe Koehler, David F. Meretzki, Roland Greffe, Niko Savola, Hugh
-Carson, Lazaro Alejandro Guillen Campos, Guy Stein, Christian Messe, Michel
-Rasquin, Bruno Seny, Tuomas Karna, Richard Comblen, Emilie Sauvage, Samuel
-Melchior, Maximilien Siavelis, Thomas De Maet, Abelin Kameni, Gregory Legrain,
-Thomas Boleman, Ling Wu, Ludovic Noels, Philippe Delandmeter, Jean-Sebastien
-Cagnone, Corentin Carton de Wiart, Gaetan Compere, Karim Slaoui, Claudine Bon,
-Innocent Niyonzima, Jacob Bedrossian, Akash Anand, Senthan Swaminathan.
+Woźniak, Christophe Friebel, Joonas Haapsaari, Jani Välimaa, Erik Schnaubelt,
+Francis Franklin, Florian Blachère, Aleksandr Artemyev, Carlos Ballesteros,
+Theodore Chang, Tom Gillam, Francisco Orlandini, Jules Zaleski, Valentin
+Böttcher, Lukas Høghøj, Leo Lahti, Alex Hill, Jiří Szotkowski, Antoine Quiriny,
+Bert-Uwe Köhler, David F. Meretzki, Roland Greffe, Niko Savola, Hugh Carson,
+Lázaro Alejandro Guillén Campos, Guy Stein, Christian Messe, Michel Rasquin,
+Bruno Seny, Tuomas Kärnä, Richard Comblen, Emilie Sauvage, Samuel Melchior,
+Maximilien Siavelis, Thomas De Maet, Abelin Kameni, Grégory Legrain, Thomas
+Bolemann, Ling Wu, Ludovic Noels, Philippe Delandmeter, Jean-Sébastien Cagnone,
+Corentin Carton de Wiart, Gaëtan Compère, Karim Slaoui, Claudine Bon, Innocent
+Niyonzima, Jacob Bedrossian, Akash Anand, Senthan Swaminathan.
 
 Special thanks to Bill Spitzak, Michael Sweet, Matthias Melcher, Greg Ercolano,
 Manolo Gouy and others for the Fast Light Tool Kit on which Gmsh's GUI is
@@ -107,12 +106,12 @@ PRACE project, funded in part by the European Union's Horizon 2020 research and
 innovation programme (2014-2020) under grant agreement 823767; and the European
 Regional Development Fund (ERDF/FEDER) and the Walloon Region through project
 1149 VirtualLab_ULiege (program 2021-2027). Computational resources have been
-provided by the Consortium des Equipements de Calcul Intensif (CECI), funded by
+provided by the Consortium des Équipements de Calcul Intensif (CÉCI), funded by
 the Fonds de la Recherche Scientifique de Belgique (F.R.S.-FNRS) under Grant No.
 2.5020.11 and by the Walloon Region.
 
 The TetGen/BR code (src/mesh/tetgenBR.{cpp,h}) is copyright (c) 2016 Hang Si,
-Weierstrass Institute for Applied Analysis and Stochatics. It is relicensed
+Weierstrass Institute for Applied Analysis and Stochastics. It is relicensed
 under the terms of LICENSE.txt for use in Gmsh thanks to a Software License
 Agreement between Weierstrass Institute for Applied Analysis and Stochastics and
 GMESH SPRL.
@@ -203,7 +202,7 @@ warranty.
 
 The colorbar widget (src/fltk/colorbarWindow.cpp) was inspired by code from the
 Vis5d program for visualizing five dimensional gridded data sets, copyright (C)
-1990-1995, Bill Hibbard, Brian Paul, Dave Santek, and Andre Battaiola.
+1990-1995, Bill Hibbard, Brian Paul, Dave Santek, and André Battaiola.
 
 The libOL code (src/common/libol1.{c,h}) is Copyright (c) 2012-2018 Loïc
 Maréchal / INRIA. The fast & memory efficient hashtable based on robin hood
@@ -267,8 +266,8 @@ have been enabled. In particular:
   binary packages distributed on https://gmsh.info do, is as a whole covered by
   the AGPL, version 3 or later.
 
-* The Blossom IV (by William Cook and Andre Rohe) and Concorde (by David
-  Applegate, Robert Bixby, Vasek Chvatal and William Cook) codes in
+* The Blossom IV (by William Cook and André Rohe) and Concorde (by David
+  Applegate, Robert Bixby, Vašek Chvátal and William Cook) codes in
   contrib/blossom are available for academic research use; by special permission
   of William Cook they can also be used for non-academic purposes, but only
   within the Gmsh system.
@@ -276,7 +275,7 @@ have been enabled. In particular:
 * Gmsh is based in part on the work of the SSCILIB Library
   (http://sscilib.sourceforge.net/), for MathEx.
 
-* Netgen (by Joachim Schoeberl and others), bamg (by Frederic Hecht), gmm (by
+* Netgen (by Joachim Schöberl and others), bamg (by Frédéric Hecht), gmm (by
   Yves Renard, Julien Pommier and others) and MathEx are distributed under the
   GNU Lesser General Public License (LGPL). METIS is Copyright 1995-2013,
   Regents of the University of Minnesota, and is licensed under the Apache

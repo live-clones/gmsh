@@ -311,7 +311,7 @@ static std::string aboutText()
     << "<center><font color=\"" << mutedColor() << "\">version "
     << GetGmshVersion() << "</font>"
     << "<p>Copyright (C) 1997-2026"
-    << "<br>Christophe Geuzaine and Jean-Francois Remacle"
+    << "<br>Christophe Geuzaine and Jean-François Remacle"
     << "<p><a href=\"https://gmsh.info\">gmsh.info</a> &nbsp;&middot;&nbsp; "
     << "<a href=\"https://gmsh.info/CREDITS.txt\">Credits</a> "
        "&nbsp;&middot;&nbsp; "

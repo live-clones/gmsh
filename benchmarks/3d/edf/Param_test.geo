@@ -1,12 +1,12 @@
-// Paramètres de Discrétisation
+// ParamÃ¨tres de DiscrÃ©tisation
 
-// Nombre d'éléments par arête
+// Nombre d'Ã©lÃ©ments par arÃªte
 
 NbElLongF = 25;
 NbElLargF = 12;
 NbElHautF = 3;
 
-// Nombre d'Eléments linéiques sur quart perimètre
+// Nombre d'ElÃ©ments linÃ©iques sur quart perimÃ¨tre
 
 NbElSup = 2.;
 NbElInf = 2.;

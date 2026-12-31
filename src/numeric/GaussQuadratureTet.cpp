@@ -9,8 +9,8 @@
 #include <vector>
 #include "GaussIntegration.h"
 
-// The symmetric rules of 'Higher-order Finite Elements', P. Solin, K. Segeth
-// and I. Dolezel, for the orders 1 to 9, their points and weights computed to
+// The symmetric rules of 'Higher-order Finite Elements', P. Šolín, K. Segeth
+// and I. Doležel, for the orders 1 to 9, their points and weights computed to
 // double precision from the moment equations
 
 // order 1: 0 negative weights, 0 points outside of the tetrahedron
@@ -387,7 +387,7 @@ static IntPt *GQTet[10] = {tetP1, tetP1, tetP2, tetP3, tetP4,
                            tetP5, tetP6, tetP7, tetP8, tetP9};
 static int GQTetnPt[10] = {1, 1, 4, 5, 11, 14, 24, 31, 43, 53};
 
-// The Grundmann-Moller rule of degree 2s + 1 (SIAM J. Numer. Anal. 15, 1978):
+// The Grundmann-Möller rule of degree 2s + 1 (SIAM J. Numer. Anal. 15, 1978):
 // for i = 0, ..., s, the points of barycentric coordinates (2 b_j + 1) / (d + 3
 // - 2 i) for all b_0 + b_1 + b_2 + b_3 = s - i, of weight (-1)^i 2^-2s (d + 3 -
 // 2 i)^d / (i! (d + 3 - i)!), with d = 2s + 1. Its weights alternate in sign,
@@ -417,7 +417,7 @@ static void grundmannMoller(int s, std::vector<IntPt> &pts)
   }
 }
 
-// The rules of order 10 to 21 are Grundmann-Moller rules, those of higher
+// The rules of order 10 to 21 are Grundmann-Möller rules, those of higher
 // orders (or of any order if forceTensorRule is set) collapsed tensor products
 // of Gauss-Legendre rules, both computed once
 static const std::vector<IntPt> &computedRule(int order, bool tensor)

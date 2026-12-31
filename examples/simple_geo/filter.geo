@@ -1,4 +1,4 @@
-// Original author: Benoit Meys
+// Original author: Benoît Meys
 
 ech = 0.001 ;
 a = 8.0 ;

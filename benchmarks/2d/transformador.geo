@@ -1121,7 +1121,7 @@ Plane Surface(   110) = {   109,  8001,  8003,  8005, 21001, 21003, 21005, 41001
 //Physical Line( 50000) = {    12} ;
 Physical Line(50000) = {1,2,3,4,5,6,7,8,9,10,11,12};
   
- /*Núcleo*/
+ /*NÃºcleo*/
 Physical Surface( 50001) = {   102} ;
   
  /*Prespan*/
@@ -1133,7 +1133,7 @@ Physical Surface( 50004) = {   108} ;
  /*Aceite*/
 Physical Surface( 50005) = {   110} ;
   
- /*Aislación devanados*/
+ /*AislaciÃ³n devanados*/
 Physical Surface( 50002) = { 41002,  8002,  8004,  8006, 21002, 21004, 21006} ;
   
  /*Flejes devanado BT*/

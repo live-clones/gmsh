@@ -465,7 +465,7 @@ Line(1254) ={ 554 ,555};
 Line(1255) ={ 555 ,601};
 
 
-//Définition des Physical 
+//DÃ©finition des Physical 
 
-//définition du groupe pour tout le maillage poutre
+//dÃ©finition du groupe pour tout le maillage poutre
 Physical Line (1280) = {701:1255} ;

@@ -6087,7 +6087,7 @@ module gmsh
   !! and "HcurlLegendreNoGradN" (the other functions): "HcurlLegendre0" gives
   !! the lowest order (Whitney) functions, "HcurlLegendre1" the full first order
   !! functions, "HcurlLegendreNoGrad2" with "HcurlLegendreGrad1" the incomplete
-  !! second order functions (Nedelec of the first kind on simplices), and
+  !! second order functions (Nédélec of the first kind on simplices), and
   !! "HcurlLegendre2" the full second order functions, i.e. orders 0.5, 1, 1.5
   !! and 2 in GetDP, and so on; "HdivLegendreN" and "DivHdivLegendreN", with N =
   !! 0, 1, ..., for N-th order div-conforming basis functions, and their parts
@@ -9501,9 +9501,9 @@ module gmsh
                              ierr_=ierr)
   end function gmshModelGeoAddBSpline
 
-  !> Add a Bezier curve in the built-in CAD representation, with `pointTags'
+  !> Add a Bézier curve in the built-in CAD representation, with `pointTags'
   !! control points. If `tag' is positive, set the tag explicitly; otherwise a
-  !! new tag is selected automatically.  Return the tag of the Bezier curve.
+  !! new tag is selected automatically.  Return the tag of the Bézier curve.
   function gmshModelGeoAddBezier(pointTags, &
                                  tag, &
                                  ierr)
@@ -11513,9 +11513,9 @@ module gmsh
                              ierr_=ierr)
   end function gmshModelOccAddBSpline
 
-  !> Add a Bezier curve in the OpenCASCADE CAD representation, with `pointTags'
+  !> Add a Bézier curve in the OpenCASCADE CAD representation, with `pointTags'
   !! control points. If `tag' is positive, set the tag explicitly; otherwise a
-  !! new tag is selected automatically. Return the tag of the Bezier curve.
+  !! new tag is selected automatically. Return the tag of the Bézier curve.
   function gmshModelOccAddBezier(pointTags, &
                                  tag, &
                                  ierr)
@@ -11907,8 +11907,8 @@ module gmsh
                                     ierr_=ierr)
   end function gmshModelOccAddBSplineFilling
 
-  !> Add a Bezier surface in the OpenCASCADE CAD representation, filling the
-  !! curve loop `wireTag'. The curve loop should be made of 2, 3 or 4 Bezier
+  !> Add a Bézier surface in the OpenCASCADE CAD representation, filling the
+  !! curve loop `wireTag'. The curve loop should be made of 2, 3 or 4 Bézier
   !! curves. The optional `type' argument specifies the type of filling:
   !! "Stretch" creates the flattest patch, "Curved" (the default) creates the
   !! most rounded patch, and "Coons" creates a rounded patch with less depth
@@ -12049,15 +12049,15 @@ module gmsh
                                     ierr_=ierr)
   end function gmshModelOccAddBSplineSurface
 
-  !> Add a Bezier surface in the OpenCASCADE CAD representation, with
+  !> Add a Bézier surface in the OpenCASCADE CAD representation, with
   !! `pointTags' control points given as a single vector [Pu1v1, ...
   !! Pu`numPointsU'v1, Pu1v2, ...]. If `tag' is positive, set the tag
   !! explicitly; otherwise a new tag is selected automatically. If `wireTags' is
-  !! provided, trim the Bezier patch using the provided wires: the first wire
+  !! provided, trim the Bézier patch using the provided wires: the first wire
   !! defines the external contour, the others define holes. If `wire3D' is set,
-  !! consider wire curves as 3D curves and project them on the Bezier surface;
+  !! consider wire curves as 3D curves and project them on the Bézier surface;
   !! otherwise consider the wire curves as defined in the parametric space of
-  !! the surface. Return the tag of the Bezier surface.
+  !! the surface. Return the tag of the Bézier surface.
   function gmshModelOccAddBezierSurface(pointTags, &
                                         numPointsU, &
                                         tag, &

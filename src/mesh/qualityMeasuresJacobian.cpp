@@ -283,7 +283,7 @@ namespace jacobianBasedQuality {
     el->getNodesCoord(nodesXYZ);
     jfs->getSignedJacobian(nodesXYZ, coeffLag, normals);
 
-    // Convert into Bezier coeff
+    // Convert into Bézier coeff
     bezierCoeff::usePools(static_cast<std::size_t>(coeffLag.size()), 0);
     bezierCoeff *bez = new bezierCoeff(jfs->getFuncSpaceData(), coeffLag, 0);
 
@@ -352,7 +352,7 @@ namespace jacobianBasedQuality {
     if(coeffDetLag(0) < 0) coeffDetLag.scale(-1);
     if(el->getDim() == 2) coeffMatLag.resize(coeffMatLag.size1(), 6, false);
 
-    // Convert into Bezier coeff
+    // Convert into Bézier coeff
     bezierCoeff::usePools(static_cast<std::size_t>(coeffDetLag.size()),
                           static_cast<std::size_t>(coeffMatLag.size1()) *
                             static_cast<std::size_t>(coeffMatLag.size2()));
@@ -417,7 +417,7 @@ namespace jacobianBasedQuality {
     if(coeffDetLag(0) < 0) coeffDetLag.scale(-1);
     if(el->getDim() == 2) coeffMatLag.resize(coeffMatLag.size1(), 6, false);
 
-    // Convert into Bezier coeff
+    // Convert into Bézier coeff
     bezierCoeff::usePools(static_cast<std::size_t>(coeffDetLag.size()),
                           static_cast<std::size_t>(coeffMatLag.size1()) *
                             static_cast<std::size_t>(coeffMatLag.size2()));

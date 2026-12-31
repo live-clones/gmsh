@@ -8,8 +8,8 @@
 #include <vector>
 #include "GaussIntegration.h"
 
-// The symmetric rules of 'Higher-order Finite Elements', P. Solin, K. Segeth
-// and I. Dolezel, for the orders 1 to 20, their points and weights computed to
+// The symmetric rules of 'Higher-order Finite Elements', P. Šolín, K. Segeth
+// and I. Doležel, for the orders 1 to 20, their points and weights computed to
 // double precision from the moment equations (which also corrects a typo in
 // the order 20 rule of the book)
 

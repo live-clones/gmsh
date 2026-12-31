@@ -1,4 +1,4 @@
-// Original author: Francois Henrotte
+// Original author: François Henrotte
 
 // All dimensions in meters and rads
 

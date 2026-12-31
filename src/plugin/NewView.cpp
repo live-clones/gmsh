@@ -4,7 +4,7 @@
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
 //
 // Contributor(s):
-//   Ruth Sabariego  & Francois Henrotte
+//   Ruth Sabariego  & François Henrotte
 //
 
 #include "NewView.h"
