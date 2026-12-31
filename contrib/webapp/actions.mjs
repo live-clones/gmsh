@@ -567,6 +567,7 @@ export function build() {
     tr.insertCell().textContent = r.label;
     tr.insertCell().textContent = r.help;
   }
-  $('aboutVersion').textContent = gmsh.option.getString('General.Version');
+  for(const id of ['aboutVersion', 'startVersion'])
+    $(id).textContent = gmsh.option.getString('General.Version');
   $('keys').addEventListener('click', () => $('keysDialog').showModal());
 }

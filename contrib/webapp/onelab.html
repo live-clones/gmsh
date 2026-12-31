@@ -183,11 +183,19 @@
 <!-- over the empty scene while no model is open (start.mjs), at once: before the
      modules of the page and Gmsh are loaded -->
 <div id="start" hidden>
-  <nav><span class="home"><a href="https://onelab.info/">ONELAB</a> | </span><a
-    href="#gmsh">Gmsh tutorials</a> | <a href="#getdp">GetDP tutorials</a>
-    | <a href="#models">ONELAB models</a> | <a href="#about">About</a></nav>
-  <p class="new"><button id="startNew">New model</button> to draw a geometry from
-    scratch, or pick one of the models below</p>
+  <div id="startBar">
+    <nav><a class="home" href="https://onelab.info/">ONELAB</a>
+      <a class="on" href="#featured">Featured</a>
+      <a href="#gmsh">Gmsh tutorials</a>
+      <a href="#getdp">GetDP tutorials</a>
+      <a href="#models">Models</a>
+      <a href="#about">About</a></nav>
+    <input id="startFind" type="search" spellcheck="false" autocomplete="off"
+      placeholder="Search all models">
+    <button id="startNew" title="Draw a geometry from scratch">New model</button>
+  </div>
+  <p id="startNone" class="sub" hidden>No model or tutorial found</p>
+<section id="featured" class="on">
   <p id="startOffline" class="sub" hidden></p>
   <p id="install" class="sub" hidden><button id="installButton">Install</button>
     the app with all these models and tutorials, to use them offline</p>
@@ -197,16 +205,29 @@
     stroke-linecap="round" stroke-linejoin="round"><path
     d="M8 1.5v10M4.5 5L8 1.5 11.5 5M5 8H2.5v8.5h11V8H11"/></svg>, then <b>Add to
     Home Screen</b>, and open it once from there.</p>
+  <!-- (the cards are put in by deploy.sh) -->
+  <div class="cards">
+<!-- FEATURED -->
+  </div>
+  <h3>New here? Start with one of these</h3>
+  <div class="cards">
+<!-- FIRST -->
+  </div>
+</section>
 <!-- MODELS -->
-  <h2 id="about">About</h2>
+<section id="about">
+  <p class="lead">Gmsh and GetDP in your browser, entirely on your device</p>
+  <h3>How it works</h3>
   <p>The <a href="https://onelab.info">ONELAB</a> web app runs <a
     href="https://gmsh.info">Gmsh</a> and <a href="https://getdp.info">GetDP</a>,
-    compiled to WebAssembly, entirely on your device: nothing is sent to a server.
-    The first visit downloads about 20 MB, kept on the device. It needs a recent
-    Chrome, Firefox, Edge or Safari with WebGL 2.</p>
+    compiled to WebAssembly: nothing is sent to a server. The first visit
+    downloads about 20 MB, kept on the device. It needs a recent Chrome, Firefox,
+    Edge or Safari with WebGL 2.</p>
+  <h3>Your own models</h3>
   <p>Your own model can be a <code>.geo</code>, a <code>.pro</code> with the
     <code>.geo</code> of the same name and the files they include, a folder, or a
     zip archive.</p>
+  <h3>License and source code</h3>
   <p>The web app is free software under the <a
     href="https://www.gnu.org/licenses/agpl-3.0.html">GNU Affero General Public
     License</a>, version 3 or later. Its source code and build recipe are in <a
@@ -214,6 +235,9 @@
     of the Gmsh repository; Gmsh and GetDP themselves are under the GNU General
     Public License, version 2 or later. If you run a modified version of the app for
     others, the license requires you to offer them its source code as well.</p>
+  <p class="sub">Gmsh <span id="startVersion"></span> &middot; <a
+    href="https://gitlab.onelab.info/gmsh/gmsh/issues">Report an issue</a></p>
+</section>
 </div>
 <script>
   // (unless a model is asked for, or the page is embedded in another)

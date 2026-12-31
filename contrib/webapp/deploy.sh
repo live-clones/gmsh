@@ -55,8 +55,9 @@ esac
 
 T=$GETDP/tutorials
 M=$ONELAB_DOC/models
+W=$ONELAB_DOC/website
 P=$M/AcademicPhotonics/tutorial_photonics_dev
-for d in "$T" "$M" "$P"; do
+for d in "$T" "$M" "$P" "$W"; do
   if [ ! -d "$d" ]; then echo "No $d (see GETDP and ONELAB_DOC)"; exit 1; fi
 done
 if [ ! -f "$B/libgmsh.wasm" ]; then
@@ -105,8 +106,8 @@ rm -rf "$SITE/viewer.html" "$SITE/tutorials"
 # The models, without what earlier runs left (meshes, results, databases),
 # each directory packed once (models/<directory>.zip, shared by the models it
 # holds), and their cards in the page, with their thumbnails
-# (thumbnails/, made by thumbnails/make.sh): section starts a part of the page
-# under a heading, with a line of text; group starts a set of cards under a
+# (thumbnails/, made by thumbnails/make.sh): section starts a part of the page,
+# a tab with a heading and a line of text; group starts a set of cards under a
 # smaller heading; model adds a card for a directory (onelab.html opens its
 # .pro with a .geo of the same name) or for a .pro or .geo file in one (opened
 # instead, for a directory of several models), with its title (by default the
@@ -131,9 +132,16 @@ endcards() {
   if [ $incards == 1 ]; then echo "</div>" >> "$LIST"; fi
   incards=0
 }
-section() {
+insection=0
+endsection() {
   endcards
-  echo "<h2 id=\"$2\">$(echo "$1" | html)</h2>" >> "$LIST"
+  if [ $insection == 1 ]; then echo "</section>" >> "$LIST"; fi
+  insection=0
+}
+section() {
+  endsection
+  insection=1
+  echo "<section id=\"$2\"><h2>$(echo "$1" | html)</h2>" >> "$LIST"
   if [ -n "$3" ]; then echo "<p class=\"sub\">$3</p>" >> "$LIST"; fi
 }
 group() {
@@ -341,6 +349,8 @@ model "$M/Waveguides/waveguide2D_Hbend.pro" "H-bend waveguide" \
   "2D model of a bent metallic waveguide"
 model "$M/Waveguides/waveguide2D_starNetwork.pro" "Star-shaped waveguide" \
   "2D model of a star-shaped metallic waveguide"
+model "$M/Waveguides/waveguide3D_starNetwork.pro" "Star-shaped waveguide in 3D" \
+  "3D model of a star-shaped metallic waveguide"
 model "$M/Waveguides/waveguide2D_MMI.pro" "Multi-mode interference coupler" \
   "2D model of an MMI"
 model "$M/AcousticScattering/scattering.pro" "Acoustic wave scattering" \
@@ -387,7 +397,7 @@ model "$(echo "$P"/P15*/)"
 model "$(echo "$P"/P16*/)"
 model "$(echo "$P"/P22*/)"
 model "$(echo "$P"/P23*/)"
-endcards
+endsection
 
 if [ $THUMBNAILS == 1 ]; then
   "$HERE/thumbnails/make.sh" < "$THUMBS"
@@ -395,10 +405,43 @@ if [ $THUMBNAILS == 1 ]; then
 fi
 rm "$THUMBS"
 
-# the page, with the list of the models, shown while none is open (start.mjs);
-# it is also the one of the directory
-awk -v list="$LIST" '/<!-- MODELS -->/ { while((getline l < list) > 0) print l; next }
-  { print }' "$HERE/onelab.html" > "$SITE/onelab.html"
+# The page, with the models shown while none is open (start.mjs): the list, and
+# before it the featured ones, those of the front page of https://onelab.info
+# (its cards, with their pictures, titles and notes) and some tutorials to start
+# with. It is also the page of the directory.
+mkdir "$SITE/featured"
+python3 - "$HERE/onelab.html" "$LIST" "$W" "$SITE" <<'EOF'
+import re, shutil, sys
+page, models, website, site = sys.argv[1:]
+read = lambda name: open(name, encoding='utf-8').read()
+cards = {re.search('href="(.*?)"', c)[1]: c
+         for c in re.findall('<a class="card".*?</a>', read(models), re.S)}
+
+def card(link):
+    if link not in cards: sys.exit('Featured, but not in the list: ' + link)
+    return cards[link]
+
+featured = ''
+front = re.findall(r'<a href="webapp/([^"]*zip=[^"]*)"><img[^>]*src="models/'
+                   r'([^"?]*)[^>]*><span class="title">(.*?)</span></a>\s*'
+                   r'<span class="note">(.*?)</span>', read(website + '/index.html'), re.S)
+if not front: sys.exit('No models in ' + website + '/index.html')
+for link, image, title, note in front:
+    card(link)
+    shutil.copy(website + '/models/' + image, site + '/featured')
+    note = re.sub(r'\s*\(<a .*', '', note, flags=re.S) # (the link about it)
+    featured += ('<a class="card" href="%s"><img class="thumb" '
+                 'src="featured/%s" alt="" width="240" height="180">\n'
+                 '<span class="title">%s</span>\n<span class="note">%s</span>\n</a>\n'
+                 % (link, image, title, note))
+first = [card('onelab.html?zip=models/' + m) for m in
+         ('gmsh_tutorials.zip&amp;open=t1.geo', 'gmsh_tutorials.zip&amp;open=t5.geo',
+          '01-Electrostatics.zip', '03-Magnetostatics.zip')]
+html = (read(page).replace('<!-- FEATURED -->', featured)
+        .replace('<!-- FIRST -->', '\n'.join(first))
+        .replace('<!-- MODELS -->', read(models)))
+open(site + '/onelab.html', 'w', encoding='utf-8').write(html)
+EOF
 ln -s onelab.html "$SITE/index.html"
 rm "$LIST"
 # the files kept on the device for offline use by sw.js, but the modules, which

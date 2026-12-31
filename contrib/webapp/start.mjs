@@ -31,6 +31,55 @@ export function showStart(show) {
 // is the list shown, and nothing picked yet?
 export const starting = () => !$('start').hidden && !picked;
 
+// The tabs, links to the sections of the list (#gmsh...), and the search, which
+// shows the cards with all its words in any of them (in the title or the note, that
+// of the front page of the site for a featured model, or in the headings)
+const tabs = [...document.querySelectorAll('#startBar nav a[href^="#"]')];
+const sections = [...document.querySelectorAll('#start section')];
+const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const featured = {};
+for(const card of $('featured').querySelectorAll('.card'))
+  featured[card.href] = card.textContent;
+const found = []; // {parts, section, text}, the parts: the card, its group...
+for(const section of sections.filter((s) => s.id !== 'featured')) {
+  const cards = section.querySelectorAll('.card');
+  for(const card of cards) {
+    const group = card.parentElement, title = group.previousElementSibling;
+    const parts = title.tagName === 'H3' ? [card, group, title] : [card, group];
+    found.push({parts, section, text: plain(
+      [section.querySelector('h2'), ...parts.slice(2), card].map((e) => e.textContent)
+        .join(' ') + ' ' + (featured[card.href] || ''))});
+  }
+  if(cards.length)
+    tabs.find((a) => a.hash === '#' + section.id).insertAdjacentHTML(
+      'beforeend', ` <span class="count">${cards.length}</span>`);
+}
+function showTab() {
+  // (a word and its plural find the same)
+  const words = plain($('startFind').value).split(/\s+/).filter((w) => w)
+    .map((w) => w.replace(/(..)s$/, '$1'));
+  const find = words.length > 0;
+  const id = sections.some((s) => '#' + s.id === location.hash) ?
+    location.hash.slice(1) : 'featured';
+  $('start').classList.toggle('find', find);
+  for(const a of tabs) a.classList.toggle('on', !find && a.hash === '#' + id);
+  for(const s of sections) s.classList.toggle('on', !find && s.id === id);
+  for(const {parts} of found)
+    for(const e of parts) e.classList.toggle('miss', find);
+  const hits = found.filter((f) => find && words.every((w) => f.text.includes(w)));
+  for(const {parts, section} of hits) {
+    for(const e of parts) e.classList.remove('miss');
+    section.classList.add('on');
+  }
+  $('startNone').hidden = !find || hits.length > 0;
+  $('start').scrollTop = 0;
+}
+showTab();
+$('startFind').addEventListener('input', showTab);
+window.addEventListener('hashchange', showTab);
+for(const a of tabs)
+  a.addEventListener('click', () => { $('startFind').value = ''; showTab(); });
+
 // (the site in another tab if a model is open, which leaving the page would lose)
 $('home').addEventListener('click', () => {
   $('home').target = $('model').textContent ? '_blank' : '';

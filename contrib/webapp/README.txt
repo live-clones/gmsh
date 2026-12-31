@@ -39,6 +39,9 @@ build/site, which it copies to the web server:
 
 The cards are shown in the app while no model is open (start.mjs): they are only
 there in a site made by deploy.sh, to be served from build/site.
+The featured ones are those of the front page of https://onelab.info (website/ in
+onelab_doc), read by deploy.sh: to change them, edit that page, then deploy the
+web app again.
 
 A service worker (sw.js) keeps the page, all the models and the module on the
 device: the app starts from this copy, at once and offline too. A new version is
