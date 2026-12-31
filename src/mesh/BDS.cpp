@@ -776,6 +776,9 @@ bool BDS_Mesh::split_edge(BDS_Edge *e, BDS_Point *mid, bool check_area_param)
   BDS_Point *p1 = e->p1;
   BDS_Point *p2 = e->p2;
 
+  // (other faces would keep a pointer to e, which is deleted below)
+  if(e->numfaces() != 2) return false;
+
   e->oppositeof(op);
   if(!op[0] || !op[1]) return false;
 
