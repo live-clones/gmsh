@@ -2390,8 +2390,8 @@ static void addPartitionBoundary(GEntity *b, GEntity *pe, int ori)
 }
 
 // Creates the element of the facet k of the reference element, numbered num
-static MElement *createFacetElement(MElement *reference, int k, int num,
-                                    MFace *)
+static MElement *createFacetElement(MElement *reference, int k,
+                                    std::size_t num, MFace *)
 {
   std::vector<MVertex *> verts;
   reference->getFaceVertices(k, verts);
@@ -2405,8 +2405,8 @@ static MElement *createFacetElement(MElement *reference, int k, int num,
   if(verts.size() == 9) return new MQuadrangle9(verts, num);
   return new MQuadrangleN(verts, verts.back()->getPolynomialOrder(), num);
 }
-static MElement *createFacetElement(MElement *reference, int k, int num,
-                                    MEdge *)
+static MElement *createFacetElement(MElement *reference, int k,
+                                    std::size_t num, MEdge *)
 {
   std::vector<MVertex *> verts;
   reference->getEdgeVertices(k, verts);
@@ -2667,8 +2667,8 @@ static void createPartitionBoundaries(
     for(std::size_t r = 0; r < records[c].size(); r++) {
       const facetRecord &rec = records[c][r];
       MElement *facet = createFacetElement(
-        graph.element(rec.element), rec.facet,
-        (int)(firstNum + firstRecord[c] + r), (FACET *)nullptr);
+        graph.element(rec.element), rec.facet, firstNum + firstRecord[c] + r,
+        (FACET *)nullptr);
       facets[c][r] = facet;
       for(std::size_t j = rec.first; j < rec.last; j++) {
         MElement *n = graph.element(sharingByChunk[c][j]);
