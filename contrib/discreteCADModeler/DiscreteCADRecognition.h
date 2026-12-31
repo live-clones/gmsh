@@ -1,4 +1,5 @@
-// Gmsh Discrete CAD Modeler - Copyright (C) 2026 C. Geuzaine and J.-F. Remacle
+// Gmsh Discrete CAD Modeler - Copyright (C) 2026-2027 C. Geuzaine and J.-F.
+// Remacle
 //
 // This program is free software: you can redistribute it and/or modify it under
 // the terms of the GNU Affero General Public License as published by the Free

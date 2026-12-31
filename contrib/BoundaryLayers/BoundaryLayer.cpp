@@ -1,4 +1,4 @@
-// Gmsh Boundary Layer Plugin - Copyright (C) 2025-2026 C. Geuzaine and J.-F.
+// Gmsh Boundary Layer Plugin - Copyright (C) 2025-2027 C. Geuzaine and J.-F.
 // Remacle
 //
 // This program is free software: you can redistribute it and/or modify it under

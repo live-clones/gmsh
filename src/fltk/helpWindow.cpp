@@ -1,4 +1,4 @@
-// Gmsh - Copyright (C) 1997-2026 C. Geuzaine, J.-F. Remacle
+// Gmsh - Copyright (C) 1997-2027 C. Geuzaine, J.-F. Remacle
 //
 // See the LICENSE.txt file in the Gmsh root directory for license information.
 // Please report all issues on https://gitlab.onelab.info/gmsh/gmsh/issues.
@@ -310,7 +310,7 @@ static std::string aboutText()
     << "<h1 align=center>Gmsh</h1>"
     << "<center><font color=\"" << mutedColor() << "\">version "
     << GetGmshVersion() << "</font>"
-    << "<p>Copyright (C) 1997-2026"
+    << "<p>Copyright (C) 1997-2027"
     << "<br>Christophe Geuzaine and Jean-François Remacle"
     << "<p><a href=\"https://gmsh.info\">gmsh.info</a> &nbsp;&middot;&nbsp; "
     << "<a href=\"https://gmsh.info/CREDITS.txt\">Credits</a> "

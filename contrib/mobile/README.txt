@@ -6,7 +6,7 @@ web app (contrib/webapp, running at https://onelab.info/webapp/), which runs
 Gmsh and GetDP in the browser on any device, and can be installed from the
 browser as an app on a phone or a tablet.
 
-Copyright (C) 2014-2026 Christophe Geuzaine and Maxime Graulich, University of Liege
+Copyright (C) 2014-2027 Christophe Geuzaine and Maxime Graulich, University of Liege
 
 The ONELAB (http://onelab.info) mobile app is a finite element package based on
 the open source mesh generator Gmsh (https://gmsh.info) and the solver GetDP

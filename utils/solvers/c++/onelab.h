@@ -1,4 +1,4 @@
-// ONELAB - Copyright (C) 2011-2021 Université de Liège - Université catholique
+// ONELAB - Copyright (C) 2011-2027 Université de Liège - Université catholique
 // de Louvain
 //
 // Permission is hereby granted, free of charge, to any person obtaining a copy

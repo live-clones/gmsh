@@ -1,4 +1,4 @@
-// Gmsh Non-Conformal Refinement Plugin - Copyright (C) 2026 C. Geuzaine and
+// Gmsh Non-Conformal Refinement Plugin - Copyright (C) 2026-2027 C. Geuzaine and
 // J.-F. Remacle
 //
 // This program is free software: you can redistribute it and/or modify it under
