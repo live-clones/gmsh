@@ -116,7 +116,6 @@ int GMSH_SimplePartitionPlugin::run()
 
   std::vector<GEntity *> entities;
   m->getEntities(entities);
-  std::vector<std::pair<MElement *, int> > elmToPartition;
   for(std::size_t i = 0; i < entities.size(); i++) {
     GEntity *ge = entities[i];
     for(std::size_t j = 0; j < ge->getNumMeshElements(); j++) {
@@ -126,12 +125,11 @@ int GMSH_SimplePartitionPlugin::run()
       int ky = slab(ppY, emptyY, point[1]);
       int kz = slab(ppZ, emptyZ, point[2]);
       int part = kx * numSlicesY * numSlicesZ + ky * numSlicesZ + kz + 1;
-      elmToPartition.push_back(std::pair<MElement *, int>(e, part));
-      e->setPartition(part); // this will be removed
+      e->setPartition(part);
     }
   }
 
-  int ier = PartitionUsingThisSplit(m, elmToPartition);
+  int ier = PartitionUsingElementPartitions(m);
   if(!ier) {
     opt_mesh_color_carousel(0, GMSH_SET | GMSH_GUI, 3.);
     CTX::instance()->meshChanged();

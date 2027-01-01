@@ -15,6 +15,7 @@ int UnpartitionMesh(GModel *model);
 
 int PartitionUsingThisSplit(GModel *model,
   std::vector<std::pair<MElement *, int> > &elmToPartition);
+int PartitionUsingElementPartitions(GModel *model);
 int ConvertOldPartitioningToNewOne(GModel *model);
 
 int PartitionFaceMinEdgeLength(GFace *gf, int np, double tol = 1.02);

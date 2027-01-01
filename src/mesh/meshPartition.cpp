@@ -41,8 +41,6 @@ typedef std::set<std::pair<int, GEntity *>, OriGEntityPtrFullLessThan>
 #define hashmapentity                                                          \
   std::unordered_map<GEntity *, setorientity, GEntityPtrFullHash,              \
                      GEntityPtrFullEqual>
-#define hashmapelementpart                                                     \
-  std::unordered_map<MElement *, int, MElementPtrHash, MElementPtrEqual>
 // The second member indexes a table of distinct partition lists rather than
 // holding a list of its own: the lists repeat heavily (in 3D there is one per
 // partition), and a one-element std::vector<int> per (element, facet) pair was
@@ -4058,54 +4056,46 @@ int UnpartitionMesh(GModel *model)
   return 0;
 }
 
-// Create the partition according to the element split given by elmToPartition
+// Create the partition according to the partition that each element carries
+// (a strictly positive number), with the ghost cells given in elmGhosts (an
+// element and the partition it is a ghost cell of), or with those found if
+// none is given. The partitions are read from the elements: a map of all the
+// elements of the mesh would take several times the memory of the elements.
 // Returns: 0 = success, 1 = no elements found/invalid data.
-int PartitionUsingThisSplit(GModel *model,
-                            std::vector<std::pair<MElement *, int> > &elmToPart)
+static int partitionUsingElementPartitions(
+  GModel *model, std::vector<std::pair<MElement *, int>> &elmGhosts)
 {
   Graph graph(model);
   if(makeGraph(model, graph, -1)) return 1;
 
   int numPart = 0;
-  hashmapelementpart elmToPartition;
-  std::vector<std::pair<MElement*, int> > elmGhosts;
-  for(auto item : elmToPart) {
-    MElement *el = item.first;
-    int part = item.second;
-    if(part == 0) {
-      Msg::Error("Partition tag cannot be 0");
+  for(std::size_t i = 0; i < graph.ne(); i++) {
+    MElement *el = graph.element(i);
+    if(!el || el->getPartition() <= 0) {
+      Msg::Error("All elements are not partitioned");
       return 1;
     }
-    if(part > 0) elmToPartition[el] = part;
-    else elmGhosts.push_back(std::make_pair(el, -part));
-    numPart = std::max(std::abs(part), numPart);
+    numPart = std::max(el->getPartition(), numPart);
   }
+  for(auto &g : elmGhosts) numPart = std::max(g.second, numPart);
 
   graph.createDualGraph(false);
   graph.nparts(numPart);
 
-  if(elmToPartition.size() != graph.ne()) {
-    Msg::Error("All elements are not partitioned");
-    return 1;
-  }
+  {
+    std::vector<idx_t> part(graph.ne());
+    for(std::size_t i = 0; i < graph.ne(); i++)
+      part[i] = graph.element(i)->getPartition() - 1;
 
-  std::vector<idx_t> part(graph.ne());
-  for(std::size_t i = 0; i < graph.ne(); i++) {
-    if(graph.element(i)) { part[i] = elmToPartition[graph.element(i)] - 1; }
-  }
+    // Check and correct the topology
+    correctTopology(graph, part);
 
-  // Check and correct the topology
-  correctTopology(graph, part);
-
-  // Assign the corrected partitions back to the elements
-  for(std::size_t i = 0; i < graph.ne(); i++) {
-    if(graph.element(i)) {
-      elmToPartition[graph.element(i)] = part[i] + 1;
+    // Assign the corrected partitions back to the elements
+    for(std::size_t i = 0; i < graph.ne(); i++)
       graph.element(i)->setPartition(part[i] + 1);
-    }
-  }
 
-  graph.partition(part);
+    graph.partition(part);
+  }
 
   model->setNumPartitions(graph.nparts());
 
@@ -4135,9 +4125,46 @@ int PartitionUsingThisSplit(GModel *model,
   else if(CTX::instance()->mesh.partitionCreateGhostCells) {
     assignGhostCells(model, nullptr);
   }
-  elmToPartition.clear();
 
   return 0;
+}
+
+// Create the partition according to the partition that each element carries
+// Returns: 0 = success, 1 = no elements found/invalid data.
+int PartitionUsingElementPartitions(GModel *model)
+{
+  std::vector<std::pair<MElement *, int>> elmGhosts;
+  return partitionUsingElementPartitions(model, elmGhosts);
+}
+
+// Create the partition according to the element split given by elmToPartition
+// (a negative partition makes the element a ghost cell of that partition)
+// Returns: 0 = success, 1 = no elements found/invalid data.
+int PartitionUsingThisSplit(GModel *model,
+                            std::vector<std::pair<MElement *, int>> &elmToPart)
+{
+  // the partitions are stored in the elements: the elements that the split
+  // does not give keep 0, and are reported
+  std::vector<GEntity *> entities;
+  model->getEntities(entities);
+  for(GEntity *ge : entities) {
+    for(std::size_t j = 0; j < ge->getNumMeshElements(); j++)
+      ge->getMeshElement(j)->setPartition(0);
+  }
+  std::vector<std::pair<MElement *, int>> elmGhosts;
+  for(auto &item : elmToPart) {
+    MElement *el = item.first;
+    int part = item.second;
+    if(part == 0) {
+      Msg::Error("Partition tag cannot be 0");
+      return 1;
+    }
+    if(part > 0)
+      el->setPartition(part);
+    else
+      elmGhosts.push_back(std::make_pair(el, -part));
+  }
+  return partitionUsingElementPartitions(model, elmGhosts);
 }
 
 // Import a mesh partitionned by a tag given to the element and create the
@@ -4147,8 +4174,6 @@ int ConvertOldPartitioningToNewOne(GModel *model)
 {
   Msg::StatusBar(true, "Converting old partitioning...");
 
-  std::vector<std::pair<MElement *, int> > elmToPartition;
-  std::set<int> partitions;
   std::vector<GEntity *> entities;
   model->getEntities(entities);
   // converted already: partition entities made from partition entities would
@@ -4166,15 +4191,14 @@ int ConvertOldPartitioningToNewOne(GModel *model)
   for(std::size_t i = 0; i < entities.size(); i++) {
     for(std::size_t j = 0; j < entities[i]->getNumMeshElements(); j++) {
       MElement *e = entities[i]->getMeshElement(j);
-      idx_t part = e->getPartition();
+      int part = e->getPartition();
       if(part < 0) part = -part;
       if(!part) part = 1;
-      elmToPartition.push_back(std::make_pair(e, part));
-      partitions.insert(part);
+      e->setPartition(part);
     }
   }
 
-  return PartitionUsingThisSplit(model, elmToPartition);
+  return PartitionUsingElementPartitions(model);
 }
 
 #else
@@ -4188,6 +4212,12 @@ int PartitionMesh(GModel *model, int numPart)
 int UnpartitionMesh(GModel *model) { return 0; }
 
 int ConvertOldPartitioningToNewOne(GModel *model) { return 0; }
+
+int PartitionUsingElementPartitions(GModel *model)
+{
+  Msg::Error("Gmsh must be compiled with METIS support to partition meshes");
+  return 0;
+}
 
 int PartitionUsingThisSplit(
   GModel *model, std::vector<std::pair<MElement *, int> > &elmToPartition)
