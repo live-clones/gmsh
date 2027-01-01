@@ -1092,7 +1092,9 @@ static int partitionGraph(Graph &graph, bool verbose,
     // Check and correct the topology
     correctTopology(graph, epart);
     graph.partition(epart);
-    if(verbose) Msg::Info("%d partitions, %d total edge-cuts", numPart, objval);
+    if(verbose)
+      Msg::Info("%d partitions, %lld total edge-cuts", (int)numPart,
+                (long long)objval);
   } catch(...) {
     Msg::Error("METIS exception");
     return 2;
@@ -3849,7 +3851,7 @@ int PartitionMesh(GModel *model, int numPart)
       totCount += count[j];
     }
     if(totCount > 0) {
-      Msg::Info(" - Repartition of %d %s: %zu(min) %zu(max) %g(avg)", totCount,
+      Msg::Info(" - Repartition of %zu %s: %zu(min) %zu(max) %g(avg)", totCount,
                 ElementType::nameOfParentType(i, totCount > 1).c_str(),
                 minCount, maxCount, totCount / (double)numPart);
     }

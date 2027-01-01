@@ -2094,7 +2094,7 @@ bool GenerateMesh(GModel *m, int ask, bool nested)
   // correspondences
   FixPeriodicMesh(m);
 
-  Msg::Info("%d nodes %d elements", m->getNumMeshVertices(),
+  Msg::Info("%zu nodes %zu elements", m->getNumMeshVertices(),
             m->getNumMeshElements());
 
   GetQualityFast(m, m->getMeshStatus(), CTX::instance()->mesh.minQuality,
